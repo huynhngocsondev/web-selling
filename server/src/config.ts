@@ -1,0 +1,80 @@
+import dotenv from 'dotenv';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const workspaceDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+dotenv.config({ path: resolve(workspaceDirectory, '.env') });
+
+export type InitialDatabaseState =
+  | 'not_configured'
+  | 'configuration_invalid'
+  | 'connecting';
+
+export interface AppConfig {
+  port: number;
+  clientOrigin: string;
+  nodeEnv: string;
+  mongoUri?: string;
+  initialDatabaseState: InitialDatabaseState;
+}
+
+function readPort(rawPort: string | undefined): number {
+  if (rawPort === undefined || rawPort.trim() === '') {
+    return 3000;
+  }
+
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  }
+
+  return port;
+}
+
+function readClientOrigin(rawOrigin: string | undefined): string {
+  const origin = rawOrigin?.trim() || 'http://localhost:5173';
+
+  try {
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.origin !== origin
+    ) {
+      throw new Error('CLIENT_ORIGIN must contain only an HTTP(S) origin.');
+    }
+  } catch {
+    throw new Error('CLIENT_ORIGIN must contain only an HTTP(S) origin.');
+  }
+
+  return origin;
+}
+
+function readMongoUri(rawUri: string | undefined): Pick<AppConfig, 'mongoUri' | 'initialDatabaseState'> {
+  const mongoUri = rawUri?.trim();
+  if (!mongoUri) {
+    return { initialDatabaseState: 'not_configured' };
+  }
+
+  try {
+    const parsed = new URL(mongoUri);
+    const validScheme = parsed.protocol === 'mongodb:' || parsed.protocol === 'mongodb+srv:';
+    const validSrvPort = parsed.protocol !== 'mongodb+srv:' || parsed.port === '';
+
+    if (!validScheme || !parsed.hostname || !validSrvPort) {
+      return { initialDatabaseState: 'configuration_invalid' };
+    }
+  } catch {
+    return { initialDatabaseState: 'configuration_invalid' };
+  }
+
+  return { mongoUri, initialDatabaseState: 'connecting' };
+}
+
+const databaseConfig = readMongoUri(process.env.MONGODB_URI);
+
+export const config: AppConfig = {
+  port: readPort(process.env.PORT),
+  clientOrigin: readClientOrigin(process.env.CLIENT_ORIGIN),
+  nodeEnv: process.env.NODE_ENV?.trim() || 'development',
+  ...databaseConfig,
+};

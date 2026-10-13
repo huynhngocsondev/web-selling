@@ -1,0 +1,490 @@
+# Thiết kế cơ sở dữ liệu MongoDB
+
+Cập nhật ngày 13 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. Các cập nhật kỹ thuật trong phiên này không thay đổi D-01 đến D-04.
+
+## 1. Quy ước và mức độ xác nhận
+
+- **[ĐÃ CHỐT]**: yêu cầu trong `PROJECT.md`/`REQUIREMENTS.md` hoặc quyết định D-01 đến D-04.
+- **[ĐỀ XUẤT]**: cách tổ chức collection, tên trường, index và cơ chế kỹ thuật để đáp ứng yêu cầu; xem lại khi viết spec/code tính năng.
+- **[CHƯA ĐỦ]**: thông tin nghiệp vụ/dữ liệu thực tế chưa được cung cấp; tài liệu không tự đặt giá trị thay thế.
+- Tiền và số lượng lưu dưới dạng số nguyên 64-bit BSON `Long` (BSON `int64`), không dùng số thực. Với Mongoose, đề xuất ánh xạ sang `Schema.Types.BigInt` và dùng `bigint` trong TypeScript; Mongoose/BSON driver sẽ tuần tự hóa giá trị thành BSON `Long`. Cần xác minh API/type này theo phiên bản Mongoose thực tế trước khi viết model. Nếu dùng BSON `Long` trực tiếp từ driver, giữ kiểu `Long` xuyên suốt tầng persistence, không chuyển qua `number`.
+- Tính toán tiền/số lượng bằng `bigint` (hoặc kiểu `Long` tương ứng), kiểm tra phạm vi int64 và quy tắc nghiệp vụ trước khi lưu. Không chuyển tiền/số lượng 64-bit sang JavaScript `number` vì vượt `Number.MAX_SAFE_INTEGER` có thể mất độ chính xác. JSON không có kiểu bigint: API nên nhận/trả tiền và số lượng dưới dạng chuỗi thập phân (ví dụ `"8000000"`), và parse chuỗi đã validate thành `bigint`; không serialize thành JSON number.
+- Default là giá trị ứng dụng gán khi tạo document. JSON Schema Validator kiểm tra kiểu/tính hợp lệ nhưng không tự tạo default.
+- Các collection dùng `_id: ObjectId` mặc định. `createdAt`, `updatedAt` là thời gian UTC; `createdAt` bắt buộc và `updatedAt` được cập nhật khi document thay đổi.
+- Mọi document mutable có `createdAt` và `updatedAt` bắt buộc, cả hai mặc định là thời điểm tạo. `updatedAt` đổi ở mọi mutation thành công. Append-only `inventoryMovements` cố ý chỉ có `createdAt`; phiếu nhập/xuất sau khi ghi sổ cũng được đề xuất bất biến, vì vậy chỉ có `createdAt`. Các trường con nhúng dùng mốc thời gian riêng khi cần; quy tắc cụ thể được ghi ở bảng trường.
+- Quy ước timestamp theo collection: dùng cặp `createdAt`/`updatedAt` cho `users`, `categories`, `products`, `variants`, `inventoryBalances`, `inventoryReservations`, `carts`, `userAddresses`, `shippingRates`, `orders`, `payments`, `refundCases`; chỉ `createdAt` cho append-only `inventoryReceipts`, `inventoryIssues`, `inventoryMovements`, `paymentEvents`. Với phiếu nhập/xuất, đây là đề xuất ghi sổ bất biến; sửa sai bằng record điều chỉnh mới.
+
+## 2. Collection và mục đích
+
+| Collection | Mục đích |
+|---|---|
+| `users` | Tài khoản và ba vai trò CUSTOMER, STAFF, ADMIN. |
+| `categories` | Danh mục sản phẩm, có thể có cha-con. |
+| `products` | Thông tin mẫu nội thất và trạng thái kinh doanh. |
+| `variants` | Biến thể có SKU duy nhất, giá và trạng thái riêng. |
+| `inventoryBalances` | Tồn thực tế (`onHand`) và lượng đang giữ/dành (`reserved`) theo biến thể. |
+| `inventoryReceipts` | Phiếu nhập và các dòng nhập. |
+| `inventoryIssues` | Phiếu xuất và dòng xuất; đề xuất xuất toàn đơn một lần. |
+| `inventoryMovements` | Sổ biến động kho bất biến, truy vết và chống ghi nhận lặp. |
+| `inventoryReservations` | Giữ/dành hàng trên từng dòng đơn, chỉ giải phóng/tiêu thụ một lần. |
+| `carts` | Giỏ hàng khách đã đăng nhập. |
+| `userAddresses` | Địa chỉ giao hàng đã lưu. |
+| `shippingRates` | Phí và trạng thái phục vụ theo mã tỉnh/thành. |
+| `orders` | Đơn cùng snapshot giá, phí, địa chỉ tại thời điểm mua và lịch sử trạng thái. |
+| `payments` | Trạng thái tổng hợp thanh toán, phương thức và các lần thử; tách khỏi trạng thái đơn. |
+| `paymentEvents` | Bằng chứng/sự kiện xác minh khoản thu, có khóa ổn định và unique index chống ghi nhận cùng giao dịch thực tế hai lần. |
+| `refundCases` | Đối soát và theo dõi hoàn tiền thủ công. |
+
+Không tạo collection riêng cho dòng đơn, dòng phiếu, địa chỉ snapshot hay lịch sử trạng thái: các dữ liệu này có vòng đời gắn với document cha và được nhúng.
+
+## 3. Trường và cấu trúc dữ liệu
+
+**Bắt buộc** nghĩa phải có khi tạo; **Mặc định** là giá trị ứng dụng nếu không truyền; `—` là không có mặc định. Trường nullable có thể không có hoặc là `null` khi tình huống chưa phát sinh.
+
+### 3.1 Tài khoản và catalog
+
+**`users`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `email` | String | Có / — | Chuẩn hóa chữ thường; duy nhất. |
+| `passwordHash` | String | Có / — | Hash mật khẩu; không lưu mật khẩu rõ. |
+| `displayName` | String | Có / — | Tên hiển thị. |
+| `phone` | String | Không / không có | Số điện thoại; tính duy nhất chưa chốt. |
+| `role` | String enum | Có / `CUSTOMER` | `CUSTOMER`, `STAFF`, `ADMIN`; backend kiểm tra quyền. |
+| `isActive` | Boolean | Có / `true` | Tài khoản có được sử dụng. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`categories`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `name` | String | Có / — | Tên danh mục. |
+| `slug` | String | Có / — | Định danh URL, duy nhất. |
+| `description` | String | Không / `""` | Mô tả. |
+| `parentId` | ObjectId (`categories`) | Không / `null` | Danh mục cha hoặc null nếu gốc. |
+| `isActive` | Boolean | Có / `true` | Đang kinh doanh/hiển thị. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`products`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `name` | String | Có / — | Tên mẫu nội thất. |
+| `productCode` | String | Có / — | Mã sản phẩm; đề xuất duy nhất. |
+| `categoryId` | ObjectId (`categories`) | Có / — | Danh mục. |
+| `description` | String | Không / `""` | Mô tả. |
+| `images` | Array<String> | Không / `[]` | URL/đường dẫn ảnh, không nhúng file ảnh. |
+| `businessStatus` | String enum | Có / `ACTIVE` | `ACTIVE`, `DISCONTINUED`; sản phẩm dừng kinh doanh không được mua mới. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`variants`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `productId` | ObjectId (`products`) | Có / — | Sản phẩm sở hữu biến thể. |
+| `sku` | String | Có / — | SKU duy nhất toàn hệ thống. |
+| `attributes` | Object<String,String> | Không / `{}` | Ví dụ chất liệu, màu, kích thước. |
+| `priceVnd` | Long | Có / — | Giá không âm; 0 được phép. |
+| `isActive` | Boolean | Có / `true` | Biến thể không hoạt động không được thêm mới vào giỏ. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+Tồn kho không lặp trong `variants`: nguồn dữ liệu tồn là `inventoryBalances`; backend đọc balance và không nhận tồn từ client.
+
+### 3.2 Kho và chống xử lý trùng
+
+**`inventoryBalances`** — một document cho mỗi biến thể.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `variantId` | ObjectId (`variants`) | Có / — | Biến thể, duy nhất. |
+| `onHand` | Long | Có / `0` | Hàng thực tế trong kho. |
+| `reserved` | Long | Có / `0` | Hàng đang giữ/dành nhưng chưa xuất. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Tạo balance lúc khởi tạo biến thể; cập nhật `updatedAt` khi số dư đổi. |
+
+Bất biến đề xuất: `0 <= reserved <= onHand`; có thể bán = `onHand - reserved`. Thanh toán đúng hạn vẫn giữ hàng dành cho đơn. Khi xuất hợp lệ, giảm đồng thời `onHand` và `reserved` đúng lượng đã dành. Hủy/hết hạn chỉ giảm `reserved`, không tăng `onHand`.
+
+**`inventoryReceipts`** — đầu phiếu và dòng nhúng.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `receiptCode` | String | Có / — | Mã phiếu duy nhất. |
+| `receivedAt` | Date | Có / thời điểm tạo | Ngày nhập. |
+| `createdBy` | ObjectId (`users`) | Có / — | Người lập, cần quyền backend. |
+| `lines` | Array<Object> | Có / — | Ít nhất một dòng `{_id:ObjectId, variantId:ObjectId, skuSnapshot:String, quantity:Long>0, note:String}`. `unitCostVnd:Long` nullable, vì giá vốn chưa được yêu cầu. Mỗi dòng có `_id` ổn định riêng, kể cả nhiều dòng cùng variant. |
+| `note` | String | Không / `""` | Ghi chú chung. |
+| `createdAt` | Date | Có / thời điểm tạo | Dấu thời gian; phiếu đã ghi sổ là bất biến theo đề xuất. Sửa sai bằng biến động/phiếu điều chỉnh mới, không sửa lịch sử đã ghi. |
+
+**`inventoryIssues`** — đầu phiếu và dòng nhúng.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `issueCode` | String | Có / — | Mã phiếu duy nhất. |
+| `issuedAt` | Date | Có / thời điểm tạo | Ngày xuất. |
+| `createdBy` | ObjectId (`users`) | Có / — | Người lập. |
+| `orderId` | ObjectId (`orders`) | Không / không có | Đơn liên quan; bỏ hẳn trường này nếu phiếu không gắn đơn để unique index có điều kiện hoạt động đúng. |
+| `lines` | Array<Object> | Có / — | Ít nhất một dòng `{_id:ObjectId, variantId:ObjectId, skuSnapshot:String, quantity:Long>0, orderItemId:ObjectId|null}`. Mỗi dòng có `_id` ổn định riêng, kể cả nhiều dòng cùng variant. |
+| `note` | String | Không / `""` | Ghi chú. |
+| `createdAt` | Date | Có / thời điểm tạo | Dấu thời gian; phiếu đã ghi sổ là bất biến theo đề xuất. Sửa sai bằng biến động/phiếu điều chỉnh mới. |
+
+**`inventoryReservations`** — một document cho một dòng đơn.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `orderId`, `orderItemId` | ObjectId (`orders`), ObjectId | Có / — | Đơn và `_id` dòng đơn. |
+| `variantId` | ObjectId (`variants`) | Có / — | Biến thể được giữ. |
+| `quantity` | Long | Có / — | Số lượng dương. |
+| `status` | String enum | Có / `HELD` | `HELD`, `ALLOCATED`, `RELEASED`, `CONSUMED`. |
+| `expiresAt` | Date | Có / — | Hạn gốc đơn, không gia hạn khi thử lại. |
+| `releasedAt`, `consumedAt` | Date | Không / không có | Thời điểm giải phóng/tiêu thụ. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`inventoryMovements`** — log bất biến, mỗi document là một biến động một biến thể.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `operationKey` | String | Có / — | Khóa duy nhất, ví dụ `receipt:<receiptId>:<receiptLineId>`, `issue:<issueId>:<issueLineId>`, `release:<orderId>:<orderItemId>`. Khóa dòng dùng `_id` bất biến, không chỉ dùng variantId nên các dòng hợp lệ cùng variant không đụng khóa. |
+| `variantId` | ObjectId (`variants`) | Có / — | Biến thể bị tác động. |
+| `kind` | String enum | Có / — | `RECEIPT`, `RESERVE`, `RELEASE`, `ISSUE`. |
+| `quantityDeltaOnHand`, `quantityDeltaReserved` | Long | Có / `0` | Delta có dấu của tồn thực tế/lượng giữ. |
+| `onHandAfter`, `reservedAfter` | Long | Có / — | Số dư sau biến động. |
+| `referenceType` | String enum | Có / — | `RECEIPT`, `ISSUE`, `ORDER_RESERVATION`, `ORDER_CANCELLATION`. |
+| `referenceId` | ObjectId | Có / — | ID phiếu/đơn/giữ liên quan. |
+| `actorId` | ObjectId (`users`) | Không / `null` | Người thao tác nếu có. |
+| `createdAt` | Date | Có / thời điểm tạo | Thời điểm ghi. |
+
+Mỗi dòng phiếu, kể cả cùng variant, được xử lý riêng với `operationKey` chứa `_id` dòng. Balance được `$inc` cho từng dòng hoặc cộng gộp trong transaction; nếu cộng gộp thì vẫn ghi movement từng dòng với cùng kết quả balance sau thao tác (hoặc quy ước một movement tổng hợp có operation key riêng). Không được sinh operation key mới khi retry cùng phiếu. Thay đổi balance, trạng thái phiếu/reservation và movement cần cùng MongoDB transaction; phiếu ghi sổ bất biến.
+
+### 3.3 Giỏ, địa chỉ và phí
+
+**`carts`** — đề xuất một giỏ hoạt động cho mỗi tài khoản.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `userId` | ObjectId (`users`) | Có / — | Chủ giỏ, duy nhất. |
+| `items` | Array<Object> | Có / `[]` | `{variantId:ObjectId, quantity:Long>0, addedAt:Date}`; mỗi variant tối đa một dòng theo logic ứng dụng. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Lần tạo giỏ và cập nhật gần nhất. |
+
+Giỏ không chốt giá; checkout đọc lại giá/tồn. Guest cart và gộp giỏ chưa được chốt.
+
+**`userAddresses`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `userId` | ObjectId (`users`) | Có / — | Chủ địa chỉ. |
+| `label` | String | Không / `""` | Tên gợi nhớ. |
+| `recipientName`, `phone` | String | Có / — | Người nhận và số liên hệ. |
+| `provinceCode`, `provinceName` | String | Có / — | Mã ổn định để tra phí và tên hiển thị. |
+| `district`, `ward` | String | Không / không có | Chi tiết địa chỉ tùy dữ liệu hiện hành; danh mục/cấu trúc cấp dưới tỉnh chưa xác minh nên không bắt buộc. |
+| `streetAddress` | String | Có / — | Địa chỉ đường/số nhà. |
+| `isDefault` | Boolean | Có / `false` | Địa chỉ mặc định; ràng buộc một địa chỉ mặc định cần logic cập nhật. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`shippingRates`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `provinceCode` | String | Có / — | Mã tỉnh/thành ổn định, duy nhất. |
+| `provinceName` | String | Có / — | Tên hiển thị. |
+| `feeVnd` | Long | Có / — | Phí không âm; 0 chỉ miễn phí nếu cấu hình rõ. Thiếu document không đồng nghĩa phí 0. |
+| `isServed` | Boolean | Có / `true` | Khu vực có phục vụ. |
+| `updatedBy` | ObjectId (`users`) | Không / `null` | Người cập nhật; quyền STAFF/ADMIN chưa chốt. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+Phí/khu vực thực tế **[CHƯA ĐỦ]**. Đề xuất chặn tạo đơn nếu thiếu cấu hình hoặc khu vực không phục vụ. Dữ liệu giả phải ghi rõ là demo.
+
+### 3.4 Đơn, thanh toán và hoàn tiền
+
+**`orders`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `orderCode` | String | Có / sinh mã duy nhất | Mã hiển thị và nội dung chuyển khoản. |
+| `customerId` | ObjectId (`users`) | Có / — | Chủ đơn. |
+| `items` | Array<Object> | Có / — | Snapshot nhúng, ít nhất một dòng: `{_id:ObjectId, variantId:ObjectId, productName:String, sku:String, attributes:Object, unitPriceVnd:Long, quantity:Long>0, lineTotalVnd:Long}`. |
+| `shippingAddress` | Object | Có / — | Snapshot nhúng gồm `recipientName`, `phone`, `provinceCode`, `provinceName`, `streetAddress` (String); `district`, `ward` là String tùy chọn, chỉ lưu nếu có và được xác minh là phù hợp. |
+| `subtotalVnd` | Long | Có / tính backend | Tổng tiền hàng từ các dòng. |
+| `shippingFeeVnd` | Long | Có / tra backend | Phí tại thời điểm tạo. |
+| `shippingRateSnapshot` | Object | Có / — | `{provinceCode:String, provinceName:String, feeVnd:Long, rateUpdatedAt:Date}`. |
+| `totalVnd` | Long | Có / tính backend | `subtotalVnd + shippingFeeVnd`; không lấy tổng từ frontend. |
+| `status` | String enum | Có / `PENDING_PAYMENT` | `PENDING_PAYMENT`, `CONFIRMED`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED`. |
+| `cancelReason` | String enum | Không / không có | Đề xuất `EXPIRED`, `CUSTOMER_REQUEST`; lý do khác/quyền hủy quản trị cần đặc tả. |
+| `createdAt` | Date | Có / thời điểm tạo | Mốc bắt đầu hạn thanh toán. |
+| `paymentExpiresAt` | Date | Có / `createdAt + 5 phút` | D-01 áp dụng MoMo và chuyển khoản; không đặt lại khi thử thanh toán lại. |
+| `cancelledAt` | Date | Không / không có | Thời điểm hủy. |
+| `statusHistory` | Array<Object> | Có / trạng thái khởi tạo | Nhúng `{status:String, at:Date, actorId:ObjectId|null, reason:String|null}`. |
+| `idempotencyKey` | String | Có / do client tạo | Chống checkout gửi lặp; unique theo `customerId`. Cách cấp khóa là đề xuất API. |
+| `updatedAt` | Date | Có / thời điểm tạo | Lần cập nhật gần nhất. |
+
+Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu chuẩn; nguồn chuẩn nằm ở collection riêng. Snapshot không đổi khi catalog, phí hay địa chỉ hiện hành đổi.
+
+**`payments`** — phương án ban đầu: một aggregate cho mỗi đơn, các lần thử nằm trong mảng.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `orderId` | ObjectId (`orders`) | Có / — | Duy nhất, một payment document/đơn. |
+| `customerId` | ObjectId (`users`) | Có / — | Người mua, phục vụ kiểm tra quyền. |
+| `method` | String enum | Có / — | `MOMO` hoặc `BANK_TRANSFER`. |
+| `status` | String enum | Có / `UNPAID` | `UNPAID`, `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED` theo yêu cầu. `PAID` là đã xác minh có tiền; đơn vẫn có thể hủy nếu xác minh sau hạn. |
+| `amountDueVnd` | Long | Có / snapshot order | Số cần trả. |
+| `receivedAmountVnd` | Long | Có / `0` | Tổng tiền thực nhận xác minh; tách khỏi số phải trả. |
+| `receivedAt` | Date | Không / không có | Thời gian từ ngân hàng/cổng nếu có. |
+| `verifiedAt` | Date | Không / không có | Thời gian hệ thống/người có quyền xác minh. |
+| `verifiedBy` | ObjectId (`users`) | Không / `null` | Người xác minh thủ công. |
+| `provider` | String | Có / — | Namespace nhà cung cấp/nguồn giao dịch chuẩn hóa, ví dụ `MOMO` hoặc mã nguồn sao kê ngân hàng; không chứa bí mật/tài khoản. |
+| `providerTransactionId` | String | Không / không có | Tham chiếu giao dịch thực tế gần nhất trong payment summary, không phải ID callback hay ID mỗi lần bấm xác nhận. Khóa duy nhất chính thức nằm ở `paymentEvents` theo cặp `(provider, providerTransactionId)`. |
+| `attempts` | Array<Object> | Có / `[]` | Nhúng `{_id:ObjectId, method:String, status:String, idempotencyKey:String, providerReference:String|null, createdAt:Date, updatedAt:Date, expiresAt:Date, failureCode:String|null}`. Hạn bằng hạn đơn gốc. `idempotencyKey` ở đây chỉ định danh ổn định một yêu cầu khởi tạo payment; không dùng làm khóa callback/xác nhận tiền và không tạo lần thử mới chỉ vì callback lặp hoặc người dùng bấm xác nhận lại. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+**`paymentEvents`** — một document cho một sự kiện tài chính đã xác minh; làm sổ chống lặp bên ngoài aggregate payment.
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `eventKey` | String | Có / giá trị biểu diễn từ khóa giao dịch | Biểu diễn log/tra cứu được suy ra ổn định từ `(provider, providerTransactionId)` và event kind, ví dụ `MOMO:tx-123:PAYMENT_RECEIVED`; không phải ràng buộc duy nhất độc lập và không tạo UUID mới theo callback/lần bấm. |
+| `paymentId`, `orderId` | ObjectId (`payments`), ObjectId (`orders`) | Có / — | Aggregate và đơn liên quan. |
+| `provider` | String | Có / — | Namespace provider/nguồn sao kê chuẩn hóa. |
+| `providerTransactionId` | String | Có / — | ID thực tế ổn định của khoản thu. Với MoMo lấy từ kết quả đã xác minh theo tài liệu provider; với chuyển khoản dùng tham chiếu giao dịch sao kê có tính duy nhất. Không có ID đáng tin cậy thì chưa tự ghi nhận giao dịch đủ điều kiện; đưa vào đối soát thủ công mà không tạo khóa giả mỗi lần xác nhận. |
+| `eventKind` | String enum | Có / — | Ví dụ `PAYMENT_RECEIVED`; chỉ lưu sự kiện tiền thực nhận đã xác minh trong collection này. |
+| `result` | String enum | Có / — | `VERIFIED_ON_TIME`, `VERIFIED_AFTER_EXPIRY`, hoặc `VERIFIED_AFTER_CANCELLATION`; nhánh dựa trên thời điểm xác minh, không suy ra từ `receivedAt`. |
+| `receivedAmountVnd` | Long | Có / — | Số tiền thực nhận theo bằng chứng giao dịch. |
+| `receivedAt` | Date | Không / không có | Thời điểm nhận tiền thực tế nếu provider/sao kê cung cấp. |
+| `verifiedAt` | Date | Có / thời điểm xác minh | Thời điểm backend/người có quyền xác minh. |
+| `verifiedBy` | ObjectId (`users`) | Không / `null` | Null với callback hệ thống, user ID với xác minh thủ công. |
+| `source`, `reference` | String | source có; reference không / không có | Kênh nhận và tham chiếu không nhạy cảm. |
+| `createdAt` | Date | Có / thời điểm tạo | Thời điểm lưu sổ sự kiện; immutable. |
+
+Hai phương thức đã chốt nhưng việc đổi phương thức/thử nhiều giao dịch thu tiền trên cùng đơn chưa rõ. Thiết kế hiện tại giả định một phương thức đang hoạt động và cho phép nhiều lần thử trong payment. **Giới hạn quan trọng:** một `payments`/đơn cùng một `refundCases`/payment phù hợp nếu một đơn có tối đa một khoản thu thực tế cần xử lý. Nhiều lần khởi tạo/thử không đồng nghĩa nhiều khoản thu. Nếu có nhiều giao dịch thu độc lập cho một đơn, một `receivedAmountVnd` tổng và một hồ sơ hoàn không đủ truy vết/đối soát từng khoản; cần thiết kế payment transactions và refund cases theo từng giao dịch. Chưa quyết định nghiệp vụ cho phép hay xử lý trường hợp này. Thiếu/thừa/sai nội dung chuyển khoản **[CHƯA ĐỦ]**: lưu thực tế và đối soát, không tự coi là thanh toán đủ.
+
+**`refundCases`**
+
+| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
+|---|---|---|---|
+| `paymentId` | ObjectId (`payments`) | Có / — | Payment có tiền nhận cần đối soát; duy nhất để không tạo hồ sơ trùng. |
+| `orderId` | ObjectId (`orders`) | Có / — | Đơn liên quan, vẫn giữ `CANCELLED`. |
+| `createdSource` | String enum | Có / không có | Phải chỉ rõ `SYSTEM` nếu callback MoMo/luồng hệ thống tạo hồ sơ; `USER` nếu người dùng có quyền tạo thủ công. Không đặt default để tránh gán nhầm nguồn. Đây không phải vai trò mới. |
+| `createdBy` | ObjectId (`users`) | Bắt buộc có điều kiện | Phải có khi `createdSource=USER`; phải là `null` hoặc vắng mặt khi `SYSTEM`. Kiểm tra điều kiện trong backend/validator phù hợp. |
+| `status` | String enum | Có / `PENDING_REVIEW` | Đề xuất `PENDING_REVIEW`, `REFUNDED`; chỉ REFUNDED sau khi hoàn thật. |
+| `amountReceivedVnd` | Long | Có / — | Số tiền thực nhận cần đối soát. |
+| `amountRefundedVnd` | Long | Có / `0` | Số tiền đã hoàn thật; hoàn một phần chưa chốt. |
+| `reason` | String enum | Có / — | `PAYMENT_AFTER_EXPIRY` hoặc `PAYMENT_AFTER_CANCELLATION`; nhánh sau hủy chủ động là đề xuất. |
+| `reference` | String | Không / không có | Tham chiếu đối soát/hoàn. |
+| `receivedAt` | Date | Không / không có | Thời điểm thực nhận nếu biết; được phép thiếu khi callback/xác minh không cung cấp thời gian thực nhận. |
+| `verifiedAt` | Date | Có / thời điểm xác minh | Luôn lưu lúc hồ sơ/tiền được xác minh, kể cả không biết `receivedAt`. |
+| `refundConfirmedBy` | ObjectId (`users`) | Bắt buộc khi `status=REFUNDED` | Người có quyền xác nhận đã hoàn tiền thực tế; hồ sơ do SYSTEM tạo không thể tự đánh dấu đã hoàn. |
+| `resolvedBy` | ObjectId (`users`) | Không / `null` | Người xử lý đối soát; quyền cụ thể chưa chốt, không mặc định cho mọi STAFF. |
+| `refundedAt` | Date | Bắt buộc khi `status=REFUNDED` | Thời điểm người có quyền xác nhận đã hoàn thực tế. |
+| `notes` | String | Không / `""` | Ghi chú, không lưu thông tin tài khoản/bằng chứng nhạy cảm trong repo. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+## 4. Quan hệ, nhúng và tham chiếu
+
+- **Nhúng** dữ liệu có vòng đời gắn chặt và kích thước có giới hạn: dòng giỏ, dòng đơn kèm snapshot, địa chỉ giao snapshot, dòng phiếu nhập/xuất, lịch sử trạng thái đơn và các lần thử thanh toán. Các sự kiện xác minh thanh toán được lưu thành document riêng trong `paymentEvents`, không nhúng trong `payments`. Đơn vẫn thể hiện chính xác lịch sử dù sản phẩm, địa chỉ hay biểu phí đổi.
+- **ObjectId reference** cho thực thể độc lập, có thể tăng trưởng/truy vấn riêng: user–order, product–category, variant–product, variant–balance, order–payment/refund/reservation/issue, payment–paymentEvent, người lập phiếu. MongoDB không tự đảm bảo foreign key; backend phải kiểm tra tồn tại và quyền sở hữu.
+- Snapshot đơn là dữ liệu lịch sử, không đồng bộ ngược với dữ liệu hiện hành.
+- Một order có nhiều dòng; variant có một balance và nhiều movement/receipt/issue/reservation. Mỗi reservation gắn dòng đơn.
+- Reservation `ALLOCATED` sau thanh toán vẫn tính trong `reserved` đến khi xuất. Không trừ hàng thực tế lúc giữ; khi xuất mới giảm `onHand` và `reserved` đồng thời.
+
+## 5. Sơ đồ quan hệ Mermaid
+
+```mermaid
+erDiagram
+  CATEGORIES ||--o{ PRODUCTS : classifies
+  CATEGORIES o|--o{ CATEGORIES : parent_of
+  PRODUCTS ||--|{ VARIANTS : has
+  VARIANTS ||--|| INVENTORY_BALANCES : balance
+  VARIANTS ||--o{ INVENTORY_MOVEMENTS : changes
+  VARIANTS ||--o{ INVENTORY_RESERVATIONS : reserved_for
+  USERS ||--o{ INVENTORY_RECEIPTS : creates
+  USERS ||--o{ INVENTORY_ISSUES : creates
+  ORDERS o|--o| INVENTORY_ISSUES : fulfilled_by
+  ORDERS ||--|{ INVENTORY_RESERVATIONS : holds
+  USERS ||--o{ USER_ADDRESSES : saves
+  USERS ||--o| CARTS : owns
+  USERS ||--o{ ORDERS : places
+  SHIPPING_RATES ||--o{ ORDERS : rate_snapshot_source
+  ORDERS ||--o| PAYMENTS : payment_summary
+  PAYMENTS ||--o{ PAYMENT_EVENTS : has_verified_events
+  PAYMENTS ||--o| REFUND_CASES : reconciliation
+```
+
+Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường user tham chiếu; thao tác quản trị sản phẩm là quan hệ nghiệp vụ/quyền backend, chưa được lưu là `createdBy` trong schema này. `SHIPPING_RATES` nối logic theo `provinceCode`; order giữ snapshot phí. Dòng đơn, địa chỉ snapshot, dòng phiếu và lịch sử nhúng không phải node riêng.
+
+## 6. Index, validator và ràng buộc
+
+### 6.1 Index đề xuất
+
+| Collection | Index | Mục đích |
+|---|---|---|
+| `users` | unique `{email: 1}` | Email chuẩn hóa duy nhất. |
+| `categories` | unique `{slug: 1}`; `{parentId: 1, isActive: 1}` | URL và lọc danh mục. |
+| `products` | unique `{productCode: 1}`; `{categoryId: 1, businessStatus: 1}` | Mã và truy vấn catalog. |
+| `variants` | unique `{sku: 1}`; `{productId: 1, isActive: 1}` | SKU toàn hệ thống và danh sách variant. |
+| `inventoryBalances` | unique `{variantId: 1}` | Một balance mỗi variant. |
+| `inventoryReceipts` | unique `{receiptCode: 1}`; `{receivedAt: -1}` | Mã phiếu/lịch sử nhập. |
+| `inventoryIssues` | unique `{issueCode: 1}`; unique partial `{orderId: 1}` với filter `{orderId: {$type: "objectId"}}`; `{issuedAt: -1}` | Chống hai phiếu xuất cho một order theo thiết kế xuất toàn phần; phiếu độc lập phải bỏ trường `orderId`. |
+| `inventoryMovements` | unique `{operationKey: 1}`; `{variantId: 1, createdAt: -1}`; `{referenceType: 1, referenceId: 1}` | Idempotency và truy vết. |
+| `inventoryReservations` | unique `{orderId: 1, orderItemId: 1}`; `{status: 1, expiresAt: 1}`; `{variantId: 1, status: 1}` | Một reservation/dòng và tìm giữ hết hạn. |
+| `carts` | unique `{userId: 1}` | Một giỏ hoạt động/người dùng. |
+| `userAddresses` | `{userId: 1, isDefault: 1}`; partial unique `{userId: 1}` với filter `{isDefault: true}` | Liệt kê địa chỉ và tối đa một địa chỉ mặc định/người dùng; vẫn cần logic cập nhật nguyên tử. |
+| `shippingRates` | unique `{provinceCode: 1}` | Tra phí theo mã ổn định. |
+| `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử/hết hạn. |
+| `payments` | unique `{orderId: 1}`; `{status: 1, updatedAt: -1}` | Một aggregate payment/đơn và tìm payment cần xử lý. |
+| `paymentEvents` | unique `{provider: 1, providerTransactionId: 1}`; `{paymentId: 1, verifiedAt: -1}` | Khóa duy nhất giao dịch thực nhận là cặp provider + transaction ID; provider khác nhau có thể dùng cùng chuỗi ID. `eventKey` chỉ là biểu diễn ổn định để log/tra cứu. |
+| `refundCases` | unique `{paymentId: 1}`; `{status: 1, createdAt: 1}` | Một hồ sơ/payment và hàng đợi xử lý. |
+
+Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần lưu dấu kiểm toán và tiền có thể về muộn. Tác vụ nền xử lý hết hạn, không xóa document.
+
+### 6.2 Kiểm tra dữ liệu và tính nguyên tử
+
+Đề xuất `$jsonSchema` validator cho kiểu, trường bắt buộc, enum, mảng, số nguyên không âm; unique index cho tính duy nhất. JSON Schema không tự kiểm tra được quyền hay mọi quan hệ liên collection, cũng không thay transaction/cập nhật có điều kiện.
+
+- Giá và tiền VND là số nguyên, không âm; số lượng nhập/xuất/đơn phải dương. Giá 0 hợp lệ theo yêu cầu.
+- Chuẩn hóa SKU, mã đơn, mã phiếu, email, mã tỉnh/thành trước unique index.
+- `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
+- Order: backend tính subtotal từ dòng, `totalVnd = subtotalVnd + shippingFeeVnd`, `paymentExpiresAt = createdAt + 5 phút`; không tin dữ liệu giá/tổng từ client.
+- Xác nhận thanh toán kiểm tra lại trạng thái chờ và thời gian backend `< paymentExpiresAt`; tại/sau hạn đi nhánh hết hạn. Hủy, giải phóng giữ, xuất kho cập nhật có điều kiện và chỉ một lần.
+- Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservation, balance, payment khởi tạo và khóa idempotency. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai.
+- **Idempotency thanh toán [ĐỀ XUẤT]:** định danh duy nhất của giao dịch tiền thực nhận là cặp `(provider, providerTransactionId)`, đúng với unique index `{provider: 1, providerTransactionId: 1}` ở `paymentEvents`. `providerTransactionId` lấy từ giao dịch thực tế do MoMo hoặc nguồn sao kê cung cấp, không phải ID callback hay lần bấm xác nhận. Hai provider có thể dùng cùng chuỗi ID; một provider không thể ghi nhận cùng ID giao dịch hai lần. `eventKey` chỉ là biểu diễn xác định từ cặp này và loại sự kiện, không phải khóa duy nhất khác. Không tạo UUID mới theo mỗi callback/xác nhận. Với chuyển khoản không có mã giao dịch sao kê đáng tin cậy, không thể bảo đảm dedupe bằng khóa giả; để ở đối soát, không tuyên bố trường hợp này đã được giải quyết.
+- **Cập nhật nguyên tử thanh toán [ĐỀ XUẤT]:** trong một MongoDB transaction, (1) kiểm tra chưa có `paymentEvents` với cùng `(provider, providerTransactionId)`; (2) ghi sự kiện xác minh; (3) cập nhật `payments` với số tiền thực nhận/trạng thái; (4) đọc lại trạng thái và hạn của order, cập nhật order tương ứng (`CONFIRMED`/reservation `ALLOCATED` nếu xác minh hợp lệ trong hạn; `CANCELLED`/release nếu đã hết hạn); (5) nếu cần hủy thì chuyển các reservation `HELD` sang `RELEASED`, giảm `reserved`, ghi từng `inventoryMovement`; (6) nếu là tiền sau hủy/hết hạn thì tạo `refundCases` `PENDING_REVIEW` với khóa unique theo payment. Tất cả commit hoặc rollback cùng nhau. Unique index theo cặp provider + transaction ID xử lý cuộc đua; khi xung đột, đọc sự kiện đã ghi và trả kết quả idempotent, không áp dụng mutation lần nữa. Trạng thái chính xác cho tiền thiếu/thừa vẫn **[CHƯA ĐỦ]**, không tự suy diễn thành thanh toán đủ.
+- Callback thanh toán, hết hạn, giải phóng reservation, tạo phiếu xuất dùng operation key/reference ổn định, kiểm tra trạng thái và transaction. Callback lặp trả kết quả nhất quán, không thu/giữ/xuất thêm lần nữa.
+- Tiền xác minh sau khi đơn đã hủy: ghi tiền nhận và event; order vẫn `CANCELLED`; không giữ hàng lại; tạo duy nhất refund case `PENDING_REVIEW`. Chỉ đặt `REFUNDED` khi người có quyền xác nhận đã hoàn tiền thật.
+- Các điều kiện ở mức document cần validator/backend bảo đảm: nếu `refundCases.createdSource=USER` thì `createdBy` bắt buộc là user hợp lệ; nếu `SYSTEM` thì `createdBy` null/vắng mặt. Khi `status=REFUNDED`, bắt buộc `refundedAt` và `refundConfirmedBy` là người dùng được phân quyền xác nhận hoàn; callback hoặc tác vụ hệ thống chỉ được tạo/cập nhật hồ sơ chờ xử lý, không tự xác nhận hoàn.
+- Backend kiểm tra quyền CUSTOMER/STAFF/ADMIN trên mọi thao tác; ObjectId không phải cơ chế phân quyền.
+
+#### Callback đến sau hạn trước khi tác vụ nền chạy
+
+Nếu callback đã được xác minh tại hoặc sau `paymentExpiresAt`, nhưng order vẫn hiển thị `PENDING_PAYMENT` vì tác vụ nền chưa chạy, callback handler **không** xác nhận đơn. Trong cùng transaction xử lý event: ghi `paymentEvents` và tiền thực nhận; chuyển order `PENDING_PAYMENT → CANCELLED` với lý do `EXPIRED`; chuyển reservation `HELD → RELEASED` và giảm `reserved` đúng một lần bằng operation key `release:<orderId>:<orderItemId>`; payment phản ánh tiền đã thực nhận; tạo `refundCases` ở `PENDING_REVIEW` (có thể `createdSource=SYSTEM`, `createdBy=null` khi callback hệ thống tạo). Order không được khôi phục và không giữ hàng lại. Nếu order đã `CANCELLED` và reservation đã `RELEASED` trước callback, transaction chỉ ghi nhận tiền/event và tạo hồ sơ, không lặp cập nhật kho. Nếu tác vụ nền/callback cạnh tranh, chỉ một transaction thắng cập nhật có điều kiện; transaction retry đọc trạng thái hiện tại và không giải phóng lần hai. Tác vụ nền chạy sau thấy đơn đã hủy/reservation đã giải phóng thì không thêm biến động.
+
+## 7. Ví dụ document dữ liệu giả
+
+Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản thật.
+
+```javascript
+// variants
+{
+  _id: ObjectId("670000000000000000000101"),
+  productId: ObjectId("670000000000000000000100"),
+  sku: "DEMO-SOFA-MILANO-XAM",
+  attributes: { material: "Vải", color: "Xám" },
+  priceVnd: Long("8000000"),
+  isActive: true,
+  createdAt: ISODate("2026-10-13T09:00:00Z"),
+  updatedAt: ISODate("2026-10-13T09:00:00Z")
+}
+
+// inventoryBalances
+{
+  _id: ObjectId("670000000000000000000201"),
+  variantId: ObjectId("670000000000000000000101"),
+  onHand: Long("10"), reserved: Long("2"),
+  createdAt: ISODate("2026-10-13T09:00:00Z"),
+  updatedAt: ISODate("2026-10-13T09:02:00Z")
+}
+
+// orders: snapshot lịch sử tại lúc mua
+{
+  _id: ObjectId("670000000000000000000301"),
+  orderCode: "DEMO-20261013-0001",
+  customerId: ObjectId("670000000000000000000001"),
+  items: [{
+    _id: ObjectId("670000000000000000000311"),
+    variantId: ObjectId("670000000000000000000101"),
+    productName: "Sofa Milano (DEMO)", sku: "DEMO-SOFA-MILANO-XAM",
+    attributes: { material: "Vải", color: "Xám" },
+    unitPriceVnd: Long("8000000"), quantity: Long("2"), lineTotalVnd: Long("16000000")
+  }],
+  shippingAddress: {
+    recipientName: "Nguyễn Minh An (DEMO)", phone: "0900000000",
+    provinceCode: "DEMO-XX", provinceName: "Tỉnh mẫu (DEMO)",
+    district: "Quận mẫu", ward: "Phường mẫu", streetAddress: "123 Đường mẫu"
+  },
+  subtotalVnd: Long("16000000"),
+  shippingFeeVnd: Long("0"), // Chỉ minh họa; 0 phải là mức được cấu hình rõ.
+  shippingRateSnapshot: {
+    provinceCode: "DEMO-XX", provinceName: "Tỉnh mẫu (DEMO)",
+    feeVnd: Long("0"), rateUpdatedAt: ISODate("2026-10-13T08:00:00Z")
+  },
+  totalVnd: Long("16000000"), status: "PENDING_PAYMENT",
+  createdAt: ISODate("2026-10-13T09:00:00Z"),
+  paymentExpiresAt: ISODate("2026-10-13T09:05:00Z"),
+  idempotencyKey: "demo-checkout-req-0001",
+  statusHistory: [{ status: "PENDING_PAYMENT", at: ISODate("2026-10-13T09:00:00Z"), actorId: ObjectId("670000000000000000000001"), reason: null }],
+  updatedAt: ISODate("2026-10-13T09:00:00Z")
+}
+
+// Cùng order sau transaction lúc 09:08: callback xác minh sau hạn;
+// tác vụ nền chưa chạy nên callback đồng thời hủy đơn và giải phóng reservation.
+{
+  _id: ObjectId("670000000000000000000301"),
+  status: "CANCELLED",
+  cancelReason: "EXPIRED",
+  cancelledAt: ISODate("2026-10-13T09:08:00Z"),
+  statusHistory: [
+    { status: "PENDING_PAYMENT", at: ISODate("2026-10-13T09:00:00Z"), actorId: ObjectId("670000000000000000000001"), reason: null },
+    { status: "CANCELLED", at: ISODate("2026-10-13T09:08:00Z"), actorId: null, reason: "EXPIRED" }
+  ],
+  updatedAt: ISODate("2026-10-13T09:08:00Z")
+}
+
+// payments: callback MoMo xác minh tiền sau hạn; order ở trên vẫn CANCELLED
+{
+  _id: ObjectId("670000000000000000000401"),
+  orderId: ObjectId("670000000000000000000301"),
+  customerId: ObjectId("670000000000000000000001"),
+  method: "MOMO", status: "PAID",
+  provider: "MOMO", providerTransactionId: "DEMO-MOMO-TXN-0001",
+  amountDueVnd: Long("16000000"), receivedAmountVnd: Long("16000000"),
+  receivedAt: ISODate("2026-10-13T09:03:00Z"),
+  verifiedAt: ISODate("2026-10-13T09:08:00Z"),
+  verifiedBy: null,
+  attempts: [],
+  createdAt: ISODate("2026-10-13T09:00:00Z"), updatedAt: ISODate("2026-10-13T09:08:00Z")
+}
+
+// paymentEvents: transaction ID thật giả lập, khóa không đổi giữa các lần retry
+{
+  _id: ObjectId("670000000000000000000451"),
+  eventKey: "MOMO:DEMO-MOMO-TXN-0001:PAYMENT_RECEIVED",
+  paymentId: ObjectId("670000000000000000000401"),
+  orderId: ObjectId("670000000000000000000301"),
+  provider: "MOMO", providerTransactionId: "DEMO-MOMO-TXN-0001",
+  eventKind: "PAYMENT_RECEIVED", result: "VERIFIED_AFTER_EXPIRY",
+  receivedAmountVnd: Long("16000000"),
+  receivedAt: ISODate("2026-10-13T09:03:00Z"),
+  verifiedAt: ISODate("2026-10-13T09:08:00Z"),
+  verifiedBy: null,
+  source: "MOMO_CALLBACK", reference: "DEMO-MOMO-TXN-0001",
+  createdAt: ISODate("2026-10-13T09:08:00Z")
+}
+
+// refundCases: đang chờ đối soát, chưa khẳng định đã hoàn
+{
+  _id: ObjectId("670000000000000000000501"),
+  paymentId: ObjectId("670000000000000000000401"),
+  orderId: ObjectId("670000000000000000000301"),
+  status: "PENDING_REVIEW", amountReceivedVnd: Long("16000000"),
+  createdSource: "SYSTEM", createdBy: null,
+  amountRefundedVnd: Long("0"), reason: "PAYMENT_AFTER_EXPIRY",
+  resolvedBy: null,
+  receivedAt: ISODate("2026-10-13T09:03:00Z"),
+  verifiedAt: ISODate("2026-10-13T09:08:00Z"), refundedAt: null,
+  notes: "Dữ liệu minh họa; cần đối soát thủ công.",
+  createdAt: ISODate("2026-10-13T09:08:00Z"), updatedAt: ISODate("2026-10-13T09:08:00Z")
+}
+```
+
+## 8. Thông tin chưa đủ và giới hạn
+
+| Mục | Trạng thái |
+|---|---|
+| Mã địa bàn, khu vực phục vụ, mức phí thực tế | **[CHƯA ĐỦ]** Q-01; không mặc định miễn phí. |
+| Guest checkout, giỏ chưa đăng nhập và gộp giỏ | **[CHƯA ĐỦ]** Q-05; thiết kế giỏ hiện tại phục vụ tài khoản, không tự kết luận guest bị cấm. |
+| MoMo sandbox/production, callback, đổi phương thức và lần thử | **[CHƯA ĐỦ]** Q-03/Q-06; cần đối chiếu tài liệu nhà cung cấp khi tích hợp. |
+| Chuyển khoản thiếu/thừa/sai nội dung, trả lại sau lần thất bại | **[CHƯA ĐỦ]** Q-06; không tự xác nhận đủ tiền. |
+| Ai lập/xác nhận hoàn tiền; ai chỉnh bảng phí | **[CHƯA ĐỦ]** Q-04 và phân quyền; không mặc định mọi STAFF có quyền. |
+| Hoàn một phần, giao thất bại/trả hàng, hủy đơn đã trả tiền | **[CHƯA ĐỦ]** ngoài trường hợp tiền về muộn đã chốt. |
+| Giá vốn, nhiều kho, chính sách xóa dữ liệu | Chưa nằm trong yêu cầu hiện tại; không mặc định triển khai. |
+
+### Tóm tắt để trình bày đồ án
+
+Thiết kế tách dữ liệu hiện hành (catalog, tồn, bảng phí) khỏi dữ liệu lịch sử được chụp vào đơn. `onHand` và `reserved` tách hàng thực tế khỏi hàng đang dành; hủy chỉ giải phóng phần giữ, xuất mới giảm tồn thực tế. Thanh toán/hoàn tiền ở collection riêng cho phép biểu diễn đơn hủy nhưng tiền đã nhận và đang chờ hoàn thủ công. Unique index, trạng thái chuyển có điều kiện và transaction phối hợp chống xử lý lặp. Đây là tài liệu thiết kế; chưa có models, database hay kiểm thử MongoDB.
