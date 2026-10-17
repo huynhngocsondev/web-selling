@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Tạo tính năng xác thực và phân quyền kế tiếp feature nền tảng đã Converged: khách đăng ký/đăng nhập; người dùng đăng xuất và xem tài khoản hiện tại; tự đăng ký chỉ nhận CUSTOMER; phân biệt CUSTOMER, STAFF, ADMIN; backend xác thực/quyền và frontend hiển thị theo quyền; chống tự nâng quyền qua dữ liệu gửi; lưu mật khẩu dạng hash, không trả/log mật khẩu; có giao diện đăng ký, đăng nhập và lỗi rõ ràng. Đặc tả phải đối chiếu R-xx, làm rõ khởi tạo ADMIN/cấp STAFF, xác minh email/khôi phục mật khẩu, tài khoản vô hiệu hóa/phiên hết hạn, và giữ nguyên D-01 đến D-04."
+**Input**: User description: "Tạo tính năng xác thực và phân quyền kế tiếp feature nền tảng đã Converged: khách đăng ký/đăng nhập; người dùng đăng xuất và xem tài khoản hiện tại; tự đăng ký chỉ nhận CUSTOMER; phân biệt CUSTOMER, STAFF, ADMIN; backend xác thực/quyền và frontend hiển thị theo quyền; chống tự nâng quyền qua dữ liệu gửi; lưu mật khẩu dạng hash, không trả/log mật khẩu. ADMIN cấp STAFF và quản lý trạng thái CUSTOMER/STAFF. UI tiếng Việt theo phong cách cửa hàng nội thất hiện đại, responsive và accessible. Session hết hạn tuyệt đối sau 8 giờ, không gia hạn theo hoạt động; tài khoản disabled bị từ chối ở request bảo vệ kế tiếp. Không email tự động, email verification, password change/forgot/reset; giữ nguyên D-01 đến D-04."
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -30,18 +30,19 @@ Khách truy cập trang đăng ký, tạo tài khoản bằng email và mật kh
 
 ### User Story 2 - Xem tài khoản hiện tại và kết thúc phiên (Priority: P1)
 
-Người dùng đã xác thực có thể xem thông tin tài khoản của chính mình và đăng xuất. Nếu tài khoản bị vô hiệu hóa hoặc phiên hết hạn, các thao tác được bảo vệ không tiếp tục được cho phép.
+Người dùng đã xác thực có thể xem thông tin tài khoản của chính mình và đăng xuất. Session có hạn tuyệt đối 8 giờ tính từ lúc đăng nhập, không được gia hạn bởi hoạt động. ADMIN có thể vô hiệu hóa/kích hoạt CUSTOMER và STAFF; user disabled mất quyền ở request bảo vệ tiếp theo. Kích hoạt lại không khôi phục session cũ.
 
 **Why this priority**: Giao diện và các tính năng sau cần biết danh tính hiện tại; kết thúc phiên và trạng thái tài khoản phải có hiệu lực ở backend.
 
-**Independent Test**: Đăng nhập, tải thông tin tài khoản, đăng xuất rồi gọi lại thao tác cần xác thực; lặp lại với tài khoản bị vô hiệu hóa và phiên hết hạn.
+**Independent Test**: Đăng nhập, tải thông tin tài khoản, đăng xuất rồi gọi lại thao tác cần xác thực; ADMIN đổi trạng thái CUSTOMER/STAFF; kiểm thử request kế tiếp, session tuyệt đối 8 giờ và đăng nhập lại sau khi account được kích hoạt.
 
 **Acceptance Scenarios**:
 
 1. **Given** phiên còn hiệu lực, **When** người dùng xem tài khoản hiện tại, **Then** chỉ nhận thông tin công khai của chính tài khoản đó, gồm role, không gồm mật khẩu hoặc hash.
 2. **Given** phiên còn hiệu lực, **When** người dùng đăng xuất, **Then** phiên bị kết thúc và yêu cầu tiếp theo cần xác thực bị từ chối.
-3. **Given** tài khoản đang có phiên nhưng bị ADMIN vô hiệu hóa, **When** tài khoản gửi yêu cầu tiếp theo cần xác thực, **Then** backend từ chối quyền truy cập ngay ở yêu cầu đó và yêu cầu đăng nhập lại sau khi được kích hoạt.
-4. **Given** phiên đã hết hạn, **When** người dùng truy cập chức năng cần xác thực, **Then** backend từ chối yêu cầu và giao diện yêu cầu đăng nhập lại; không âm thầm gia hạn phiên.
+3. **Given** ADMIN đổi CUSTOMER/STAFF từ active sang disabled, **When** account đó gửi request bảo vệ kế tiếp, **Then** backend từ chối ngay, hủy hiệu lực các session đã cấp và UI yêu cầu đăng nhập lại.
+4. **Given** ADMIN kích hoạt lại CUSTOMER/STAFF, **When** người dùng thử dùng cookie trước đó, **Then** cookie cũ vẫn bị từ chối và người dùng phải đăng nhập mới.
+5. **Given** session được tạo lúc đăng nhập, **When** thời điểm hiện tại đạt 8 giờ từ lúc tạo dù có hoạt động liên tục, **Then** backend từ chối request bảo vệ và UI yêu cầu đăng nhập lại; hoạt động không gia hạn deadline.
 
 ---
 
@@ -51,7 +52,7 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 
 **Why this priority**: Ngăn khách tự cấp quyền quản trị và tạo nền tảng cho các quyền nghiệp vụ đã được xác nhận trong R-01.
 
-**Independent Test**: Bootstrap ADMIN đầu tiên, thử bootstrap lần hai, dùng ADMIN tạo STAFF, rồi gọi chức năng cấp STAFF khi chưa đăng nhập, bằng CUSTOMER và bằng ADMIN; thử gửi role giả mạo lúc đăng ký.
+**Independent Test**: Bootstrap ADMIN đầu tiên, thử bootstrap lần hai và hai bootstrap đồng thời; đăng nhập ADMIN tạo STAFF và quản lý trạng thái CUSTOMER/STAFF; thử các thao tác với CUSTOMER/STAFF, thử target ADMIN, đồng thời giả mạo role khi đăng ký.
 
 **Acceptance Scenarios**:
 
@@ -61,7 +62,9 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 4. **Given** chưa đăng nhập hoặc đang đăng nhập bằng CUSTOMER/STAFF, **When** người dùng thử cấp tài khoản STAFF, **Then** backend từ chối do thiếu xác thực hoặc không đủ quyền.
 5. **Given** khách gửi `role=ADMIN` hoặc `role=STAFF` trong dữ liệu đăng ký, **When** backend xử lý đăng ký công khai, **Then** role gửi lên không được dùng để cấp quyền và tài khoản vẫn là CUSTOMER.
 6. **Given** người dùng có role khác nhau, **When** giao diện tải trạng thái tài khoản, **Then** chỉ hiển thị điều hướng/thao tác phù hợp; việc ẩn giao diện không thay thế kiểm tra quyền backend.
-
+7. **Given** ADMIN xem khu vực quản lý tài khoản, **When** danh sách CUSTOMER/STAFF hiển thị, **Then** ADMIN có thể vô hiệu hóa hoặc kích hoạt các account này; account ADMIN không có thao tác đổi trạng thái và API cũng từ chối target ADMIN.
+8. **Given** người dùng mở đăng nhập/đăng ký hoặc ADMIN mở quản lý account ở desktop 1280px và mobile 360px, **When** hoàn tất các thao tác, **Then** form/mobile layout không tràn ngang, label/keyboard/focus hoạt động và ảnh không cản trở hoàn tất form.
+9. **Given** form đang gửi, thành công, field sai, lỗi kết nối, session hết hạn hoặc thiếu quyền, **When** trạng thái tương ứng xảy ra, **Then** UI thông báo đúng bằng tiếng Việt, không giả thành công, không giữ control/dữ liệu đã mất quyền và không hiện action chưa hoạt động.
 ---
 
 ### Edge Cases
@@ -71,9 +74,12 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - Thiếu, sai định dạng hoặc sai thông tin đăng nhập không tạo phiên; thông báo đăng nhập không tiết lộ email có tồn tại.
 - Dữ liệu gửi lên có role lạ, role cao hơn, hoặc cố đổi role của tài khoản hiện tại không làm thay đổi role do backend quản lý.
 - Tài khoản bị vô hiệu hóa trong lúc còn phiên phải mất quyền ở yêu cầu được bảo vệ kế tiếp.
-- Phiên hết hạn giữa lúc người dùng đang ở giao diện phải được nhận biết; thao tác tiếp theo cần đăng nhập bị từ chối và giao diện đưa người dùng về trạng thái cần đăng nhập.
+- Sau khi CUSTOMER/STAFF được kích hoạt lại, session trước khi bị disable không sống lại; cần đăng nhập mới.
+- Session hết hạn tuyệt đối đúng 8 giờ kể từ đăng nhập, kể cả khi request liên tục; store cleanup trễ không làm session còn quyền.
+- Session hết hạn giữa lúc người dùng đang ở giao diện phải được nhận biết; thao tác tiếp theo bị từ chối và UI yêu cầu đăng nhập.
 - Mật khẩu hoặc hash không xuất hiện trong response, thông báo lỗi hay log ứng dụng, kể cả khi đăng ký/đăng nhập thất bại.
-- Không cấu hình gửi email trong feature này: xác minh email và quên/đặt lại mật khẩu nằm ngoài phạm vi.
+- ADMIN chỉ thay đổi trạng thái CUSTOMER/STAFF; request sửa role hoặc target ADMIN bị từ chối.
+- Không cấu hình gửi email trong feature này: xác minh email, đổi mật khẩu, quên mật khẩu và đặt lại mật khẩu nằm ngoài phạm vi.
 
 ## Requirements *(mandatory)*
 
@@ -86,24 +92,28 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - **FR-005**: Đăng ký công khai MUST luôn gán role CUSTOMER; backend MUST bỏ qua hoặc từ chối role do client gửi và MUST NOT cho phép người dùng tự thay đổi role bằng dữ liệu request. *(US3/AC5)*
 - **FR-006**: Hệ thống MUST phân biệt ba role CUSTOMER, STAFF và ADMIN theo R-01. Ranh giới quyền ở các nghiệp vụ sản phẩm, kho, đơn hàng, thanh toán và thống kê được xác định trong feature nghiệp vụ tương ứng; feature này không được ngụ ý đã triển khai các nghiệp vụ đó. *(US3/AC6)*
 - **FR-007**: Backend MUST xác thực danh tính và kiểm tra role/quyền trước khi thực hiện mọi thao tác được bảo vệ; yêu cầu chưa đăng nhập và yêu cầu không đủ quyền MUST bị từ chối. *(US3/AC4, US3/AC6)*
-- **FR-008**: Giao diện MUST cung cấp luồng đăng ký, đăng nhập, thông tin tài khoản hiện tại, đăng xuất và thông báo lỗi dễ hiểu; giao diện MUST hiển thị điều hướng/thao tác theo role nhưng không được coi giao diện là ranh giới bảo mật. *(US1, US2, US3/AC6)*
+- **FR-008**: Giao diện MUST bằng tiếng Việt, cung cấp luồng đăng ký, đăng nhập, thông tin tài khoản hiện tại, đăng xuất và trạng thái đang gửi/thành công/lỗi field/lỗi kết nối/session hết hạn/không đủ quyền; MUST hiển thị điều hướng/thao tác theo role nhưng không được coi UI là ranh giới bảo mật. UI MUST hoạt động ở desktop và mobile, có nhãn input rõ, keyboard support, visible focus, đủ tương phản và không tràn ngang. *(US1, US2, US3/AC6–AC9)*
 - **FR-009**: Mật khẩu MUST được lưu dưới dạng hash một chiều phù hợp; mật khẩu rõ và hash MUST NOT xuất hiện trong response API, thông báo lỗi hoặc log ứng dụng. *(US1, US2, US3/AC3)*
-- **FR-010**: Quy trình bootstrap MUST chỉ tạo ADMIN đầu tiên khi chưa tồn tại ADMIN và MUST không cho phép bootstrap lần nữa sau khi đã có ADMIN. Sau đó chỉ ADMIN được cấp tài khoản STAFF; đăng ký công khai không tạo STAFF hoặc ADMIN. *(US3/AC1–AC5)*
-- **FR-011**: Tài khoản bị vô hiệu hóa MUST bị từ chối đăng nhập và mất quyền sử dụng phiên đang có ở yêu cầu được bảo vệ kế tiếp. Khi phiên hết hạn, hệ thống MUST yêu cầu người dùng đăng nhập lại, không tự gia hạn âm thầm. *(US2/AC3–AC4)*
-- **FR-012**: Trong feature này, đăng ký có hiệu lực ngay mà không yêu cầu xác minh email; chức năng quên/đặt lại mật khẩu và gửi email MUST nằm ngoài phạm vi. *(US1, Edge Cases)*
-- **FR-013**: Feature MUST giữ nguyên D-01 đến D-04 và MUST NOT triển khai nghiệp vụ bán hàng ngoài phạm vi xác thực, cấp role và truy cập tài khoản được mô tả ở đây.
+- **FR-010**: Quy trình bootstrap MUST chỉ tạo ADMIN đầu tiên khi chưa tồn tại ADMIN và MUST không cho phép bootstrap lần nữa sau khi đã có ADMIN. Sau đó chỉ ADMIN được cấp tài khoản STAFF bằng mật khẩu ban đầu do ADMIN nhập và chuyển riêng ngoài ứng dụng; mật khẩu không được gửi lại trong response/log. Đăng ký công khai không tạo STAFF hoặc ADMIN. *(US3/AC1–AC5)*
+- **FR-011**: Tài khoản CUSTOMER/STAFF bị vô hiệu hóa MUST bị từ chối ở request được bảo vệ kế tiếp; ADMIN MUST có thể vô hiệu hóa/kích hoạt CUSTOMER và STAFF nhưng MUST NOT đổi trạng thái tài khoản ADMIN. Kích hoạt lại không khôi phục session cũ. *(US2/AC3–AC4, US3/AC7)*
+- **FR-012**: Session MUST hết hạn tuyệt đối sau 8 giờ từ lúc đăng nhập; request activity MUST NOT gia hạn thời hạn. Khi hết hạn, người dùng MUST đăng nhập lại. *(US2/AC5)*
+- **FR-013**: Trong feature này, đăng ký có hiệu lực ngay mà không yêu cầu xác minh email; không có email tự động, đổi mật khẩu, quên mật khẩu hoặc đặt lại mật khẩu. *(US1, Edge Cases)*
+- **FR-014**: ADMIN MUST có thể xem và đổi trạng thái active của CUSTOMER/STAFF qua UI/API; backend MUST từ chối thao tác của role khác và MUST từ chối mọi yêu cầu đổi trạng thái target account ADMIN. Body client không được đổi role. *(US3/AC7, Edge Cases)*
+- **FR-015**: UI auth và quản lý account MUST dùng cùng design system tiếng Việt, hỗ trợ desktop/mobile, loading/success/field errors/network errors/expired session/forbidden states; MUST NOT hiển thị nút không có chức năng. Social login và các luồng đổi/quên/reset mật khẩu MUST NOT xuất hiện. *(US1–US3, US3/AC8–AC9, SC-006–SC-007)*
+- **FR-016**: ADMIN nhập initial password khi tạo STAFF; UI/API không gửi email và không cung cấp chức năng đổi/quên/đặt lại password trong feature. ADMIN chuyển initial password cho nhân viên ngoài ứng dụng; mọi password/hash MUST NOT xuất hiện trong response/log. *(US3/AC3, Edge Cases)*
+- **FR-017**: Feature MUST giữ nguyên D-01 đến D-04 và MUST NOT triển khai nghiệp vụ bán hàng ngoài phạm vi xác thực, cấp role và quản lý active status của CUSTOMER/STAFF được mô tả ở đây.
 
 ### Liên kết yêu cầu nghiệp vụ R-xx
 
-**R-01 — Người dùng và phân quyền (liên quan trực tiếp):** feature này cung cấp đăng ký CUSTOMER, đăng nhập, danh tính/role và kiểm tra quyền backend. Chỉ quyền quản lý tài khoản STAFF được xác định thêm theo quyết định trực tiếp ở feature này. Quyền thao tác đơn hàng, kho, hoàn tiền và cấu hình của STAFF/ADMIN phải được kiểm tra trong feature nghiệp vụ tương ứng; không coi chúng là đã triển khai ở đây.
+**R-01 — Người dùng và phân quyền (liên quan trực tiếp):** feature này cung cấp đăng ký CUSTOMER, đăng nhập, danh tính/role và kiểm tra quyền backend. Quyền quản trị tài khoản được giới hạn cụ thể ở bootstrap ADMIN một lần, ADMIN tạo STAFF và ADMIN quản lý active status CUSTOMER/STAFF; không cho đổi trạng thái ADMIN. Quyền thao tác đơn hàng, kho, hoàn tiền và cấu hình của STAFF/ADMIN phải được kiểm tra trong feature nghiệp vụ tương ứng; không coi chúng là đã triển khai ở đây.
 
 **Liên kết prerequisite — không phải hoàn tất nghiệp vụ:** R-03 (thao tác kho của STAFF), R-05 (checkout của CUSTOMER), R-06 (xác nhận chuyển khoản của STAFF/ADMIN) và R-09 (yêu cầu hủy đơn của CUSTOMER) phụ thuộc vào danh tính/role được thiết lập ở feature này. Các chức năng kho, checkout, thanh toán và hủy đơn không thuộc phạm vi.
 
 ### Yêu cầu đã chốt và đề xuất thiết kế
 
-**Đã chốt theo chỉ dẫn trực tiếp của chủ dự án trong phiên này:** đăng ký tự do chỉ tạo CUSTOMER; bootstrap một lần tạo ADMIN đầu tiên và ADMIN cấp STAFF; không xác minh email hoặc quên/đặt lại mật khẩu trong feature; vô hiệu hóa tài khoản chặn ngay ở yêu cầu được bảo vệ kế tiếp; phiên hết hạn yêu cầu đăng nhập lại, không tự gia hạn. D-01 đến D-04 giữ nguyên.
+**Đã chốt theo chỉ dẫn trực tiếp của chủ dự án:** đăng ký tự do chỉ tạo CUSTOMER; bootstrap một lần tạo ADMIN đầu tiên và ADMIN cấp STAFF; ADMIN nhập mật khẩu ban đầu cho STAFF và chuyển riêng ngoài ứng dụng; không email tự động, xác minh email, đổi/quên/đặt lại mật khẩu; session hết hạn tuyệt đối 8 giờ từ login không gia hạn theo hoạt động; ADMIN vô hiệu hóa/kích hoạt CUSTOMER/STAFF nhưng không đổi trạng thái ADMIN; disabled mất quyền ở request bảo vệ kế tiếp; UI tiếng Việt sáng, gọn và responsive. Với feature này, chủ dự án chọn giữ illustration SVG hiện tại và rút yêu cầu ảnh chụp nội thất khỏi phạm vi; không có ảnh nào được thêm. D-01 đến D-04 giữ nguyên.
 
-**Đề xuất cần xem xét ở plan, không phải quyết định nghiệp vụ mới:** chuẩn hóa email trước khi kiểm tra trùng, so sánh email không phân biệt chữ hoa/thường theo đề xuất trong `docs/DATABASE.md`; dùng thông báo chung cho sai email/mật khẩu để giảm khả năng dò tài khoản; giới hạn tần suất thử đăng nhập; xác định thời lượng phiên và quy trình vận hành cụ thể cho bootstrap một lần. Không chốt thư viện, giao thức phiên hay cấu trúc endpoint trong spec.
+**Đề xuất kỹ thuật (không phải quyết định nghiệp vụ mới):** chuẩn hóa email trim/lowercase theo `docs/DATABASE.md`; generic login failure; giới hạn tần suất đăng nhập; cookie/session/CSRF design; bootstrap qua CLI. Cách an toàn chuyển mật khẩu ban đầu ngoài ứng dụng cần hướng dẫn vận hành, không phải email/tính năng trong-app.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -120,15 +130,18 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - **SC-002**: 100% lần gửi email trùng hoặc thông tin đăng nhập sai bị từ chối; không phát sinh tài khoản trùng hoặc phiên đăng nhập ngoài ý muốn.
 - **SC-003**: 100% yêu cầu truy cập trái quyền trong acceptance bị backend từ chối; không có trường hợp gửi role trong request làm tăng quyền.
 - **SC-004**: Số lần mật khẩu rõ hoặc hash xuất hiện trong response/log của các luồng đăng ký, đăng nhập, tài khoản hiện tại và cấp STAFF là 0.
-- **SC-005**: 100% yêu cầu được bảo vệ từ tài khoản vô hiệu hóa hoặc phiên hết hạn bị yêu cầu xác thực lại; giao diện chỉ hiển thị trạng thái đăng nhập và thao tác phù hợp role.
+- **SC-005**: 100% session bị từ chối đúng tại mốc absolute 8 giờ từ login dù có request liên tục; account CUSTOMER/STAFF vừa bị vô hiệu hóa bị từ chối ở request được bảo vệ kế tiếp; kích hoạt lại không làm session cũ hợp lệ.
+- **SC-006**: 100% acceptance UI chạy được ở desktop rộng từ 1280 px và mobile rộng 360 px trở lên, không tràn ngang; mọi form có nhãn, trạng thái loading/thành công/lỗi và thao tác bàn phím/focus có thể quan sát.
+- **SC-007**: 100% action UI ADMIN (tạo STAFF, xem danh sách CUSTOMER/STAFF, đổi active status) chỉ xuất hiện cho ADMIN, và các request trực tiếp trái quyền đều bị backend từ chối độc lập với UI.
 
 ## Assumptions
 
 - Feature kế tiếp sử dụng nền tảng React/Express/MongoDB của `001-bootstrap-platform` và kết nối MongoDB local đã được kiểm chứng; đây là điều kiện sẵn có, không phải bằng chứng feature xác thực đã chạy.
-- `docs/DATABASE.md` mô tả `users`, email duy nhất, hash mật khẩu, ba role và trạng thái hoạt động như **đề xuất dữ liệu**; chi tiết schema/index phải được xác nhận trong plan khi triển khai.
-- Tài khoản ADMIN đầu tiên được tạo qua thao tác bootstrap một lần ngoài luồng đăng ký công khai; cách vận hành an toàn cụ thể sẽ được chốt trong plan.
+- `docs/DATABASE.md` mô tả `users`, email duy nhất, hash mật khẩu, ba role và trạng thái hoạt động như **đề xuất dữ liệu**; fields/index `authVersion` và session store được cụ thể hóa trong plan/data-model.
+- Tài khoản ADMIN đầu tiên được tạo qua bootstrap CLI một lần ngoài luồng đăng ký công khai; password được nhập tương tác, không hard-code.
 - Người dùng bị vô hiệu hóa không thể đăng nhập; phiên hiện hữu bị từ chối ở request được bảo vệ kế tiếp. Phiên hết hạn yêu cầu đăng nhập lại.
-- Thời lượng phiên cụ thể là quyết định kỹ thuật ở plan; hành vi khi hết hạn đã được chốt là không âm thầm gia hạn.
-- Không có dịch vụ gửi email trong feature; xác minh email và khôi phục mật khẩu không nằm trong phạm vi.
-- Giao diện chỉ cần trình bày các chức năng xác thực/tài khoản và cấp STAFF có trong feature; UI cho nghiệp vụ sau sẽ được đặc tả cùng các feature đó.
+- Session có absolute expiry 8 giờ từ login; request activity không gia hạn.
+- Không có email service trong feature; email verification, password change, forgot/reset password không nằm trong phạm vi.
+- Admin status management chỉ áp dụng CUSTOMER/STAFF; admin/initial-admin status không thể đổi qua feature này.
+- Giao diện auth/account management được đặc tả trong `docs/UI_GUIDELINES.md`; UI cho nghiệp vụ sau được đặc tả cùng feature tương ứng.
 - Không thay đổi D-01 đến D-04; không coi prerequisite R-xx là nghiệp vụ đã hoàn tất.

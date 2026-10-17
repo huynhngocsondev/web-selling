@@ -1,10 +1,14 @@
-# Bộ tài liệu cho OpenCode xây website bán nội thất
+# Website bán nội thất — mã nguồn và tài liệu dự án
 
 Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc cho OpenCode dùng mô hình GPT. Mục tiêu là xây website từng tính năng, có căn cứ kiểm tra và có lời giải thích để người làm đồ án hiểu mã nguồn.
 
 Đã tích hợp các quyết định: hạn 5 phút cho cả MoMo và chuyển khoản; đơn hết hạn vẫn hủy nếu xác minh nhận tiền muộn và phải đối soát/hoàn thủ công; khách chỉ hủy khi chưa thanh toán; phí giao hàng theo tỉnh/thành.
 
-Đã có nền tảng client/server cục bộ trong feature `001-bootstrap-platform`. Các module nghiệp vụ bán hàng và cấu hình thanh toán thực tế chưa được triển khai.
+Nền tảng client/server được triển khai trong feature `001-bootstrap-platform`. Feature `002-auth-access` bổ sung đăng ký CUSTOMER, đăng nhập, session 8 giờ, logout, bootstrap ADMIN một lần, cấp STAFF và quản lý trạng thái CUSTOMER/STAFF. Các module sản phẩm/đơn hàng/kho/thanh toán thực tế chưa được triển khai.
+
+Quyết định D-01 đến D-04 vẫn giữ nguyên; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
+
+Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và font Be Vietnam Pro self-hosted. Design tokens và responsive/accessibility constraints nằm trong `docs/UI_GUIDELINES.md`.
 
 ## Các tệp
 
@@ -18,6 +22,8 @@ Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc ch
 | docs/ACCEPTANCE.md | 35 tình huống để kiểm tra khi triển khai. |
 | docs/STATUS.md | Tiến độ thực tế và các quyết định còn mở. |
 | docs/START_PROMPT.md | Nội dung gửi cho OpenCode để bắt đầu. |
+| docs/UI_GUIDELINES.md | Hướng dẫn giao diện tiếng Việt, responsive và accessibility. |
+| specs/002-auth-access/quickstart.md | Cấu hình và kiểm chứng luồng xác thực. |
 
 ## Cách bắt đầu với dự án mới
 
@@ -102,7 +108,7 @@ Copy-Item client/.env.example client/.env
 Copy-Item server/.env.example server/.env
 ~~~
 
-Trong `client/.env`, giữ `VITE_API_BASE_URL=http://localhost:3000`. Trong `server/.env`, `PORT` mặc định là `3000`, `CLIENT_ORIGIN` là `http://localhost:5173`; `MONGODB_URI` có thể để trống để kiểm tra API mà chưa có MongoDB. Chỉ cấu hình URI MongoDB trong `server/.env`, không đưa credentials thật vào repo.
+Trong `client/.env`, giữ `VITE_API_BASE_URL=http://localhost:3000`. Trong `server/.env`, đặt `CLIENT_ORIGIN=http://localhost:5173` và `MONGODB_URI` tới MongoDB local. Chạy `npm run setup:auth --workspace=server` để sinh hai session secret độc lập (`SESSION_SECRET` và `SESSION_STORE_ENCRYPTION_KEY`) và lưu trực tiếp vào `server/.env` mà không in giá trị; tệp `.env` không được commit. Khi hai session secret thiếu hoặc trùng, auth routes trả `503 AUTH_CONFIGURATION_REQUIRED` cùng hướng dẫn cấu hình; trạng thái MongoDB vẫn được báo riêng.
 
 Mở hai cửa sổ PowerShell tại repo:
 
@@ -126,7 +132,30 @@ Invoke-RestMethod http://localhost:3000/api/demo
 Invoke-RestMethod http://localhost:3000/api/health/database
 ~~~
 
-`/api/health` kiểm tra API và không phụ thuộc database. `/api/health/database` chỉ báo `connected` sau khi kết nối và ping MongoDB thật; lỗi database trả HTTP 503 cùng trạng thái tương ứng.
+`/api/health` kiểm tra API và không phụ thuộc database. `/api/health/database` chỉ báo `connected` sau khi kết nối và ping MongoDB thật; lỗi database trả HTTP 503 cùng trạng thái tương ứng. Auth routes chỉ sẵn sàng sau khi MongoDB, indexes và session store khởi tạo thành công.
+
+### Kiểm tra xác thực
+
+Test server unit/integration và client, typecheck, build:
+
+~~~powershell
+npm test
+npm run typecheck
+npm run build
+npm audit
+~~~
+
+Integration tests dùng MongoDB local thật trong database có tên kết thúc `_test`; helper tạo database riêng cho từng process và cleanup helper từ chối xóa database khác. Có thể chỉ định `MONGODB_TEST_URI` có database `_test`; không trỏ URI test vào database phát triển hoặc production.
+
+Bootstrap ADMIN đầu tiên chạy trong terminal tương tác (TTY), nhập email/tên rồi nhập mật khẩu ẩn:
+
+~~~powershell
+npm run bootstrap:admin --workspace=server
+~~~
+
+Chỉ chạy một lần: unique partial index bảo vệ bootstrap đồng thời; chạy lại không đổi account hoặc mật khẩu. ADMIN tạo STAFF trên giao diện; mật khẩu khởi tạo phải được chuyển cho nhân viên qua kênh riêng ngoài ứng dụng. Không có email invite, đổi mật khẩu hoặc reset password.
+
+Với walkthrough trình duyệt, khởi chạy Chrome với remote debugging (`--remote-debugging-port=9222`) rồi chạy `node server/test/browser/auth-flow-smoke.mjs`. Bài kiểm tra ADMIN dùng fixture test-only `server/test/browser/seed-admin-fixture.mjs` và `server/test/browser/admin-access-smoke.mjs`; đặt `AUTH_TEST_DATABASE` theo mẫu `webselling_auth_*_test`, nhập fixture credentials qua biến môi trường trong PowerShell và không dùng credential thật. Chi tiết các bước nằm trong [auth quickstart](specs/002-auth-access/quickstart.md).
 
 Các tình huống không có database:
 

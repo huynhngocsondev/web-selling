@@ -19,6 +19,7 @@ Cập nhật ngày 13 tháng 10 năm 2026. Đây là thiết kế dữ liệu đ
 | Collection | Mục đích |
 |---|---|
 | `users` | Tài khoản và ba vai trò CUSTOMER, STAFF, ADMIN. |
+| `sessions` | **[ĐỀ XUẤT cho feature 002]** Server-side sessions do store quản lý; không lưu session token ở browser storage hoặc lưu mật khẩu trong session. |
 | `categories` | Danh mục sản phẩm, có thể có cha-con. |
 | `products` | Thông tin mẫu nội thất và trạng thái kinh doanh. |
 | `variants` | Biến thể có SKU duy nhất, giá và trạng thái riêng. |
@@ -48,12 +49,29 @@ Không tạo collection riêng cho dòng đơn, dòng phiếu, địa chỉ snap
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
 | `email` | String | Có / — | Chuẩn hóa chữ thường; duy nhất. |
-| `passwordHash` | String | Có / — | Hash mật khẩu; không lưu mật khẩu rõ. |
+| `passwordHash` | String | Có / — | **[ĐỀ XUẤT cho feature 002]** Argon2id PHC hash với salt riêng/work parameters; không lưu mật khẩu rõ. Benchmark parameters trước khi chốt implementation. |
 | `displayName` | String | Có / — | Tên hiển thị. |
 | `phone` | String | Không / không có | Số điện thoại; tính duy nhất chưa chốt. |
 | `role` | String enum | Có / `CUSTOMER` | `CUSTOMER`, `STAFF`, `ADMIN`; backend kiểm tra quyền. |
 | `isActive` | Boolean | Có / `true` | Tài khoản có được sử dụng. |
+| `isInitialAdmin` | Boolean | **[ĐỀ XUẤT]** Có / `false` | Marker bất biến do bootstrap CLI đặt cho ADMIN đầu tiên; không xóa khi disable. Unique partial index chặn hai ADMIN đầu tiên đồng thời. |
+| `authVersion` | Integer | **[ĐỀ XUẤT cho feature 002]** Có / `0` | Counter nội bộ; tăng atomically mỗi lần CUSTOMER/STAFF đổi active status. Không trả API; session lưu version lúc login và phải khớp để được phép. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+
+Đăng ký công khai luôn gán `role=CUSTOMER` ở backend. `isInitialAdmin=true` chỉ được gán bởi one-time bootstrap; thao tác tạo STAFF của ADMIN đặt `role=STAFF` ở backend. Không nhận role làm nguồn authority từ client.
+
+Trong feature 002, khi ADMIN đổi active status của CUSTOMER/STAFF, backend cập nhật `isActive` và tăng `authVersion` trong cùng một atomic update. Mọi session giữ version lúc login; middleware so sánh version với account hiện tại để revoke session cũ ở request kế tiếp. Kích hoạt lại account không giảm version và không làm session cũ hợp lệ. ADMIN target không được thay đổi status qua thao tác này.
+
+**`sessions` — đề xuất store-managed collection cho feature `002-auth-access`**
+
+| Trường/store value | Kiểu | Ý nghĩa |
+|---|---|---|
+| `_id` | String | Store lookup key. Đề xuất hash-transform session ID trước khi lưu để không giữ raw cookie ID làm khóa DB. |
+| `session` | Object/serialized payload | Tối thiểu `userId`, `authVersion`, CSRF token, `absoluteExpiresAt` và cookie metadata; không có password/hash. Đề xuất mã hóa payload qua cryptoAdapter; key riêng `SESSION_STORE_ENCRYPTION_KEY` lấy từ server environment. |
+| `expires` | Date | Expiry do session store dùng cho garbage collection/TTL; có thể được store touch cập nhật và **không** phải nguồn quyết định quyền. |
+| `createdAt`, `updatedAt` | Date tùy chọn | Store timestamps nếu bật để hỗ trợ kiểm tra vận hành; không log session body/token. |
+
+Session store chỉ cho phép request khi `absoluteExpiresAt` chưa qua và user hiện tại còn `isActive=true`; middleware đọc user/role từ MongoDB. `connect-mongo` có thể refresh field `expires` khi tương tác; MongoDB TTL chạy nền và không xóa ngay tại deadline. Do đó app phải enforce absolute expiry độc lập, không silent-renew; TTL index chỉ dọn stale session document.
 
 **`categories`**
 
@@ -296,6 +314,7 @@ erDiagram
   VARIANTS ||--o{ INVENTORY_RESERVATIONS : reserved_for
   USERS ||--o{ INVENTORY_RECEIPTS : creates
   USERS ||--o{ INVENTORY_ISSUES : creates
+  USERS ||--o{ SESSIONS : authenticates
   ORDERS o|--o| INVENTORY_ISSUES : fulfilled_by
   ORDERS ||--|{ INVENTORY_RESERVATIONS : holds
   USERS ||--o{ USER_ADDRESSES : saves
@@ -315,7 +334,8 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 
 | Collection | Index | Mục đích |
 |---|---|---|
-| `users` | unique `{email: 1}` | Email chuẩn hóa duy nhất. |
+| `users` | unique `{email: 1}`; unique partial `{isInitialAdmin: 1}` với filter `{isInitialAdmin: true}`; `{role: 1, isActive: 1, createdAt: -1}` | Email canonical duy nhất; tối đa một account có marker ADMIN đầu tiên; hỗ trợ ADMIN lọc danh sách CUSTOMER/STAFF. Bootstrap concurrency được giải quyết bởi index, không bởi count-then-insert hoặc multi-document transaction. |
+| `sessions` | unique `{_id: 1}` (store key); TTL `{expires: 1}` | Một lookup key/phiên; TTL cleanup bất đồng bộ, không thay middleware kiểm tra session absolute expiry. Store có thể tự quản lý indexes; tránh tạo trùng key pattern. |
 | `categories` | unique `{slug: 1}`; `{parentId: 1, isActive: 1}` | URL và lọc danh mục. |
 | `products` | unique `{productCode: 1}`; `{categoryId: 1, businessStatus: 1}` | Mã và truy vấn catalog. |
 | `variants` | unique `{sku: 1}`; `{productId: 1, isActive: 1}` | SKU toàn hệ thống và danh sách variant. |
@@ -340,6 +360,7 @@ Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần l�
 
 - Giá và tiền VND là số nguyên, không âm; số lượng nhập/xuất/đơn phải dương. Giá 0 hợp lệ theo yêu cầu.
 - Chuẩn hóa SKU, mã đơn, mã phiếu, email, mã tỉnh/thành trước unique index.
+- Với feature 002, đổi `isActive` của CUSTOMER/STAFF và tăng `authVersion` trong cùng một atomic update. Session middleware so sánh version với user hiện tại; version mismatch làm session cũ mất hiệu lực, kể cả khi account sau đó được kích hoạt lại. ADMIN target không được đổi status qua operation này.
 - `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
 - Order: backend tính subtotal từ dòng, `totalVnd = subtotalVnd + shippingFeeVnd`, `paymentExpiresAt = createdAt + 5 phút`; không tin dữ liệu giá/tổng từ client.
 - Xác nhận thanh toán kiểm tra lại trạng thái chờ và thời gian backend `< paymentExpiresAt`; tại/sau hạn đi nhánh hết hạn. Hủy, giải phóng giữ, xuất kho cập nhật có điều kiện và chỉ một lần.

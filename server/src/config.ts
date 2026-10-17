@@ -15,6 +15,11 @@ export interface AppConfig {
   clientOrigin: string;
   nodeEnv: string;
   mongoUri?: string;
+  sessionSecret?: string;
+  sessionStoreEncryptionKey?: string;
+  sessionCookieSecure: boolean;
+  sessionCookieName: string;
+  sessionConfigurationReady: boolean;
   initialDatabaseState: InitialDatabaseState;
 }
 
@@ -42,11 +47,23 @@ function readClientOrigin(rawOrigin: string | undefined): string {
     ) {
       throw new Error('CLIENT_ORIGIN must contain only an HTTP(S) origin.');
     }
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
+    if (
+      parsed.protocol === 'http:' &&
+      !['localhost', '127.0.0.1', '::1'].includes(hostname)
+    ) {
+      throw new Error('CLIENT_ORIGIN may use HTTP only for localhost development.');
+    }
   } catch {
     throw new Error('CLIENT_ORIGIN must contain only an HTTP(S) origin.');
   }
 
   return origin;
+}
+
+function readSessionSecret(rawSecret: string | undefined): string | undefined {
+  const secret = rawSecret?.trim();
+  return secret && Buffer.byteLength(secret, 'utf8') >= 32 ? secret : undefined;
 }
 
 function readMongoUri(rawUri: string | undefined): Pick<AppConfig, 'mongoUri' | 'initialDatabaseState'> {
@@ -71,10 +88,23 @@ function readMongoUri(rawUri: string | undefined): Pick<AppConfig, 'mongoUri' | 
 }
 
 const databaseConfig = readMongoUri(process.env.MONGODB_URI);
+const clientOrigin = readClientOrigin(process.env.CLIENT_ORIGIN);
+const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
+const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
+const sessionCookieSecure = new URL(clientOrigin).protocol === 'https:';
 
 export const config: AppConfig = {
   port: readPort(process.env.PORT),
-  clientOrigin: readClientOrigin(process.env.CLIENT_ORIGIN),
+  clientOrigin,
   nodeEnv: process.env.NODE_ENV?.trim() || 'development',
+  sessionSecret,
+  sessionStoreEncryptionKey,
+  sessionCookieSecure,
+  sessionCookieName: sessionCookieSecure ? '__Host-auth.sid' : 'auth.sid',
+  sessionConfigurationReady: Boolean(
+    sessionSecret &&
+    sessionStoreEncryptionKey &&
+    sessionSecret !== sessionStoreEncryptionKey,
+  ),
   ...databaseConfig,
 };

@@ -26,6 +26,7 @@ export interface DatabaseReadiness {
 
 let status: DatabaseStatus = config.initialDatabaseState;
 let initialConnectionStarted = false;
+let initialConnectionPromise: Promise<boolean> | undefined;
 
 mongoose.connection.on('connected', () => {
   status = 'connected';
@@ -47,24 +48,28 @@ mongoose.connection.on('error', () => {
   }
 });
 
-export function startDatabaseConnection(): void {
+export function startDatabaseConnection(): Promise<boolean> {
   if (initialConnectionStarted || !config.mongoUri) {
-    return;
+    return initialConnectionPromise ?? Promise.resolve(status === 'connected');
   }
 
   initialConnectionStarted = true;
   status = 'connecting';
 
-  void mongoose.connect(config.mongoUri).then(
+  initialConnectionPromise = mongoose.connect(config.mongoUri).then(
     () => {
       status = 'connected';
+      return true;
     },
     () => {
       // Mongoose rejects the initial connect promise. Do not expose its details,
       // which can contain server or URI information, in API responses.
       status = 'unavailable';
+      return false;
     },
   );
+
+  return initialConnectionPromise;
 }
 
 function unavailableResponse(
@@ -123,8 +128,19 @@ export async function checkDatabaseReadiness(): Promise<DatabaseReadiness> {
 }
 
 export async function closeDatabaseConnection(): Promise<void> {
-  await mongoose.disconnect();
-  status = config.initialDatabaseState === 'configuration_invalid'
-    ? 'configuration_invalid'
-    : 'unavailable';
+  try {
+    const databaseName = mongoose.connection.name;
+    if (
+      config.nodeEnv === 'test' &&
+      /^webselling_auth_[a-zA-Z0-9_-]+_test$/.test(databaseName) &&
+      mongoose.connection.readyState === 1
+    ) {
+      await mongoose.connection.dropDatabase().catch(() => undefined);
+    }
+  } finally {
+    await mongoose.disconnect();
+    status = config.initialDatabaseState === 'configuration_invalid'
+      ? 'configuration_invalid'
+      : 'unavailable';
+  }
 }

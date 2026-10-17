@@ -1,8 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { sessionMiddleware } from './auth/session.js';
 import { apiRouter } from './routes/index.js';
 
 export function createApp(clientOrigin: string) {
   const app = express();
+  app.disable('x-powered-by');
 
   app.use((request, response, next) => {
     const origin = request.get('origin');
@@ -10,8 +12,9 @@ export function createApp(clientOrigin: string) {
     if (origin === clientOrigin) {
       response.setHeader('Access-Control-Allow-Origin', clientOrigin);
       response.setHeader('Vary', 'Origin');
-      response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      response.setHeader('Access-Control-Allow-Credentials', 'true');
+      response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
     }
 
     if (request.method === 'OPTIONS') {
@@ -32,6 +35,7 @@ export function createApp(clientOrigin: string) {
     next();
   });
 
+  app.use(sessionMiddleware);
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', apiRouter);
 
@@ -46,11 +50,26 @@ export function createApp(clientOrigin: string) {
 
   app.use(
     (
-      _error: unknown,
-      _request: Request,
+      error: unknown,
+      request: Request,
       response: Response,
       _next: NextFunction,
     ) => {
+      const apiPath = request.path;
+      if (apiPath.startsWith('/api/auth/')) {
+        const parserError = typeof error === 'object' && error !== null &&
+          'type' in error && error.type === 'entity.parse.failed';
+        response.status(parserError ? 400 : 503).json({
+          error: {
+            code: parserError ? 'INVALID_INPUT' : 'AUTH_UNAVAILABLE',
+            message: parserError
+              ? 'Dữ liệu yêu cầu không hợp lệ.'
+              : 'Dịch vụ tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+          },
+        });
+        return;
+      }
+
       response.status(400).json({
         error: {
           code: 'REQUEST_INVALID',

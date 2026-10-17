@@ -1,0 +1,61 @@
+# UI Contract: Xác thực, tài khoản và phân quyền
+
+Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo [UI Guidelines](../../../docs/UI_GUIDELINES.md). UI chỉ phản ánh quyền do backend xác nhận, không phải ranh giới bảo mật.
+
+## Auth state và role
+
+| Trạng thái | Hiển thị |
+|---|---|
+| Đang tải `/api/auth/me` | Loading rõ ràng; không flash control được bảo vệ. |
+| Chưa đăng nhập (`401`) | Lối vào “Đăng nhập” và “Tạo tài khoản”; không hiện tài khoản/admin actions. |
+| CUSTOMER | Email/tên/role, “Đăng xuất”; không hiện form ADMIN. |
+| STAFF | Email/tên/role, “Đăng xuất”; không hiện quản lý account. |
+| ADMIN | Email/tên/role, “Đăng xuất”, tạo STAFF và quản lý trạng thái CUSTOMER/STAFF. Không có thao tác thay đổi ADMIN. |
+| Session hết hạn hoặc account bị vô hiệu hóa | Xóa user/CSRF state trong memory, hiển thị thông báo và yêu cầu đăng nhập lại. Session hết hạn tuyệt đối sau 8 giờ từ login, không kéo dài theo hoạt động. Sau khi account được bật lại, user phải đăng nhập mới. |
+| Lỗi mạng/5xx/429 | Nêu rõ không tải/gửi được và cách thử lại; không giả trạng thái thành công. |
+| Không đủ quyền (`403`) | Thông báo không có quyền; không hiện hoặc giữ dữ liệu bảo vệ. |
+
+Ứng dụng kiểm tra current account khi khởi động. Profile và CSRF token chỉ giữ trong React memory; session cookie do browser quản lý với HttpOnly. Mọi state-changing request gửi `credentials: 'include'` và CSRF header.
+
+## Trang đăng nhập và đăng ký
+
+- Dùng cùng typography, palette, input, button, error và focus tokens từ `docs/UI_GUIDELINES.md`.
+- Desktop rộng: vùng hình ảnh nội thất làm điểm nhấn và vùng form tách biệt; mobile: form đứng trước, không yêu cầu ảnh để hoàn tất luồng. Chi tiết split, palette, Be Vietnam Pro, type scale và spacing theo `docs/UI_GUIDELINES.md`.
+- Giao diện, label, validation, helper text, success/error đều bằng tiếng Việt. Không có social login, “Quên mật khẩu”, password change/reset hoặc nút không có chức năng.
+
+### Đăng ký
+
+- Trường: email, tên hiển thị, mật khẩu và xác nhận mật khẩu (xác nhận phía client chỉ hỗ trợ UX; backend vẫn validate).
+- Khi submit: hiện đang gửi, ngăn double-submit; khi hoàn tất báo tạo tài khoản và đưa đến đăng nhập. Đăng ký không tự đăng nhập và không yêu cầu xác minh email.
+- Lỗi field gắn cạnh field; email trùng nêu rõ “Email này đã được đăng ký.”; lỗi kết nối nêu cách thử lại.
+- Không có role selector. Request bị sửa thủ công vẫn không nâng role.
+
+### Đăng nhập
+
+- Trường: email và mật khẩu; submit có loading, ngăn double-submit và hiển thị lỗi rõ.
+- Email sai, mật khẩu sai hoặc tài khoản disabled dùng thông báo chung; rate-limit có thời gian chờ an toàn, không tiết lộ account tồn tại.
+- Login thành công lưu user DTO và CSRF token trong memory; không render hoặc lưu mật khẩu/hash/session ID trong browser storage.
+- Tại mốc 8 giờ từ login, mọi activity vẫn dẫn đến trạng thái hết phiên; UI yêu cầu login mới thay vì silent renewal.
+
+## Tài khoản hiện tại và đăng xuất
+
+- Hiển thị email, tên và role server trả về; không hiển thị mật khẩu/hash/session data.
+- Đăng xuất là action có CSRF token; sau success clear memory auth state, chuyển về signed-out UI và xóa cookie phía server.
+- Khi current-account hoặc protected action trả 401, clear controls ngay; message: “Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.” Không replay tự động hành động thất bại.
+
+## ADMIN: STAFF và trạng thái CUSTOMER/STAFF
+
+- Chỉ hiện cho ADMIN đã xác nhận bởi `/api/auth/me`; backend vẫn bắt buộc kiểm tra ADMIN.
+- Form tạo STAFF gồm email, tên và mật khẩu ban đầu; loading, field validation, email-trùng error, network error và success status đầy đủ. UI không echo mật khẩu sau submit. ADMIN chuyển mật khẩu ngoài ứng dụng theo chính sách vận hành đã chốt; không gửi email.
+- Bảng account chỉ liệt kê CUSTOMER/STAFF; mỗi dòng hiển thị email, tên, role, trạng thái active. Filter theo role/status và empty/loading/error states có thể thao tác bằng keyboard.
+- UI gọi `GET /api/auth/admin/accounts` và `PATCH /api/auth/admin/accounts/:id/status`; action “Vô hiệu hóa”/“Kích hoạt” chỉ tác động CUSTOMER/STAFF. Confirm target trước thay đổi, cập nhật dòng sau response thành công; khi lỗi giữ trạng thái cũ và báo lỗi.
+- UI không hiển thị ADMIN và API từ chối mọi ADMIN target. Sau khi toggle, `authVersion` đổi; session cũ mất hiệu lực ở request được bảo vệ kế tiếp. Kích hoạt lại không làm session cũ hồi sinh.
+
+## Accessibility và responsive behavior
+
+- Input luôn có label programmatic rõ ràng; error liên kết với field; trạng thái submit dùng live region.
+- Toàn bộ flow dùng được bằng bàn phím; focus ring rõ trên input/button/filter/table action.
+- Text contrast tối thiểu WCAG AA cho nội dung thường; không dùng màu làm dấu hiệu duy nhất cho lỗi/trạng thái.
+- Layout hoạt động ở desktop 1280px và mobile từ 360px; chuyển sang một cột, không tràn ngang, ảnh chỉ trang trí và không đẩy form xuống dưới nội dung dài.
+- Tôn trọng `prefers-reduced-motion`; chuyển trạng thái không phụ thuộc animation.
+- `docs/UI_GUIDELINES.md` là nguồn token hình ảnh/màu/font/distance/control; không thêm thư viện UI mới chỉ để thực hiện design system.
