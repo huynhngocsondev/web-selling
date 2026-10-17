@@ -59,3 +59,12 @@ Không dùng một cuộc trò chuyện cũ hoặc một bản thiết kế do A
 ## Kết thúc tác vụ
 
 Cập nhật docs/STATUS.md: việc thực sự đã xong, quyết định mới, kiểm tra đã chạy, phần còn dở và bước kế tiếp. Nếu chưa chạy kiểm tra, ghi rõ chưa chạy.
+
+## Quy tắc frontend đã xác nhận
+
+- Với giao diện, đọc `.opencode/skills/frontend-design/SKILL.md` và `docs/UI_GUIDELINES.md` trước khi sửa; giữ bố cục, màu sắc, typography và accessibility theo các nguồn đó.
+- Dùng Tailwind CSS 4 cho utility layout; dùng shadcn primitives hiện có tại `client/src/components/ui/`, shared auth components tại `client/src/components/`, và Lucide React cho icon. Sửa component dùng chung ở nguồn gốc thay vì tạo bản sao theo trang.
+- `client/src/styles/tokens.css` là nguồn chuẩn cho semantic palette, font, radius và shadow. Utility mới phải trỏ về token; không nhân đôi hardcoded design values trong component/CSS.
+- Kiểm tra nơi sử dụng trước khi xóa CSS hoặc tạo abstraction. Ưu tiên utility Tailwind tại JSX; chỉ giữ CSS scoped cho quy tắc đặc thù cần pseudo-element, autofill, art hoặc breakpoint phức tạp. Xóa class/import không dùng cùng lần migration.
+- Giữ label, liên kết error với field, live status, keyboard/focus, responsive behavior và reduced-motion khi thay lớp trình bày; không đổi auth/API/business behavior nếu task chỉ yêu cầu UI.
+- Khi thay đổi hệ thống UI, cập nhật `docs/UI_GUIDELINES.md`, task/spec liên quan và `docs/STATUS.md` trong cùng tác vụ; phân biệt check trước/sau thay đổi và chỉ ghi browser accessibility check nếu thực sự đã chạy.

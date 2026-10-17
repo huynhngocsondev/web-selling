@@ -27,11 +27,14 @@
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
+- [x] Owner-confirmed session, STAFF provisioning and account-status policies are reflected
+- [x] Desktop/mobile UI behavior and accessibility outcomes are testable
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- Reviewed against the requirements-quality checklist. All items pass.
+- Reviewed against the requirements-quality checklist. All 18 items pass.
 - R-01 is linked directly; R-03, R-05, R-06 and R-09 are labeled prerequisite-only.
-- The three owner decisions affecting scope were confirmed in this session. Remaining implementation choices are labeled as proposals or deferred to plan.
+- Owner-confirmed decisions: first ADMIN bootstrap/STAFF creation, 8-hour absolute session, initial STAFF password handoff, no email/password change/recovery flows, and ADMIN status controls limited to CUSTOMER/STAFF.
+- Visual tokens are specified in `docs/UI_GUIDELINES.md`; implementation-specific proposals remain labeled in the plan/research documents.
 - D-01 through D-04 remain unchanged. This checklist records specification quality, not implementation completion.

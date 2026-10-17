@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "@fontsource/be-vietnam-pro/vietnamese-400.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-500.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-600.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-700.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --canvas: #f3f6f3;
+  --surface: #ffffff;
+  --surface-muted: #edf2ef;
+  --surface-success: #e5f2eb;
+  --surface-error: #fff5f3;
+  --surface-error-icon: #f8e4e0;
+  --art-surface: #d7e1d9;
+  --ink: #24332e;
+  --forest: #24594d;
+  --forest-hover: #173f35;
+  --forest-disabled: #758c82;
+  --walnut: #9b633a;
+  --walnut-light: #e5c39f;
+  --line: #d7e0da;
+  --line-hover: #9aafa3;
+  --line-accent: #b7c8be;
+  --line-success: #b7d6c8;
+  --line-error: #e4bbb5;
+  --secondary: #e9efeb;
+  --secondary-text: #586760;
+  --muted-text: #65746c;
+  --error: #b42318;
+  --error-strong: #7e211a;
+  --error-text: #633c38;
+  --error-border: #d9a7a1;
+  --error-dark: #8e2922;
+  --success: #176b4d;
+  --role-surface: #edf2ee;
+  --role-ink: #445b50;
+  --status-inactive-surface: #f8e9e7;
+  --status-inactive-ink: #9f3028;
+
+  /* shadcn semantic aliases point to the same canonical palette above. */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--forest);
+  --primary-foreground: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--secondary-text);
+  --accent: var(--surface-muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--error);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--forest);
+
+  --radius: 0.5rem;
+  --radius-pill: 9999px;
+  --shadow-popover-value: 0 12px 32px rgb(36 51 46 / 14%);
+  --text-shadow-on-art: 0 1px 6px rgb(20 39 32 / 60%);
+}
+
+@theme inline {
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-forest: var(--forest);
+  --color-forest-hover: var(--forest-hover);
+  --color-forest-disabled: var(--forest-disabled);
+  --color-walnut: var(--walnut);
+  --color-secondary-text: var(--secondary-text);
+  --color-muted-text: var(--muted-text);
+  --color-surface-error: var(--surface-error);
+  --color-surface-error-icon: var(--surface-error-icon);
+  --color-surface-success: var(--surface-success);
+  --color-art-surface: var(--art-surface);
+  --color-success: var(--success);
+  --color-role: var(--role-surface);
+  --color-role-ink: var(--role-ink);
+  --color-line-accent: var(--line-accent);
+  --color-line-hover: var(--line-hover);
+  --color-line-success: var(--line-success);
+  --color-line-error: var(--line-error);
+  --color-error-strong: var(--error-strong);
+  --color-error: var(--error);
+  --color-error-text: var(--error-text);
+  --color-error-border: var(--error-border);
+  --color-error-dark: var(--error-dark);
+  --color-status-inactive: var(--status-inactive-surface);
+  --color-status-inactive-ink: var(--status-inactive-ink);
+  --color-walnut-light: var(--walnut-light);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.75);
+  --radius-md: calc(var(--radius) * 0.875);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --shadow-popover: var(--shadow-popover-value);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+}
