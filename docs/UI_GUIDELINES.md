@@ -1,12 +1,14 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
-**Phạm vi**: design system dùng chung cho feature `002-auth-access` và các màn hình auth/account gần kề. Đây là yêu cầu trực tiếp của chủ dự án; design tokens không thay đổi quy tắc quyền nghiệp vụ. Backend luôn là nguồn quyết định quyền.
+**Phạm vi**: design system và quy ước ba shell đã triển khai cho Storefront, Auth và Admin (features `002-auth-access` và `004-role-based-layouts`). Design tokens không thay đổi quy tắc quyền nghiệp vụ. Backend luôn là nguồn quyết định quyền.
 
 ## Hướng nghệ thuật
 
 Gợi không khí showroom nội thất hiện đại ban ngày: nền thoáng như tường vôi sáng, màu xanh rừng đậm làm điểm điều hướng, một lượng nhỏ màu walnut làm dấu vật liệu. Ảnh nội thất thật là điểm nhấn duy nhất; form và bảng quản lý gọn, đọc nhanh, không biến mọi nhóm thành card giống nhau.
 
 **Ngoại lệ theo quyết định chủ dự án cho feature `002-auth-access`**: giữ illustration SVG phòng nội thất hiện có; không yêu cầu hoặc thêm ảnh chụp trong feature này. Hướng ảnh thật ở trên vẫn áp dụng cho màn hình/feature khác khi có asset được phép sử dụng.
+
+**Storefront feature `004`**: hero dùng lại asset dự án `client/public/interior-room.svg` (minh họa, không phải ảnh chụp). Repo hiện chưa có ảnh chụp không gian/sản phẩm được chủ dự án xác nhận quyền sử dụng; không lấy ảnh từ website tham khảo. Ảnh sản phẩm chỉ hiển thị từ các URL asset được duyệt trong API và dùng fallback khi thiếu/hỏng.
 
 ## Bảng màu
 
@@ -77,13 +79,62 @@ Mobile ưu tiên form; ảnh có thể ẩn hoặc thành crop trang trí phía 
 
 Ví dụ: form dùng `<FormField>` + shadcn `<Input>`; lỗi dùng `<FormMessage>`; section ADMIN dùng `<SectionHeading>` và Tailwind `border-t border-border pt-...`; sửa appearance của mọi nút tại `components/ui/button.tsx`.
 
+## Ba shell ứng dụng — feature `004-role-based-layouts`
+
+Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong `client/src/App.tsx`:
+
+| Layout | Routes hiện dùng | Quy ước |
+|---|---|---|
+| `StorefrontLayout` (`client/src/layouts/StorefrontLayout.tsx`) | `/`, `/products`, `/products/:slug`, `/account` | Guest/CUSTOMER/STAFF; `/account` chỉ hồ sơ CUSTOMER/STAFF. ADMIN được chuyển về `/admin` trước khi shell render, kể cả khi mở URL trực tiếp. |
+| `AuthLayout` (`client/src/components/AuthLayout.tsx`) | `/login`, `/register` | Chỉ guest thấy form; CUSTOMER/STAFF đã đăng nhập về landing/safe return, ADMIN về `/admin` trước khi AuthLayout/form render. Đăng ký vẫn không tự đăng nhập. |
+| `AdminLayout` (`client/src/layouts/AdminLayout.tsx`) | `/admin`, `/admin/accounts`, `/admin/catalog/categories`, `/admin/catalog/products` và editor routes hiện có | Workspace ADMIN-only; sidebar chỉ Admin routes; logo về `/admin`; topbar chứa identity và logout thật, không có link Storefront/Auth hoặc `/account`. |
+
+### Storefront shell
+
+- Header desktop nằm trong container căn giữa của Storefront, có brand, search field giới hạn độ rộng vừa phải và account/role actions; category navigation ở hàng riêng. Không để search tự giãn chiếm hầu hết header.
+- Từ desktop breakpoint, menu danh mục dùng disclosure “Danh mục” mở thành nhóm cột: category cha có link tới nhánh và các link lá thụt cấp dưới; category không có con là link trực tiếp. Ở viewport hẹp, cùng dữ liệu hiển thị trong drawer theo nhóm cha/con. Không dẹt cây thành một danh sách đồng cấp. Category filtering giữ `categoryId`/`q` trong URL và dùng API semantics hiện có.
+- Trang chủ có hero hình không gian nội thất từ `interior-room.svg`, heading rõ và CTA “Khám phá sản phẩm” tới `/products`; bên dưới là nhóm danh mục cha/con và product grid lấy từ API thật. Không thêm ưu đãi, review, doanh số, số liệu hay mô tả chất lượng không có nguồn.
+- Home/list dùng cùng product card và nhịp typography/spacing: ảnh có tỉ lệ nhất quán, tên/mã/giá đọc theo thứ bậc; giá dùng DTO API và ghi “Từ” khi có price range. Detail giữ gallery bên cạnh thông tin/biến thể trên desktop, xếp dọc ở mobile; thumbnail, SKU, giá và variant disabled giữ nguyên behavior feature 003.
+- Home/list/detail dùng loading, empty, retry/error và broken-image fallback hiện có. Không thêm cart/checkout, tồn kho, giỏ hàng hay CTA chưa có chức năng.
+- Drawer dùng `Dialog` primitive chung trong `client/src/components/ui/dialog.tsx`; tại viewport hẹp, menu chứa sản phẩm, danh mục thật và link account phù hợp role. Search vẫn là field dùng chung, không nhân đôi form.
+
+### Admin workspace
+
+- Desktop có sidebar thường trực bên trái, topbar với breadcrumb, identity ADMIN và nút “Đăng xuất”; vùng route rộng dùng cho cây danh mục, danh sách sản phẩm/SKU và account management hiện có. Logo luôn về `/admin`. Chiều rộng, gutters và breakpoint được đặt bằng Tailwind utilities trong layout/page JSX; không chép số token vào stylesheet trang.
+- `/admin` là trang điều hướng ngắn tới danh mục, sản phẩm/SKU và tài khoản, kèm hướng dẫn. Không có metric, chart, count tổng hợp hoặc placeholder CTA.
+- `/admin/accounts` ghép form tạo STAFF với danh sách CUSTOMER/STAFF và filter/status controls hiện có. Không đưa ADMIN thành lựa chọn đích hay quyền đổi trạng thái ADMIN.
+- Sidebar route active và breadcrumb dùng state từ React Router. Không có navigation link sang Storefront/Auth/account cá nhân; ADMIN vào các route đó được chuyển về `/admin` sau khi xác minh phiên. Trang Admin không hợp lệ/không đủ quyền không làm lộ DTO; backend vẫn kiểm tra quyền cho mọi API.
+- Logout gọi API hủy session server-side. Chỉ sau khi xác nhận thành công mới clear user/CSRF state và replace tới `/login`; nếu lỗi, giữ màn hình Admin, hiển thị lỗi và cho thử lại.
+
+### Responsive navigation và bàn phím
+
+- Storefront chuyển navigation chính thành drawer trên breakpoint mobile/tablet đang dùng trong JSX; Admin đổi sidebar sang drawer đến trước desktop breakpoint. Cả hai dùng Radix Dialog modal và wrapper dùng chung, không tự viết focus trap riêng. Admin topbar giữ nút “Đăng xuất” trên mobile và không có entry Storefront.
+- Trigger có accessible name và `aria-expanded`; dialog có title/description, link active có `aria-current`, item đóng drawer khi chọn. Tab focus ở trong modal; Escape/close đóng và trả focus về trigger; focus-visible phải nhìn thấy. Giữ target tối thiểu theo hướng dẫn Buttons.
+- Kiểm tra layout tại 1280×800 và 360×800; ở tablet, nội dung chuyển sang drawer/full-width phù hợp từng shell. Tránh overflow ngang; tôn trọng reduced-motion và giữ thứ tự đọc/keyboard hợp lý.
+- Browser Back/Forward revalidates `/api/auth/me`; khi session hết hạn hoặc account bị vô hiệu hóa, role-only navigation và protected content được xóa/ẩn trước khi xác thực lại. Lỗi kết nối auth giữ thông báo retry thay vì đoán rằng người dùng đã signed out.
+
 ### Buttons
 
 - Primary: Forest nền đặc, chữ trắng, cao 48px, radius 8px; một primary action cho mỗi form.
-- Secondary: nền Surface, viền Forest, dùng cho chuyển giữa đăng nhập/đăng ký và thao tác phụ.
-- Destructive: viền/text Error; chỉ dùng khi vô hiệu hóa account và phải có confirm state nêu rõ account/role.
-- Hover/active tăng contrast, không làm layout dịch chuyển; disabled phân biệt bằng màu và trạng thái, không chỉ giảm opacity.
+- Secondary/outline: nền Surface hoặc Surface muted cùng viền rõ theo token; dùng cho hành động phụ, thêm/sửa/đóng hoặc thao tác bật/tắt có thể đảo lại.
+- Destructive: nền/viền/status Error và chữ đủ tương phản; chỉ dùng cho hành động phá hủy hoặc vô hiệu hóa, có confirm state nêu rõ account/role.
+- Mọi `Button` ở trạng thái bình thường phải nhìn như control có thể bấm; không dùng text màu link và hover làm affordance duy nhất. Ghost dùng có chủ đích trong vùng chrome nhưng vẫn giữ hit area/focus rõ.
+- Hover/active tăng contrast và có pressed feedback, không làm layout dịch chuyển. Loading đổi nhãn/trạng thái, có thể disable để chống gửi lặp; disabled có nền/viền/chữ riêng, không chỉ giảm opacity hoặc đổi cursor.
 - Target tương tác tối thiểu 44×44px; nút chính full width trên mobile.
+
+### Links, icon actions và status badges
+
+- Dùng `<button>`/shared `Button` cho hành động và `<Link>/<NavLink>` cho điều hướng. Link trong nội dung/list phải khác text thường ngay khi chưa hover bằng màu hoặc underline; các entry trong nav cần cấu trúc/selected state phù hợp.
+- Status badge là dữ liệu chỉ đọc: dùng nền/chữ status token và nhãn đầy đủ; không thêm hover, cursor-pointer, focus hoặc style giống nút.
+- Control chỉ có icon phải có `aria-label`, tooltip native `title` hoặc shared Tooltip, focus-visible và target đủ lớn. Icon trang trí đặt `aria-hidden`; ưu tiên icon+nhãn cho hành động nhạy cảm như ẩn/bật, xóa tham chiếu hoặc logout.
+
+### Management tables and panels
+
+- Danh sách quản trị nhiều trường dùng cột semantic rõ và thẳng hàng theo header; mặc định phân chia `Tên`, `Trạng thái`, `Thao tác` phù hợp dữ liệu. Có row separators, padding hàng đủ rộng và không ép action sát với badge/nội dung.
+- Cây cha–con thể hiện bằng nested rows/list, indentation và marker/icon phân cấp; nếu một hàng được chọn để sửa, dùng selected background/border ổn định và biểu diễn trạng thái chọn accessible.
+- Mobile đổi bảng thành từng hàng/card có nhãn trường, trạng thái riêng và action group; không thu nhỏ cột tới mức chữ/action chồng nhau hoặc buộc scroll ngang.
+- Panel độc lập chứa form/list dùng Surface, border và padding chung. Không bọc mọi đoạn text thành card; card dành cho nhóm nội dung hoặc hành động cần vùng làm việc riêng.
+- Helper text hướng người dùng bằng hành động khả thi, ví dụ “Chuyển sản phẩm sang danh mục lá khác trước khi thêm nhánh con.” Không hiển thị chi tiết kỹ thuật như “backend kiểm tra lại khi lưu”.
 
 ### Inputs
 
@@ -98,11 +149,12 @@ Ví dụ: form dùng `<FormField>` + shadcn `<Input>`; lỗi dùng `<FormMessage
 - Loading: disable submit, giữ layout ổn định, thông báo “Đang đăng nhập…”/“Đang tạo tài khoản…”, ngăn gửi lặp.
 - Success: phản hồi thống nhất với action; đăng ký “Tạo tài khoản thành công. Hãy đăng nhập.”; cập nhật trạng thái account thông báo đã hoàn tất.
 - Field errors gắn đúng input. Email trùng nói rõ đã được đăng ký; login error không tiết lộ email có tồn tại hay không.
-- Network/503: “Chưa kết nối được. Kiểm tra kết nối rồi thử lại.” Không hiển thị thành công giả.
+- Network/503: hiển thị shared alert block có nền, viền, icon và nội dung retry rõ như “Chưa kết nối được. Kiểm tra kết nối rồi thử lại.” Không hiển thị thành công giả.
 - 401/session expired/account disabled: clear user/CSRF state trong memory, yêu cầu đăng nhập lại, không replay mutation.
-- 403: “Bạn không có quyền thực hiện thao tác này.” Không hiển thị dữ liệu được bảo vệ.
+- 403: shared alert/error block với “Bạn không có quyền thực hiện thao tác này.” Không hiển thị dữ liệu được bảo vệ.
 - 429: hiển thị thời gian chờ nếu server cung cấp `Retry-After`, không lộ rate-limit key.
 - Empty list: nêu rõ chưa có tài khoản phù hợp; không tạo nút không có chức năng.
+- `FormMessage` success/error dùng nền, viền, icon tương ứng cùng live status; không trình bày message chỉ bằng một dòng text màu.
 
 ## ADMIN account-management view
 
@@ -117,6 +169,7 @@ Ví dụ: form dùng `<FormField>` + shadcn `<Input>`; lỗi dùng `<FormMessage
 - Toàn bộ form, nav, filter, dialog và status actions hoạt động bằng bàn phím; focus order theo thứ tự đọc.
 - Focus ring luôn nhìn thấy; icon/màu phải đi cùng text/status label.
 - Tôn trọng `prefers-reduced-motion`; không auto-run animation khi tải trang. Motion chỉ phản hồi thao tác, ngắn và không cản luồng auth.
+- Select popup tắt zoom/slide animation và CSS transition khi `prefers-reduced-motion: reduce`; selection bằng bàn phím và focus trở về trigger vẫn phải hoạt động.
 
 ## Không thuộc hệ thống thiết kế feature này
 

@@ -1,10 +1,90 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Check, CornerDownRight, Eye, EyeOff, FolderPlus, FolderTree, Pencil, Plus } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, saveAdminCategory, type CatalogCategory } from '../../api';
+import FormField from '../../components/FormField';
 import FormMessage from '../../components/FormMessage';
+import SectionHeading from '../../components/SectionHeading';
 import { Button } from '../../components/ui/button';
-import CatalogLayout from '../CatalogLayout';
-import { CatalogLoading } from '../CatalogStates';
+import { Input } from '../../components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
+
+interface CategoryRow {
+  category: CatalogCategory;
+  level: 0 | 1;
+}
+
+function categoryRows(categories: CatalogCategory[]): CategoryRow[] {
+  return categories.flatMap((root) => [
+    { category: root, level: 0 as const },
+    ...root.children.map((child) => ({ category: child, level: 1 as const })),
+  ]);
+}
+
+function CategoryStatus({ category }: { category: CatalogCategory }) {
+  return (
+    <span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${category.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>
+      {category.isActive ? 'Đang bật' : 'Đang ẩn'}
+    </span>
+  );
+}
+
+function CategoryIdentity({ category, level }: CategoryRow) {
+  return (
+    <div className={`flex min-w-0 items-start gap-3 ${level === 1 ? 'pl-6 sm:pl-9' : ''}`}>
+      {level === 1
+        ? <CornerDownRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-secondary-text" />
+        : <FolderTree aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-forest" />}
+      <div className="min-w-0">
+        <p className={`m-0 break-words ${level === 0 ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>{category.name}</p>
+        {level === 0 && !category.canReceiveChild && category.children.length === 0 && (
+          <p className="mt-1 max-w-xl text-xs leading-5 text-secondary-text">Đang có sản phẩm. Chuyển chúng sang danh mục lá khác trước khi thêm nhánh con.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CategoryActions({
+  category,
+  level,
+  selected,
+  busy,
+  pending,
+  onEdit,
+  onToggle,
+  onAddChild,
+}: {
+  category: CatalogCategory;
+  level: 0 | 1;
+  selected: boolean;
+  busy: boolean;
+  pending: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onAddChild: () => void;
+}) {
+  const StatusIcon = category.isActive ? EyeOff : Eye;
+
+  return (
+    <div role="group" aria-label={`Thao tác ${category.name}`} className="flex flex-wrap items-center gap-2">
+      <Button type="button" size="sm" variant={selected ? 'secondary' : 'outline'} aria-pressed={selected} onClick={onEdit} disabled={busy} className="min-h-11">
+        {selected ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+        {selected ? 'Đang sửa' : 'Sửa'}
+      </Button>
+      <Button type="button" size="sm" variant="outline" onClick={onToggle} disabled={busy} aria-busy={pending} className="min-h-11">
+        <StatusIcon aria-hidden="true" />
+        {pending ? 'Đang cập nhật…' : category.isActive ? (level === 0 ? 'Ẩn nhánh' : 'Ẩn') : (level === 0 ? 'Bật nhánh' : 'Bật')}
+      </Button>
+      {level === 0 && category.canReceiveChild && (
+        <Button type="button" size="sm" variant="secondary" onClick={onAddChild} disabled={busy} className="min-h-11">
+          <Plus aria-hidden="true" />
+          Thêm danh mục con
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export default function CategoryManagementPage() {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -15,6 +95,8 @@ export default function CategoryManagementPage() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
+  const rows = categoryRows(categories);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,7 +141,7 @@ export default function CategoryManagementPage() {
       await load();
     } catch (reason) {
       if (reason instanceof AuthApiError && reason.status === 409) {
-        setError(`${reason.message} Cây danh mục đã được làm mới; kiểm tra rồi thử lại.`);
+        setError(`${reason.message} Cây danh mục đã thay đổi; kiểm tra lại lựa chọn rồi thử lần nữa.`);
         await load();
       } else setError(reason instanceof Error ? reason.message : 'Chưa lưu được danh mục.');
     } finally {
@@ -68,85 +150,147 @@ export default function CategoryManagementPage() {
   };
 
   const toggleActive = async (category: CatalogCategory) => {
+    if (pendingCategoryId) return;
+    setPendingCategoryId(category.id);
     setError('');
     setMessage('');
     try {
       await saveAdminCategory({ isActive: !category.isActive }, category.id);
-      setMessage(category.isActive ? 'Đã ẩn nhánh này khỏi cửa hàng. Trạng thái riêng của danh mục con và sản phẩm không đổi.' : 'Đã bật danh mục; các mục chỉ hiện nếu trạng thái riêng cho phép.');
+      setMessage(category.isActive ? 'Đã ẩn nhánh này khỏi cửa hàng. Trạng thái riêng của danh mục con và sản phẩm không đổi.' : 'Đã bật danh mục; từng mục chỉ hiện khi trạng thái riêng cho phép.');
       await load();
     } catch (reason) {
       if (reason instanceof AuthApiError && reason.status === 409) await load();
       setError(reason instanceof Error ? reason.message : 'Chưa cập nhật được trạng thái danh mục.');
+    } finally {
+      setPendingCategoryId(null);
     }
   };
 
   return (
-    <CatalogLayout>
-      <main className="mx-auto max-w-screen-2xl px-4 py-8 sm:px-6 lg:px-8">
-        <nav aria-label="Điều hướng catalog quản trị" className="flex gap-3 text-sm">
-          <Link to="/admin/catalog/products" className="min-h-11 content-center text-forest underline-offset-4 hover:underline">Sản phẩm</Link>
-          <span aria-current="page" className="min-h-11 content-center font-semibold">Danh mục</span>
-        </nav>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <div><h1 className="text-3xl font-semibold tracking-tight">Danh mục</h1><p className="mt-2 text-sm text-secondary-text">Tối đa hai cấp. Danh mục có sản phẩm không thể nhận danh mục con.</p></div>
-          <Button type="button" onClick={() => startCreate()} className="min-h-11">Tạo danh mục gốc</Button>
+    <div className="mx-auto max-w-screen-2xl">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-ink">Danh mục</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-secondary-text">Tối đa hai cấp. Danh mục có sản phẩm trực tiếp chưa thể nhận nhánh con.</p>
         </div>
-        {error && <div className="mt-5"><FormMessage title="Chưa hoàn tất thao tác" message={error} /></div>}
-        {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
-        {loading ? <div className="mt-8"><CatalogLoading>Đang tải cây danh mục…</CatalogLoading></div> : (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(18rem,0.85fr)_minmax(24rem,1.15fr)]">
-            <section aria-labelledby="category-tree-heading" className="border-t border-border pt-5">
-              <h2 id="category-tree-heading" className="text-lg font-semibold">Cây danh mục</h2>
-              {categories.length === 0 ? <p className="mt-4 text-sm text-secondary-text">Chưa có danh mục. Tạo danh mục gốc để bắt đầu.</p> : (
-                <ul className="mt-4 space-y-3">
+        <Button type="button" onClick={() => startCreate()} className="min-h-11">
+          <FolderPlus aria-hidden="true" />
+          Tạo danh mục gốc
+        </Button>
+      </header>
+
+      {error && <div className="mt-5"><FormMessage title="Chưa hoàn tất thao tác" message={error} /></div>}
+      {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
+
+      {loading ? <div className="mt-7"><CatalogLoading>Đang tải cây danh mục…</CatalogLoading></div> : (
+        <div className="mt-7 grid items-start gap-6 min-[1680px]:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)]">
+          <section aria-labelledby="category-tree-heading" className="min-w-0 border border-border bg-surface p-4 sm:p-6">
+            <SectionHeading icon={<FolderTree className="size-5" />} titleId="category-tree-heading" title="Cây danh mục" description="Danh mục con được hiển thị thụt vào bên dưới nhóm cha." />
+            {categories.length === 0 ? <CatalogEmpty>Chưa có danh mục. Tạo danh mục gốc để bắt đầu.</CatalogEmpty> : (
+              <>
+                <div className="mt-5 hidden overflow-x-auto lg:block">
+                  <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
+                    <thead className="bg-surface-muted text-secondary-text">
+                      <tr>
+                        <th scope="col" className="w-[48%] px-4 py-3 font-medium">Tên danh mục</th>
+                        <th scope="col" className="w-[17%] px-4 py-3 font-medium">Trạng thái</th>
+                        <th scope="col" className="w-[35%] px-4 py-3 text-right font-medium">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {rows.map(({ category, level }) => {
+                        const isSelected = selected?.id === category.id;
+                        return (
+                          <tr key={category.id} data-selected={isSelected || undefined} className={`align-middle transition-colors data-[selected=true]:bg-surface-muted ${level === 1 ? 'bg-canvas/60' : 'bg-surface'}`}>
+                            <td className="px-4 py-4"><CategoryIdentity category={category} level={level} /></td>
+                            <td className="px-4 py-4"><CategoryStatus category={category} /></td>
+                            <td className="px-4 py-3.5">
+                              <div className="flex justify-end">
+                                <CategoryActions
+                                  category={category}
+                                  level={level}
+                                  selected={isSelected}
+                                  busy={saving || pendingCategoryId !== null}
+                                  pending={pendingCategoryId === category.id}
+                                  onEdit={() => selectCategory(category)}
+                                  onToggle={() => void toggleActive(category)}
+                                  onAddChild={() => startCreate(category)}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <ul className="mt-5 grid gap-4 p-0 lg:hidden">
                   {categories.map((root) => (
-                    <li key={root.id} className="border-l-2 border-line pl-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" onClick={() => selectCategory(root)} className="min-h-11 text-left font-semibold hover:text-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{root.name}</button>
-                        <span className={`rounded-sm px-2 py-1 text-xs ${root.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{root.isActive ? 'Đang bật' : 'Đang ẩn'}</span>
-                        <button type="button" onClick={() => void toggleActive(root)} className="min-h-11 px-2 text-sm text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{root.isActive ? 'Ẩn nhánh' : 'Bật danh mục'}</button>
-                        {root.canReceiveChild && <button type="button" onClick={() => startCreate(root)} className="min-h-11 px-2 text-sm text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Thêm danh mục con</button>}
-                        {!root.canReceiveChild && root.children.length === 0 && <span className="text-xs text-secondary-text">Chuyển sản phẩm sang danh mục lá khác để thêm danh mục con.</span>}
+                    <li key={root.id} data-selected={selected?.id === root.id || undefined} className="list-none border border-line bg-surface p-4 data-[selected=true]:border-forest data-[selected=true]:bg-surface-muted">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="min-w-0"><p className="mb-1 text-xs text-secondary-text">Tên danh mục</p><CategoryIdentity category={root} level={0} /></div>
+                        <div><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><CategoryStatus category={root} /></div>
                       </div>
-                      {root.children.length > 0 && <ul className="mt-2 space-y-2 border-l border-line pl-4">{root.children.map((child) => (
-                        <li key={child.id} className="flex flex-wrap items-center gap-2">
-                          <button type="button" onClick={() => selectCategory(child)} className="min-h-11 text-left text-sm font-medium hover:text-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{child.name}</button>
-                          <span className={`rounded-sm px-2 py-1 text-xs ${child.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{child.isActive ? 'Đang bật' : 'Đang ẩn'}</span>
-                          <button type="button" onClick={() => void toggleActive(child)} className="min-h-11 px-2 text-sm text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{child.isActive ? 'Ẩn' : 'Bật'}</button>
-                        </li>
-                      ))}</ul>}
+                      <div className="mt-3 border-t border-line pt-3">
+                        <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác · {root.name}</p>
+                         <CategoryActions category={root} level={0} selected={selected?.id === root.id} busy={saving || pendingCategoryId !== null} pending={pendingCategoryId === root.id} onEdit={() => selectCategory(root)} onToggle={() => void toggleActive(root)} onAddChild={() => startCreate(root)} />
+                      </div>
+                      {root.children.length > 0 && (
+                        <ul className="mt-3 grid gap-3 border-l-2 border-line-accent pl-3">
+                          {root.children.map((child) => (
+                            <li key={child.id} data-selected={selected?.id === child.id || undefined} className="list-none border-b border-line pb-3 last:border-b-0 last:pb-0 data-[selected=true]:bg-surface-muted">
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                <div><p className="mb-1 text-xs text-secondary-text">Tên danh mục con</p><div className="flex min-w-0 items-center gap-2"><CornerDownRight aria-hidden="true" className="size-4 shrink-0 text-secondary-text" /><p className="m-0 break-words text-sm font-medium text-ink">{child.name}</p></div></div>
+                                <div><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><CategoryStatus category={child} /></div>
+                              </div>
+                              <div className="mt-2">
+                                <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác · {child.name}</p>
+                                 <CategoryActions category={child} level={1} selected={selected?.id === child.id} busy={saving || pendingCategoryId !== null} pending={pendingCategoryId === child.id} onEdit={() => selectCategory(child)} onToggle={() => void toggleActive(child)} onAddChild={() => undefined} />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </li>
                   ))}
                 </ul>
-              )}
-            </section>
+              </>
+            )}
+          </section>
 
-            <section aria-labelledby="category-form-heading" className="border-t border-border pt-5">
-              <h2 id="category-form-heading" className="text-lg font-semibold">{selected ? 'Sửa danh mục' : 'Tạo danh mục'}</h2>
-              <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-4">
-                <div>
-                  <label htmlFor="category-name" className="mb-2 block text-sm font-medium">Tên danh mục</label>
-                  <input id="category-name" required value={name} onChange={(event) => setName(event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
-                </div>
-                {(!selected || !selected.children.length) && <div>
-                  <label htmlFor="category-parent" className="mb-2 block text-sm font-medium">Danh mục cha</label>
-                  <select id="category-parent" value={parentId} onChange={(event) => setParentId(event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                    <option value="">Không có — danh mục gốc</option>
-                    {categories.filter((category) => category.id !== selected?.id && category.canReceiveChild).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                  </select>
-                  <p className="mt-2 text-xs leading-5 text-secondary-text">Chỉ danh mục gốc không có sản phẩm trực tiếp mới nhận danh mục con; backend kiểm tra lại khi lưu.</p>
-                </div>}
-                {selected?.children.length ? <p className="text-sm text-secondary-text">Danh mục gốc đang có danh mục con nên không thể chuyển xuống cấp con.</p> : null}
-                <div className="flex flex-wrap gap-3">
-                  <Button type="submit" disabled={saving} className="min-h-11">{saving ? 'Đang lưu…' : selected ? 'Lưu thay đổi' : 'Tạo danh mục'}</Button>
-                  {selected && <Button type="button" variant="outline" onClick={() => startCreate()} className="min-h-11">Hủy sửa</Button>}
-                </div>
-              </form>
-              <p className="mt-6 border-t border-border pt-4 text-sm text-secondary-text">Không hỗ trợ xóa cứng. Đổi cha của danh mục đã có sản phẩm sẽ được backend kiểm tra theo giới hạn cây.</p>
-            </section>
-          </div>
-        )}
-      </main>
-    </CatalogLayout>
+          <section aria-labelledby="category-form-heading" className="min-w-0 border border-border bg-surface p-4 sm:p-6">
+            <SectionHeading icon={<FolderPlus className="size-5" />} titleId="category-form-heading" title={selected ? 'Sửa danh mục' : 'Tạo danh mục'} description={selected ? `Đang chọn: ${selected.name}` : 'Đặt tên và chọn vị trí phù hợp trong cây danh mục.'} />
+            <form onSubmit={(event) => void submit(event)} className="mt-5 grid gap-4" aria-busy={saving}>
+              <FormField id="category-name" label="Tên danh mục">
+                <Input id="category-name" required value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
+              </FormField>
+              {(!selected || !selected.children.length) && (
+                <FormField id="category-parent" label="Danh mục cha">
+                  <Select value={parentId || 'root'} onValueChange={(value) => setParentId(value === 'root' ? '' : value)} disabled={saving}>
+                    <SelectTrigger id="category-parent" className="min-h-11 w-full" aria-label="Danh mục cha">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="root">Không có — danh mục gốc</SelectItem>
+                      {categories.filter((category) => category.id !== selected?.id && category.canReceiveChild).map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs leading-5 text-secondary-text">Chọn danh mục gốc chưa có sản phẩm trực tiếp để tạo nhánh con; để trống nếu đây là danh mục gốc.</p>
+                </FormField>
+              )}
+              {selected?.children.length ? <p className="text-sm leading-6 text-secondary-text">Danh mục đang có nhánh con nên giữ ở cấp gốc.</p> : null}
+              <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+                <Button type="submit" disabled={saving} className="min-h-11">
+                  {saving ? 'Đang lưu…' : selected ? 'Lưu thay đổi' : 'Tạo danh mục'}
+                </Button>
+                {selected && <Button type="button" variant="outline" onClick={() => startCreate()} disabled={saving} className="min-h-11">Hủy sửa</Button>}
+              </div>
+            </form>
+            <p className="mt-5 border-t border-line pt-4 text-sm leading-6 text-secondary-text">Không xóa cứng danh mục. Để đổi cấu trúc, chọn sửa rồi chọn danh mục cha phù hợp.</p>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, type CatalogCategory, type CatalogImage, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
-import CatalogLayout from '../CatalogLayout';
 import { CatalogLoading } from '../CatalogStates';
 import VariantEditor from './VariantEditor';
 
@@ -94,17 +94,17 @@ export default function ProductEditorPage() {
     update('images', product.images.map((image, imageIndex) => imageIndex === index ? { ...image, [key]: value } : image));
   };
 
-  if (loading) return <CatalogLayout><CatalogLoading>Đang tải sản phẩm…</CatalogLoading></CatalogLayout>;
+  if (loading) return <CatalogLoading>Đang tải sản phẩm…</CatalogLoading>;
 
   return (
-    <CatalogLayout>
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-        <Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center text-sm text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
+      <div className="mx-auto max-w-4xl">
+        <Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">{isNew ? 'Tạo sản phẩm' : 'Sửa sản phẩm'}</h1>
-        <p className="mt-2 text-sm text-secondary-text">Sản phẩm phải thuộc danh mục lá. Tồn kho không thuộc màn hình này.</p>
+        <p className="mt-2 text-sm text-secondary-text">Chọn danh mục lá phù hợp để sản phẩm xuất hiện đúng nhóm.</p>
         {error && <div className="mt-5"><FormMessage title="Chưa lưu được sản phẩm" message={error} /></div>}
         {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
-        <form onSubmit={(event) => void submit(event)} className="mt-7 grid gap-5">
+        <section aria-label="Thông tin sản phẩm" className="mt-6 border border-border bg-surface p-4 sm:p-6">
+        <form onSubmit={(event) => void submit(event)} className="grid gap-5" aria-busy={saving}>
           <div className="grid gap-5 sm:grid-cols-2">
             <div><label htmlFor="product-name" className="mb-2 block text-sm font-medium">Tên sản phẩm</label><input id="product-name" required value={product.name} onChange={(event) => update('name', event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
             <div><label htmlFor="product-code" className="mb-2 block text-sm font-medium">Mã sản phẩm</label><input id="product-code" required value={product.productCode} onChange={(event) => update('productCode', event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
@@ -114,26 +114,26 @@ export default function ProductEditorPage() {
           </div>
           <div><label htmlFor="product-description" className="mb-2 block text-sm font-medium">Mô tả</label><textarea id="product-description" rows={5} value={product.description} onChange={(event) => update('description', event.target.value)} className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
 
-          <section className="border-t border-border pt-5">
+          <section className="border-t border-line pt-5">
             <h2 className="text-lg font-semibold">Ảnh sản phẩm</h2>
             <p className="mt-1 text-sm text-secondary-text">Thêm URL tới asset đã được duyệt và mô tả thay thế. Gỡ ảnh chỉ gỡ tham chiếu, không xóa tệp nguồn.</p>
-            <ul className="mt-4 divide-y divide-border border-y border-border">
+            <ul className="mt-4 divide-y divide-line border-y border-line">
               {product.images.map((image, index) => <li key={`${image.url}-${index}`} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                 <div><label htmlFor={`image-url-${index}`} className="mb-2 block text-xs font-medium">URL ảnh {index + 1}</label><input id={`image-url-${index}`} type="url" value={image.url} onChange={(event) => changeImage(index, 'url', event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
                 <div><label htmlFor={`image-alt-${index}`} className="mb-2 block text-xs font-medium">Mô tả ảnh {index + 1}</label><input id={`image-alt-${index}`} value={image.altText} onChange={(event) => changeImage(index, 'altText', event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
-                <div className="flex flex-wrap items-end gap-1"><Button type="button" variant="outline" disabled={index === 0} onClick={() => moveImage(index, -1)} aria-label={`Chuyển ảnh ${index + 1} lên trước`} className="min-h-11">Lên</Button><Button type="button" variant="outline" disabled={index === product.images.length - 1} onClick={() => moveImage(index, 1)} aria-label={`Chuyển ảnh ${index + 1} xuống sau`} className="min-h-11">Xuống</Button><Button type="button" variant="outline" onClick={() => update('images', product.images.filter((_, imageIndex) => imageIndex !== index))} aria-label={`Gỡ tham chiếu ảnh ${index + 1}`} className="min-h-11">Gỡ</Button></div>
+                <div role="group" aria-label={`Thao tác ảnh ${index + 1}`} className="flex flex-wrap items-end gap-2"><Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => moveImage(index, -1)} aria-label={`Chuyển ảnh ${index + 1} lên trước`} title={`Chuyển ảnh ${index + 1} lên trước`} className="min-h-11"><ArrowUp aria-hidden="true" />Lên</Button><Button type="button" size="sm" variant="outline" disabled={index === product.images.length - 1} onClick={() => moveImage(index, 1)} aria-label={`Chuyển ảnh ${index + 1} xuống sau`} title={`Chuyển ảnh ${index + 1} xuống sau`} className="min-h-11"><ArrowDown aria-hidden="true" />Xuống</Button><Button type="button" size="sm" variant="outline" onClick={() => update('images', product.images.filter((_, imageIndex) => imageIndex !== index))} aria-label={`Gỡ tham chiếu ảnh ${index + 1}`} title={`Gỡ tham chiếu ảnh ${index + 1}`} className="min-h-11"><Trash2 aria-hidden="true" />Gỡ</Button></div>
               </li>)}
             </ul>
             <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div><label htmlFor="new-image-url" className="mb-2 block text-sm font-medium">URL ảnh mới</label><input id="new-image-url" type="url" value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
               <div><label htmlFor="new-image-alt" className="mb-2 block text-sm font-medium">Mô tả ảnh</label><input id="new-image-alt" value={imageAlt} onChange={(event) => setImageAlt(event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
-              <Button type="button" variant="outline" onClick={addImage} disabled={!imageUrl.trim() || !imageAlt.trim()} className="min-h-11 self-end">Thêm ảnh</Button>
+              <Button type="button" variant="outline" onClick={addImage} disabled={!imageUrl.trim() || !imageAlt.trim()} className="min-h-11 self-end"><ImagePlus aria-hidden="true" />Thêm ảnh</Button>
             </div>
           </section>
-          <div className="flex flex-wrap gap-3 border-t border-border pt-5"><Button type="submit" disabled={saving || leaves.length === 0} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center rounded-md border border-line px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Hủy</Link></div>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5"><Button type="submit" disabled={saving || leaves.length === 0} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Button asChild type="button" variant="outline" className="min-h-11"><Link to="/admin/catalog/products">Hủy</Link></Button></div>
         </form>
+        </section>
         {!isNew && product.id && <div className="mt-10"><VariantEditor productId={product.id} variants={product.variants} onSaved={async () => { setReload((value) => value + 1); }} /></div>}
-      </main>
-    </CatalogLayout>
+      </div>
   );
 }

@@ -38,6 +38,9 @@ Không dùng một cuộc trò chuyện cũ hoặc một bản thiết kế do A
 ## Cách triển khai
 
 - Làm từng tính năng có phạm vi rõ và tiêu chí hoàn thành.
+- Trước mỗi feature mới, đọc `docs/WEBSITE_BLUEPRINT.md` và `docs/UI_GUIDELINES.md`; đối chiếu màn hình/route/layout/role và trạng thái chức năng để nối feature vào cấu trúc website hiện có. Tách rõ điều đã chốt, đề xuất và quyết định còn mở; không biến bản đồ mục tiêu thành tuyên bố chức năng đã triển khai.
+- Khi thêm hoặc đổi màn hình, tích hợp điểm vào/điểm ra trong navigation/layout phù hợp với vai trò; không chỉ hoàn thiện một page riêng lẻ. Kiểm tra hành trình người dùng xuyên route, URL trực tiếp/tải lại, quyền, hết phiên/đăng xuất, quay lại trang trước và responsive liên quan. Backend vẫn là nguồn kiểm tra quyền.
+- Nếu quyết định được chủ dự án chốt làm thay đổi bản đồ màn hình hoặc layout, cập nhật blueprint cùng spec/STATUS liên quan trong cùng tác vụ.
 - Ghi kế hoạch kỹ thuật trước khi thực hiện thay đổi lớn liên quan đến thanh toán hoặc kho.
 - Dùng Spec Kit làm bộ quy trình chính nếu đã cài trong repo. Giữ liên kết giữa spec của tính năng và mã yêu cầu R-xx.
 - Khi chưa có Spec Kit, vẫn dùng tài liệu này để xác định việc cần làm; không tuyên bố đã cài hoặc đã chạy công cụ.
@@ -67,4 +70,9 @@ Cập nhật docs/STATUS.md: việc thực sự đã xong, quyết định mới
 - `client/src/styles/tokens.css` là nguồn chuẩn cho semantic palette, font, radius và shadow. Utility mới phải trỏ về token; không nhân đôi hardcoded design values trong component/CSS.
 - Kiểm tra nơi sử dụng trước khi xóa CSS hoặc tạo abstraction. Ưu tiên utility Tailwind tại JSX; chỉ giữ CSS scoped cho quy tắc đặc thù cần pseudo-element, autofill, art hoặc breakpoint phức tạp. Xóa class/import không dùng cùng lần migration.
 - Giữ label, liên kết error với field, live status, keyboard/focus, responsive behavior và reduced-motion khi thay lớp trình bày; không đổi auth/API/business behavior nếu task chỉ yêu cầu UI.
+- Tương tác phải nhận ra được ngay ở trạng thái bình thường, không dựa riêng vào hover/cursor: ưu tiên shared `Button` variant có nền/viền đủ rõ; action là `<button>`, điều hướng là `<Link>/<NavLink>` có dấu hiệu link thường trực (màu/underline phù hợp), còn badge trạng thái chỉ hiển thị thông tin và không nhận hover/focus như control.
+- Icon-only controls phải có `aria-label` và tooltip (`title` hoặc shared tooltip nếu đã có), focus-visible và target đủ lớn. Khi loading/pressed/disabled, trạng thái phải nhìn/đọc được và không giả báo thao tác thành công.
+- Danh sách quản trị nhiều trường phải giữ thẳng hàng theo header/cột trên desktop; nhóm Name/Status/Actions tách rõ, có row separators và child indentation/marker. Trên mobile chuyển thành block/card có nhãn trường và action group, không ép cột chật hoặc ghép action vào badge/tên.
+- Panel chứa form/list độc lập dùng Surface nền, border và padding thống nhất; chỉ dùng card khi nội dung/action cần vùng làm việc riêng, không bọc mọi đoạn text thành card. Thông báo thành công/lỗi cần shared alert block có nền, viền, icon và live status.
+- Helper text hướng dẫn người dùng bằng hành động dễ hiểu; không đưa chi tiết kỹ thuật như “backend kiểm tra lại khi lưu” vào UI.
 - Khi thay đổi hệ thống UI, cập nhật `docs/UI_GUIDELINES.md`, task/spec liên quan và `docs/STATUS.md` trong cùng tác vụ; phân biệt check trước/sau thay đổi và chỉ ghi browser accessibility check nếu thực sự đã chạy.

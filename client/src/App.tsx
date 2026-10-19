@@ -1,13 +1,18 @@
-import { useState } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
-import { AuthProvider, useAuth } from './auth/AuthProvider';
-import AccountPanel from './auth/AccountPanel';
-import AdminAccountsPanel from './auth/AdminAccountsPanel';
-import AdminStaffForm from './auth/AdminStaffForm';
-import LoginForm from './auth/LoginForm';
-import RegisterForm from './auth/RegisterForm';
+import { AuthProvider } from './auth/AuthProvider';
+import LoginRoute from './auth/LoginRoute';
+import RegisterRoute from './auth/RegisterRoute';
+import AccountPage from './pages/AccountPage';
+import AdminAccountsPage from './pages/AdminAccountsPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
+import StorefrontHomePage from './pages/StorefrontHomePage';
 import AuthLayout from './components/AuthLayout';
-import ServiceAlert from './components/ServiceAlert';
+import AdminLayout from './layouts/AdminLayout';
+import StorefrontLayout from './layouts/StorefrontLayout';
+import RequireAuth from './routes/RequireAuth';
+import RequireGuest from './routes/RequireGuest';
+import RequireRole from './routes/RequireRole';
+import RequireStorefront from './routes/RequireStorefront';
 import CustomerCatalogPage from './catalog/CustomerCatalogPage';
 import ProductDetailPage from './catalog/ProductDetailPage';
 import AdminCatalogGate from './catalog/admin/AdminCatalogGate';
@@ -15,85 +20,14 @@ import CategoryManagementPage from './catalog/admin/CategoryManagementPage';
 import ProductEditorPage from './catalog/admin/ProductEditorPage';
 import ProductManagementPage from './catalog/admin/ProductManagementPage';
 
-function AuthExperience() {
-  const [view, setView] = useState<'login' | 'register'>('login');
-  const [adminAccountsVersion, setAdminAccountsVersion] = useState(0);
-  const [isRetrying, setIsRetrying] = useState(false);
-  const { status, user, message, login, register, refreshCurrentAccount } = useAuth();
-  const isRegistering = view === 'register';
-
-  const retryService = async () => {
-    setIsRetrying(true);
-    try {
-      await refreshCurrentAccount();
-    } finally {
-      setIsRetrying(false);
-    }
-  };
-
-  const notice = status === 'loading'
-    ? <p className="session-notice" role="status">Đang kiểm tra phiên đăng nhập…</p>
-    : status === 'error' && message
-      ? <ServiceAlert message={message} onRetry={() => void retryService()} retrying={isRetrying} />
-      : message && status === 'signed-out'
-        ? <p className="session-notice" role="status">{message}</p>
-        : null;
-
+function NotFoundPage() {
   return (
-    <AuthLayout notice={notice}>
-      <nav aria-label="Điều hướng cửa hàng và catalog" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">
-        <Link to="/products" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          Sản phẩm công khai
-        </Link>
-        {user?.role === 'ADMIN' && (
-          <>
-            <Link to="/admin/catalog/categories" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              Quản lý danh mục
-            </Link>
-            <Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              Quản lý sản phẩm / SKU
-            </Link>
-          </>
-        )}
-      </nav>
-      {status === 'signed-in' && user ? (
-        <div className={user.role === 'ADMIN' ? 'grid gap-[30px]' : 'grid gap-[34px]'}>
-          <AccountPanel />
-          {user.role === 'ADMIN' && (
-            <>
-              <AdminStaffForm onCreated={() => setAdminAccountsVersion((value) => value + 1)} />
-              <AdminAccountsPanel refreshKey={adminAccountsVersion} />
-            </>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="auth-heading">
-            <p className="auth-kicker">Không gian của bạn</p>
-            <h1 id="auth-title">
-              {isRegistering ? 'Tạo tài khoản mới' : 'Chào bạn, mời đăng nhập'}
-            </h1>
-            <p className="auth-description">
-              {isRegistering
-                ? 'Lưu lại những lựa chọn phù hợp với ngôi nhà của bạn.'
-                : 'Đăng nhập để tiếp tục hành trình chăm chút cho tổ ấm.'}
-            </p>
-          </div>
-
-          {isRegistering ? (
-            <RegisterForm
-              onRegister={async (input) => { await register(input); }}
-              onNavigateLogin={() => setView('login')}
-            />
-          ) : (
-            <LoginForm
-              onLogin={login}
-              onNavigateRegister={() => setView('register')}
-            />
-          )}
-        </>
-      )}
-    </AuthLayout>
+    <section className="mx-auto max-w-screen-2xl px-4 py-16 sm:px-6 lg:px-8" aria-labelledby="not-found-heading">
+      <p className="text-sm font-medium text-walnut">Trang không tồn tại</p>
+      <h1 id="not-found-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">Không tìm thấy trang bạn cần</h1>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-secondary-text">Đường dẫn có thể đã thay đổi. Bạn có thể quay lại cửa hàng để tiếp tục xem sản phẩm.</p>
+      <Link to="/" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Về cửa hàng</Link>
+    </section>
   );
 }
 
@@ -101,16 +35,40 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/products" element={<CustomerCatalogPage />} />
-        <Route path="/products/:slug" element={<ProductDetailPage />} />
-        <Route path="/admin/catalog" element={<AdminCatalogGate />}>
-          <Route index element={<Navigate to="/admin/catalog/products" replace />} />
-          <Route path="categories" element={<CategoryManagementPage />} />
-          <Route path="products" element={<ProductManagementPage />} />
-          <Route path="products/new" element={<ProductEditorPage />} />
-          <Route path="products/:productId" element={<ProductEditorPage />} />
+        <Route element={<RequireStorefront />}>
+          <Route element={<StorefrontLayout />}>
+            <Route index element={<StorefrontHomePage />} />
+            <Route path="products" element={<CustomerCatalogPage />} />
+            <Route path="products/:slug" element={<ProductDetailPage />} />
+            <Route element={<RequireAuth />}>
+              <Route path="account" element={<AccountPage />} />
+            </Route>
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
-        <Route path="*" element={<AuthExperience />} />
+
+        <Route element={<RequireGuest />}>
+          <Route element={<AuthLayout />}>
+            <Route path="login" element={<LoginRoute />} />
+            <Route path="register" element={<RegisterRoute />} />
+          </Route>
+        </Route>
+
+        <Route path="admin" element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['ADMIN']} />}>
+            <Route element={<AdminLayout />}>
+              <Route index element={<AdminDashboardPage />} />
+              <Route path="accounts" element={<AdminAccountsPage />} />
+              <Route path="catalog" element={<AdminCatalogGate />}>
+                <Route index element={<Navigate to="/admin/catalog/products" replace />} />
+                <Route path="categories" element={<CategoryManagementPage />} />
+                <Route path="products" element={<ProductManagementPage />} />
+                <Route path="products/new" element={<ProductEditorPage />} />
+                <Route path="products/:productId" element={<ProductEditorPage />} />
+              </Route>
+            </Route>
+          </Route>
+        </Route>
       </Routes>
     </AuthProvider>
   );

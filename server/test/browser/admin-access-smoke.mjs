@@ -98,23 +98,63 @@ async function pressKey(key, code, windowsVirtualKeyCode) {
     key,
     code,
     windowsVirtualKeyCode,
+    nativeVirtualKeyCode: windowsVirtualKeyCode,
   });
   await command('Input.dispatchKeyEvent', {
     type: 'keyUp',
     key,
     code,
     windowsVirtualKeyCode,
+    nativeVirtualKeyCode: windowsVirtualKeyCode,
   });
 }
 
-async function login(email, password) {
+async function verifyReducedMotionSelect() {
+  await command('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  try {
+    await evaluate('document.getElementById("filter-role").focus()');
+    await pressKey('Enter', 'Enter', 13);
+    await waitFor('Array.from(document.querySelectorAll("[data-slot=select-content] [role=option]")).some(option => option.getClientRects().length > 0)', 'keyboard-opened role filter');
+
+    const popupMotion = JSON.parse(await evaluate(`(() => {
+      const popup = document.querySelector('[data-slot="select-content"]');
+      if (!popup) throw new Error('The keyboard-opened Select popup was not found.');
+      const style = getComputedStyle(popup);
+      const trigger = document.getElementById('filter-role');
+      return JSON.stringify({ preference: matchMedia('(prefers-reduced-motion: reduce)').matches, animationName: style.animationName, animationDuration: style.animationDuration, transitionProperty: style.transitionProperty, transitionDuration: style.transitionDuration, triggerTransitionProperty: getComputedStyle(trigger).transitionProperty });
+    })()`));
+    if (!popupMotion.preference || popupMotion.animationName !== 'none' || popupMotion.animationDuration !== '0s' || popupMotion.transitionProperty !== 'none' || popupMotion.triggerTransitionProperty !== 'none') {
+      throw new Error(`Reduced-motion Select popup still animates: ${JSON.stringify(popupMotion)}`);
+    }
+
+    await pressKey('ArrowDown', 'ArrowDown', 40);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await pressKey('Enter', 'Enter', 13);
+    const keyboardSelection = JSON.parse(await evaluate(`JSON.stringify({
+      triggerText: document.getElementById('filter-role')?.innerText.trim(),
+      activeElement: document.activeElement?.outerHTML.slice(0, 180),
+      visibleOptions: Array.from(document.querySelectorAll('[role="option"]')).filter(option => option.getClientRects().length > 0).map(option => ({ text: option.innerText.trim(), selected: option.getAttribute('aria-selected') })),
+    })`));
+    if (!['Khách hàng', 'Nhân viên'].includes(keyboardSelection.triggerText)) throw new Error(`Keyboard selection did not change the role filter: ${JSON.stringify(keyboardSelection)}`);
+    const focusRestored = await evaluate('document.activeElement.id === "filter-role" && document.activeElement.matches(":focus-visible") && getComputedStyle(document.activeElement).boxShadow !== "none"');
+    if (!focusRestored) throw new Error('Keyboard selection did not return visible focus to the Select trigger.');
+  } finally {
+    await command('Emulation.setEmulatedMedia', { features: [] });
+  }
+}
+
+async function login(email, password, expectedPath = '/account') {
   await waitFor('Array.from(document.querySelectorAll("h1")).some(heading => heading.innerText.trim() === "Chào bạn, mời đăng nhập")', 'login form');
   await setInput('Email', email);
   await setInput('Mật khẩu', password);
   const fieldsMatch = await evaluate(`(() => ({ email: Array.from(document.querySelectorAll('label')).find(label => label.innerText.trim() === 'Email').control.value === ${JSON.stringify(email)}, password: Array.from(document.querySelectorAll('label')).find(label => label.innerText.trim() === 'Mật khẩu').control.value === ${JSON.stringify(password)} }))()`);
   if (!fieldsMatch.email || !fieldsMatch.password) throw new Error('Labeled login field values did not match the isolated fixture inputs.');
   await evaluate('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control.form.requestSubmit()');
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1")?.innerText.includes("Chào mừng trở lại"))', 'account panel');
+  await waitFor(`location.pathname === ${JSON.stringify(expectedPath)}`, `${expectedPath} role landing`);
+  if (expectedPath === '/account') await waitFor('document.body.innerText.includes("Chào mừng trở lại")', 'personal account panel');
+  if (expectedPath === '/admin') await waitFor('document.querySelector("h1")?.innerText === "Tổng quan quản trị"', 'Admin dashboard');
 }
 
 try {
@@ -128,8 +168,12 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await command('Page.navigate', { url: applicationUrl });
-  await login(adminEmail, adminPassword);
+  await command('Page.navigate', { url: `${applicationUrl}/login` });
+  await login(adminEmail, adminPassword, '/admin');
+  await command('Page.navigate', { url: `${applicationUrl}/__unknown-admin-route` });
+  await waitFor('location.pathname === "/admin" && document.querySelector("h1")?.innerText === "Tổng quan quản trị"', 'ADMIN unknown path replacement');
+  await command('Page.navigate', { url: `${applicationUrl}/admin/accounts` });
+  await waitFor('document.querySelector("h1")?.innerText === "Tài khoản khách hàng và nhân viên"', 'Admin accounts route');
   await waitFor('Boolean(Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tạo nhân viên")?.closest("section"))', 'ADMIN controls');
 
   await evaluate('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Tên hiển thị").control.focus()');
@@ -174,6 +218,8 @@ try {
   const adminListed = await evaluate(`Array.from(document.querySelectorAll('h2')).find(heading => heading.innerText.trim() === 'Tài khoản khách hàng và nhân viên').closest('section').innerText.includes(${JSON.stringify(adminEmail)})`);
   if (adminListed) throw new Error('ADMIN appeared in the managed account list.');
 
+  await verifyReducedMotionSelect();
+  await verifyReducedMotionSelect();
   await chooseSelect('Lọc theo vai trò', 'Khách hàng');
   await waitFor(
     'Array.from(document.querySelectorAll("li")).length > 0 || document.body.innerText.includes("Chưa có tài khoản phù hợp")',
@@ -257,6 +303,7 @@ try {
     await writeFile(process.env.AUTH_ADMIN_MOBILE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
 
+  await waitFor('location.pathname.startsWith("/admin") && Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng xuất")', 'ADMIN identity and logout in AdminLayout');
   await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Đăng xuất").click()');
   await waitFor('Array.from(document.querySelectorAll("h1")).some(heading => heading.innerText.trim() === "Chào bạn, mời đăng nhập")', 'signed-out after ADMIN logout');
   await login(staffEmail, staffPassword);
@@ -277,9 +324,12 @@ try {
   await evaluate('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control.form.requestSubmit()');
   await waitFor('document.body.innerText.includes("Tài khoản đã được tạo")', 'CUSTOMER registration');
   await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Đến trang đăng nhập").click()');
-  await login(customerEmail, customerPassword);
+  await login(customerEmail, customerPassword, '/account');
   if (await evaluate('Boolean(Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tạo nhân viên"))')) {
     throw new Error('CUSTOMER saw ADMIN management controls.');
+  }
+  if (await evaluate('Array.from(document.querySelectorAll("a")).some(link => new URL(link.href).pathname === "/admin")')) {
+    throw new Error('CUSTOMER Storefront navigation exposed the Admin entry.');
   }
   await command('Emulation.setDeviceMetricsOverride', {
     width: 360,
