@@ -1,0 +1,76 @@
+import { Schema, model, type InferSchemaType } from 'mongoose';
+
+const imageSchema = new Schema({
+  url: {
+    type: String,
+    required: true,
+    trim: true,
+    validate: {
+      validator: (value: string) => {
+        try {
+          const url = new URL(value);
+          return (url.protocol === 'https:' || url.protocol === 'http:') && Boolean(url.hostname);
+        } catch {
+          return false;
+        }
+      },
+      message: 'URL ảnh phải là địa chỉ HTTP(S) hợp lệ.',
+    },
+  },
+  altText: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 1,
+  },
+}, { _id: false });
+
+const productSchema = new Schema({
+  productCode: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 1,
+    unique: true,
+  },
+  slug: {
+    type: String,
+    required: true,
+    trim: true,
+    lowercase: true,
+    minlength: 1,
+    unique: true,
+    match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+  },
+  categoryId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Category',
+    required: true,
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 1,
+  },
+  description: {
+    type: String,
+    default: '',
+  },
+  images: {
+    type: [imageSchema],
+    default: [],
+  },
+  businessStatus: {
+    type: String,
+    enum: ['ACTIVE', 'DISCONTINUED'],
+    default: 'ACTIVE',
+    required: true,
+  },
+}, { timestamps: true });
+
+productSchema.index({ categoryId: 1, businessStatus: 1 });
+
+export type ProductDocument = InferSchemaType<typeof productSchema>;
+const Product = model('Product', productSchema);
+export default Product;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import AccountPanel from './auth/AccountPanel';
 import AdminAccountsPanel from './auth/AdminAccountsPanel';
@@ -7,6 +8,12 @@ import LoginForm from './auth/LoginForm';
 import RegisterForm from './auth/RegisterForm';
 import AuthLayout from './components/AuthLayout';
 import ServiceAlert from './components/ServiceAlert';
+import CustomerCatalogPage from './catalog/CustomerCatalogPage';
+import ProductDetailPage from './catalog/ProductDetailPage';
+import AdminCatalogGate from './catalog/admin/AdminCatalogGate';
+import CategoryManagementPage from './catalog/admin/CategoryManagementPage';
+import ProductEditorPage from './catalog/admin/ProductEditorPage';
+import ProductManagementPage from './catalog/admin/ProductManagementPage';
 
 function AuthExperience() {
   const [view, setView] = useState<'login' | 'register'>('login');
@@ -34,6 +41,21 @@ function AuthExperience() {
 
   return (
     <AuthLayout notice={notice}>
+      <nav aria-label="Điều hướng cửa hàng và catalog" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">
+        <Link to="/products" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          Sản phẩm công khai
+        </Link>
+        {user?.role === 'ADMIN' && (
+          <>
+            <Link to="/admin/catalog/categories" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              Quản lý danh mục
+            </Link>
+            <Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center rounded-md border border-line bg-surface px-3 text-sm font-medium text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              Quản lý sản phẩm / SKU
+            </Link>
+          </>
+        )}
+      </nav>
       {status === 'signed-in' && user ? (
         <div className={user.role === 'ADMIN' ? 'grid gap-[30px]' : 'grid gap-[34px]'}>
           <AccountPanel />
@@ -78,7 +100,18 @@ function AuthExperience() {
 export default function App() {
   return (
     <AuthProvider>
-      <AuthExperience />
+      <Routes>
+        <Route path="/products" element={<CustomerCatalogPage />} />
+        <Route path="/products/:slug" element={<ProductDetailPage />} />
+        <Route path="/admin/catalog" element={<AdminCatalogGate />}>
+          <Route index element={<Navigate to="/admin/catalog/products" replace />} />
+          <Route path="categories" element={<CategoryManagementPage />} />
+          <Route path="products" element={<ProductManagementPage />} />
+          <Route path="products/new" element={<ProductEditorPage />} />
+          <Route path="products/:productId" element={<ProductEditorPage />} />
+        </Route>
+        <Route path="*" element={<AuthExperience />} />
+      </Routes>
     </AuthProvider>
   );
 }
