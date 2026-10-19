@@ -53,7 +53,7 @@ export default function AdminStaffForm({ onCreated }: { onCreated: () => void })
   }
 
   return (
-    <section className="min-w-0 border-t border-border pt-[22px]" aria-labelledby="staff-form-title">
+    <section className="min-w-0" aria-labelledby="staff-form-title">
       <SectionHeading
         icon={<UserPlus size={18} />}
         titleId="staff-form-title"

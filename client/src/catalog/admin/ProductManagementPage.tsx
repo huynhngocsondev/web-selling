@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, getAdminCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
-import CatalogLayout from '../CatalogLayout';
+import { Button } from '../../components/ui/button';
 import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
 
-function flatten(categories: CatalogCategory[], depth = 0): Array<CatalogCategory & { depth: number }> {
+function flatten(categories: CatalogCategory[], depth = 0, parentName = ''): Array<CatalogCategory & { depth: number; parentName: string }> {
   return categories.flatMap((category) => [
-    { ...category, depth },
-    ...flatten(category.children, depth + 1),
+    { ...category, depth, parentName },
+    ...flatten(category.children, depth + 1, category.name),
   ]);
 }
 
@@ -67,19 +68,19 @@ export default function ProductManagementPage() {
   };
 
   return (
-    <CatalogLayout>
-      <main className="mx-auto max-w-screen-2xl px-4 py-8 sm:px-6 lg:px-8">
-        <nav aria-label="Điều hướng catalog quản trị" className="flex flex-wrap gap-4 text-sm">
-          <span aria-current="page" className="min-h-11 content-center font-semibold">Sản phẩm</span>
-          <Link to="/admin/catalog/categories" className="min-h-11 content-center text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Danh mục</Link>
-        </nav>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <div><h1 className="text-3xl font-semibold tracking-tight">Sản phẩm</h1><p className="mt-2 text-sm text-secondary-text">Quản lý thông tin, biến thể và ảnh tham chiếu.</p></div>
-          <div className="flex gap-3"><button type="button" onClick={() => setReload((value) => value + 1)} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tải lại</button><Link to="/admin/catalog/products/new" className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tạo sản phẩm</Link></div>
+      <div className="mx-auto max-w-screen-2xl">
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+          <div><h1 className="text-3xl font-semibold tracking-tight text-ink">Sản phẩm</h1><p className="mt-2 text-sm text-secondary-text">Tìm và chỉnh sửa sản phẩm cùng các biến thể SKU.</p></div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} className="min-h-11"><RefreshCw aria-hidden="true" />Tải lại</Button>
+            <Button asChild className="min-h-11"><Link to="/admin/catalog/products/new"><Plus aria-hidden="true" />Tạo sản phẩm</Link></Button>
+          </div>
         </div>
         {error && <div className="mt-5"><FormMessage title="Chưa tải được danh sách" message={error} /></div>}
 
-        <form onSubmit={submitSearch} className="mt-7 grid gap-4 border-y border-border py-5 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1.4fr)_repeat(3,minmax(10rem,1fr))_auto]">
+        <section aria-labelledby="admin-product-filters-heading" className="mt-6 border border-border bg-surface p-4 sm:p-5">
+          <h2 id="admin-product-filters-heading" className="text-base font-semibold text-ink">Bộ lọc sản phẩm</h2>
+          <form onSubmit={submitSearch} className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1.4fr)_repeat(3,minmax(10rem,1fr))_auto]">
           <div>
             <label htmlFor="admin-product-search" className="mb-2 block text-sm font-medium">Tìm theo tên, mã hoặc SKU</label>
             <input id="admin-product-search" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} maxLength={100} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
@@ -87,7 +88,7 @@ export default function ProductManagementPage() {
           <div>
             <label htmlFor="admin-product-category" className="mb-2 block text-sm font-medium">Danh mục</label>
             <select id="admin-product-category" value={categoryId} onChange={(event) => changeFilter(setCategoryId, event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              <option value="">Tất cả</option>{flatten(categories).map((category) => <option key={category.id} value={category.id}>{'　'.repeat(category.depth)}{category.name}</option>)}
+              <option value="">Tất cả</option>{flatten(categories).map((category) => <option key={category.id} value={category.id}>{category.depth > 0 ? `${category.parentName} / ${category.name}` : category.name}</option>)}
             </select>
           </div>
           <div>
@@ -102,49 +103,62 @@ export default function ProductManagementPage() {
               <option value="">Tất cả</option><option value="true">Có biến thể đang hoạt động</option><option value="false">Có biến thể không hoạt động</option>
             </select>
           </div>
-          <button type="submit" className="min-h-11 self-end rounded-md border border-forest px-4 text-sm font-semibold text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tìm kiếm</button>
-        </form>
+          <Button type="submit" variant="outline" className="min-h-11 self-end"><Search aria-hidden="true" />Tìm kiếm</Button>
+          </form>
+        </section>
 
-        {loading ? <CatalogLoading /> : !data?.items.length ? <div className="mt-6"><CatalogEmpty>Chưa có sản phẩm phù hợp với bộ lọc.</CatalogEmpty></div> : (
-          <>
-            <ul className="mt-5 divide-y divide-border border-y border-border md:hidden">
-              {data.items.map((product) => {
-                const category = flatten(categories).find((item) => item.id === product.categoryId);
-                return <li key={product.id} className="py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><p className="font-semibold">{product.name}</p><p className="mt-1 text-xs text-secondary-text">{product.productCode}</p></div>
-                    <span className={`rounded-sm px-2 py-1 text-xs ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span>
-                  </div>
-                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Danh mục</dt><dd>{category?.name ?? 'Không xác định'}</dd></div><div><dt className="text-xs text-secondary-text">Giá thấp nhất</dt><dd>{priceLabel(product)}</dd></div><div><dt className="text-xs text-secondary-text">Biến thể</dt><dd>{product.variants.length}</dd></div></dl>
-                  <Link to={`/admin/catalog/products/${product.id}`} className="mt-3 inline-flex min-h-11 items-center text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sửa sản phẩm</Link>
-                </li>;
-              })}
-            </ul>
-            <div className="mt-5 hidden overflow-hidden border-y border-border md:block">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Giá thấp nhất</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead>
-                <tbody className="divide-y divide-border">
-                  {data.items.map((product) => {
-                    const category = flatten(categories).find((item) => item.id === product.categoryId);
-                    return <tr key={product.id}>
-                      <td className="px-4 py-4"><span className="block font-semibold">{product.name}</span><span className="mt-1 block text-xs text-secondary-text">{product.productCode} · {product.variants.length} biến thể</span></td>
-                      <td className="px-4 py-4">{category?.name ?? 'Danh mục không xác định'}</td>
-                      <td className="px-4 py-4">{priceLabel(product)}</td>
-                      <td className="px-4 py-4"><span className={`rounded-sm px-2 py-1 text-xs ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span></td>
-                      <td className="px-4 py-4"><Link to={`/admin/catalog/products/${product.id}`} className="inline-flex min-h-11 items-center text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sửa</Link></td>
-                    </tr>;
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <nav aria-label="Phân trang quản trị sản phẩm" className="mt-6 flex items-center justify-between">
-              <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="min-h-11 rounded-md border border-line px-4 text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Trang trước</button>
-              <p aria-live="polite" className="text-sm text-secondary-text">Trang {page} / {data.totalPages}</p>
-              <button type="button" disabled={page >= data.totalPages} onClick={() => setPage((value) => value + 1)} className="min-h-11 rounded-md border border-line px-4 text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Trang sau</button>
-            </nav>
-          </>
-        )}
-      </main>
-    </CatalogLayout>
+        <section aria-labelledby="admin-products-list-heading" className="mt-6 min-w-0 border border-border bg-surface p-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
+            <h2 id="admin-products-list-heading" className="text-base font-semibold text-ink">Danh sách sản phẩm</h2>
+            {data && <p className="m-0 text-sm text-secondary-text" aria-live="polite">{data.totalItems} sản phẩm</p>}
+          </div>
+          {loading ? <CatalogLoading /> : !data?.items.length ? <div className="mt-5"><CatalogEmpty>Chưa có sản phẩm phù hợp với bộ lọc.</CatalogEmpty></div> : (
+            <>
+              <ul className="mt-5 grid gap-3 lg:hidden">
+                {data.items.map((product) => {
+                  const category = flatten(categories).find((item) => item.id === product.categoryId);
+                  return <li key={product.id} className="min-w-0 border border-border bg-surface p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0"><p className="mb-1 text-xs text-secondary-text">Tên sản phẩm</p><p className="break-words font-semibold text-ink">{product.name}</p><p className="mt-1 text-xs text-secondary-text">Mã: {product.productCode}</p></div>
+                      <div className="shrink-0"><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span></div>
+                    </div>
+                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-3 text-sm">
+                      <div><dt className="text-xs text-secondary-text">Danh mục</dt><dd className="mt-1 break-words text-ink">{category?.name ?? 'Danh mục không xác định'}</dd></div>
+                      <div><dt className="text-xs text-secondary-text">Giá thấp nhất</dt><dd className="mt-1 text-ink">{priceLabel(product)}</dd></div>
+                      <div><dt className="text-xs text-secondary-text">Biến thể SKU</dt><dd className="mt-1 text-ink">{product.variants.length}</dd></div>
+                    </dl>
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
+                      <Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}`}><Pencil aria-hidden="true" />Sửa sản phẩm</Link></Button>
+                    </div>
+                  </li>;
+                })}
+              </ul>
+              <div className="mt-5 hidden overflow-x-auto border-y border-border lg:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="w-[34%] px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="w-[20%] px-4 py-3 font-medium">Danh mục</th><th scope="col" className="w-[17%] px-4 py-3 font-medium">Giá thấp nhất</th><th scope="col" className="w-[17%] px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="w-[12%] px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {data.items.map((product) => {
+                      const category = flatten(categories).find((item) => item.id === product.categoryId);
+                      return <tr key={product.id}>
+                        <td className="px-4 py-4"><span className="block break-words font-semibold text-ink">{product.name}</span><span className="mt-1 block text-xs text-secondary-text">{product.productCode} · {product.variants.length} biến thể SKU</span></td>
+                        <td className="px-4 py-4">{category?.name ?? 'Danh mục không xác định'}</td>
+                        <td className="px-4 py-4">{priceLabel(product)}</td>
+                        <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span></td>
+                        <td className="px-4 py-3 text-right"><Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}`}><Pencil aria-hidden="true" />Sửa</Link></Button></td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <nav aria-label="Phân trang quản trị sản phẩm" className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-4">
+                <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="min-h-11">Trang trước</Button>
+                <p aria-live="polite" className="text-sm text-secondary-text">Trang {page} / {data.totalPages}</p>
+                <Button type="button" variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((value) => value + 1)} className="min-h-11">Trang sau</Button>
+              </nav>
+            </>
+          )}
+        </section>
+      </div>
   );
 }

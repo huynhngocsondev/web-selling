@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { UsersRound } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { Eye, EyeOff, UsersRound } from 'lucide-react';
 import {
   AuthApiError,
   getManagedAccounts,
@@ -23,6 +23,35 @@ type StatusFilter = 'all' | 'true' | 'false';
 
 function roleLabel(role: ManagedAccount['role']): string {
   return role === 'CUSTOMER' ? 'Khách hàng' : 'Nhân viên';
+}
+
+function StatusConfirmation({
+  account,
+  rowError,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  account: ManagedAccount;
+  rowError: string;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mt-3 border-t border-line pt-3" role="group" aria-label={`Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'} ${account.displayName}`}>
+      <p className="mb-2.5 text-sm leading-6 text-ink">
+        {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} {account.displayName} ({roleLabel(account.role)})?
+      </p>
+      {rowError && <FormMessage title="Chưa cập nhật được trạng thái" message={rowError} className="mb-3" />}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="status" variant={account.isActive ? 'destructive' : 'default'} onClick={onConfirm} disabled={pending}>
+          {pending ? 'Đang cập nhật…' : `Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'}`}
+        </Button>
+        <Button type="button" size="status" variant="outline" onClick={onCancel} disabled={pending}>Giữ nguyên</Button>
+      </div>
+    </div>
+  );
 }
 
 export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
@@ -75,7 +104,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
   }
 
   return (
-    <section className="min-w-0 border-t border-border pt-[22px]" aria-labelledby="accounts-title">
+    <section className="min-w-0" aria-labelledby="accounts-title">
       <SectionHeading
         className="mb-5"
         icon={<UsersRound size={18} />}
@@ -87,7 +116,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField id="filter-role" label="Vai trò" className="gap-1.5">
           <Select value={role} onValueChange={(value) => setRole(value as RoleFilter)}>
-            <SelectTrigger id="filter-role" className="h-11 w-full rounded-lg border-input bg-surface text-sm text-ink" aria-label="Lọc theo vai trò">
+            <SelectTrigger id="filter-role" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo vai trò">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -99,7 +128,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
         </FormField>
         <FormField id="filter-status" label="Trạng thái" className="gap-1.5">
           <Select value={active} onValueChange={(value) => setActive(value as StatusFilter)}>
-            <SelectTrigger id="filter-status" className="h-11 w-full rounded-lg border-input bg-surface text-sm text-ink" aria-label="Lọc theo trạng thái">
+            <SelectTrigger id="filter-status" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo trạng thái">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -120,50 +149,67 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       ) : accounts.length === 0 ? (
         <p className="py-5 text-sm text-secondary-text">Chưa có tài khoản phù hợp với bộ lọc.</p>
       ) : (
-        <ul className="m-0 grid list-none gap-2.5 p-0">
-          {accounts.map((account) => (
-            <li className="min-w-0 border border-border bg-surface p-3.5 max-[420px]:p-3" key={account.id}>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 max-[420px]:gap-2">
-                <div className="grid min-w-0 gap-1">
-                  <span className="text-sm font-semibold text-ink">{account.displayName}</span>
-                  <span className="break-all text-[13px] text-secondary-text">{account.email}</span>
+        <>
+          <div className="hidden overflow-x-auto border-y border-border lg:block">
+            <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+              <thead className="bg-surface-muted text-secondary-text">
+                <tr>
+                  <th scope="col" className="w-[20%] px-4 py-3 font-medium">Tên</th>
+                  <th scope="col" className="w-[31%] px-4 py-3 font-medium">Email</th>
+                  <th scope="col" className="w-[16%] px-4 py-3 font-medium">Vai trò</th>
+                  <th scope="col" className="w-[17%] px-4 py-3 font-medium">Trạng thái</th>
+                  <th scope="col" className="w-[16%] px-4 py-3 text-right font-medium">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {accounts.map((account) => (
+                  <Fragment key={account.id}>
+                    <tr>
+                      <td className="px-4 py-4 font-semibold text-ink">{account.displayName}</td>
+                      <td className="break-all px-4 py-4 text-secondary-text">{account.email}</td>
+                      <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></td>
+                      <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></td>
+                      <td className="px-4 py-3 text-right">
+                        <Button type="button" size="status" variant="outline" onClick={() => { setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                          {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                          {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                        </Button>
+                      </td>
+                    </tr>
+                    {confirming?.id === account.id && (
+                      <tr>
+                        <td colSpan={5} className="bg-surface-muted px-4 py-4">
+                          <StatusConfirmation account={account} rowError={rowError} pending={pendingId !== null} onConfirm={() => void confirmStatusChange()} onCancel={() => setConfirming(null)} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="m-0 grid list-none gap-3 p-0 lg:hidden">
+            {accounts.map((account) => (
+              <li key={account.id} className="min-w-0 border border-border bg-surface p-4">
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0"><dt className="text-xs text-secondary-text">Tên</dt><dd className="mt-1 break-words text-sm font-semibold text-ink">{account.displayName}</dd></div>
+                  <div className="min-w-0"><dt className="text-xs text-secondary-text">Email</dt><dd className="mt-1 break-all text-sm text-ink">{account.email}</dd></div>
+                  <div><dt className="text-xs text-secondary-text">Vai trò</dt><dd className="mt-1"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></dd></div>
+                  <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></dd></div>
+                </dl>
+                <div className="mt-4 border-t border-line pt-3">
+                  <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
+                  <Button type="button" size="status" variant="outline" onClick={() => { setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                    {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                  </Button>
                 </div>
-                <div className="col-start-1 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex min-h-[26px] items-center rounded-full bg-role px-2.5 py-0.5 text-[11px] font-medium text-role-ink">{roleLabel(account.role)}</span>
-                  <span className={`inline-flex min-h-[26px] items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>
-                    {account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}
-                  </span>
-                </div>
-                <Button
-                  className="col-start-2 row-span-2"
-                  type="button"
-                  size="status"
-                  variant={account.isActive ? 'destructive' : 'outline'}
-                  onClick={() => { setConfirming(account); setRowError(''); }}
-                  disabled={pendingId !== null}
-                >
-                  {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                </Button>
-              </div>
-              {confirming?.id === account.id && (
-                <div className="mt-3 border-t border-border pt-3" role="group" aria-label={`Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'} ${account.displayName}`}>
-                  <p className="mb-2.5 text-[13px] leading-relaxed text-ink">
-                    {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} {account.displayName} ({roleLabel(account.role)})?
-                  </p>
-                  {rowError && <FormMessage title="Chưa cập nhật được trạng thái" message={rowError} className="mb-3" />}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button type="button" size="status" variant={account.isActive ? 'destructive' : 'default'} onClick={() => void confirmStatusChange()} disabled={pendingId !== null}>
-                      {pendingId === account.id ? 'Đang cập nhật…' : `Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'}`}
-                    </Button>
-                    <Button type="button" size="status" variant="outline" onClick={() => setConfirming(null)} disabled={pendingId !== null}>
-                      Giữ nguyên
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                {confirming?.id === account.id && <StatusConfirmation account={account} rowError={rowError} pending={pendingId !== null} onConfirm={() => void confirmStatusChange()} onCancel={() => setConfirming(null)} />}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

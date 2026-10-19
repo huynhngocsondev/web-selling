@@ -1,22 +1,44 @@
 import type { ReactNode } from 'react';
 import { Armchair } from 'lucide-react';
+import { Link, Outlet } from 'react-router';
+import { useState } from 'react';
+import { useAuth } from '../auth/AuthProvider';
+import ServiceAlert from './ServiceAlert';
 
 interface AuthLayoutProps {
-  children: ReactNode;
+  children?: ReactNode;
   notice?: ReactNode;
 }
 
 export default function AuthLayout({ children, notice }: AuthLayoutProps) {
+  const { status, message, refreshCurrentAccount } = useAuth();
+  const [retrying, setRetrying] = useState(false);
+
+  const retrySession = async () => {
+    setRetrying(true);
+    try {
+      await refreshCurrentAccount();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const defaultNotice = status === 'error' && message
+    ? <ServiceAlert message={message} onRetry={() => void retrySession()} retrying={retrying} />
+    : message && status === 'signed-out'
+      ? <p className="session-notice" role="status">{message}</p>
+      : null;
+
   return (
     <main className="page-shell">
       <div className="auth-layout">
         <section className="auth-panel">
-          <a className="store-mark" href="/" aria-label="Trang chủ nội thất">
+          <Link className="store-mark" to="/" aria-label="Trang chủ nội thất">
             <span className="store-mark-icon" aria-hidden="true"><Armchair size={21} strokeWidth={1.5} /></span>
             <span>Nội thất</span>
-          </a>
-          {notice}
-          {children}
+          </Link>
+          {notice ?? defaultNotice}
+          {children ?? <Outlet />}
           <p className="auth-footnote">Một không gian được sắp đặt theo cách của bạn.</p>
         </section>
 

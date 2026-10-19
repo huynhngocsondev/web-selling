@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { canAccessPath, createLoginRedirect, getRoleLanding, getSafeReturnCandidate, sanitizeReturnTo } from '../src/routes/safeReturnTo.ts';
+
+test('role landing defaults match the owner-confirmed destinations', () => {
+  assert.equal(getRoleLanding('ADMIN'), '/admin');
+  assert.equal(getRoleLanding('CUSTOMER'), '/');
+  assert.equal(getRoleLanding('STAFF'), '/account');
+});
+
+test('public storefront routes are allowed to CUSTOMER and STAFF but excluded for ADMIN', () => {
+  for (const role of ['CUSTOMER', 'STAFF'] as const) {
+    assert.equal(canAccessPath('/', role), true);
+    assert.equal(canAccessPath('/products', role), true);
+    assert.equal(canAccessPath('/products/sofa-milano', role), true);
+  }
+  for (const path of ['/', '/products', '/products/sofa-milano']) {
+    assert.equal(canAccessPath(path, 'ADMIN'), false, `ADMIN must stay in the Admin workspace at ${path}`);
+  }
+});
+
+test('the personal account route is only available to CUSTOMER and STAFF', () => {
+  for (const role of ['CUSTOMER', 'STAFF'] as const) {
+    assert.equal(canAccessPath('/account', role), true);
+  }
+  assert.equal(canAccessPath('/account', 'ADMIN'), false, 'ADMIN account information belongs in AdminLayout.');
+});
+
+test('Admin routes are only allowed for ADMIN', () => {
+  const paths = [
+    '/admin',
+    '/admin/accounts',
+    '/admin/catalog/categories',
+    '/admin/catalog/products',
+    '/admin/catalog/products/new',
+    '/admin/catalog/products/product-123',
+  ];
+  for (const path of paths) {
+    assert.equal(canAccessPath(path, 'ADMIN'), true, `ADMIN should access ${path}`);
+    assert.equal(canAccessPath(path, 'CUSTOMER'), false, `CUSTOMER must not access ${path}`);
+    assert.equal(canAccessPath(path, 'STAFF'), false, `STAFF must not access ${path}`);
+  }
+});
+
+test('safe return retains query and hash for known permitted internal routes', () => {
+  assert.equal(
+    sanitizeReturnTo('/products?q=sofa%20xam#results', 'CUSTOMER'),
+    '/products?q=sofa%20xam#results',
+  );
+  assert.equal(
+    sanitizeReturnTo('/admin/catalog/products/product-123?tab=variants#sku', 'ADMIN'),
+    '/admin/catalog/products/product-123?tab=variants#sku',
+  );
+});
+
+test('ADMIN return targets are restricted to Admin routes, excluding storefront, account and auth', () => {
+  assert.equal(sanitizeReturnTo('/admin/catalog/products?businessStatus=ACTIVE#list', 'ADMIN'), '/admin/catalog/products?businessStatus=ACTIVE#list');
+  for (const target of ['/', '/products', '/products/sofa-milano', '/account', '/login', '/register']) {
+    assert.equal(sanitizeReturnTo(target, 'ADMIN'), null, `ADMIN must not return to ${target}`);
+  }
+});
+
+test('safe return rejects absolute, protocol-relative and backslash paths', () => {
+  for (const target of [
+    'https://outside.example/path',
+    '//outside.example/path',
+    '/\\outside.example/path',
+    '/admin\\accounts',
+  ]) {
+    assert.equal(sanitizeReturnTo(target, 'ADMIN'), null, `must reject ${target}`);
+  }
+});
+
+test('safe return rejects malformed, encoded separator and control-character paths', () => {
+  for (const target of [
+    '/products/%2f%2fevil',
+    '/products/%5cadmin',
+    '/products/%ZZ',
+    '/products/sofa\u0000milano',
+  ]) {
+    assert.equal(sanitizeReturnTo(target, 'CUSTOMER'), null, 'must reject malformed internal target');
+  }
+});
+
+test('safe return rejects unknown and authentication routes to prevent loops', () => {
+  for (const target of ['/unknown', '/login', '/register', '/admin/catalog/unknown/extra']) {
+    assert.equal(sanitizeReturnTo(target, 'ADMIN'), null, `must reject ${target}`);
+  }
+});
+
+test('safe return rejects known Admin targets for CUSTOMER and STAFF', () => {
+  assert.equal(sanitizeReturnTo('/admin/accounts', 'CUSTOMER'), null);
+  assert.equal(sanitizeReturnTo('/admin/catalog/products', 'STAFF'), null);
+});
+
+test('a protected Admin path can be captured before role is known and validated after login', () => {
+  const candidate = getSafeReturnCandidate('/admin/catalog/products?businessStatus=ACTIVE#list');
+  assert.equal(candidate, '/admin/catalog/products?businessStatus=ACTIVE#list');
+  assert.equal(sanitizeReturnTo(candidate, 'ADMIN'), candidate);
+  assert.equal(sanitizeReturnTo(candidate, 'CUSTOMER'), null);
+  assert.equal(createLoginRedirect(candidate), '/login?returnTo=%2Fadmin%2Fcatalog%2Fproducts%3FbusinessStatus%3DACTIVE%23list');
+});
+
+test('login redirect contains only a safe known internal route', () => {
+  assert.equal(createLoginRedirect('https://outside.example/path'), '/login');
+  assert.equal(createLoginRedirect('/unknown'), '/login');
+});
+
+test('empty return target falls back to role landing', () => {
+  assert.equal(sanitizeReturnTo('', 'ADMIN'), null);
+  assert.equal(sanitizeReturnTo(undefined, 'STAFF'), null);
+});

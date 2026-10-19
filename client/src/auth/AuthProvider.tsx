@@ -68,6 +68,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshCurrentAccount]);
 
+  useEffect(() => {
+    const revalidateAfterHistoryTraversal = () => {
+      setUser(null);
+      setStatus('loading');
+      setMessage('');
+      void refreshCurrentAccount();
+    };
+    const revalidateAfterPageRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) revalidateAfterHistoryTraversal();
+    };
+
+    window.addEventListener('popstate', revalidateAfterHistoryTraversal);
+    window.addEventListener('pageshow', revalidateAfterPageRestore);
+    return () => {
+      window.removeEventListener('popstate', revalidateAfterHistoryTraversal);
+      window.removeEventListener('pageshow', revalidateAfterPageRestore);
+    };
+  }, [refreshCurrentAccount]);
+
   useEffect(() => subscribeToAuthInvalidation((code) => {
     const hadSession = hadAuthenticatedSession.current;
     hadAuthenticatedSession.current = false;

@@ -198,7 +198,7 @@ try {
   await command('Fetch.enable', {
     patterns: [{ urlPattern: `${apiOrigin}/api/auth/me*`, requestStage: 'Request' }],
   });
-  await command('Page.navigate', { url: applicationUrl });
+  await command('Page.navigate', { url: `${applicationUrl}/login` });
   await waitFor('Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng"))', 'service configuration alert');
   const serviceAlert = await evaluate('Array.from(document.querySelectorAll("[role=alert]")).find(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng")).innerText');
   if (!serviceAlert.includes('setup:auth')) throw new Error('Service alert omitted the actionable configuration cause.');
@@ -365,7 +365,9 @@ try {
   await waitFor('Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng nhập")', 'network request completion');
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'login success');
+  await waitFor('location.pathname === "/"', 'CUSTOMER login landing');
+  await command('Page.navigate', { url: `${applicationUrl}/account` });
+  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'login success account route');
   if (process.env.AUTH_ACCOUNT_DESKTOP_SCREENSHOT) {
     const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(process.env.AUTH_ACCOUNT_DESKTOP_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
@@ -382,6 +384,7 @@ try {
 
   await command('Page.reload', { ignoreCache: true });
   await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'current account after reload');
+  await waitFor('Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng xuất")', 'logout action after account reload');
   await clickButton('Đăng xuất');
   await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")', 'signed-out screen after logout');
   const logoutMessage = await evaluate('document.body.innerText.includes("Bạn đã đăng xuất.")');
@@ -390,6 +393,7 @@ try {
   await fill('Email', email);
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
+  await waitFor('location.pathname === "/account"', 'second CUSTOMER login returns to protected account route');
   await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'second login for expiry UI check');
   nextAuthResponse = {
     status: 401,
@@ -446,6 +450,7 @@ try {
   await fill('Email', email);
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
+  await waitFor('location.pathname === "/account"', 'mobile CUSTOMER login returns to protected account route');
   await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1")?.innerText.includes("Chào mừng trở lại"))', 'mobile current account');
   const mobileAccount = JSON.parse(await evaluate(`JSON.stringify({
     viewport: innerWidth,

@@ -48,8 +48,15 @@ export async function connectCatalogChrome(applicationUrl) {
   }
 
   async function waitFor(expression, label) {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (await evaluate(expression)) return;
+    for (let attempt = 0; attempt < 300; attempt += 1) {
+      try {
+        if (await evaluate(expression)) return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed')) {
+          throw error;
+        }
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error(`Timed out waiting for ${label}; API responses ${JSON.stringify(responses)}.`);
@@ -84,8 +91,8 @@ export async function connectCatalogChrome(applicationUrl) {
   }
 
   async function pressKey(key, code, windowsVirtualKeyCode) {
-    await command('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode });
-    await command('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+    await command('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
   }
 
   function on(method, handler) {

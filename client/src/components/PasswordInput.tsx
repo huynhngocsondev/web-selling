@@ -18,11 +18,12 @@ export default function PasswordInput({ className, id, ...props }: PasswordInput
         className={cn('h-12 pr-12 text-base', className)}
       />
       <Button
-        className="absolute right-1 top-1/2 h-11 min-h-11 w-11 -translate-y-1/2 p-0 text-forest"
+        className="absolute right-1 top-1/2 h-11 min-h-11 w-11 -translate-y-1/2 border border-line-hover bg-surface p-0 text-forest hover:border-forest hover:bg-surface-muted"
         type="button"
         variant="ghost"
         size="icon"
         aria-label={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        title={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         aria-pressed={isVisible}
         aria-controls={id}
         onClick={() => setIsVisible((visible) => !visible)}

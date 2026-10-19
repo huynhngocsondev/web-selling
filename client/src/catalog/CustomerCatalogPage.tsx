@@ -1,26 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { AuthApiError, getCatalogCategories, getCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProductSummary } from '../api';
-import CatalogLayout from './CatalogLayout';
-import { BrokenImageFallback, CatalogEmpty, CatalogError, CatalogImage, CatalogLoading } from './CatalogStates';
-
-function flattenCategories(categories: CatalogCategory[], depth = 0): Array<CatalogCategory & { depth: number }> {
-  return categories.flatMap((category) => [
-    { ...category, depth },
-    ...flattenCategories(category.children, depth + 1),
-  ]);
-}
-
-function formatVnd(value: string | null): string {
-  return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
-}
+import { CatalogEmpty, CatalogError, CatalogLoading } from './CatalogStates';
+import ProductCard from './ProductCard';
 
 export default function CustomerCatalogPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [pageData, setPageData] = useState<CatalogPage<CatalogProductSummary> | null>(null);
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const query = searchParams.get('q') ?? '';
+  const categoryId = searchParams.get('categoryId') ?? '';
   const [sort, setSort] = useState<'name' | 'price'>('name');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -47,42 +36,64 @@ export default function CustomerCatalogPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  useEffect(() => { setPage(1); }, [query, categoryId]);
+
+  const changeCategory = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set('categoryId', value);
+    else next.delete('categoryId');
+    next.delete('page');
+    setSearchParams(next);
     setPage(1);
-    setQuery(searchInput.trim());
   };
 
+  const categoryTarget = useCallback((id: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('categoryId', id);
+    else next.delete('categoryId');
+    next.delete('page');
+    return `/products${next.size ? `?${next.toString()}` : ''}`;
+  }, [searchParams]);
+
   return (
-    <CatalogLayout>
-      <section className="mx-auto max-w-screen-2xl px-4 pb-8 pt-10 sm:px-6 lg:px-8 lg:pt-14">
+      <section className="mx-auto max-w-screen-xl px-4 pb-10 pt-8 sm:px-6 lg:px-8 lg:pt-10">
         <div className="max-w-3xl">
-          <p className="text-sm font-medium text-walnut">Danh mục nội thất</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Tìm món đồ hợp với không gian sống</h1>
+          <p className="text-sm font-medium text-walnut">Khám phá cửa hàng</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Tìm món đồ hợp với không gian sống</h1>
           <p className="mt-3 max-w-2xl text-base leading-7 text-secondary-text">Duyệt theo danh mục hoặc tìm theo tên, mã sản phẩm và SKU. Giá hiển thị theo biến thể.</p>
         </div>
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <aside aria-label="Danh mục sản phẩm" className="self-start border-b border-border pb-6 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6">
-            <h2 className="text-base font-semibold">Danh mục</h2>
-            <label htmlFor="catalog-category" className="sr-only">Lọc theo danh mục</label>
-            <select id="catalog-category" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }} className="mt-3 min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              <option value="">Tất cả danh mục</option>
-              {flattenCategories(categories).map((category) => (
-                <option key={category.id} value={category.id}>{'　'.repeat(category.depth)}{category.name}</option>
-              ))}
-            </select>
+        <div className="mt-8 grid gap-7 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
+          <aside aria-label="Danh mục sản phẩm" className="self-start border-b border-line pb-5 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-7">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-base font-semibold text-ink">Danh mục</h2>
+              <button type="button" onClick={() => changeCategory('')} className="min-h-11 text-sm text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Xóa lọc</button>
+            </div>
+            <nav aria-label="Cây danh mục sản phẩm" className="mt-2">
+              <ul className="grid gap-1">
+                {categories.map((category) => (
+                  <li key={category.id}>
+                    <Link to={categoryTarget(category.id)} aria-current={categoryId === category.id ? 'page' : undefined} className={`flex min-h-11 items-center rounded-sm px-3 text-sm font-semibold underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === category.id ? 'bg-surface-muted text-forest' : 'text-ink hover:text-forest hover:decoration-forest'}`}>
+                      {category.name}
+                    </Link>
+                    {category.children.length > 0 && (
+                      <ul className="ml-4 grid gap-1 border-l border-line-accent py-1 pl-2">
+                        {category.children.map((child) => (
+                          <li key={child.id}>
+                            <Link to={categoryTarget(child.id)} aria-current={categoryId === child.id ? 'page' : undefined} className={`flex min-h-10 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-secondary-text hover:text-forest hover:decoration-forest'}`}>
+                              {child.name}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
           </aside>
 
           <div className="min-w-0">
-            <form onSubmit={submitSearch} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <div>
-                <label htmlFor="catalog-search" className="mb-2 block text-sm font-medium">Tìm sản phẩm</label>
-                <input id="catalog-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} maxLength={100} placeholder="Tên, mã sản phẩm hoặc SKU" className="min-h-12 w-full rounded-md border border-input bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
-              </div>
-              <button type="submit" className="min-h-12 self-end rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tìm kiếm</button>
-            </form>
-
             <div className="mt-5 flex flex-wrap items-end gap-3 border-b border-border pb-4">
               <div>
                 <label htmlFor="catalog-sort" className="mb-2 block text-sm font-medium">Sắp xếp theo</label>
@@ -105,25 +116,8 @@ export default function CustomerCatalogPage() {
               <div className="mt-6"><CatalogEmpty>Không tìm thấy sản phẩm phù hợp. Thử đổi từ khóa hoặc danh mục.</CatalogEmpty></div>
             ) : (
               <>
-                <ul className="mt-6 grid gap-x-5 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
-                  {pageData.items.map((product) => {
-                    const image = product.images[0];
-                    return (
-                      <li key={product.id} className="min-w-0">
-                        <Link to={`/products/${encodeURIComponent(product.slug)}`} className="group block rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-                          <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
-                            <CatalogImage src={image?.url} alt={image?.altText ?? `Chưa có ảnh cho ${product.name}`} />
-                            {image && <BrokenImageFallback alt={image.altText} className="absolute inset-0 w-full" />}
-                          </div>
-                          <div className="pt-4">
-                            <p className="text-xs text-secondary-text">{product.productCode}</p>
-                            <h2 className="mt-1 text-base font-semibold group-hover:text-forest">{product.name}</h2>
-                            <p className="mt-2 text-sm font-semibold text-forest">{product.hasPriceRange && <span className="font-normal text-secondary-text">Từ </span>}{formatVnd(product.startingPriceVnd)}</p>
-                          </div>
-                        </Link>
-                      </li>
-                    );
-                  })}
+                <ul className="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+                  {pageData.items.map((product) => <ProductCard key={product.id} product={product} />)}
                 </ul>
                 <nav aria-label="Phân trang sản phẩm" className="mt-10 flex items-center justify-between border-t border-border pt-5">
                   <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Trang trước</button>
@@ -135,6 +129,5 @@ export default function CustomerCatalogPage() {
           </div>
         </div>
       </section>
-    </CatalogLayout>
   );
 }
