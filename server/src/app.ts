@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { sessionMiddleware } from './auth/session.js';
+import { CatalogError, sendCatalogError } from './catalog/errors.js';
 import { apiRouter } from './routes/index.js';
 
 export function createApp(clientOrigin: string) {
@@ -56,6 +57,11 @@ export function createApp(clientOrigin: string) {
       _next: NextFunction,
     ) => {
       const apiPath = request.path;
+      if (error instanceof CatalogError) {
+        sendCatalogError(response, error);
+        return;
+      }
+
       if (apiPath.startsWith('/api/auth/')) {
         const parserError = typeof error === 'object' && error !== null &&
           'type' in error && error.type === 'entity.parse.failed';

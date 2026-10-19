@@ -157,6 +157,70 @@ Chỉ chạy một lần: unique partial index bảo vệ bootstrap đồng th�
 
 Với walkthrough trình duyệt, khởi chạy Chrome với remote debugging (`--remote-debugging-port=9222`) rồi chạy `node server/test/browser/auth-flow-smoke.mjs`. Bài kiểm tra ADMIN dùng fixture test-only `server/test/browser/seed-admin-fixture.mjs` và `server/test/browser/admin-access-smoke.mjs`; đặt `AUTH_TEST_DATABASE` theo mẫu `webselling_auth_*_test`, nhập fixture credentials qua biến môi trường trong PowerShell và không dùng credential thật. Chi tiết các bước nằm trong [auth quickstart](specs/002-auth-access/quickstart.md).
 
+Khi kiểm thử catalog, dùng [catalog quickstart](specs/003-catalog-product-variants/quickstart.md) với database `_test` riêng. MongoDB service dev bên dưới dùng replica set `rs0`; không dùng `_test` database/process làm môi trường dev.
+
+### MongoDB replica set cho môi trường dev (Windows)
+
+Feature catalog cần transaction cho thay đổi liên quan category/product. MongoDB service `MongoDB` dùng `D:\MongoDB\bin\mongod.cfg`, data path `D:\MongoDB\data`, loopback `127.0.0.1:27017`, start type Automatic, replica set `rs0`. `hello.setName=rs0` và PRIMARY đã được xác minh. Replica set một node chỉ dành cho dev, không có tính sẵn sàng cao. Thao tác dựa theo MongoDB Manual: [convert standalone to replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/), [fsync backup lock](https://www.mongodb.com/docs/manual/reference/command/fsync/) và [replica set URI option](https://www.mongodb.com/docs/manual/reference/connection-string-options/#mongodb-urioption-urioption.replicaSet).
+
+Đã tạo bản sao lưu nhất quán trước khi đổi cấu hình tại:
+
+`C:\Users\Acer\AppData\Local\WebsellingBackups\MongoDB\before-replset-20261019-121957`
+
+Thư mục gồm data files/journal, `mongod.cfg`, `server.env` và manifest. `server.env` chứa secrets; giữ quyền truy cập thư mục backup hạn chế. Không phục hồi backup vào data path khi mongod đang chạy.
+
+**Runbook cấu hình lần đầu/khôi phục cấu hình** — đã áp dụng trên máy này. Chỉ chạy lại khi đang khôi phục cấu hình, trong PowerShell **Run as Administrator**. Cấu hình chỉ cần thêm `replication.replSetName`; không đổi `dbPath`, port, `bindIp` hoặc security settings:
+
+```powershell
+$cfg = 'D:\MongoDB\bin\mongod.cfg'
+$backup = 'C:\Users\Acer\AppData\Local\WebsellingBackups\MongoDB\before-replset-20261019-121957'
+foreach ($file in @('mongod.cfg', 'server.env', 'backup-manifest.json', 'data\WiredTiger.wt')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $backup $file))) { throw "Backup verification failed: $file" }
+}
+$content = [System.IO.File]::ReadAllText($cfg)
+if ($content -notmatch '(?m)^\s+replSetName\s*:\s*rs0\s*$') {
+  if ($content -match '(?m)^\s*replication\s*:') { throw 'An existing replication block needs manual review; no change made.' }
+  $content = $content.TrimEnd() + "`r`n`r`nreplication:`r`n  replSetName: rs0`r`n"
+  [System.IO.File]::WriteAllText($cfg, $content, [System.Text.UTF8Encoding]::new($false))
+}
+if ([System.IO.File]::ReadAllText($cfg) -notmatch '(?m)^\s+replSetName\s*:\s*rs0\s*$') { throw 'Replica set setting was not written; service was not restarted.' }
+Write-Output 'Verified replication.replSetName=rs0 in mongod.cfg.'
+Restart-Service -Name MongoDB
+Get-Service -Name MongoDB
+```
+
+Initiate replica set **chỉ một lần** sau khi bật cấu hình. Máy này đã khởi tạo `rs0`; nếu `hello.setName` đã là `rs0`, không chạy lại `replSetInitiate`. Khi cần thực hiện lần đầu, từ repo root Node/Mongoose có thể issue admin command mà không cần cài `mongosh`:
+
+```powershell
+node --input-type=module -e "import mongoose from 'mongoose'; const c=await mongoose.createConnection('mongodb://127.0.0.1:27017/admin?directConnection=true',{serverSelectionTimeoutMS:10000}).asPromise(); try { const h=await c.db.admin().command({hello:1}); if (!h.setName) { await c.db.admin().command({replSetInitiate:{_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]}}); console.log('Replica set initiated.'); } else if (h.setName!=='rs0') { throw Error('Unexpected replica set name.'); } } finally { await c.close(); }"
+```
+
+Verify PRIMARY before updating the backend URI:
+
+```powershell
+node --input-type=module -e "import mongoose from 'mongoose'; const c=await mongoose.createConnection('mongodb://127.0.0.1:27017/admin?replicaSet=rs0',{serverSelectionTimeoutMS:15000}).asPromise(); try { const h=await c.db.admin().command({hello:1}); if (h.setName!=='rs0'||!h.isWritablePrimary) throw Error('MongoDB is not PRIMARY.'); console.log('MongoDB replica set rs0 PRIMARY verified.'); } finally { await c.close(); }"
+```
+
+`server/.env` hiện đã có `replicaSet=rs0` trên URI của database `furniture_dev`; secrets không thay đổi. Khi phục hồi cấu hình trên máy này, sau khi xác nhận PRIMARY, thêm option đó vào URI hiện có mà không đổi database/credentials. Lệnh chỉ cập nhật dòng đó và không in URI:
+
+```powershell
+node --input-type=module -e "import fs from 'node:fs'; import dotenv from 'dotenv'; const path='server/.env'; const text=fs.readFileSync(path,'utf8'); const env=dotenv.parse(text); if(!env.MONGODB_URI) throw Error('MONGODB_URI is missing.'); const uri=new URL(env.MONGODB_URI); if(uri.hostname!=='127.0.0.1'||uri.port!=='27017'||decodeURIComponent(uri.pathname.slice(1))!=='furniture_dev') throw Error('Unexpected MongoDB endpoint/database; review manually.'); uri.searchParams.set('replicaSet','rs0'); const lines=text.split(/\r?\n/); const i=lines.findIndex(line=>line.trimStart().startsWith('MONGODB_URI=')); if(i<0) throw Error('MONGODB_URI line not found.'); lines[i]='MONGODB_URI='+uri.toString(); fs.writeFileSync(path,lines.join(text.includes('\r\n')?'\r\n':'\n'),'utf8'); console.log('MONGODB_URI updated; value redacted.');"
+```
+
+**Sau reboot:** service start type is Automatic. Check `Get-Service MongoDB`, run the PRIMARY verification above, then start backend and frontend in separate PowerShell windows:
+
+```powershell
+# Backend
+npm run dev:server
+```
+
+```powershell
+# Frontend
+npm run dev:client
+```
+
+Check `Invoke-RestMethod http://localhost:3000/api/health/database` returns `connected`, then open <http://localhost:5173/products>. If MongoDB is stopped, use elevated PowerShell `Start-Service -Name MongoDB`; do not use the isolated `_test` database or test mongod as the dev service.
+
 Các tình huống không có database:
 
 1. **Chưa cấu hình**: để `MONGODB_URI=` trống trong `server/.env`, restart backend; readiness trả `not_configured` / `DATABASE_NOT_CONFIGURED`.
@@ -171,4 +235,4 @@ npm run typecheck
 npm run build
 ~~~
 
-Đây là hướng dẫn chạy nền tảng; chưa hàm ý tích hợp MoMo, workflow đơn hàng hay hỗ trợ transaction đã được triển khai. Checkout/kho về sau cần MongoDB topology hỗ trợ transaction theo kế hoạch của feature tương ứng. D-01 đến D-04 không thay đổi.
+Đây là hướng dẫn chạy nền tảng; không hàm ý tích hợp MoMo hoặc workflow đơn hàng/checkout/kho đã được triển khai. Catalog đã có transaction trong code và cần replica set dev ở mục trên; workflow kho/checkout tương lai cũng cần topology hỗ trợ transaction. D-01 đến D-04 không thay đổi.

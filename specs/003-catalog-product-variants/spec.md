@@ -1,0 +1,148 @@
+# Feature Specification: Danh mục, sản phẩm và biến thể SKU
+
+**Feature Branch**: `003-catalog-product-variants`
+
+**Created**: 2026-10-18
+
+**Status**: Implemented
+
+**Input**: User description: "Quản lý danh mục, sản phẩm và biến thể SKU; ADMIN quản lý dữ liệu tương ứng; khách xem danh sách/chi tiết, chọn biến thể và xem giá; làm rõ quyền STAFF, trạng thái ngừng hoạt động, tìm kiếm/lọc/phân trang và ảnh; không triển khai giỏ hàng, checkout, thanh toán, nhập/xuất hoặc giữ tồn kho; không hiển thị tồn kho giả; giữ nguyên D-01 đến D-04."
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Khách duyệt danh mục và xem sản phẩm (Priority: P1)
+
+Khách duyệt catalog sản phẩm nội thất, mở chi tiết một sản phẩm, chọn biến thể và xem đúng giá của biến thể đó. Catalog không thay thế các bước giỏ hàng hoặc mua hàng.
+
+**Why this priority**: R-02 trực tiếp yêu cầu khách xem sản phẩm, chọn biến thể và xem thông tin giá tương ứng.
+
+**Independent Test**: Dùng một sản phẩm có hai biến thể khác thuộc tính và giá; mở danh sách/chi tiết, chọn từng biến thể và xác nhận giá đúng. Không có số lượng tồn hoặc nút thêm giỏ hàng.
+
+**Acceptance Scenarios**:
+
+1. **Given** có sản phẩm đang kinh doanh được gắn danh mục, **When** khách mở catalog, **Then** sản phẩm được liệt kê theo bộ lọc/sắp xếp đã chốt; sản phẩm discontinued không xuất hiện trong danh sách.
+2. **Given** khách mở trực tiếp trang chi tiết của sản phẩm discontinued, **When** trang được hiển thị, **Then** thông tin sản phẩm có nhãn ngừng kinh doanh rõ ràng và không có thao tác mua.
+3. **Given** sản phẩm có các biến thể được phép hiển thị với giá khác nhau, **When** khách xem sản phẩm trước khi chọn biến thể, **Then** giá khởi điểm là mức thấp nhất trong các biến thể được phép hiển thị và có nhãn “Từ …”; thứ tự sort theo giá dùng cùng mức này.
+4. **Given** khách chọn một biến thể có giá bằng 0 hoặc lớn hơn 0, **When** biến thể được chọn, **Then** giao diện hiển thị đúng giá hiện hành của biến thể đó; giá khởi điểm của sản phẩm vẫn tuân theo AC3.
+5. **Given** khách tìm kiếm/lọc catalog, **When** có hoặc không có kết quả phù hợp, **Then** tìm kiếm theo tên/mã sản phẩm/SKU, lọc category, sort theo tên/giá khởi điểm, phân trang 12 sản phẩm mỗi trang và có empty state dễ hiểu.
+6. **Given** khách chọn một category cha, **When** catalog tải sản phẩm, **Then** kết quả gồm sản phẩm đủ điều kiện trong các category lá hậu duệ; chọn category con chỉ trả sản phẩm thuộc category đó.
+
+---
+
+### User Story 2 - ADMIN quản lý danh mục và sản phẩm (Priority: P1)
+
+ADMIN quản lý cây danh mục tối đa hai cấp, sau đó tạo/cập nhật sản phẩm với tên, mã sản phẩm, slug, danh mục lá, mô tả, thông tin ảnh và trạng thái kinh doanh.
+
+**Why this priority**: R-01 giao ADMIN quản lý sản phẩm; R-02 định nghĩa dữ liệu sản phẩm gắn với danh mục.
+
+**Independent Test**: ADMIN tạo một danh mục và sản phẩm, sửa thông tin rồi mở catalog khách để kiểm tra dữ liệu mới. Thử dữ liệu sai và xác nhận hệ thống báo lỗi thay vì thông báo thành công giả.
+
+**Acceptance Scenarios**:
+
+1. **Given** ADMIN có quyền catalog, **When** ADMIN tạo danh mục gốc hoặc danh mục con hợp lệ, **Then** danh mục sẵn sàng để gắn sản phẩm theo giới hạn hai cấp.
+2. **Given** có danh mục hợp lệ, **When** ADMIN tạo sản phẩm với các trường bắt buộc theo R-02, **Then** sản phẩm được lưu với danh mục đã chọn.
+3. **Given** sản phẩm đã tồn tại, **When** ADMIN cập nhật mô tả, danh mục, thông tin ảnh hoặc trạng thái kinh doanh, **Then** catalog khách phản ánh dữ liệu đã lưu và trạng thái mua theo Q2.
+4. **Given** ADMIN quản lý ảnh của sản phẩm, **When** ADMIN thêm, sắp xếp hoặc gỡ tham chiếu ảnh URL được duyệt kèm alt text, **Then** chi tiết khách hiển thị đúng danh sách/thứ tự ảnh; gỡ tham chiếu không xóa file nguồn.
+5. **Given** một ảnh lỗi tải, **When** khách mở chi tiết sản phẩm, **Then** giao diện hiển thị ảnh dự phòng trung tính và thông tin thay thế mô tả ảnh không tải được.
+6. **Given** ADMIN tạo danh mục con, **When** danh mục cha đã có sản phẩm hoặc thao tác tạo cấp thứ ba/tự làm cha/tạo vòng lặp, **Then** thao tác bị từ chối; nếu cha đang có sản phẩm ADMIN phải chuyển chúng sang danh mục lá khác trước.
+7. **Given** ADMIN vô hiệu hóa danh mục cha, **When** khách mở catalog hoặc direct product URL trong nhánh đó, **Then** toàn bộ nhánh bị ẩn mà trạng thái riêng của con/sản phẩm không đổi. Khi bật lại cha, chỉ mục đủ điều kiện theo trạng thái riêng mới hiện.
+8. **Given** STAFF hoặc CUSTOMER thử ghi catalog, **When** họ thao tác qua giao diện hoặc gửi request trực tiếp, **Then** backend từ chối; chỉ ADMIN có quyền ghi.
+9. **Given** productCode hoặc product slug đã tồn tại, **When** ADMIN tạo sản phẩm khác với cùng giá trị, **Then** hệ thống từ chối và dữ liệu cũ không bị thay đổi.
+
+---
+
+### User Story 3 - ADMIN quản lý biến thể và SKU (Priority: P1)
+
+ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi biến thể có SKU, thuộc tính mô tả, giá và trạng thái hoạt động riêng. Tồn kho không thuộc feature này.
+
+**Why this priority**: R-02 yêu cầu SKU duy nhất toàn hệ thống, giá và trạng thái theo biến thể.
+
+**Independent Test**: Tạo hai biến thể khác thuộc tính/giá, thử gán SKU đã dùng ở một biến thể khác và xác nhận lỗi trùng. Kiểm tra trạng thái/giá từng biến thể trên chi tiết khách.
+
+**Acceptance Scenarios**:
+
+1. **Given** ADMIN nhập SKU chưa được sử dụng và giá không âm, **When** lưu biến thể, **Then** biến thể thuộc đúng sản phẩm với các thuộc tính, giá và trạng thái đã nhập.
+2. **Given** SKU đã thuộc bất kỳ biến thể nào, **When** ADMIN tạo biến thể mới với cùng SKU, **Then** hệ thống từ chối và không tạo biến thể trùng.
+3. **Given** ADMIN đặt giá bằng 0, **When** lưu biến thể, **Then** giá 0 được chấp nhận.
+4. **Given** biến thể không hoạt động, **When** khách xem chi tiết sản phẩm, **Then** biến thể vẫn hiện trong bộ chọn nhưng disabled và không thể được chọn để mua.
+
+---
+
+### Edge Cases
+
+- Hai thao tác đồng thời tạo cùng SKU không được tạo hai biến thể.
+- SKU phải duy nhất giữa các sản phẩm, không chỉ trong cùng một sản phẩm.
+- Product code và product slug đã được chốt duy nhất giữa các sản phẩm; SKU đã được chốt duy nhất giữa các biến thể.
+- Giá âm bị từ chối; giá 0 hợp lệ.
+- Sản phẩm không có biến thể hoặc mọi biến thể đều không hoạt động.
+- Sản phẩm discontinued bị ẩn khỏi danh sách nhưng direct detail hiển thị unavailable; variant inactive hiện disabled.
+- Cây category vượt hai cấp, category tự làm cha/tạo vòng lặp hoặc tạo child dưới category đang chứa sản phẩm.
+- Sản phẩm được gán cho root chưa có child; khi muốn biến root đó thành parent, ADMIN phải chuyển sản phẩm sang leaf khác trước.
+- Parent category bị disable khi có child/product; nhánh ẩn khỏi storefront mà status riêng của child/product không đổi. Re-enable parent không làm inactive child/product active.
+- Direct product URL thuộc một nhánh có category ancestor disabled không được trả ra như dữ liệu catalog công khai.
+- Category được sản phẩm tham chiếu bị ADMIN đổi tên; không có thao tác xóa cứng.
+- Ảnh thiếu, hỏng hoặc không được phép sử dụng không được trình bày như ảnh sản phẩm hợp lệ; khi lỗi tải dùng fallback trung tính, không ảnh giả.
+- Tìm kiếm/lọc không có kết quả, lỗi tải, hoặc chuyển tới trang không tồn tại phải có phản hồi rõ ràng.
+- Giá thay đổi giữa các lần tải trang; giá phải gắn với biến thể đang chọn, không nhầm giá của biến thể khác.
+- Không có dữ liệu tồn kho trong feature này; không suy diễn hoặc hiển thị số tồn hay nhãn còn hàng.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: Hệ thống MUST cho ADMIN quản lý cây category tối đa hai cấp. Root có thể chứa child; cấm cấp ba, tự làm cha và vòng lặp. Product chỉ được gắn vào category leaf (child hoặc root chưa có child). Không cho thêm child vào category đang có product; ADMIN phải chuyển products sang leaf khác trước. Không hỗ trợ xóa cứng category.
+- **FR-002**: Hệ thống MUST quản lý sản phẩm gồm tên, mã sản phẩm duy nhất, slug duy nhất giữa các sản phẩm, một danh mục, mô tả, danh sách tham chiếu ảnh và trạng thái kinh doanh theo R-02. Discontinued bị ẩn khỏi list; detail truy cập trực tiếp báo ngừng kinh doanh.
+- **FR-003**: Hệ thống MUST quản lý biến thể thuộc sản phẩm, với SKU duy nhất toàn hệ thống, thuộc tính mô tả, giá không âm và trạng thái hoạt động riêng. Giá 0 MUST được chấp nhận.
+- **FR-004**: Chỉ ADMIN MUST được tạo/cập nhật danh mục, sản phẩm và biến thể; backend MUST xác thực quyền ở mọi thao tác ghi. STAFF và CUSTOMER không có quyền ghi catalog.
+- **FR-005**: Khách MUST xem danh sách/chi tiết sản phẩm, chọn biến thể và thấy đúng giá của biến thể đang chọn. Giá khởi điểm MUST là giá thấp nhất trong các biến thể được phép hiển thị; khi mức giá khác nhau, giao diện MUST ghi “Từ …”. Sort theo giá MUST dùng cùng mức giá thấp nhất này.
+- **FR-006**: Variant inactive MUST NOT được chọn để mua; UI MUST hiển thị lựa chọn này disabled. Sản phẩm discontinued MUST NOT xuất hiện trong list; direct detail khi toàn bộ category path còn active được xem với nhãn ngừng kinh doanh. Nếu bất kỳ category nào trong path bị disabled, storefront và direct product URL MUST ẩn nhánh/product. Effective visibility MUST NOT ghi đè status riêng của child category hoặc product; re-enable ancestor chỉ làm hiện lại mục đủ điều kiện theo status riêng. Feature không cung cấp thao tác mua.
+- **FR-007**: Customer catalog MUST search theo tên/mã sản phẩm/SKU; lọc category; sort tên/giá khởi điểm; phân trang 12 sản phẩm mỗi trang. Chọn category cha MUST gồm sản phẩm đủ điều kiện trong các category con; chọn category con MUST chỉ gồm sản phẩm thuộc nhánh đó. ADMIN list MUST hỗ trợ search theo tên/mã/SKU, lọc category/trạng thái và phân trang 12 mục. Bộ lọc trạng thái chỉ dành cho quản trị; API công khai MUST chỉ trả dữ liệu được phép hiển thị theo FR-006.
+- **FR-008**: ADMIN MUST quản lý danh sách URL ảnh tới asset đã duyệt, gồm thêm, sắp xếp và gỡ tham chiếu; gỡ tham chiếu MUST NOT xóa file nguồn. Mỗi ảnh MUST có alt text mô tả; customer detail MUST hiển thị alt text và ảnh dự phòng trung tính khi tải lỗi. Feature MUST NOT upload/lưu trữ file ảnh.
+- **FR-009**: UI MUST có loading, empty, validation/error và lỗi kết nối bằng tiếng Việt; hoạt động với bàn phím, label/accessibility name, visible focus, liên kết lỗi, reduced-motion và responsive ở desktop/mobile.
+- **FR-010**: Feature MUST NOT triển khai giỏ hàng, checkout, thanh toán, giữ tồn, nhập kho, xuất kho hay nghiệp vụ reservation. UI MUST NOT hiển thị tồn kho giả, mặc định 0 hoặc nhãn còn hàng suy diễn.
+- **FR-011**: UI MUST tái sử dụng hệ thống thiết kế hiện có; UI không thay backend authorization. Catalog đọc công khai; chỉ ADMIN có control ghi, còn thao tác ghi từ STAFF/CUSTOMER MUST bị backend từ chối.
+
+### Truy vết yêu cầu nghiệp vụ R-xx
+
+- **R-02 — trực tiếp**: dữ liệu danh mục, sản phẩm, biến thể, SKU duy nhất, giá/trạng thái theo biến thể, sản phẩm discontinued không mua mới, variant inactive không thêm vào giỏ ở feature giỏ hàng sau.
+- **R-01 — trực tiếp về vai trò**: ADMIN quản lý catalog; chủ dự án đã chốt STAFF không có quyền ghi catalog trong feature này.
+- **R-03 — ngoài phạm vi**: tồn, nhập/xuất, lịch sử kho và giữ hàng không thuộc feature.
+- **R-04/R-05/R-06/R-07 — ngoài phạm vi**: giỏ, checkout, tổng thanh toán, payment và hạn giữ hàng không thuộc feature. Catalog chỉ hiển thị giá cấu hình theo biến thể.
+
+### Key Entities *(include if feature involves data)*
+
+- **Danh mục**: cây tối đa hai cấp; sản phẩm chỉ tham chiếu danh mục lá; category có trạng thái riêng và ADMIN quản lý cây, không xóa cứng.
+- **Sản phẩm**: mẫu nội thất có tên, productCode duy nhất, slug duy nhất giữa sản phẩm, danh mục, mô tả, ảnh, trạng thái kinh doanh và không hoặc nhiều biến thể; sản phẩm chưa có biến thể vẫn có thể được quản trị nhưng không có giá khởi điểm.
+- **Biến thể**: lựa chọn cụ thể của sản phẩm có SKU toàn cục, thuộc tính như chất liệu/màu/kích thước, giá và trạng thái hoạt động riêng. Tồn kho được quản lý ngoài feature này.
+
+### Decisions confirmed by owner
+
+1. **Q1 — Quyền STAFF trên catalog**: Chỉ ADMIN được ghi danh mục, sản phẩm và biến thể; STAFF không có quyền quản lý catalog.
+2. **Q2 — Hiển thị trạng thái ngừng hoạt động**: Discontinued bị ẩn khỏi danh sách nhưng direct detail vẫn xem được với trạng thái ngừng kinh doanh; variant inactive hiện disabled trong bộ chọn. Category cha disabled ẩn toàn bộ nhánh trên storefront và chặn direct product URL; các trạng thái riêng của category con/sản phẩm không bị ghi đè. Khi bật lại cha, chỉ mục đủ điều kiện theo trạng thái riêng mới hiện.
+3. **Q3 — Cấu trúc, khám phá và ảnh**: Category cây tối đa hai cấp, không self-parent/vòng lặp; chỉ ADMIN quản lý cây; product chỉ gắn một category leaf; không thêm child cho category đang có product, phải chuyển product sang leaf khác trước; không xóa cứng. ProductCode và product slug duy nhất giữa sản phẩm; SKU duy nhất giữa biến thể. Search tên/mã/SKU; khách lọc category, Admin lọc category/trạng thái; sort tên/giá khởi điểm; 12 mục/trang. Ảnh là URL asset được duyệt, có alt text và fallback trung tính; ADMIN thêm/sắp xếp/gỡ tham chiếu, không xóa file nguồn, không upload/lưu file trong feature.
+
+### Confirmed feature boundary
+
+- Catalog đọc công khai vì không trả dữ liệu cá nhân; thao tác ghi yêu cầu ADMIN đã xác thực.
+- Không đưa quản lý ảnh nhị phân/file hosting, cart, checkout, payment, inventory hoặc reservation vào feature.
+- Không có ảnh sản phẩm được cấp cho đặc tả này; chỉ dùng URL/asset được chủ dự án duyệt, không commit ảnh minh họa như ảnh thật.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Trong toàn bộ kịch bản tạo biến thể, số SKU trùng được chấp nhận bằng 0; giá âm bị từ chối và giá 0 được lưu/hiển thị chính xác.
+- **SC-002**: 100% thao tác chọn biến thể hiển thị đúng giá của biến thể đang chọn; khi các biến thể được phép hiển thị có giá khác nhau, giá khởi điểm và sort theo giá đều dùng mức thấp nhất và UI ghi “Từ …”.
+- **SC-003**: 100% thao tác catalog trái quyền bị backend từ chối theo ma trận quyền được chủ dự án xác nhận.
+- **SC-004**: Các màn hình catalog/admin đạt 100% kịch bản UI đã chốt ở 1280px và 360px, không tràn ngang; empty/loading/error, label, keyboard/focus có thể kiểm tra.
+- **SC-005**: Số lần feature hiển thị tồn kho giả hoặc đưa người dùng vào cart/checkout/payment/inventory flow bằng 0.
+- **SC-006**: Chỉ ảnh được phép sử dụng được trình bày; mỗi ảnh có alt, lỗi tải ảnh có fallback và gỡ tham chiếu không xóa file nguồn. List/detail không báo trạng thái sẵn hàng dựa trên dữ liệu tồn kho không thuộc feature.
+
+## Assumptions
+
+- R-02 là nguồn trực tiếp cho catalog; R-01 là nguồn cho vai trò. Các quy tắc cây category, status inheritance, slug/code/SKU uniqueness và ảnh được ghi theo xác nhận mới nhất của chủ dự án; các đề xuất DATABASE khác không tự trở thành requirement.
+- Tài khoản/role lấy từ feature `002-auth-access`; không tạo luồng xác thực mới.
+- Giá là giá hiện hành của biến thể. Không tính subtotal, phí giao hàng hay tổng phải trả.
+- Không có tồn kho đáng tin cậy trong scope này; không hiển thị số lượng hoặc nhãn “còn hàng”.
+- Guest đọc catalog không cần đăng nhập; không làm giỏ/checkout và không xem dữ liệu cá nhân.
+- Giữ nguyên D-01 đến D-04 và các quyết định nghiệp vụ đã chốt.

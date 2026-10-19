@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { closeDatabaseConnection, startDatabaseConnection } from './database.js';
 import { initializeAuthIndexes } from './auth/readiness.js';
 import { closeSessionStore, initializeSession } from './auth/session.js';
+import { initializeCatalogReadiness } from './catalog/readiness.js';
 
 const app = createApp(config.clientOrigin);
 let shuttingDown = false;
@@ -11,18 +12,26 @@ const server = app.listen(config.port, () => {
   console.log(`Backend API listening at http://localhost:${config.port}`);
   void startDatabaseConnection().then((connected) => {
     if (!connected) return;
+    void initializeCatalogReadiness().then((catalog) => {
+      if (!catalog.indexesReady) {
+        console.error('Catalog unavailable: MongoDB catalog indexes could not be initialized.');
+      } else if (!catalog.transactionsSupported) {
+        console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
+      }
+    });
     void initializeAuthIndexes().then((indexesReady) => {
       if (!indexesReady) {
         console.error('Auth unavailable: MongoDB account indexes could not be initialized.');
         return;
       }
-      void initializeSession().then((sessionReady) => {
-        if (sessionReady) return;
-        console.error(config.sessionConfigurationReady
-          ? 'Auth unavailable: MongoDB session store could not be initialized.'
-          : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.');
+      void initializeSession().then(async (sessionReady) => {
+          if (!sessionReady) {
+            console.error(config.sessionConfigurationReady
+              ? 'Auth unavailable: MongoDB session store could not be initialized.'
+              : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.');
+          }
+        });
       });
-    });
   });
 });
 

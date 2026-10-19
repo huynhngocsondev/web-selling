@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { AuthApiError, getCatalogProduct, type CatalogProduct } from '../api';
+import CatalogLayout from './CatalogLayout';
+import { BrokenImageFallback, CatalogError, CatalogImage, CatalogLoading } from './CatalogStates';
+
+function formatVnd(value: string | null): string {
+  return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
+}
+
+export default function ProductDetailPage() {
+  const { slug = '' } = useParams();
+  const [product, setProduct] = useState<CatalogProduct | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [imageIndex, setImageIndex] = useState(0);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    setProduct(null);
+    try {
+      const result = await getCatalogProduct(slug);
+      setProduct(result);
+      setSelectedVariantId(result.variants.find((variant) => variant.isActive)?.id ?? '');
+      setImageIndex(0);
+    } catch (reason) {
+      setError(reason instanceof AuthApiError ? reason.message : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  }, [slug, reload]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const selectedVariant = product?.variants.find((variant) => variant.id === selectedVariantId);
+  const selectedImage = product?.images[imageIndex];
+
+  return (
+    <CatalogLayout>
+      <div className="mx-auto max-w-screen-2xl px-4 py-8 sm:px-6 lg:px-8">
+        <Link to="/products" className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
+        {loading ? <div className="mt-6"><CatalogLoading>Đang tải sản phẩm…</CatalogLoading></div> : error ? (
+          <div className="mt-6"><CatalogError message={error} onRetry={() => setReload((value) => value + 1)} /></div>
+        ) : !product ? (
+          <div className="mt-6 rounded-md border border-border bg-surface p-6" role="status">Không tìm thấy sản phẩm công khai này.</div>
+        ) : (
+          <article className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:gap-12">
+            <section aria-label="Hình ảnh sản phẩm">
+              <div className="relative aspect-[5/4] overflow-hidden bg-surface-muted">
+                <CatalogImage src={selectedImage?.url} alt={selectedImage?.altText ?? `Chưa có ảnh cho ${product.name}`} className="aspect-[5/4]" />
+                {selectedImage && <BrokenImageFallback alt={selectedImage.altText} className="absolute inset-0 w-full" />}
+              </div>
+              {product.images.length > 1 && (
+                <div className="mt-3 flex gap-3 overflow-x-auto pb-2" aria-label="Chọn ảnh sản phẩm">
+                  {product.images.map((image, index) => (
+                    <button key={`${image.url}-${index}`} type="button" aria-label={`Xem ảnh ${index + 1}: ${image.altText}`} aria-pressed={imageIndex === index} onClick={() => setImageIndex(index)} className={`w-24 shrink-0 overflow-hidden rounded-sm border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${imageIndex === index ? 'border-forest' : 'border-transparent'}`}>
+                      <img src={image.url} alt="" className="aspect-square w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="self-start lg:pt-3">
+              <p className="text-sm text-secondary-text">{product.productCode}</p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight">{product.name}</h1>
+              {product.businessStatus === 'DISCONTINUED' && (
+                <p className="mt-4 inline-flex rounded-sm bg-status-inactive px-3 py-2 text-sm font-semibold text-status-inactive-ink">Sản phẩm đã ngừng kinh doanh</p>
+              )}
+              <p className="mt-5 text-2xl font-semibold text-forest" aria-live="polite">
+                {selectedVariant ? formatVnd(selectedVariant.priceVnd) : <>{product.hasPriceRange && <span className="text-base font-normal text-secondary-text">Từ </span>}{formatVnd(product.startingPriceVnd)}</>}
+              </p>
+              {product.variants.length > 0 && (
+                <fieldset className="mt-7">
+                  <legend className="text-sm font-semibold">Chọn biến thể</legend>
+                  <div className="mt-3 grid gap-2">
+                    {product.variants.map((variant) => {
+                      const details = Object.values(variant.attributes).join(' · ');
+                      return (
+                        <label key={variant.id} className={`flex min-h-14 items-center justify-between gap-3 rounded-md border px-4 py-3 ${variant.isActive ? 'border-line bg-surface has-[:checked]:border-forest has-[:checked]:bg-surface-muted' : 'border-border bg-surface-muted text-secondary-text'}`}>
+                          <span className="flex items-center gap-3">
+                            <input type="radio" name="catalog-variant" value={variant.id} checked={selectedVariantId === variant.id} disabled={!variant.isActive} onChange={() => setSelectedVariantId(variant.id)} className="size-4 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+                            <span><span className="block text-sm font-medium">{details || variant.sku}</span><span className="block text-xs text-secondary-text">SKU: {variant.sku}{!variant.isActive && ' · Không hoạt động'}</span></span>
+                          </span>
+                          <span className="shrink-0 text-sm font-semibold">{formatVnd(variant.priceVnd)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+              <div className="mt-8 border-t border-border pt-6">
+                <h2 className="text-base font-semibold">Thông tin sản phẩm</h2>
+                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-secondary-text">{product.description || 'Chưa có mô tả cho sản phẩm này.'}</p>
+              </div>
+              <p className="mt-6 text-sm text-secondary-text">Giá được hiển thị theo biến thể. Trang này không đặt hàng hoặc hiển thị số lượng tồn.</p>
+            </section>
+          </article>
+        )}
+      </div>
+    </CatalogLayout>
+  );
+}

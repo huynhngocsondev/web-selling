@@ -34,6 +34,53 @@ export interface ManagedAccount extends AuthAccount {
   createdAt: string;
 }
 
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  parentId: string | null;
+  isActive?: boolean;
+  canReceiveChild?: boolean;
+  children: CatalogCategory[];
+}
+
+export interface CatalogImage {
+  url: string;
+  altText: string;
+}
+
+export interface CatalogVariant {
+  id: string;
+  sku: string;
+  attributes: Record<string, string>;
+  priceVnd: string;
+  isActive: boolean;
+}
+
+export interface CatalogProductSummary {
+  id: string;
+  name: string;
+  productCode: string;
+  slug: string;
+  categoryId: string;
+  businessStatus: 'ACTIVE' | 'DISCONTINUED';
+  images: CatalogImage[];
+  startingPriceVnd: string | null;
+  hasPriceRange: boolean;
+}
+
+export interface CatalogProduct extends CatalogProductSummary {
+  description: string;
+  variants: CatalogVariant[];
+}
+
+export interface CatalogPage<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
 export class AuthApiError extends Error {
   constructor(
     message: string,
@@ -124,6 +171,156 @@ async function ensureCsrfToken(): Promise<string> {
   }
   csrfTokenInMemory = body.csrfToken;
   return csrfTokenInMemory;
+}
+
+function isCatalogCategory(value: unknown): value is CatalogCategory {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === 'string' && typeof item.name === 'string' &&
+    (item.parentId === undefined || item.parentId === null || typeof item.parentId === 'string') &&
+    (item.isActive === undefined || typeof item.isActive === 'boolean') &&
+    (item.canReceiveChild === undefined || typeof item.canReceiveChild === 'boolean') &&
+    Array.isArray(item.children) && item.children.every(isCatalogCategory);
+}
+
+function isCatalogImage(value: unknown): value is CatalogImage {
+  if (!value || typeof value !== 'object') return false;
+  const image = value as Record<string, unknown>;
+  return typeof image.url === 'string' && typeof image.altText === 'string';
+}
+
+function isCatalogVariant(value: unknown): value is CatalogVariant {
+  if (!value || typeof value !== 'object') return false;
+  const variant = value as Record<string, unknown>;
+  return typeof variant.id === 'string' && typeof variant.sku === 'string' &&
+    typeof variant.priceVnd === 'string' && typeof variant.isActive === 'boolean' &&
+    typeof variant.attributes === 'object' && variant.attributes !== null && !Array.isArray(variant.attributes);
+}
+
+function isCatalogProduct(value: unknown): value is CatalogProduct {
+  if (!value || typeof value !== 'object') return false;
+  const product = value as Record<string, unknown>;
+  return typeof product.id === 'string' && typeof product.name === 'string' &&
+    typeof product.productCode === 'string' && typeof product.slug === 'string' &&
+    typeof product.categoryId === 'string' &&
+    (product.businessStatus === 'ACTIVE' || product.businessStatus === 'DISCONTINUED') &&
+    Array.isArray(product.images) && product.images.every(isCatalogImage) &&
+    (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
+    typeof product.hasPriceRange === 'boolean' &&
+    typeof product.description === 'string' && Array.isArray(product.variants) && product.variants.every(isCatalogVariant);
+}
+
+function isCatalogProductSummary(value: unknown): value is CatalogProductSummary {
+  if (!value || typeof value !== 'object') return false;
+  const product = value as Record<string, unknown>;
+  return typeof product.id === 'string' && typeof product.name === 'string' &&
+    typeof product.productCode === 'string' && typeof product.slug === 'string' &&
+    typeof product.categoryId === 'string' &&
+    (product.businessStatus === 'ACTIVE' || product.businessStatus === 'DISCONTINUED') &&
+    Array.isArray(product.images) && product.images.every(isCatalogImage) &&
+    (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
+    typeof product.hasPriceRange === 'boolean';
+}
+
+async function catalogRequest<T>(path: string, validator: (value: unknown) => value is T, init: RequestInit = {}): Promise<T> {
+  const body = await authRequest<unknown>(path, init);
+  if (!validator(body)) throw new AuthApiError('Backend trả về dữ liệu danh mục không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+function isCatalogPage<T>(value: unknown, itemValidator: (item: unknown) => item is T): value is CatalogPage<T> {
+  if (!value || typeof value !== 'object') return false;
+  const page = value as Record<string, unknown>;
+  return Array.isArray(page.items) && page.items.every(itemValidator) &&
+    Number.isSafeInteger(page.page) && Number.isSafeInteger(page.pageSize) &&
+    Number.isSafeInteger(page.totalItems) && Number.isSafeInteger(page.totalPages);
+}
+
+export async function getCatalogCategories(): Promise<CatalogCategory[]> {
+  const body = await catalogRequest('/api/catalog/categories', (value): value is { categories: CatalogCategory[] } =>
+    Boolean(value && typeof value === 'object' && Array.isArray((value as { categories?: unknown }).categories) &&
+      (value as { categories: unknown[] }).categories.every(isCatalogCategory)));
+  return body.categories;
+}
+
+export async function getCatalogProducts(filters: {
+  q?: string;
+  categoryId?: string;
+  sort?: 'name' | 'price';
+  direction?: 'asc' | 'desc';
+  page?: number;
+} = {}): Promise<CatalogPage<CatalogProductSummary>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/catalog/products${suffix}`, (value): value is CatalogPage<CatalogProductSummary> =>
+    isCatalogPage(value, isCatalogProductSummary));
+}
+
+export async function getCatalogProduct(slug: string): Promise<CatalogProduct> {
+  const body = await catalogRequest(`/api/catalog/products/${encodeURIComponent(slug)}`,
+    (value): value is { product: CatalogProduct } =>
+      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
+  return body.product;
+}
+
+async function catalogMutation<T>(path: string, method: 'POST' | 'PATCH', payload: unknown, validator: (value: unknown) => value is T): Promise<T> {
+  const csrfToken = await ensureCsrfToken();
+  return catalogRequest(path, validator, {
+    method,
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAdminCatalogCategories(): Promise<CatalogCategory[]> {
+  const body = await catalogRequest('/api/admin/catalog/categories', (value): value is { categories: CatalogCategory[] } =>
+    Boolean(value && typeof value === 'object' && Array.isArray((value as { categories?: unknown }).categories) &&
+      (value as { categories: unknown[] }).categories.every(isCatalogCategory)));
+  return body.categories;
+}
+
+export async function getAdminCatalogProducts(filters: {
+  q?: string;
+  categoryId?: string;
+  businessStatus?: 'ACTIVE' | 'DISCONTINUED';
+  variantActive?: boolean;
+  page?: number;
+} = {}): Promise<CatalogPage<CatalogProduct>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/admin/catalog/products${suffix}`, (value): value is CatalogPage<CatalogProduct> =>
+    isCatalogPage(value, isCatalogProduct));
+}
+
+export async function getAdminCatalogProduct(id: string): Promise<CatalogProduct> {
+  const body = await catalogRequest(`/api/admin/catalog/products/${encodeURIComponent(id)}`,
+    (value): value is { product: CatalogProduct } =>
+      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
+  return body.product;
+}
+
+export async function saveAdminCategory(input: { name?: string; parentId?: string | null; isActive?: boolean }, id?: string): Promise<CatalogCategory> {
+  const body = await catalogMutation(id ? `/api/admin/catalog/categories/${encodeURIComponent(id)}` : '/api/admin/catalog/categories', id ? 'PATCH' : 'POST', input,
+    (value): value is { category: CatalogCategory } => Boolean(value && typeof value === 'object' && isCatalogCategory((value as { category?: unknown }).category)));
+  return body.category;
+}
+
+export async function saveAdminProduct(input: Record<string, unknown>, id?: string): Promise<CatalogProduct> {
+  const body = await catalogMutation(id ? `/api/admin/catalog/products/${encodeURIComponent(id)}` : '/api/admin/catalog/products', id ? 'PATCH' : 'POST', input,
+    (value): value is { product: CatalogProduct } => Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
+  return body.product;
+}
+
+export async function saveAdminVariant(productId: string, input: Record<string, unknown>, id?: string): Promise<CatalogVariant> {
+  const body = await catalogMutation(id ? `/api/admin/catalog/variants/${encodeURIComponent(id)}` : `/api/admin/catalog/products/${encodeURIComponent(productId)}/variants`, id ? 'PATCH' : 'POST', input,
+    (value): value is { variant: CatalogVariant } => Boolean(value && typeof value === 'object' && isCatalogVariant((value as { variant?: unknown }).variant)));
+  return body.variant;
 }
 
 export function clearAuthMemory(): void {

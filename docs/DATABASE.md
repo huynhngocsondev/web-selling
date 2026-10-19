@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu MongoDB
 
-Cập nhật ngày 13 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. Các cập nhật kỹ thuật trong phiên này không thay đổi D-01 đến D-04.
+Cập nhật ngày 19 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. Các cập nhật kỹ thuật trong phiên này không thay đổi D-01 đến D-04.
 
 ## 1. Quy ước và mức độ xác nhận
 
@@ -20,7 +20,7 @@ Cập nhật ngày 13 tháng 10 năm 2026. Đây là thiết kế dữ liệu đ
 |---|---|
 | `users` | Tài khoản và ba vai trò CUSTOMER, STAFF, ADMIN. |
 | `sessions` | **[ĐỀ XUẤT cho feature 002]** Server-side sessions do store quản lý; không lưu session token ở browser storage hoặc lưu mật khẩu trong session. |
-| `categories` | Danh mục sản phẩm, có thể có cha-con. |
+| `categories` | Cây danh mục tối đa hai cấp theo owner decision của feature 003. |
 | `products` | Thông tin mẫu nội thất và trạng thái kinh doanh. |
 | `variants` | Biến thể có SKU duy nhất, giá và trạng thái riêng. |
 | `inventoryBalances` | Tồn thực tế (`onHand`) và lượng đang giữ/dành (`reserved`) theo biến thể. |
@@ -73,15 +73,35 @@ Trong feature 002, khi ADMIN đổi active status của CUSTOMER/STAFF, backend 
 
 Session store chỉ cho phép request khi `absoluteExpiresAt` chưa qua và user hiện tại còn `isActive=true`; middleware đọc user/role từ MongoDB. `connect-mongo` có thể refresh field `expires` khi tương tác; MongoDB TTL chạy nền và không xóa ngay tại deadline. Do đó app phải enforce absolute expiry độc lập, không silent-renew; TTL index chỉ dọn stale session document.
 
+### Quy tắc catalog đã được chủ dự án chốt cho feature `003-catalog-product-variants`
+
+Các mục sau là **quyết định nghiệp vụ**, không còn là đề xuất schema:
+
+- Category là cây tối đa hai cấp: root có thể chứa child; cấm cấp ba, parent trỏ chính nó hoặc tạo vòng lặp. Sản phẩm thuộc đúng một category leaf; root không có child cũng là leaf.
+- Không cho thêm child vào category đang có sản phẩm; ADMIN chuyển sản phẩm sang leaf khác trước. Không xóa cứng category. Khi chỉ đổi parent của category, kết quả phải tiếp tục thỏa giới hạn độ sâu và không tạo cycle.
+- ADMIN quản lý category tree. STAFF không có quyền ghi category, product hoặc variant trong feature này.
+- Khi một category bị tắt, category đó và toàn bộ nhánh bị ẩn khỏi storefront, gồm cả direct product URLs trong nhánh. Không đổi status lưu riêng của child category hoặc product. Khi bật lại ancestor, chỉ phần tử còn active/theo trạng thái riêng mới hiển thị. Effective category visibility phụ thuộc category và mọi ancestor.
+- ProductCode và product slug duy nhất giữa các sản phẩm; SKU duy nhất giữa các variant toàn hệ thống.
+- Storefront ẩn discontinued khỏi danh sách nhưng direct detail có thể trả về trạng thái ngừng kinh doanh nếu category path còn active. Variant inactive vẫn hiện disabled. Public API chỉ trả dữ liệu phù hợp với chính sách này; status filter chỉ ở giao diện/API quản trị.
+- Chọn category cha trên storefront gom sản phẩm đủ điều kiện từ các category con; chọn category con chỉ lấy sản phẩm thuộc category đó. Dữ liệu trả về phải áp dụng effective category visibility, product business status và variant display status.
+- Giá khởi điểm/sort theo giá là mức nhỏ nhất của các variant được phép hiển thị; nếu giá khác nhau thì UI ghi “Từ …”. Ảnh dùng URL tới asset được duyệt, có alt text và fallback khi lỗi; gỡ tham chiếu không xóa file nguồn. Feature không upload/lưu file.
+
+### Phương án biểu diễn dữ liệu (đề xuất kỹ thuật, không thay đổi các quyết định trên)
+
+- Có thể biểu diễn cây bằng `categories.parentId`; backend phải kiểm tra độ sâu tối đa, vòng lặp, leaf assignment và điều kiện không thêm child khi category có product. Các điều kiện đồng thời khi thêm child và gán/chuyển product cần được thiết kế ở plan để không vi phạm invariant.
+- Có thể lưu ảnh dưới dạng các image references `{url, altText}` trong product; image source/hosting bên ngoài feature. Xóa reference không gọi xóa file nguồn.
+- Có thể tính giá khởi điểm từ biến thể được phép hiển thị khi truy vấn catalog, không lưu một giá snapshot riêng trong product. Cách query/index tối ưu hóa sẽ được đề xuất ở plan.
+- Slug của category vẫn là lựa chọn định danh kỹ thuật; quyết định uniqueness được chốt ở feature này là `products.slug` giữa các product, không tự suy ra unique category slug từ schema cũ.
+
 **`categories`**
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
 | `name` | String | Có / — | Tên danh mục. |
-| `slug` | String | Có / — | Định danh URL, duy nhất. |
+| `slug` | String | Không / không có | Định danh URL category là lựa chọn kỹ thuật; không phải slug sản phẩm đã được owner xác nhận unique. Có thể dùng ID nếu không cần slug. |
 | `description` | String | Không / `""` | Mô tả. |
-| `parentId` | ObjectId (`categories`) | Không / `null` | Danh mục cha hoặc null nếu gốc. |
-| `isActive` | Boolean | Có / `true` | Đang kinh doanh/hiển thị. |
+| `parentId` | ObjectId (`categories`) | Không / `null` | Đề xuất kỹ thuật biểu diễn cha; root là null. Business depth tối đa 2 cấp, không self-reference/cycle. Product chỉ tham chiếu leaf. |
+| `isActive` | Boolean | Có / `true` | Trạng thái riêng đã chốt; trạng thái effective còn phụ thuộc toàn bộ ancestor path. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 **`products`**
@@ -89,11 +109,12 @@ Session store chỉ cho phép request khi `absoluteExpiresAt` chưa qua và user
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
 | `name` | String | Có / — | Tên mẫu nội thất. |
-| `productCode` | String | Có / — | Mã sản phẩm; đề xuất duy nhất. |
-| `categoryId` | ObjectId (`categories`) | Có / — | Danh mục. |
+| `productCode` | String | Có / — | Mã sản phẩm; duy nhất giữa các product theo owner decision. |
+| `slug` | String | Có / — | Slug sản phẩm; duy nhất giữa các product theo owner decision. |
+| `categoryId` | ObjectId (`categories`) | Có / — | Đúng một category leaf theo owner decision. |
 | `description` | String | Không / `""` | Mô tả. |
-| `images` | Array<String> | Không / `[]` | URL/đường dẫn ảnh, không nhúng file ảnh. |
-| `businessStatus` | String enum | Có / `ACTIVE` | `ACTIVE`, `DISCONTINUED`; sản phẩm dừng kinh doanh không được mua mới. |
+| `images` | Array<Object> | Không / `[]` | Owner quyết định dùng URL asset được duyệt, alt text, fallback hiển thị và không upload/lưu file trong feature. Đề xuất object tham chiếu `{url, altText}`; hình dạng persistence là lựa chọn kỹ thuật. Gỡ reference không xóa file nguồn. |
+| `businessStatus` | String enum | Có / `ACTIVE` | Trạng thái riêng của sản phẩm; discontinued không mua mới. Storefront còn kiểm tra status của category path, nhưng không ghi đè trường này khi ancestor đổi trạng thái. Enum code cụ thể là lựa chọn kỹ thuật. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 **`variants`**
@@ -101,10 +122,10 @@ Session store chỉ cho phép request khi `absoluteExpiresAt` chưa qua và user
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
 | `productId` | ObjectId (`products`) | Có / — | Sản phẩm sở hữu biến thể. |
-| `sku` | String | Có / — | SKU duy nhất toàn hệ thống. |
+| `sku` | String | Có / — | SKU duy nhất toàn hệ thống giữa các variant theo owner decision. |
 | `attributes` | Object<String,String> | Không / `{}` | Ví dụ chất liệu, màu, kích thước. |
 | `priceVnd` | Long | Có / — | Giá không âm; 0 được phép. |
-| `isActive` | Boolean | Có / `true` | Biến thể không hoạt động không được thêm mới vào giỏ. |
+| `isActive` | Boolean | Có / `true` | Biến thể inactive không được mua; storefront hiển thị disabled theo owner decision. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 Tồn kho không lặp trong `variants`: nguồn dữ liệu tồn là `inventoryBalances`; backend đọc balance và không nhận tồn từ client.
@@ -336,8 +357,8 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 |---|---|---|
 | `users` | unique `{email: 1}`; unique partial `{isInitialAdmin: 1}` với filter `{isInitialAdmin: true}`; `{role: 1, isActive: 1, createdAt: -1}` | Email canonical duy nhất; tối đa một account có marker ADMIN đầu tiên; hỗ trợ ADMIN lọc danh sách CUSTOMER/STAFF. Bootstrap concurrency được giải quyết bởi index, không bởi count-then-insert hoặc multi-document transaction. |
 | `sessions` | unique `{_id: 1}` (store key); TTL `{expires: 1}` | Một lookup key/phiên; TTL cleanup bất đồng bộ, không thay middleware kiểm tra session absolute expiry. Store có thể tự quản lý indexes; tránh tạo trùng key pattern. |
-| `categories` | unique `{slug: 1}`; `{parentId: 1, isActive: 1}` | URL và lọc danh mục. |
-| `products` | unique `{productCode: 1}`; `{categoryId: 1, businessStatus: 1}` | Mã và truy vấn catalog. |
+| `categories` | `{parentId: 1, isActive: 1}`; optional `{parentId: 1, name: 1}` | Đề xuất truy vấn cây và effective storefront visibility theo ancestor status. Slug category không phải owner-confirmed unique constraint. |
+| `products` | unique `{productCode: 1}`; unique `{slug: 1}`; `{categoryId: 1, businessStatus: 1}` | ProductCode/slug duy nhất giữa products là owner-confirmed; truy vấn theo leaf category/status. |
 | `variants` | unique `{sku: 1}`; `{productId: 1, isActive: 1}` | SKU toàn hệ thống và danh sách variant. |
 | `inventoryBalances` | unique `{variantId: 1}` | Một balance mỗi variant. |
 | `inventoryReceipts` | unique `{receiptCode: 1}`; `{receivedAt: -1}` | Mã phiếu/lịch sử nhập. |
