@@ -73,6 +73,7 @@ Mobile ưu tiên form; ảnh có thể ẩn hoặc thành crop trang trí phía 
 - Dùng `client/src/components/ui/` cho primitive shadcn (Button, Input, Select, Alert, Label); điều chỉnh primitive dùng chung tại đó, không sao chép markup/biến thể vào từng form.
 - Dùng `FormField`/`FormMessage`/`LoadingStatus` cho field, phản hồi lỗi/thành công và trạng thái chờ; `SectionHeading` cho heading có icon; `AuthLayout` cho shell xác thực. Dùng `PasswordInput` cho mật khẩu để giữ accessible show/hide.
 - Dùng Lucide React cho icon; icon trang trí phải `aria-hidden`, còn control có tên truy cập được.
+- Dùng `client/src/components/ui/dialog.tsx` cho modal; giữ heading/description có nhãn, focus trap và focus-return từ Radix. Dialog có nội dung dài phải giới hạn chiều cao và cuộn trong hộp thoại; overlay dùng nền token `Ink`, có thể bật `backdrop-blur-sm` theo ngữ cảnh mà không thêm animation nền/trang trí.
 - Trước khi thêm component hoặc CSS, tìm kiếm cách dùng hiện có và mở file thực tế. Tạo abstraction chỉ khi có cách dùng lặp lại hoặc primitive dùng chung rõ ràng.
 - CSS module/page stylesheet chỉ thêm khi có quy tắc khó diễn đạt gọn bằng Tailwind (ví dụ art/background, breakpoint/layout đặc thù hoặc autofill). Scope selector vào component/page, tái sử dụng token CSS và xóa stylesheet/import cùng lúc khi migration xong.
 - Không giữ CSS class không còn được dùng, không đặt style giao diện chung tại một component cụ thể, và không dùng giá trị màu/font/radius tùy tiện trong JSX/CSS khi đã có token tương ứng.
@@ -85,9 +86,10 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 
 | Layout | Routes hiện dùng | Quy ước |
 |---|---|---|
-| `StorefrontLayout` (`client/src/layouts/StorefrontLayout.tsx`) | `/`, `/products`, `/products/:slug`, `/account` | Guest/CUSTOMER/STAFF; `/account` chỉ hồ sơ CUSTOMER/STAFF. ADMIN được chuyển về `/admin` trước khi shell render, kể cả khi mở URL trực tiếp. |
+| `StorefrontLayout` (`client/src/layouts/StorefrontLayout.tsx`) | `/`, `/products`, `/products/:slug`, `/account` | Guest/CUSTOMER/STAFF; `/account` chỉ hồ sơ CUSTOMER/STAFF và có link kho cho STAFF. ADMIN được chuyển về `/admin` trước khi shell render, kể cả khi mở URL trực tiếp. |
 | `AuthLayout` (`client/src/components/AuthLayout.tsx`) | `/login`, `/register` | Chỉ guest thấy form; CUSTOMER/STAFF đã đăng nhập về landing/safe return, ADMIN về `/admin` trước khi AuthLayout/form render. Đăng ký vẫn không tự đăng nhập. |
-| `AdminLayout` (`client/src/layouts/AdminLayout.tsx`) | `/admin`, `/admin/accounts`, `/admin/catalog/categories`, `/admin/catalog/products` và editor routes hiện có | Workspace ADMIN-only; sidebar chỉ Admin routes; logo về `/admin`; topbar chứa identity và logout thật, không có link Storefront/Auth hoặc `/account`. |
+| `AdminLayout` (`client/src/layouts/AdminLayout.tsx`) | `/admin`, `/admin/accounts`, `/admin/catalog/**`, `/admin/inventory/**` | Workspace ADMIN-only; sidebar chỉ Admin routes; logo về `/admin`; topbar chứa identity và logout thật, không có link Storefront/Auth hoặc `/account`. |
+| `StaffInventoryLayout` (`client/src/layouts/StaffInventoryLayout.tsx`) | `/staff/inventory/**` | Workspace hẹp chỉ có tổng quan kho, phiếu nhập/xuất và lịch sử; không dùng AdminLayout. STAFF login mặc định vẫn tới `/account`; link từ account vào kho và link quay lại account. |
 
 ### Storefront shell
 
@@ -105,6 +107,15 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - `/admin/accounts` ghép form tạo STAFF với danh sách CUSTOMER/STAFF và filter/status controls hiện có. Không đưa ADMIN thành lựa chọn đích hay quyền đổi trạng thái ADMIN.
 - Sidebar route active và breadcrumb dùng state từ React Router. Không có navigation link sang Storefront/Auth/account cá nhân; ADMIN vào các route đó được chuyển về `/admin` sau khi xác minh phiên. Trang Admin không hợp lệ/không đủ quyền không làm lộ DTO; backend vẫn kiểm tra quyền cho mọi API.
 - Logout gọi API hủy session server-side. Chỉ sau khi xác nhận thành công mới clear user/CSRF state và replace tới `/login`; nếu lỗi, giữ màn hình Admin, hiển thị lỗi và cho thử lại.
+
+### Inventory workspaces — feature `005-inventory-management`
+
+- ADMIN quản lý kho trong AdminLayout: `/admin/inventory`, `/admin/inventory/opening`, `/admin/inventory/receipts`, `/admin/inventory/issues`, `/admin/inventory/movements` và `/admin/inventory/adjustments`. ADMIN có tồn đầu kỳ và điều chỉnh/đảo; posted vouchers không có thao tác sửa hoặc xóa.
+- STAFF dùng riêng `/staff/inventory/**` cho số dư/lịch sử và phiếu nhập/xuất thường. STAFF không thấy route/menu Admin; chỉ có thể sửa, ghi sổ hoặc hủy phiếu nháp do chính mình tạo. Việc phân công công việc kho diễn ra ngoài ứng dụng.
+- Mỗi dòng số dư tách “Tồn thực tế”, “Đang giữ” và “Có thể bán”. SKU `OPENING_PENDING` hiện nhãn chưa ghi nhận tồn đầu kỳ, không hiển thị số 0 nội bộ như tồn thực tế. Chỉ ADMIN khởi tạo tồn đầu kỳ từ số đếm kiểm kê; zero là một số đếm hợp lệ.
+- Màn hình phiếu và lịch sử dùng filter/search có label, field errors liên kết đúng input, loading/empty/error/retry/conflict/success rõ ràng. Phiếu nháp và đã ghi sổ có action khác nhau; không báo thành công khi API từ chối.
+- Danh sách kho nhiều trường giữ header/cột thẳng hàng, SKU/quantity/status/actions phân biệt và có row separators trên desktop; mobile dùng card có nhãn trường, trạng thái riêng và action group. Form/list độc lập dùng Surface, border và spacing token; dùng shared Button, Select, Input, FormField/FormMessage, Lucide và focus-visible.
+- Tất cả mutation kho được backend authorize theo role, trạng thái phiếu và quyền sở hữu nháp; việc ẩn link ở UI không phải cơ chế phân quyền. Feature kho không tạo/giải phóng checkout holds, không có đơn hàng, payment, refund hoặc multi-warehouse.
 
 ### Responsive navigation và bàn phím
 
@@ -135,6 +146,16 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Mobile đổi bảng thành từng hàng/card có nhãn trường, trạng thái riêng và action group; không thu nhỏ cột tới mức chữ/action chồng nhau hoặc buộc scroll ngang.
 - Panel độc lập chứa form/list dùng Surface, border và padding chung. Không bọc mọi đoạn text thành card; card dành cho nhóm nội dung hoặc hành động cần vùng làm việc riêng.
 - Helper text hướng người dùng bằng hành động khả thi, ví dụ “Chuyển sản phẩm sang danh mục lá khác trước khi thêm nhánh con.” Không hiển thị chi tiết kỹ thuật như “backend kiểm tra lại khi lưu”.
+
+### Dialogs, compact forms and confirmations
+
+- Tạo STAFF và các tác vụ thêm/sửa ngắn dùng `Dialog` dùng chung; đặt trigger ở header hoặc action group, không chèn form giữa/bên dưới danh sách. Các trang có nhiều trường hoặc nhiều dòng dữ liệu vẫn dùng route riêng.
+- Form trong dialog phải có title/description, label và error gắn đúng field, trạng thái đang lưu để chống submit lặp, giữ draft khi validation/API lỗi, và xác nhận bỏ nội dung khi người dùng đóng dialog đang có thay đổi.
+- Focus trap do Radix quản lý. Khi đóng, focus trở lại trigger còn hiển thị; nếu thao tác làm trigger biến mất hoặc đổi chế độ responsive, chuyển focus tới heading/điểm thao tác thay thế đang hiển thị. Không chọn bản trigger đang bị ẩn trong desktop/mobile tree đồng thời render.
+- Dialog xác nhận phải nêu tên/mã đối tượng và tác động cụ thể. Hủy phiếu nói rõ số dư có đổi không; ghi sổ nêu các SKU/số lượng và phần tồn/lượng giữ chịu ảnh hưởng; đổi trạng thái nêu tài khoản, vai trò và hệ quả đăng nhập.
+- Sản phẩm và SKU được tổ chức trên trang sản phẩm riêng, phân nhóm thông tin sản phẩm, ảnh và biến thể; chỉ form thêm/sửa ảnh hoặc SKU ngắn mở dialog. Phiếu nhập/xuất nhiều dòng ở trang riêng, tách phần thông tin phiếu khỏi danh sách dòng.
+- Mọi dialog dùng sizing/cuộn trong `DialogContent`, responsive từ 360px và không chạy animation khi `prefers-reduced-motion: reduce`. Khi form hoặc dialog còn thay đổi chưa lưu, chặn liên kết nội bộ và Back/Forward bằng cùng `UnsavedNavigationDialog`: “Tiếp tục chỉnh sửa” giữ route, dialog và draft; “Bỏ thay đổi” thực hiện đúng đích điều hướng vừa yêu cầu. Reload/đóng tab dùng browser warning.
+- Với declarative `BrowserRouter`, dùng shared history guard cho POP Back/Forward; không giả định `useBlocker` hoạt động trong declarative mode. Guard không tạo entry giả hoặc sửa stack; POP bị chặn được phục hồi ở entry hiện tại. Khi người dùng xác nhận rời, phát tiếp đúng một lần POP đã yêu cầu. Không áp guard cho điều hướng chủ động từ logout, phiên hết hạn hoặc thiếu quyền.
 
 ### Inputs
 
@@ -174,5 +195,5 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 ## Không thuộc hệ thống thiết kế feature này
 
 - Không social login, email verification, email tự động, password change/forgot/reset UI.
-- Không menu sản phẩm/kho/đơn/thanh toán; các navigation này thuộc feature nghiệp vụ sau.
+- Không thêm menu giỏ/checkout/đơn/payment/refund trước khi các chức năng đó được triển khai. Inventory navigation đã có theo feature 005; không dùng link kho để ngụ ý có checkout/order holds.
 - Ẩn control chỉ là UX. Mọi list/status/STAFF API đều phải xác thực và authorize ở backend.

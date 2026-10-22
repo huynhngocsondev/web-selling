@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 
 const devtoolsUrl = process.env.CHROME_DEVTOOLS_URL || 'http://localhost:9222';
@@ -174,8 +175,23 @@ try {
   await waitFor('location.pathname === "/admin" && document.querySelector("h1")?.innerText === "Tổng quan quản trị"', 'ADMIN unknown path replacement');
   await command('Page.navigate', { url: `${applicationUrl}/admin/accounts` });
   await waitFor('document.querySelector("h1")?.innerText === "Tài khoản khách hàng và nhân viên"', 'Admin accounts route');
-  await waitFor('Boolean(Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tạo nhân viên")?.closest("section"))', 'ADMIN controls');
+  await waitFor('Boolean(Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tài khoản khách hàng và nhân viên"))', 'ADMIN controls');
 
+  const unique = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const staffEmail = `admin-ui-staff-${unique}@example.test`;
+  const staffPassword = `Staff-initial-${unique}`;
+  await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.innerText.trim() === "Tổng quan").click()');
+  await waitFor('location.pathname === "/admin" && document.querySelector("h1")?.innerText === "Tổng quan quản trị"', 'clean route to create STAFF-form history entry');
+  await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.innerText.trim() === "Tài khoản").click()');
+  await waitFor('location.pathname === "/admin/accounts" && document.querySelector("h1")?.innerText === "Tài khoản khách hàng và nhân viên"', 'return to accounts through Admin navigation');
+  await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.innerText.trim() === "Danh mục").click()');
+  await waitFor('location.pathname === "/admin/catalog/categories" && document.querySelector("h1")?.innerText === "Danh mục"', 'clean route to create Forward history entry');
+  await evaluate('history.back()');
+  await waitFor('location.pathname === "/admin/accounts" && document.querySelector("h1")?.innerText === "Tài khoản khách hàng và nhân viên"', 'Back to clean account route before STAFF dialog');
+  await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Tạo nhân viên").click()');
+  await waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Tạo nhân viên"', 'STAFF creation dialog');
+  const roleControl = await evaluate('Array.from(document.querySelectorAll("[role=dialog] label")).some(label => label.innerText.trim() === "Vai trò")');
+  if (roleControl) throw new Error('STAFF role is exposed as a client-selectable control.');
   await evaluate('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Tên hiển thị").control.focus()');
   await pressKey('Tab', 'Tab', 9);
   if (await evaluate('document.activeElement.labels?.[0]?.innerText.trim()') !== 'Email') throw new Error('Keyboard tab order skipped the email field.');
@@ -183,10 +199,21 @@ try {
   if (!visibleFocus) throw new Error('Keyboard focus ring was not visible.');
   await pressKey('Tab', 'Tab', 9);
   if (await evaluate('document.activeElement.labels?.[0]?.innerText.trim()') !== 'Mật khẩu ban đầu') throw new Error('Keyboard tab order skipped the password field.');
-
-  const unique = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const staffEmail = `admin-ui-staff-${unique}@example.test`;
-  const staffPassword = `Staff-initial-${unique}`;
+  await setInput('Tên hiển thị', 'Bản nháp chưa lưu');
+  await evaluate('history.forward()');
+  await waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'browser Forward blocked while STAFF dialog has a draft');
+  assert.equal(await evaluate('location.pathname === "/admin/accounts" && document.querySelector("#staff-name")?.value === "Bản nháp chưa lưu" && Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Tạo nhân viên")'), true, 'Forward interception must keep the STAFF dialog, route and draft.');
+  await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Quay lại").click()');
+  await waitFor('!Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?") && document.querySelector("#staff-name")?.value === "Bản nháp chưa lưu"', 'continue editing after blocked STAFF Forward');
+  await evaluate('history.back()');
+  await waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'browser Back blocked while STAFF dialog has a draft');
+  assert.equal(await evaluate('location.pathname === "/admin/accounts" && document.querySelector("#staff-name")?.value === "Bản nháp chưa lưu"'), true, 'Back interception must keep the STAFF dialog draft.');
+  await evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Quay lại").click()');
+  await waitFor('!Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'continue editing after blocked STAFF Back');
+  await evaluate('document.querySelector("[role=dialog] button[aria-label=\\"Đóng hộp thoại\\"]").click()');
+  await waitFor('document.querySelector("[role=dialog]")?.innerText.includes("Thay đổi chưa lưu")', 'STAFF unsaved changes confirmation');
+  if (await evaluate('document.querySelector("#staff-name")?.value') !== 'Bản nháp chưa lưu') throw new Error('STAFF draft was lost after requesting dialog close.');
+  await evaluate('Array.from(document.querySelectorAll("[role=dialog] button")).find(button => button.innerText.trim() === "Tiếp tục chỉnh sửa").click()');
   await setInput('Tên hiển thị', 'Nhân viên kiểm thử');
   await setInput('Email', staffEmail);
   await setInput('Mật khẩu ban đầu', staffPassword);
@@ -202,7 +229,7 @@ try {
   if (!await evaluate('Array.from(Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control.form.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Đang tạo nhân viên"))')) {
     throw new Error('STAFF creation loading state is missing its live-region announcement.');
   }
-  await waitFor('document.body.innerText.includes("Đã tạo tài khoản nhân viên")', 'STAFF creation success');
+  await waitFor('!document.querySelector("[role=dialog]") && document.body.innerText.includes("Đã tạo tài khoản nhân viên")', 'STAFF creation success');
   await command('Network.emulateNetworkConditions', {
     offline: false,
     latency: 0,
@@ -213,8 +240,6 @@ try {
   if (secretVisible) throw new Error('Initial STAFF password appeared in rendered UI.');
   await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}))`, 'STAFF in account list');
 
-  const roleControl = await evaluate('Array.from(Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu ban đầu").control.form.querySelectorAll("label")).some(label => label.innerText.trim() === "Vai trò")');
-  if (roleControl) throw new Error('STAFF role is exposed as a client-selectable control.');
   const adminListed = await evaluate(`Array.from(document.querySelectorAll('h2')).find(heading => heading.innerText.trim() === 'Tài khoản khách hàng và nhân viên').closest('section').innerText.includes(${JSON.stringify(adminEmail)})`);
   if (adminListed) throw new Error('ADMIN appeared in the managed account list.');
 
@@ -233,25 +258,28 @@ try {
   await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}))`, 'STAFF role filter');
 
   await evaluate(`(() => {
-    const row = Array.from(document.querySelectorAll('li')).find(item => item.innerText.includes(${JSON.stringify(staffEmail)}));
+    const row = Array.from(document.querySelectorAll('tr')).find(item => item.getClientRects().length > 0 && item.innerText.includes(${JSON.stringify(staffEmail)}));
     Array.from(row.querySelectorAll('button')).find(button => button.innerText.trim() === 'Vô hiệu hóa').click();
   })()`);
-  await waitFor(`Array.from(document.querySelectorAll('[role="group"]')).some(group => group.getAttribute('aria-label')?.startsWith('Xác nhận'))`, 'status confirmation');
-  await evaluate('Array.from(document.querySelectorAll("[role=group] button")).find(button => button.innerText.trim() === "Xác nhận vô hiệu hóa").focus()');
+  await waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Vô hiệu hóa tài khoản?"', 'status confirmation dialog');
+  if (!await evaluate(`document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(staffEmail)}) && document.querySelector('[role="dialog"]')?.innerText.includes('phiên hiện tại')`)) throw new Error('Status confirmation did not identify the account and access impact.');
+  await evaluate('Array.from(document.querySelectorAll("[role=dialog] button")).find(button => button.innerText.trim() === "Vô hiệu hóa tài khoản").focus()');
   const confirmFocusVisible = await evaluate('document.activeElement.matches(":focus-visible") && getComputedStyle(document.activeElement).outlineWidth === "3px"');
   if (!confirmFocusVisible) throw new Error('Keyboard focus ring on status confirmation was not visible.');
   await evaluate('document.activeElement.click()');
   await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}) && row.innerText.includes("Đã vô hiệu hóa"))`, 'staff disabled');
+  if (await evaluate('document.activeElement.innerText.trim()') !== 'Kích hoạt') throw new Error('Focus did not return to the visible account action after disabling STAFF.');
   await chooseSelect('Lọc theo trạng thái', 'Đã vô hiệu hóa');
   await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}))`, 'disabled status filter');
   await evaluate(`(() => {
-    const row = Array.from(document.querySelectorAll('li')).find(item => item.innerText.includes(${JSON.stringify(staffEmail)}));
+    const row = Array.from(document.querySelectorAll('tr')).find(item => item.getClientRects().length > 0 && item.innerText.includes(${JSON.stringify(staffEmail)}));
     Array.from(row.querySelectorAll('button')).find(button => button.innerText.trim() === 'Kích hoạt').click();
   })()`);
+  await waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Kích hoạt tài khoản?"', 'reactivation confirmation dialog');
+  await evaluate('Array.from(document.querySelectorAll("[role=dialog] button")).find(button => button.innerText.trim() === "Kích hoạt tài khoản").click()');
+  await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}) && row.innerText.includes("Đang hoạt động"))`, 'staff reactivated');
   await chooseSelect('Lọc theo trạng thái', 'Tất cả');
   await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}))`, 'all status filter');
-  await evaluate('Array.from(document.querySelectorAll("[role=group] button")).find(button => button.innerText.trim() === "Xác nhận kích hoạt").click()');
-  await waitFor(`Array.from(document.querySelectorAll('li')).some(row => row.innerText.includes(${JSON.stringify(staffEmail)}) && row.innerText.includes("Đang hoạt động"))`, 'staff reactivated');
 
   const desktopWidth = await evaluate('JSON.stringify({ viewport: innerWidth, document: document.documentElement.scrollWidth })');
   const desktop = JSON.parse(desktopWidth);
@@ -282,7 +310,7 @@ try {
   });
   await command('Page.reload', { ignoreCache: true });
   await waitFor('Boolean(Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tài khoản khách hàng và nhân viên"))', 'ADMIN mobile layout');
-  await evaluate('Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tài khoản khách hàng và nhân viên").scrollIntoView({ block: "start" })');
+  await evaluate('Array.from(document.querySelectorAll("h2")).find(heading => heading.innerText.trim() === "Tài khoản khách hàng và nhân viên")?.scrollIntoView({ block: "start" })');
   const mobile = JSON.parse(await evaluate('JSON.stringify({ viewport: innerWidth, document: document.documentElement.scrollWidth })'));
   if (mobile.viewport !== 360 || mobile.document > mobile.viewport) throw new Error('ADMIN mobile layout overflows horizontally.');
   const mobileGeometry = JSON.parse(await evaluate(`JSON.stringify({

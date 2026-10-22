@@ -1,10 +1,14 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { AuthApiError, saveAdminVariant, type CatalogVariant } from '../../api';
+import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import FormField from '../../components/FormField';
 
-export default function VariantEditor({ productId, variants, onSaved }: { productId: string; variants: CatalogVariant[]; onSaved: () => Promise<void> }) {
+export default function VariantEditor({ productId, variants, onSaved, onDirtyChange }: { productId: string; variants: CatalogVariant[]; onSaved: () => Promise<void>; onDirtyChange: (dirty: boolean) => void }) {
   const [sku, setSku] = useState('');
   const [attributes, setAttributes] = useState<Array<{ key: string; value: string }>>([
     { key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' },
@@ -16,18 +20,61 @@ export default function VariantEditor({ productId, variants, onSaved }: { produc
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [pendingVariantId, setPendingVariantId] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const initialFormValuesRef = useRef('');
+
+  const initialForm = () => ({ sku: '', attributes: [{ key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' }], price: '', isActive: true });
+  const formValues = JSON.stringify({ sku, attributes, price, isActive });
+  const isDirty = formValues !== initialFormValuesRef.current;
+
+  useEffect(() => { onDirtyChange(dialogOpen && isDirty); }, [dialogOpen, isDirty, onDirtyChange]);
+
+  function resetForm() {
+    const empty = initialForm();
+    setSku(empty.sku); setAttributes(empty.attributes); setPrice(empty.price); setIsActive(empty.isActive);
+    initialFormValuesRef.current = JSON.stringify(empty);
+    setEditingId(''); setError(''); setConfirmDiscard(false);
+  }
+
+  function requestClose() {
+    if (saving) return;
+    if (isDirty) { setConfirmDiscard(true); return; }
+    setDialogOpen(false);
+    restoreDialogFocus();
+  }
+
+  function closeDiscarded() {
+    resetForm();
+    setDialogOpen(false);
+    restoreDialogFocus();
+  }
+
+  function restoreDialogFocus() {
+    const trigger = triggerRef.current;
+    const fallback = sectionHeadingRef.current;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const target = trigger?.isConnected && trigger.getClientRects().length > 0 ? trigger : fallback;
+      target?.focus();
+    }));
+  }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     setMessage('');
     const attributeMap = Object.fromEntries(attributes.filter((attribute) => attribute.key.trim() && attribute.value.trim()).map((attribute) => [attribute.key.trim(), attribute.value.trim()]));
     try {
       await saveAdminVariant(productId, { sku: sku.trim(), attributes: attributeMap, priceVnd: price, isActive }, editingId || undefined);
-      setSku(''); setAttributes([{ key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' }]); setPrice(''); setIsActive(true); setEditingId('');
       setMessage(editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.');
       await onSaved();
+      resetForm();
+      setDialogOpen(false);
+      restoreDialogFocus();
     } catch (reason) {
       setError(reason instanceof AuthApiError && reason.status === 409 ? 'SKU đã được sử dụng. Kiểm tra SKU rồi thử lại.' : reason instanceof Error ? reason.message : 'Chưa lưu được biến thể.');
     } finally {
@@ -50,19 +97,33 @@ export default function VariantEditor({ productId, variants, onSaved }: { produc
     }
   };
 
-  const edit = (variant: CatalogVariant) => {
+  const edit = (variant: CatalogVariant, trigger: HTMLButtonElement) => {
+    triggerRef.current = trigger;
+    const variantAttributes = Object.entries(variant.attributes).map(([key, value]) => ({ key, value }));
+    initialFormValuesRef.current = JSON.stringify({ sku: variant.sku, attributes: variantAttributes, price: variant.priceVnd, isActive: variant.isActive });
     setEditingId(variant.id);
     setSku(variant.sku);
-    setAttributes(Object.entries(variant.attributes).map(([key, value]) => ({ key, value })));
+    setAttributes(variantAttributes);
     setPrice(variant.priceVnd);
     setIsActive(variant.isActive);
     setError(''); setMessage('');
+    setConfirmDiscard(false);
+    setDialogOpen(true);
   };
+
+  function startCreate(trigger: HTMLButtonElement) {
+    triggerRef.current = trigger;
+    resetForm();
+    setMessage('');
+    setDialogOpen(true);
+  }
 
   return (
     <section className="border border-border bg-surface p-4 sm:p-6" aria-labelledby="variant-editor-heading">
-      <h2 id="variant-editor-heading" className="text-xl font-semibold text-ink">Biến thể SKU</h2>
-      <p className="mt-1 text-sm text-secondary-text">Mỗi biến thể có SKU và giá riêng.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 ref={sectionHeadingRef} id="variant-editor-heading" tabIndex={-1} className="text-xl font-semibold text-ink">Biến thể SKU</h2><p className="mt-1 text-sm text-secondary-text">Mỗi biến thể có SKU và giá riêng.</p></div>
+        <Button type="button" variant="secondary" onClick={(event) => startCreate(event.currentTarget)} disabled={saving || pendingVariantId !== null} className="min-h-11"><Plus aria-hidden="true" />Thêm SKU</Button>
+      </div>
       {error && <div className="mt-4"><FormMessage title="Chưa lưu được biến thể" message={error} /></div>}
       {message && <div className="mt-4"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
       {variants.length === 0 ? (
@@ -79,7 +140,7 @@ export default function VariantEditor({ productId, variants, onSaved }: { produc
                     <td className="px-4 py-4 font-medium text-ink">{new Intl.NumberFormat('vi-VN').format(BigInt(variant.priceVnd))} ₫</td>
                     <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${variant.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{variant.isActive ? 'Đang hoạt động' : 'Không hoạt động'}</span></td>
                     <td className="px-4 py-3 text-right"><div role="group" aria-label={`Thao tác SKU ${variant.sku}`} className="flex flex-wrap justify-end gap-2">
-                      <Button type="button" size="sm" variant={editingId === variant.id ? 'secondary' : 'outline'} aria-pressed={editingId === variant.id} onClick={() => edit(variant)} disabled={saving || pendingVariantId !== null} className="min-h-11">{editingId === variant.id ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}{editingId === variant.id ? 'Đang sửa' : 'Sửa'}</Button>
+                      <Button type="button" size="sm" variant={editingId === variant.id ? 'secondary' : 'outline'} aria-pressed={dialogOpen && editingId === variant.id} onClick={(event) => edit(variant, event.currentTarget)} disabled={saving || pendingVariantId !== null} className="min-h-11">{dialogOpen && editingId === variant.id ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}{dialogOpen && editingId === variant.id ? 'Đang sửa' : 'Sửa'}</Button>
                       <Button type="button" size="sm" variant="outline" onClick={() => void changeActive(variant)} disabled={saving || pendingVariantId !== null} aria-busy={pendingVariantId === variant.id} className="min-h-11">{variant.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}{pendingVariantId === variant.id ? 'Đang cập nhật…' : variant.isActive ? 'Tắt' : 'Bật'}</Button>
                     </div></td>
                   </tr>
@@ -97,7 +158,7 @@ export default function VariantEditor({ productId, variants, onSaved }: { produc
                   <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${variant.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{variant.isActive ? 'Đang hoạt động' : 'Không hoạt động'}</span></dd></div>
                 </dl>
                 <div role="group" aria-label={`Thao tác SKU ${variant.sku}`} className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
-                   <Button type="button" size="sm" variant={editingId === variant.id ? 'secondary' : 'outline'} aria-pressed={editingId === variant.id} onClick={() => edit(variant)} disabled={saving || pendingVariantId !== null} className="min-h-11">{editingId === variant.id ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}{editingId === variant.id ? 'Đang sửa' : 'Sửa'}</Button>
+                    <Button type="button" size="sm" variant={dialogOpen && editingId === variant.id ? 'secondary' : 'outline'} aria-pressed={dialogOpen && editingId === variant.id} onClick={(event) => edit(variant, event.currentTarget)} disabled={saving || pendingVariantId !== null} className="min-h-11">{dialogOpen && editingId === variant.id ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}{dialogOpen && editingId === variant.id ? 'Đang sửa' : 'Sửa'}</Button>
                    <Button type="button" size="sm" variant="outline" onClick={() => void changeActive(variant)} disabled={saving || pendingVariantId !== null} aria-busy={pendingVariantId === variant.id} className="min-h-11">{variant.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}{pendingVariantId === variant.id ? 'Đang cập nhật…' : variant.isActive ? 'Tắt' : 'Bật'}</Button>
                 </div>
               </li>
@@ -105,18 +166,36 @@ export default function VariantEditor({ productId, variants, onSaved }: { produc
           </ul>
         </>
       )}
-      <form onSubmit={(event) => void submit(event)} className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2" aria-busy={saving}>
-        <div className="sm:col-span-2"><h3 className="text-base font-semibold">{editingId ? 'Sửa biến thể' : 'Thêm biến thể'}</h3></div>
-        <div><label htmlFor="variant-sku" className="mb-2 block text-sm font-medium">SKU</label><input id="variant-sku" required value={sku} onChange={(event) => setSku(event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
-        <div><label htmlFor="variant-price" className="mb-2 block text-sm font-medium">Giá (VND)</label><input id="variant-price" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={price} onChange={(event) => setPrice(event.target.value)} aria-describedby="variant-price-help" className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><p id="variant-price-help" className="mt-1 text-xs text-secondary-text">Nhập số nguyên không âm; 0 được chấp nhận.</p></div>
-        {attributes.map((attribute, index) => <div key={index} className="grid gap-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <div><label htmlFor={`variant-attribute-key-${index}`} className="mb-2 block text-sm font-medium">Tên thuộc tính</label><input id={`variant-attribute-key-${index}`} value={attribute.key} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item))} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
-          <div><label htmlFor={`variant-attribute-value-${index}`} className="mb-2 block text-sm font-medium">Giá trị</label><input id={`variant-attribute-value-${index}`} value={attribute.value} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item))} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></div>
-          <Button type="button" variant="outline" onClick={() => setAttributes((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Gỡ thuộc tính ${index + 1}`} title={`Gỡ thuộc tính ${index + 1}`} className="min-h-11 self-end"><Trash2 aria-hidden="true" />Gỡ</Button>
-        </div>)}
-        <div className="sm:col-span-2"><Button type="button" variant="outline" onClick={() => setAttributes((current) => [...current, { key: '', value: '' }])} className="min-h-11"><Plus aria-hidden="true" />Thêm thuộc tính</Button></div>
-        <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" disabled={saving} className="min-h-11">{saving ? 'Đang lưu…' : editingId ? 'Lưu biến thể' : 'Thêm biến thể'}</Button>{editingId && <Button type="button" variant="outline" onClick={() => { setEditingId(''); setSku(''); setPrice(''); setIsActive(true); setAttributes([{ key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' }]); }} className="min-h-11">Hủy sửa</Button>}</div>
-      </form>
+      <Dialog open={dialogOpen} onOpenChange={(nextOpen) => { if (nextOpen) setDialogOpen(true); else requestClose(); }}>
+        <DialogContent className="w-[min(36rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreDialogFocus(); }}>
+          <DialogHeader className="relative gap-2 pr-12">
+            <DialogTitle>{editingId ? 'Sửa biến thể SKU' : 'Thêm biến thể SKU'}</DialogTitle>
+            <DialogDescription>Nhập SKU duy nhất, giá và thuộc tính của biến thể.</DialogDescription>
+            <Button type="button" variant="outline" size="icon" aria-label="Đóng hộp thoại" title="Đóng" disabled={saving} onClick={requestClose} className="absolute right-0 top-0"><X aria-hidden="true" /></Button>
+          </DialogHeader>
+          <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4" aria-busy={saving}>
+            {error && <FormMessage title="Chưa lưu được biến thể" message={error} />}
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <FormField id="variant-sku" label="SKU"><Input id="variant-sku" required value={sku} disabled={saving} onChange={(event) => setSku(event.target.value)} /></FormField>
+              <FormField id="variant-price" label="Giá (VND)"><Input id="variant-price" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={price} disabled={saving} onChange={(event) => setPrice(event.target.value)} aria-describedby="variant-price-help" /><p id="variant-price-help" className="text-xs leading-5 text-secondary-text">Nhập số nguyên không âm; 0 được chấp nhận.</p></FormField>
+            </div>
+            <fieldset className="grid min-w-0 gap-3 border-t border-line pt-4">
+              <legend className="px-1 text-sm font-semibold text-ink">Thuộc tính</legend>
+              {attributes.map((attribute, index) => <div key={index} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <FormField id={`variant-attribute-key-${index}`} label="Tên thuộc tính"><Input id={`variant-attribute-key-${index}`} value={attribute.key} disabled={saving} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item))} /></FormField>
+                <FormField id={`variant-attribute-value-${index}`} label="Giá trị"><Input id={`variant-attribute-value-${index}`} value={attribute.value} disabled={saving} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item))} /></FormField>
+                <Button type="button" variant="outline" onClick={() => setAttributes((current) => current.filter((_, itemIndex) => itemIndex !== index))} disabled={saving || attributes.length === 1} aria-label={`Gỡ thuộc tính ${index + 1}`} title={`Gỡ thuộc tính ${index + 1}`} className="min-h-11 self-end"><Trash2 aria-hidden="true" />Gỡ</Button>
+              </div>)}
+              <Button type="button" variant="outline" onClick={() => setAttributes((current) => [...current, { key: '', value: '' }])} disabled={saving} className="min-h-11 justify-self-start"><Plus aria-hidden="true" />Thêm thuộc tính</Button>
+            </fieldset>
+            {confirmDiscard && <DiscardChangesPrompt onContinue={() => setConfirmDiscard(false)} onDiscard={closeDiscarded} />}
+            <DialogFooter className="border-t border-line pt-4">
+              <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>Hủy</Button>
+              <Button type="submit" disabled={saving}>{saving ? 'Đang lưu…' : editingId ? 'Lưu biến thể' : 'Thêm biến thể'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

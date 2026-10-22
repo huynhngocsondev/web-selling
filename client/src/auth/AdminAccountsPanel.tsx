@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, UsersRound } from 'lucide-react';
 import {
   AuthApiError,
@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
 import FormField from '../components/FormField';
 import SectionHeading from '../components/SectionHeading';
+import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import {
   Select,
   SelectContent,
@@ -25,35 +26,6 @@ function roleLabel(role: ManagedAccount['role']): string {
   return role === 'CUSTOMER' ? 'Khách hàng' : 'Nhân viên';
 }
 
-function StatusConfirmation({
-  account,
-  rowError,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  account: ManagedAccount;
-  rowError: string;
-  pending: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="mt-3 border-t border-line pt-3" role="group" aria-label={`Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'} ${account.displayName}`}>
-      <p className="mb-2.5 text-sm leading-6 text-ink">
-        {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} {account.displayName} ({roleLabel(account.role)})?
-      </p>
-      {rowError && <FormMessage title="Chưa cập nhật được trạng thái" message={rowError} className="mb-3" />}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="status" variant={account.isActive ? 'destructive' : 'default'} onClick={onConfirm} disabled={pending}>
-          {pending ? 'Đang cập nhật…' : `Xác nhận ${account.isActive ? 'vô hiệu hóa' : 'kích hoạt'}`}
-        </Button>
-        <Button type="button" size="status" variant="outline" onClick={onCancel} disabled={pending}>Giữ nguyên</Button>
-      </div>
-    </div>
-  );
-}
-
 export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
   const [role, setRole] = useState<RoleFilter>('all');
@@ -64,6 +36,8 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
   const [error, setError] = useState('');
   const [rowError, setRowError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -170,19 +144,12 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
                       <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></td>
                       <td className="px-4 py-3 text-right">
-                        <Button type="button" size="status" variant="outline" onClick={() => { setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                        <Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
                           {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                           {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
                         </Button>
                       </td>
                     </tr>
-                    {confirming?.id === account.id && (
-                      <tr>
-                        <td colSpan={5} className="bg-surface-muted px-4 py-4">
-                          <StatusConfirmation account={account} rowError={rowError} pending={pendingId !== null} onConfirm={() => void confirmStatusChange()} onCancel={() => setConfirming(null)} />
-                        </td>
-                      </tr>
-                    )}
                   </Fragment>
                 ))}
               </tbody>
@@ -200,17 +167,34 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
                 </dl>
                 <div className="mt-4 border-t border-line pt-3">
                   <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
-                  <Button type="button" size="status" variant="outline" onClick={() => { setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                  <Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
                     {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                     {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
                   </Button>
                 </div>
-                {confirming?.id === account.id && <StatusConfirmation account={account} rowError={rowError} pending={pendingId !== null} onConfirm={() => void confirmStatusChange()} onCancel={() => setConfirming(null)} />}
               </li>
             ))}
           </ul>
         </>
       )}
+      <h2 ref={headingRef} tabIndex={-1} className="sr-only">Danh sách tài khoản</h2>
+      {confirming && <ConfirmActionDialog
+        open
+        title={confirming.isActive ? 'Vô hiệu hóa tài khoản?' : 'Kích hoạt tài khoản?'}
+        description={confirming.isActive ? 'Người này sẽ không thể tiếp tục dùng tài khoản.' : 'Người này có thể đăng nhập lại sau khi được kích hoạt.'}
+        subject={<dl className="grid gap-1"><dt className="font-semibold">{confirming.displayName} · {roleLabel(confirming.role)}</dt><dd className="m-0 break-all text-secondary-text">{confirming.email}</dd></dl>}
+        impact={confirming.isActive
+          ? 'Đăng nhập mới sẽ bị chặn và phiên hiện tại bị từ chối ở lần kiểm tra tiếp theo.'
+          : 'Tài khoản được phép đăng nhập lại. Phiên cũ không được khôi phục; cần đăng nhập mới.'}
+        confirmLabel={confirming.isActive ? 'Vô hiệu hóa tài khoản' : 'Kích hoạt tài khoản'}
+        destructive={confirming.isActive}
+        pending={pendingId !== null}
+        error={rowError && <FormMessage title="Chưa cập nhật được trạng thái" message={rowError} />}
+        triggerRef={confirmationTriggerRef}
+        fallbackFocusRef={headingRef}
+        onOpenChange={(open) => { if (!open) { setConfirming(null); setRowError(''); } }}
+        onConfirm={() => void confirmStatusChange()}
+      />}
     </section>
   );
 }
