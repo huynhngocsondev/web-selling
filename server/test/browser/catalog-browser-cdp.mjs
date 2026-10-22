@@ -24,20 +24,20 @@ export async function connectCatalogChrome(applicationUrl) {
     if (!message.id || !pending.has(message.id)) return;
     const task = pending.get(message.id);
     pending.delete(message.id);
-    if (message.error) task.reject(new Error(message.error.message));
+    if (message.error) task.reject(new Error(`${message.error.message} (CDP ${task.method})`));
     else task.resolve(message.result);
   });
 
   function command(method, params = {}) {
     return new Promise((resolve, reject) => {
       const id = ++nextId;
-      pending.set(id, { resolve, reject });
+      pending.set(id, { resolve, reject, method });
       socket.send(JSON.stringify({ id, method, params }));
       setTimeout(() => {
         if (!pending.has(id)) return;
         pending.delete(id);
         reject(new Error(`Chrome command timed out: ${method}`));
-      }, 10_000).unref();
+      }, 30_000).unref();
     });
   }
 
@@ -53,7 +53,7 @@ export async function connectCatalogChrome(applicationUrl) {
         if (await evaluate(expression)) return;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed')) {
+        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed') && !message.includes('Object reference chain is too long')) {
           throw error;
         }
       }
@@ -75,11 +75,16 @@ export async function connectCatalogChrome(applicationUrl) {
   }
 
   async function clickText(selector, text) {
-    await evaluate(`(() => {
-      const element = Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(item => item.innerText.trim() === ${JSON.stringify(text)});
-      if (!element) throw new Error('Control not found: ' + ${JSON.stringify(text)});
-      element.click();
-    })()`);
+    try {
+      await evaluate(`(() => {
+        const element = Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(item => item.innerText.trim() === ${JSON.stringify(text)});
+        if (!element) throw new Error('Control not found: ' + ${JSON.stringify(text)});
+        element.click();
+      })()`);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not click ${JSON.stringify(text)}: ${detail}`);
+    }
   }
 
   async function navigate(url) {

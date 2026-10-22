@@ -47,8 +47,10 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 
 - Chỉ hiện cho ADMIN đã xác nhận bởi `/api/auth/me`; backend vẫn bắt buộc kiểm tra ADMIN.
 - Form tạo STAFF gồm email, tên và mật khẩu ban đầu; loading, field validation, email-trùng error, network error và success status đầy đủ. UI không echo mật khẩu sau submit. ADMIN chuyển mật khẩu ngoài ứng dụng theo chính sách vận hành đã chốt; không gửi email.
+- STAFF creation mở trong dialog từ header trang tài khoản, không đặt form bên cạnh/chen vào danh sách. Dialog giữ draft khi lỗi, ngăn submit lặp và xác nhận khi đóng còn nội dung chưa lưu.
+- Nếu STAFF dialog còn draft mà người dùng bấm liên kết hoặc Back/Forward, chặn điều hướng; tiếp tục sửa giữ nguyên dialog/nội dung, bỏ draft tiếp tục đúng đích điều hướng một lần. Không tạo history entry giả hoặc hỏi lặp. Logout/redirect auth không bị chặn.
 - Bảng account chỉ liệt kê CUSTOMER/STAFF; mỗi dòng hiển thị email, tên, role, trạng thái active. Filter theo role/status và empty/loading/error states có thể thao tác bằng keyboard.
-- UI gọi `GET /api/auth/admin/accounts` và `PATCH /api/auth/admin/accounts/:id/status`; action “Vô hiệu hóa”/“Kích hoạt” chỉ tác động CUSTOMER/STAFF. Confirm target trước thay đổi, cập nhật dòng sau response thành công; khi lỗi giữ trạng thái cũ và báo lỗi.
+- UI gọi `GET /api/auth/admin/accounts` và `PATCH /api/auth/admin/accounts/:id/status`; action “Vô hiệu hóa”/“Kích hoạt” chỉ tác động CUSTOMER/STAFF. Hộp thoại xác nhận nêu tên, email, role và hệ quả với quyền đăng nhập; cập nhật dòng sau response thành công, khi lỗi giữ trạng thái cũ và báo lỗi.
 - UI không hiển thị ADMIN và API từ chối mọi ADMIN target. Sau khi toggle, `authVersion` đổi; session cũ mất hiệu lực ở request được bảo vệ kế tiếp. Kích hoạt lại không làm session cũ hồi sinh.
 
 ## Accessibility và responsive behavior

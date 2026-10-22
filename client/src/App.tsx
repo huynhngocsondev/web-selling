@@ -19,6 +19,15 @@ import AdminCatalogGate from './catalog/admin/AdminCatalogGate';
 import CategoryManagementPage from './catalog/admin/CategoryManagementPage';
 import ProductEditorPage from './catalog/admin/ProductEditorPage';
 import ProductManagementPage from './catalog/admin/ProductManagementPage';
+import StaffInventoryLayout from './layouts/StaffInventoryLayout';
+import InventoryBalancePage from './inventory/InventoryBalancePage';
+import InventoryMovementPage from './inventory/InventoryMovementPage';
+import InventoryOpeningPage from './inventory/InventoryOpeningPage';
+import InventoryReceiptListPage from './inventory/InventoryReceiptListPage';
+import InventoryReceiptEditorPage from './inventory/InventoryReceiptEditorPage';
+import InventoryIssueListPage from './inventory/InventoryIssueListPage';
+import InventoryIssueEditorPage from './inventory/InventoryIssueEditorPage';
+import InventoryAdjustmentPage from './inventory/InventoryAdjustmentPage';
 
 function NotFoundPage() {
   return (
@@ -54,11 +63,36 @@ export default function App() {
           </Route>
         </Route>
 
+        <Route path="staff/inventory" element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['STAFF']} adminRedirectTo="/admin/inventory" />}>
+            <Route element={<StaffInventoryLayout />}>
+              <Route index element={<InventoryBalancePage />} />
+              <Route path="receipts" element={<InventoryReceiptListPage />} />
+              <Route path="receipts/new" element={<InventoryReceiptEditorPage />} />
+              <Route path="receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
+              <Route path="issues" element={<InventoryIssueListPage />} />
+              <Route path="issues/new" element={<InventoryIssueEditorPage />} />
+              <Route path="issues/:issueId" element={<InventoryIssueEditorPage />} />
+              <Route path="movements" element={<InventoryMovementPage />} />
+            </Route>
+          </Route>
+        </Route>
+
         <Route path="admin" element={<RequireAuth />}>
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route element={<AdminLayout />}>
               <Route index element={<AdminDashboardPage />} />
               <Route path="accounts" element={<AdminAccountsPage />} />
+              <Route path="inventory" element={<InventoryBalancePage />} />
+              <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
+              <Route path="inventory/receipts/new" element={<InventoryReceiptEditorPage />} />
+              <Route path="inventory/receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
+              <Route path="inventory/issues" element={<InventoryIssueListPage />} />
+              <Route path="inventory/issues/new" element={<InventoryIssueEditorPage />} />
+              <Route path="inventory/issues/:issueId" element={<InventoryIssueEditorPage />} />
+              <Route path="inventory/movements" element={<InventoryMovementPage />} />
+              <Route path="inventory/opening" element={<InventoryOpeningPage />} />
+              <Route path="inventory/adjustments" element={<InventoryAdjustmentPage />} />
               <Route path="catalog" element={<AdminCatalogGate />}>
                 <Route index element={<Navigate to="/admin/catalog/products" replace />} />
                 <Route path="categories" element={<CategoryManagementPage />} />

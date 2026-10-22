@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { ArrowUpRight, PackageSearch, Tags, UsersRound } from 'lucide-react';
+import { ArrowUpRight, Boxes, PackageSearch, Tags, UsersRound } from 'lucide-react';
 
 const shortcuts = [
   {
@@ -19,6 +19,12 @@ const shortcuts = [
     label: 'Tài khoản',
     description: 'Tạo nhân viên và quản lý khách hàng, nhân viên hiện có.',
     icon: <UsersRound aria-hidden="true" className="size-5" />,
+  },
+  {
+    to: '/admin/inventory',
+    label: 'Kho',
+    description: 'Tra cứu số lượng theo SKU, lập phiếu và xem lịch sử kho.',
+    icon: <Boxes aria-hidden="true" className="size-5" />,
   },
 ];
 

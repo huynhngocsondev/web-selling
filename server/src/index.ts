@@ -4,6 +4,7 @@ import { closeDatabaseConnection, startDatabaseConnection } from './database.js'
 import { initializeAuthIndexes } from './auth/readiness.js';
 import { closeSessionStore, initializeSession } from './auth/session.js';
 import { initializeCatalogReadiness } from './catalog/readiness.js';
+import { initializeInventoryReadiness } from './inventory/readiness.js';
 
 const app = createApp(config.clientOrigin);
 let shuttingDown = false;
@@ -18,6 +19,15 @@ const server = app.listen(config.port, () => {
       } else if (!catalog.transactionsSupported) {
         console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
       }
+      void initializeInventoryReadiness().then((inventory) => {
+        if (!inventory.indexesReady) {
+          console.error('Inventory unavailable: MongoDB inventory indexes or balances could not be initialized.');
+        } else if (!inventory.transactionsSupported) {
+          console.warn('Inventory writes disabled: MongoDB topology does not support transactions.');
+        } else {
+          console.log('Inventory readiness ready; transaction-required writes enabled.');
+        }
+      });
     });
     void initializeAuthIndexes().then((indexesReady) => {
       if (!indexesReady) {

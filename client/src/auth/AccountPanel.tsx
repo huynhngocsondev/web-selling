@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Boxes } from 'lucide-react';
+import { Link } from 'react-router';
 import { useAuth } from './AuthProvider';
 import FormMessage from '../components/FormMessage';
 import { Button } from '../components/ui/button';
@@ -35,6 +37,12 @@ export default function AccountPanel() {
           <dd className="m-0 text-sm font-semibold text-ink">{user.role}</dd>
         </div>
       </dl>
+      {user.role === 'STAFF' && (
+        <Link to="/staff/inventory" className="inline-flex min-h-11 items-center gap-2 border border-line-hover bg-surface px-4 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:border-forest hover:bg-surface-muted hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <Boxes aria-hidden="true" className="size-4" />
+          Quản lý kho
+        </Link>
+      )}
       {error && <FormMessage title="Chưa thể đăng xuất" message={error} />}
       <Button className="h-12 px-5 text-base" type="button" size="lg" onClick={() => void submitLogout()} disabled={isLoggingOut}>
         {isLoggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}

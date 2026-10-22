@@ -129,14 +129,9 @@ export async function checkDatabaseReadiness(): Promise<DatabaseReadiness> {
 
 export async function closeDatabaseConnection(): Promise<void> {
   try {
-    const databaseName = mongoose.connection.name;
-    if (
-      config.nodeEnv === 'test' &&
-      /^webselling_auth_[a-zA-Z0-9_-]+_test$/.test(databaseName) &&
-      mongoose.connection.readyState === 1
-    ) {
-      await mongoose.connection.dropDatabase().catch(() => undefined);
-    }
+    // Application shutdown only disconnects. Destructive test cleanup must go
+    // through the dedicated test helper, which validates the exact database
+    // and live replica-set primary before dropping anything.
   } finally {
     await mongoose.disconnect();
     status = config.initialDatabaseState === 'configuration_invalid'

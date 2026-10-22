@@ -1,6 +1,6 @@
 # Website blueprint — cửa hàng nội thất
 
-**Cập nhật:** 2026-10-19  
+**Cập nhật:** 2026-10-20
 **Mục đích:** Bản đồ mục tiêu cho cấu trúc màn hình, layout, điều hướng và các hành trình xuyên suốt. Đây là tài liệu định hướng tổng thể; không tự biến đề xuất hoặc dữ liệu còn thiếu thành yêu cầu nghiệp vụ.
 
 ## 1. Cách đọc và nguồn quyết định
@@ -20,6 +20,7 @@ Nguồn nghiệp vụ chính là `docs/REQUIREMENTS.md`; `docs/WORKFLOWS.md` và
 | `specs/002-auth-access/spec.md` | CUSTOMER đăng ký/đăng nhập, ADMIN tạo STAFF và quản lý active status CUSTOMER/STAFF | Đã triển khai. Giữ session tuyệt đối 8 giờ, không email/reset-password; giữ D-01–D-04. |
 | `specs/003-catalog-product-variants/spec.md` | Catalog, danh mục, sản phẩm, biến thể và SKU | Đã triển khai. Chỉ ADMIN ghi catalog; không có kho/giỏ/checkout/payment. |
 | `specs/004-role-based-layouts/spec.md` | Storefront/Auth/Admin layouts, role destinations, điều hướng và protected routes | Đã triển khai (T001–T033). STAFF landing `/account`, safe internal return, `/admin/accounts` và dashboard không có metric trong feature 004 là các quyết định đã chốt. |
+| `specs/005-inventory-management/spec.md` | Tồn theo SKU, phiếu nhập/xuất, điều chỉnh và lịch sử | Đã triển khai: Admin/Staff inventory routes, vouchers, adjustments/reversals và movement history; checkout/order holds vẫn ngoài phạm vi. |
 
 Feature 004 triển khai ba layout và tổ chức URL cửa hàng/auth/Admin; blueprint này mô tả bản đồ tổng thể, còn phạm vi và bằng chứng chi tiết nằm trong spec/plan/tasks, `docs/STATUS.md` và `specs/004-role-based-layouts/quickstart.md`.
 
@@ -208,37 +209,46 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** ADMIN only ở backend; email trùng, network, 403 và status conflicts báo rõ; không tiết lộ mật khẩu.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI** tại `/admin/accounts`; STAFF create, CUSTOMER/STAFF list/filter/status dùng auth API hiện có.
 
-#### 3.16 Tổng quan kho — `/admin/inventory`
+#### 3.16 Tổng quan kho — `/admin/inventory`, `/staff/inventory`
 
-- **Mục đích / vai trò:** đề xuất cho ADMIN/STAFF theo R-01/R-03 để xem tồn thực tế, lượng giữ và lịch sử biến động.
-- **Layout:** AdminLayout; số liệu tồn có nhãn phân biệt `onHand`, `reserved` và available.
-- **Nội dung / hành động:** bộ lọc SKU/variant, cảnh báo trạng thái dữ liệu nếu sau này được chốt; không hiển thị số liệu giả.
-- **Đi vào / đi tiếp:** sidebar chỉ sau khi nghiệp vụ inventory được triển khai; sang nhập/xuất/lịch sử.
-- **Data/API:** `inventoryBalances`, `inventoryMovements` mới là thiết kế đề xuất trong DATABASE; chưa có model/API.
-- **Loading / empty / error / quyền:** role/quyền cụ thể cho từng thao tác kho phải căn cứ R-01 và feature kho; không tự cấp hết quyền cho STAFF.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**; một số chi tiết UI/permission là **ĐỀ XUẤT**.
+- **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN có toàn quyền kho tại `/admin/inventory`; STAFF role-level xem và thao tác phiếu thường tại khu vực STAFF riêng `/staff/inventory`, tuyệt đối không được cấp `/admin`. Phân công ai làm ca/tác vụ kho diễn ra ngoài ứng dụng; không thêm grant quyền theo từng tài khoản trong feature. STAFF chỉ hủy nháp do mình tạo; ADMIN hủy mọi nháp.
+- **Layout:** ADMIN dùng AdminLayout. STAFF dùng StaffInventoryLayout riêng cho `/staff/inventory/**`, không dùng AdminLayout; STAFF-only link từ `/account`, link quay lại account.
+- **Nội dung / hành động:** tìm SKU, xem tồn thực tế/lượng giữ/lượng có thể bán và lịch sử; `OPENING_PENDING` được ghi rõ chưa kiểm kê thay vì trình bày tồn 0 như hàng thật.
+- **Đi vào / đi tiếp:** Admin sidebar/dashboard tới `/admin/inventory`; STAFF dùng link từ account hoặc URL `/staff/inventory`; từ tổng quan sang tồn đầu kỳ/điều chỉnh (ADMIN), phiếu nhập/xuất và lịch sử theo quyền.
+- **Data/API:** inventory balances, movements và role-protected APIs đã triển khai; public catalog không trả tồn.
+- **Loading / empty / error / quyền:** backend authorize role và mọi mutation; loading/empty/error/retry/conflict có trạng thái riêng, không giả tồn.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI** cho tra cứu số dư, tồn đầu kỳ, điều chỉnh/đảo, phiếu thường và lịch sử; không có checkout/order holds.
 
-#### 3.17 Phiếu nhập — `/admin/inventory/receipts`, `/admin/inventory/receipts/new`, `/admin/inventory/receipts/:id`
+#### 3.17 Phiếu nhập — khu vực kho ADMIN/STAFF
 
-- **Mục đích / vai trò:** nhân viên được phân quyền ghi nhận nhập kho theo R-03.
-- **Layout:** AdminLayout; bảng phiếu và form nhiều dòng.
+- **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN và STAFF có thể lập/ghi sổ phiếu nhập thường theo quyền role-level đã chốt; ADMIN là người duy nhất xác nhận tồn đầu kỳ và điều chỉnh sau ghi sổ.
+- **Layout:** bảng phiếu và form nhiều dòng trong `/admin/inventory/receipts` cho ADMIN; `/staff/inventory/receipts` nằm trong StaffInventoryLayout theo plan.
 - **Nội dung / hành động:** mã/ngày/người tạo/SKU/số lượng/ghi chú; hiển thị kết quả từng dòng.
 - **Đi vào / đi tiếp:** dashboard kho; sau ghi nhận xem phiếu/lịch sử.
-- **Data/API:** R-03 chốt nghiệp vụ phiếu nhập; endpoint/model chưa có; `inventoryReceipts` trong DATABASE là đề xuất biểu diễn.
-- **Loading / empty / error / quyền:** không cho quantity <=0 hoặc nhập giả; permission submitters và sửa phiếu cần đặc tả; không báo success nếu transaction fail.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**; chi tiết tính bất biến/điều chỉnh là **ĐỀ XUẤT**.
+- **Data/API:** R-03; API và phiếu nhập đã triển khai dưới `/api/admin/inventory/**` và `/api/staff/inventory/**`.
+- **Loading / empty / error / quyền:** không nhận số lượng <=0 hoặc báo success giả; phiếu nháp có thể hủy theo quyền (STAFF chỉ nháp mình tạo, ADMIN mọi nháp), phiếu đã ghi sổ bất biến.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI**; draft/post/cancel, ownership STAFF, idempotency, history and responsive Admin/Staff forms are implemented.
 
-#### 3.18 Phiếu xuất — `/admin/inventory/issues`, `/admin/inventory/issues/new`, `/admin/inventory/issues/:id`
+#### 3.18 Phiếu xuất — khu vực kho ADMIN/STAFF
 
-- **Mục đích / vai trò:** nhân viên lập phiếu xuất khi đơn đủ điều kiện hoặc theo nghiệp vụ xuất được xác nhận (R-03).
-- **Layout:** AdminLayout; danh sách và form có chỉ định đơn nếu áp dụng.
-- **Nội dung / hành động:** mã/ngày/SKU/số lượng/đơn liên quan; chỉ xuất lượng hợp lệ; phân biệt `onHand` với `reserved`.
-- **Đi vào / đi tiếp:** kho hoặc đơn; liên kết phiếu và lịch sử.
-- **Data/API:** R-03; `inventoryIssues` là đề xuất schema; route chưa có.
-- **Loading / empty / error / quyền:** backend chặn âm/vượt tồn, chống xuất/giảm tồn hai lần; quyền xuất và xuất từng phần chưa được chốt.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**; một số quy tắc là **ĐỀ XUẤT**.
+- **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN và STAFF có thể lập/ghi sổ phiếu xuất thường theo quyền role-level; phiếu độc lập chỉ dùng lượng có thể xuất, không lấy hàng giữ.
+- **Layout:** bảng phiếu và form trong `/admin/inventory/issues` cho ADMIN; `/staff/inventory/issues` nằm trong StaffInventoryLayout theo plan.
+- **Nội dung / hành động:** mã/ngày/SKU/số lượng/ghi chú; liên kết đơn chỉ khi feature đơn hàng cung cấp dữ liệu và quyền tương ứng.
+- **Đi vào / đi tiếp:** khu vực kho; xem lịch sử theo SKU sau ghi sổ.
+- **Data/API:** R-03; issue API, voucher, balances and movement history đã triển khai. Feature 005 không tạo checkout holds, order picker hay xử lý hết hạn; order-linked issue thuộc feature đơn hàng.
+- **Loading / empty / error / quyền:** backend chặn tồn âm/vượt lượng có thể xuất và chống ghi trùng; STAFF không được vào `/admin`.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI** cho phiếu xuất độc lập có guard lượng có thể bán; order linkage và full/partial order issue thuộc feature đơn hàng.
 
-#### 3.19 Đơn hàng quản trị — `/admin/orders`, `/admin/orders/:orderId`
+#### 3.19 Tồn đầu kỳ, điều chỉnh và lịch sử kho — `/admin/inventory/opening`, `/admin/inventory/adjustments`, `/admin/inventory/movements`, `/staff/inventory/movements`
+
+- **Mục đích / vai trò:** ADMIN ghi tồn đầu kỳ một lần cho mỗi SKU, xử lý sai lệch bằng correction/reversal có lý do; ADMIN/STAFF tra cứu movement theo quyền kho.
+- **Layout:** AdminLayout cho opening/adjustments/admin movements; StaffInventoryLayout cho Staff movement history.
+- **Nội dung / hành động:** tồn đầu kỳ lấy từ số đếm thực tế, kể cả 0; adjustment yêu cầu lý do; reversal liên kết phiếu/dòng nguồn, kiểm tra số dư hiện tại và yêu cầu xác nhận hàng vật lý khi đảo issue. Posted history không bị sửa/xóa.
+- **Data/API:** guarded opening/adjustment routes và immutable inventory movements; quantities được backend tính và serialize bằng số nguyên dạng chuỗi.
+- **Loading / empty / error / quyền:** chỉ ADMIN tạo/post tồn đầu kỳ và điều chỉnh/đảo; STAFF chỉ đọc movement. Conflict không được trình bày thành success.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI**; browser/API checks gồm opening-once, issue/receipt reversals, held-stock conflict và physical confirmation.
+
+#### 3.20 Đơn hàng quản trị — `/admin/orders`, `/admin/orders/:orderId`
 
 - **Mục đích / vai trò:** ADMIN quản lý; STAFF xử lý đơn trong phạm vi quyền được giao (R-01/R-10).
 - **Layout:** AdminLayout; filter/list và detail timeline.
@@ -248,7 +258,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** khách chỉ xem đơn của mình; role thao tác trạng thái phải backend authorize. Người xác nhận hoàn tất, giao thất bại/hủy ngoại lệ còn **CHƯA ĐỦ (Q-07)**.
 - **Trạng thái:** **CHƯA TRIỂN KHAI**.
 
-#### 3.20 Xác minh và đối soát thanh toán — `/admin/payments`
+#### 3.21 Xác minh và đối soát thanh toán — `/admin/payments`
 
 - **Mục đích / vai trò:** người được phân quyền xác minh chuyển khoản; MoMo chỉ được đánh dấu khi kết quả được backend xác minh.
 - **Layout:** AdminLayout; hàng đợi và payment/order detail với các trạng thái riêng.
@@ -258,7 +268,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** permission xác nhận bank chưa rõ ở cấp từng thao tác (Q-04); MoMo môi trường/credential (Q-03), thiếu/thừa/sai nội dung (Q-06) chưa đủ.
 - **Trạng thái:** **CHƯA TRIỂN KHAI**; quyền/data details cần xác nhận.
 
-#### 3.21 Đối soát và hoàn tiền — `/admin/refunds`
+#### 3.22 Đối soát và hoàn tiền — `/admin/refunds`
 
 - **Mục đích / vai trò:** người được phân công đối soát tiền nhận sau khi order hết hạn và theo dõi hoàn tiền thủ công (R-08/D-02).
 - **Layout:** AdminLayout; danh sách hồ sơ và detail audit trail.
@@ -268,7 +278,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** không ghi REFUNDED khi chưa có xác nhận thực; quyền lập/xử lý/xác nhận hoàn chưa chốt (Q-04), không mặc định mọi STAFF.
 - **Trạng thái:** **CHƯA TRIỂN KHAI**.
 
-#### 3.22 Cấu hình phí giao hàng — `/admin/shipping-rates`
+#### 3.23 Cấu hình phí giao hàng — `/admin/shipping-rates`
 
 - **Mục đích / vai trò:** cấu hình phí phục vụ theo tỉnh/thành để backend tính checkout (D-04).
 - **Layout:** AdminLayout; danh sách và form chỉnh tỉnh/thành/phí/phục vụ.
@@ -284,8 +294,8 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 |---|---|---|---|---|---|
 | Guest | Đọc danh mục/sản phẩm theo chính sách catalog | `/login`/`/register` | Không | Không | Không |
 | CUSTOMER | Đọc cửa hàng; mua hàng chỉ sau khi workflow được triển khai | Chỉ tài khoản mình | Không | Không | Chỉ đơn/giỏ của mình theo feature tương lai |
-| STAFF | Đọc cửa hàng | Chỉ tài khoản mình | Chỉ khi feature cụ thể xác nhận/authorize | Không có quyền catalog theo feature 003 | R-01 nêu xử lý đơn/nhập/xuất/xác nhận chuyển khoản theo phân công; từng permission chưa mặc định |
-| ADMIN | Không; mọi Storefront route chuyển về `/admin` | Identity/logout trong AdminLayout; `/account` chuyển `/admin` | Chỉ Admin routes đã triển khai | Catalog hiện chỉ ADMIN | Quản trị nghiệp vụ đã chốt, nhưng chưa triển khai trong code cho kho/đơn/payment |
+| STAFF | Đọc cửa hàng | Chỉ tài khoản mình, có link kho | Không có quyền `/admin`; kho qua `/staff/inventory` riêng | Không có quyền catalog theo feature 003 | Xem/lập/ghi sổ phiếu kho thường; chỉ hủy nháp mình tạo; không có quyền tồn đầu kỳ/điều chỉnh sau ghi sổ |
+| ADMIN | Không; mọi Storefront route chuyển về `/admin` | Identity/logout trong AdminLayout; `/account` chuyển `/admin` | Admin routes hiện có, gồm `/admin/inventory/**` | Catalog hiện chỉ ADMIN | Kho toàn quyền gồm tồn đầu kỳ/điều chỉnh/đảo; đơn/payment chưa triển khai |
 
 Ẩn menu là điều hướng/UX; backend vẫn xác thực role, active state, quyền và quyền sở hữu dữ liệu. `/account` không phải trang quản trị.
 
@@ -306,11 +316,11 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 ### ADMIN quản trị
 
-`/login` → ADMIN mặc định `/admin` → dashboard chỉ có lối tắt đến catalog/account hiện hữu → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/accounts`; logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
+`/login` → ADMIN mặc định `/admin` → dashboard có lối tắt đến catalog/account/kho → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/accounts`, `/admin/inventory` → các chức năng kho đã triển khai; logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
 
 ### STAFF và truy cập sai quyền
 
-**ĐÃ CHỐT và triển khai cho feature 004:** STAFF login về `/account` (thông tin tài khoản), không thấy catalog/Admin. Không tự thêm route thao tác kho/đơn. Nếu STAFF đi trực tiếp vào Admin route, trình bày forbidden và link tới route được phép; backend tiếp tục từ chối.
+**ĐÃ CHỐT và triển khai cho feature 004:** STAFF login mặc định về `/account` (thông tin tài khoản), không có quyền Admin/catalog. **ĐÃ CHỐT và triển khai cho feature 005:** STAFF có route kho riêng `/staff/inventory` và không được vào `/admin`; link từ account đến workspace kho và link quay lại đã được nối. STAFF có thể xem/lập/ghi sổ phiếu thường và hủy nháp của mình; ADMIN xác nhận tồn đầu kỳ, hủy mọi nháp và ghi sổ điều chỉnh/đảo. Nhân viên đăng nhập vẫn không đổi landing mặc định. Backend authorize mọi route/API.
 
 ### URL trực tiếp, reload, hết phiên và quay lại
 
@@ -353,9 +363,9 @@ Các bước dưới đây là **đề xuất thứ tự**, không mở rộng y
 
 1. **Hoàn tất — tách trải nghiệm và định tuyến:** feature `004-role-based-layouts` đã triển khai StorefrontLayout/AuthLayout/AdminLayout, role destinations, safe internal return, direct/reload/expiry/logout/forbidden và đã cập nhật UI guidelines; không đổi auth APIs/role permissions.
 2. **Hoàn tất — tổ chức catalog hiện hữu:** danh mục/sản phẩm/editor dùng AdminLayout; duyệt công khai dùng StorefrontLayout; customer→detail→Admin→store và desktop/mobile browser paths đã kiểm tra.
-3. **Tiếp theo khi được chọn:** kho R-03 cần spec riêng cho balance, nhập/xuất/movement/reservation, roles và transaction/invariants trước khi code; không trừ tồn hai lần.
+3. **Hoàn tất — kho theo SKU:** feature `005-inventory-management` triển khai balance, phiếu nhập/xuất, tồn đầu kỳ, điều chỉnh/đảo và movement history với quyền Admin/Staff riêng; không tạo hoặc giải phóng checkout holds.
 4. **Cart R-04 và shipping/checkout R-05/R-11:** làm rõ Q-05 guest/auth, Q-01 rates/areas trước khi checkout dùng phí thật; price/fee/total backend authoritative.
 5. **Orders R-10, payments R-06/R-07, late-money/refund R-08, cancel R-09:** tách spec riêng; MoMo thật chờ Q-03, quyền chuyển khoản/hoàn Q-04, thiếu/thừa/sai nội dung Q-06, completion/exception Q-07.
 6. **Dashboard/reporting:** chỉ thêm metric sau khi Q-08 định nghĩa; đến lúc đó dashboard là hướng dẫn/lối tắt tới màn hình có thật.
 
-Cart, checkout, payment, kho, order management và shipping-rate configuration đang là **chưa triển khai** dù có mặt trong bản đồ mục tiêu hoặc tài liệu dữ liệu đề xuất. D-01–D-04 giữ nguyên; Q-01, Q-03–Q-09 chỉ cần chốt trước feature tương ứng, không chặn layout/catalog hiện tại.
+Cart, checkout, order management, payment/refund và shipping-rate configuration vẫn **chưa triển khai** dù có mặt trong bản đồ mục tiêu hoặc tài liệu dữ liệu đề xuất. Quản lý kho độc lập theo SKU đã triển khai; order-linked issue và checkout holds vẫn thuộc feature đơn hàng tương lai. D-01–D-04 giữ nguyên; Q-01, Q-03–Q-09 chỉ cần chốt trước feature tương ứng, không chặn layout/catalog/kho hiện tại.
