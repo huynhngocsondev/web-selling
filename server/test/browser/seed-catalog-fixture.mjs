@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { config } from '../../src/config.ts';
 import { initializeAuthIndexes } from '../../src/auth/readiness.ts';
 import { bootstrapInitialAdmin } from '../../src/auth/bootstrap-service.ts';
 import { initializeCatalogReadiness } from '../../src/catalog/readiness.ts';
 import Category from '../../src/models/Category.ts';
 import Product from '../../src/models/Product.ts';
 import Variant from '../../src/models/Variant.ts';
+import { connectInventoryTestMongo } from '../helpers/inventory-mongo.ts';
 
 const email = process.env.AUTH_SMOKE_ADMIN_EMAIL;
 const password = process.env.AUTH_SMOKE_ADMIN_PASSWORD;
 if (!email || !password) throw new Error('Set isolated AUTH_SMOKE_ADMIN_EMAIL and AUTH_SMOKE_ADMIN_PASSWORD.');
-if (!config.mongoUri) throw new Error('Test MongoDB URI is required for the isolated catalog fixture.');
 
-await mongoose.connect(config.mongoUri);
+await connectInventoryTestMongo();
 try {
   const databaseName = mongoose.connection.name;
-  assert.match(databaseName, /^webselling_auth_[a-zA-Z0-9_-]+_test$/);
+  assert.equal(databaseName, process.env.AUTH_TEST_DATABASE);
+  const database = mongoose.connection.db;
+  assert.ok(database, 'Guarded catalog test database must be available.');
+  for (const collection of await database.listCollections().toArray()) {
+    assert.equal(await database.collection(collection.name).countDocuments(), 0, 'Refusing to seed a non-empty catalog _test database.');
+  }
   assert.equal(await initializeAuthIndexes(), true);
   assert.equal(await initializeCatalogReadiness().then((state) => state.indexesReady), true);
   await bootstrapInitialAdmin({ email, displayName: 'ADMIN catalog kiểm thử', password });
