@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Armchair, LayoutDashboard, LogOut, Menu, PackageSearch, Tags, UsersRound } from 'lucide-react';
+import { Armchair, Boxes, LayoutDashboard, LogOut, Menu, PackageSearch, Tags, UsersRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
@@ -25,6 +25,7 @@ const adminNavigation: AdminNavItem[] = [
   { to: '/admin', label: 'Tổng quan', icon: <LayoutDashboard aria-hidden="true" className="size-5" />, end: true },
   { to: '/admin/catalog/categories', label: 'Danh mục', icon: <Tags aria-hidden="true" className="size-5" /> },
   { to: '/admin/catalog/products', label: 'Sản phẩm', icon: <PackageSearch aria-hidden="true" className="size-5" /> },
+  { to: '/admin/inventory', label: 'Kho', icon: <Boxes aria-hidden="true" className="size-5" /> },
   { to: '/admin/accounts', label: 'Tài khoản', icon: <UsersRound aria-hidden="true" className="size-5" /> },
 ];
 
@@ -33,6 +34,16 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
   if (pathname === '/admin/accounts') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Tài khoản' }];
   if (pathname === '/admin/catalog/categories') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Danh mục' }];
   if (pathname === '/admin/catalog/products') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm' }];
+  if (pathname === '/admin/inventory') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho' }];
+  if (pathname === '/admin/inventory/movements') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Lịch sử kho' }];
+  if (pathname === '/admin/inventory/opening') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Tồn đầu kỳ' }];
+  if (pathname === '/admin/inventory/receipts') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu nhập' }];
+  if (pathname === '/admin/inventory/receipts/new') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu nhập', to: '/admin/inventory/receipts' }, { label: 'Tạo phiếu' }];
+  if (/^\/admin\/inventory\/receipts\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu nhập', to: '/admin/inventory/receipts' }, { label: 'Chi tiết phiếu' }];
+  if (pathname === '/admin/inventory/issues') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu xuất' }];
+  if (pathname === '/admin/inventory/issues/new') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu xuất', to: '/admin/inventory/issues' }, { label: 'Tạo phiếu' }];
+  if (/^\/admin\/inventory\/issues\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu xuất', to: '/admin/inventory/issues' }, { label: 'Chi tiết phiếu' }];
+  if (pathname === '/admin/inventory/adjustments') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Điều chỉnh và đảo' }];
   if (pathname === '/admin/catalog/products/new') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm', to: '/admin/catalog/products' }, { label: 'Tạo sản phẩm' }];
   if (/^\/admin\/catalog\/products\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm', to: '/admin/catalog/products' }, { label: 'Sửa sản phẩm' }];
   return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Trang quản trị' }];
@@ -49,7 +60,7 @@ function NavigationItems({ mobile = false, onNavigate }: { mobile?: boolean; onN
             key={item.to}
             to={item.to}
             end={item.end}
-            aria-current={location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) ? 'page' : undefined}
+            aria-current={location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) ? 'page' : undefined}
             onClick={onNavigate}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
           >

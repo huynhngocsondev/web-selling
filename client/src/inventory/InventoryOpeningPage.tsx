@@ -1,0 +1,288 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ClipboardPlus, X } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import {
+  AuthApiError,
+  cancelOpeningBalance,
+  getAdminInventoryBalances,
+  getOpeningBalances,
+  postOpeningBalance,
+  saveOpeningBalance,
+  type InventoryBalanceItem,
+  type InventoryOpeningVoucher,
+} from '../api';
+import FormField from '../components/FormField';
+import ConfirmActionDialog from '../components/ConfirmActionDialog';
+import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
+import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
+import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
+import FormMessage from '../components/FormMessage';
+import LoadingStatus from '../components/LoadingStatus';
+import SectionHeading from '../components/SectionHeading';
+import { Button } from '../components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+
+function todayInput(): string {
+  const today = new Date();
+  return new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+function dateLabel(value: string): string {
+  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(value));
+}
+
+export default function InventoryOpeningPage() {
+  const [searchParams] = useSearchParams();
+  const requestedVariantId = searchParams.get('variantId') ?? '';
+  const [pendingBalances, setPendingBalances] = useState<InventoryBalanceItem[]>([]);
+  const [drafts, setDrafts] = useState<InventoryOpeningVoucher[]>([]);
+  const [selectedVariantId, setSelectedVariantId] = useState(requestedVariantId);
+  const [quantity, setQuantity] = useState('0');
+  const [countSource, setCountSource] = useState('');
+  const [note, setNote] = useState('');
+  const [countDate, setCountDate] = useState(todayInput());
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [confirmPostId, setConfirmPostId] = useState('');
+  const [confirmCancelId, setConfirmCancelId] = useState('');
+  const [entryDialogOpen, setEntryDialogOpen] = useState(false);
+  const [confirmEntryDiscard, setConfirmEntryDiscard] = useState(false);
+  const [entryDirty, setEntryDirty] = useState(false);
+  const actionTriggerRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openingQuantityRef = useRef<HTMLInputElement | null>(null);
+  const autoOpenedRef = useRef(false);
+  const navigationGuard = useUnsavedNavigationGuard(entryDialogOpen && entryDirty);
+
+  const selectedVariant = useMemo(() => pendingBalances.find((item) => item.variantId === selectedVariantId), [pendingBalances, selectedVariantId]);
+
+  const loadPage = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [balancesResult, draftsResult] = await Promise.all([
+        getAdminInventoryBalances({ openingStatus: 'OPENING_PENDING', page: 1 }),
+        getOpeningBalances({ status: 'DRAFT', page: 1 }),
+      ]);
+      setPendingBalances(balancesResult.items);
+      setDrafts(draftsResult.items);
+      if (requestedVariantId && balancesResult.items.some((item) => item.variantId === requestedVariantId)) {
+        setSelectedVariantId(requestedVariantId);
+        if (!autoOpenedRef.current) {
+          autoOpenedRef.current = true;
+          setEntryDirty(false);
+          setEntryDialogOpen(true);
+        }
+      } else if (!selectedVariantId && balancesResult.items[0]) {
+        setSelectedVariantId(balancesResult.items[0].variantId);
+      }
+    } catch (caught) {
+      setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được tồn đầu kỳ. Kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  }, [requestedVariantId, selectedVariantId]);
+
+  useEffect(() => { void loadPage(); }, [loadPage]);
+
+  function openEntry(variantId: string, trigger: HTMLElement) {
+    actionTriggerRef.current = trigger;
+    setSelectedVariantId(variantId);
+    setQuantity('0'); setCountSource(''); setNote(''); setCountDate(todayInput());
+    setEntryDirty(false); setConfirmEntryDiscard(false); setEntryDialogOpen(true);
+  }
+
+  function requestEntryClose() {
+    if (saving) return;
+    if (entryDirty) { setConfirmEntryDiscard(true); return; }
+    setEntryDialogOpen(false);
+  }
+
+  function discardEntry() {
+    setQuantity('0'); setCountSource(''); setNote('');
+    setEntryDirty(false); setConfirmEntryDiscard(false); setEntryDialogOpen(false);
+  }
+
+  function restoreFocus() {
+    const trigger = actionTriggerRef.current;
+    const fallback = returnFocusRef.current;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const target = trigger?.isConnected && trigger.getClientRects().length > 0 ? trigger : fallback;
+      target?.focus();
+    }));
+  }
+
+  async function submitDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (!selectedVariant) {
+      setError('Chọn SKU đang chờ ghi nhận tồn đầu kỳ.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const receivedAt = new Date(`${countDate}T12:00:00.000Z`).toISOString();
+      const voucher = await saveOpeningBalance({
+        receivedAt,
+        note,
+        lines: [{ variantId: selectedVariant.variantId, quantity, countSource, note }],
+      });
+      setMessage(`Đã tạo bản nháp tồn đầu kỳ cho ${selectedVariant.sku}.`);
+      setQuantity('0');
+      setCountSource('');
+      setNote('');
+      setEntryDirty(false); setConfirmEntryDiscard(false); setEntryDialogOpen(false);
+      await loadPage();
+      setSelectedVariantId(voucher.lines[0]?.variantId ?? '');
+    } catch (caught) {
+      setError(caught instanceof AuthApiError ? caught.message : 'Chưa tạo được bản nháp. Kiểm tra thông tin rồi thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmPosting(voucherId: string) {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const voucher = await postOpeningBalance(voucherId);
+      setMessage(`Đã ghi sổ tồn đầu kỳ ${voucher.receiptCode}.`);
+      setConfirmPostId('');
+      await loadPage();
+    } catch (caught) {
+      setError(caught instanceof AuthApiError ? caught.message : 'Chưa ghi sổ được. Tải lại tồn kho rồi thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmCancellation(voucherId: string, version: number) {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      await cancelOpeningBalance(voucherId, version, 'Hủy bản nháp tồn đầu kỳ');
+      setMessage('Đã hủy bản nháp tồn đầu kỳ. Số dư chưa thay đổi.');
+      setConfirmCancelId('');
+      await loadPage();
+    } catch (caught) {
+      setError(caught instanceof AuthApiError ? caught.message : 'Chưa hủy được bản nháp. Tải lại rồi thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="inventory-opening-heading" className="min-w-0">
+      <header ref={returnFocusRef} tabIndex={-1} className="border-b border-border pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <SectionHeading level="h1" icon={<ClipboardPlus className="size-4" />} titleId="inventory-opening-heading" title="Ghi tồn đầu kỳ" description="Ghi nhận số đếm thực tế một lần cho từng SKU trước khi lập phiếu nhập hoặc xuất." className="mb-0" />
+      </header>
+
+      {error && <FormMessage title="Chưa hoàn tất thao tác kho" message={error} className="mt-5" action={<Button type="button" variant="outline" disabled={saving} onClick={() => void loadPage()}>Thử lại</Button>} />}
+      {message && <FormMessage title="Đã cập nhật phiếu kho" message={message} variant="success" className="mt-5" />}
+      {loading && <><LoadingStatus>Đang tải tồn đầu kỳ…</LoadingStatus><p role="status" className="mt-5 border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải tồn đầu kỳ…</p></>}
+
+      {!loading && (
+        <div className="mt-6 grid min-w-0 gap-6">
+          <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-pending-heading">
+            <h2 id="opening-pending-heading" className="text-lg font-semibold text-ink">SKU chờ ghi tồn đầu kỳ</h2>
+            <p className="mt-1 text-sm leading-6 text-secondary-text">Ghi nhận số đếm thực tế cho từng SKU. Số 0 hợp lệ nếu đã kiểm kê và không còn hàng.</p>
+            {pendingBalances.length === 0 ? <p className="mt-4 border-t border-border pt-4 text-sm text-secondary-text">Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.</p> : (
+              <ul className="mt-4 divide-y divide-border border-y border-border">
+                {pendingBalances.map((item) => <li key={item.variantId} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <div className="min-w-0"><p className="break-all font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {Object.values(item.attributes).join(' · ')}</p></div>
+                  <Button type="button" variant="outline" onClick={(event) => openEntry(item.variantId, event.currentTarget)} className="min-h-11">Ghi số đếm</Button>
+                </li>)}
+              </ul>
+            )}
+          </section>
+
+          <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-drafts-heading">
+            <h2 id="opening-drafts-heading" className="text-lg font-semibold text-ink">Phiếu tồn đầu kỳ đang chờ</h2>
+            {drafts.length === 0 ? <p className="mt-3 text-sm text-secondary-text">Chưa có bản nháp tồn đầu kỳ.</p> : (
+              <ul className="mt-4 divide-y divide-border border-y border-border">
+                {drafts.map((voucher) => (
+                  <li key={voucher.id} className="grid gap-3 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div><p className="font-semibold text-ink">{voucher.receiptCode}</p><p className="mt-1 text-sm text-secondary-text">Ngày kiểm kê {dateLabel(voucher.receivedAt)} · {voucher.lines.length} SKU</p></div>
+                      <span className="inline-flex min-h-8 items-center border border-line-accent bg-surface-muted px-2.5 text-xs font-medium text-ink">Bản nháp</span>
+                    </div>
+                    <ul className="grid gap-2 text-sm">
+                      {voucher.lines.map((line) => <li key={line.id} className="flex flex-wrap justify-between gap-2"><span className="font-medium text-ink">{line.skuSnapshot}</span><span className="tabular-nums">{line.quantity} chiếc</span></li>)}
+                    </ul>
+                    <div className="flex flex-wrap gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(voucher.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(voucher.id); }}>Hủy bản nháp</Button></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+      <Dialog open={entryDialogOpen} onOpenChange={(open) => { if (open) setEntryDialogOpen(true); else requestEntryClose(); }}>
+        <DialogContent className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
+          <DialogHeader className="relative gap-2 pr-12">
+            <DialogTitle>Ghi số đếm tồn đầu kỳ</DialogTitle>
+            <DialogDescription>Tạo bản nháp theo số kiểm kê thực tế. Chỉ ghi sổ mới cập nhật tồn kho.</DialogDescription>
+            <Button type="button" variant="outline" size="icon" aria-label="Đóng hộp thoại" title="Đóng" disabled={saving} onClick={requestEntryClose} className="absolute right-0 top-0"><X aria-hidden="true" /></Button>
+          </DialogHeader>
+          <form className="grid gap-4" onSubmit={(event) => void submitDraft(event)} aria-busy={saving}>
+            <div className="grid min-w-0 gap-2">
+              <label htmlFor="opening-variant" className="text-sm font-medium text-ink">SKU đang chờ ghi nhận</label>
+              <Select value={selectedVariantId} onValueChange={(value) => { setSelectedVariantId(value); setEntryDirty(true); }} disabled={saving}>
+                <SelectTrigger id="opening-variant" className="w-full min-w-0 overflow-hidden"><SelectValue className="min-w-0 truncate" placeholder="Chọn SKU" /></SelectTrigger>
+                <SelectContent>{pendingBalances.map((item) => <SelectItem key={item.variantId} value={item.variantId}>{item.sku} — {item.productName}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            {selectedVariant && <p className="-mt-2 text-sm text-secondary-text">{selectedVariant.productName} · {Object.values(selectedVariant.attributes).join(' · ')}</p>}
+            <FormField id="opening-quantity" label="Số lượng đã kiểm kê"><Input ref={openingQuantityRef} id="opening-quantity" type="text" inputMode="numeric" pattern="0|[1-9][0-9]*" value={quantity} required disabled={saving} onChange={(event) => { setQuantity(event.target.value); setEntryDirty(true); }} aria-describedby="opening-quantity-help" /><p id="opening-quantity-help" className="text-xs leading-5 text-secondary-text">Có thể ghi nhận 0 nếu đã kiểm kê và không còn hàng.</p></FormField>
+            <FormField id="opening-date" label="Ngày kiểm kê"><Input id="opening-date" type="date" value={countDate} required disabled={saving} onChange={(event) => { setCountDate(event.target.value); setEntryDirty(true); }} /></FormField>
+            <FormField id="opening-source" label="Nguồn kiểm kê"><Input id="opening-source" value={countSource} maxLength={300} required disabled={saving} placeholder="Ví dụ: Kiểm kê kho ngày 20/10" onChange={(event) => { setCountSource(event.target.value); setEntryDirty(true); }} /></FormField>
+            <FormField id="opening-note" label="Ghi chú"><Input id="opening-note" value={note} maxLength={1000} disabled={saving} onChange={(event) => { setNote(event.target.value); setEntryDirty(true); }} /></FormField>
+            {confirmEntryDiscard && <DiscardChangesPrompt onContinue={() => setConfirmEntryDiscard(false)} onDiscard={discardEntry} />}
+            {saving && <LoadingStatus>Đang tạo bản nháp tồn đầu kỳ…</LoadingStatus>}
+            <DialogFooter className="border-t border-line pt-4"><Button type="button" variant="outline" disabled={saving} onClick={requestEntryClose}>Hủy</Button><Button type="submit" disabled={saving || !selectedVariant}>{saving ? 'Đang tạo bản nháp…' : 'Tạo bản nháp'}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {confirmPostId && drafts.find((voucher) => voucher.id === confirmPostId) && <ConfirmActionDialog
+        open
+        title="Ghi sổ tồn đầu kỳ?"
+        description="Kiểm tra mã phiếu và số đếm trước khi thiết lập tồn thực tế cho các SKU."
+        subject={<div className="grid gap-1"><strong>{drafts.find((voucher) => voucher.id === confirmPostId)?.receiptCode}</strong>{drafts.find((voucher) => voucher.id === confirmPostId)?.lines.map((line) => <span key={line.id}>{line.skuSnapshot}: {line.quantity} chiếc</span>)}</div>}
+        impact="Ghi sổ sẽ thiết lập tồn thực tế, bắt đầu lịch sử cho các SKU và để lượng giữ bằng 0. Không thể ghi nhận tồn đầu kỳ lần thứ hai cho cùng SKU."
+        confirmLabel="Ghi sổ tồn đầu kỳ"
+        pending={saving}
+        error={error && <FormMessage title="Chưa ghi sổ được" message={error} />}
+        triggerRef={actionTriggerRef}
+        fallbackFocusRef={returnFocusRef}
+        onOpenChange={(open) => { if (!open) setConfirmPostId(''); }}
+        onConfirm={() => void confirmPosting(confirmPostId)}
+      />}
+      {confirmCancelId && drafts.find((voucher) => voucher.id === confirmCancelId) && <ConfirmActionDialog
+        open
+        title="Hủy bản nháp tồn đầu kỳ?"
+        description="Phiếu này sẽ không thể ghi sổ sau khi bị hủy."
+        subject={<div className="grid gap-1"><strong>{drafts.find((voucher) => voucher.id === confirmCancelId)?.receiptCode}</strong>{drafts.find((voucher) => voucher.id === confirmCancelId)?.lines.map((line) => <span key={line.id}>{line.skuSnapshot}: {line.quantity} chiếc</span>)}</div>}
+        impact="Hủy bản nháp không làm thay đổi số dư kho."
+        confirmLabel="Xác nhận hủy tồn đầu kỳ"
+        destructive
+        pending={saving}
+        error={error && <FormMessage title="Chưa hủy được phiếu" message={error} />}
+        triggerRef={actionTriggerRef}
+        fallbackFocusRef={returnFocusRef}
+        onOpenChange={(open) => { if (!open) setConfirmCancelId(''); }}
+        onConfirm={() => { const voucher = drafts.find((item) => item.id === confirmCancelId); if (voucher) void confirmCancellation(voucher.id, voucher.version); }}
+      />}
+      <UnsavedNavigationDialog open={navigationGuard.pendingNavigation !== null} title="Tồn đầu kỳ" details="Số đếm, ngày kiểm kê, nguồn và ghi chú chưa được lưu thành bản nháp." triggerRef={navigationGuard.triggerRef} fallbackFocusRef={entryDialogOpen ? openingQuantityRef : returnFocusRef} onStay={navigationGuard.stay} onLeave={navigationGuard.leave} />
+    </section>
+  );
+}

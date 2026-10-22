@@ -5,7 +5,7 @@ import { AuthRoutePending, AuthRouteUnavailable } from './RequireAuth';
 import { createLoginRedirect, getRoleLanding, type AppRole } from './safeReturnTo';
 import ForbiddenPage from './ForbiddenPage';
 
-export default function RequireRole({ roles, children }: { roles: AppRole[]; children?: ReactNode }) {
+export default function RequireRole({ roles, children, adminRedirectTo }: { roles: AppRole[]; children?: ReactNode; adminRedirectTo?: string }) {
   const { status, user, message } = useAuth();
   const location = useLocation();
 
@@ -17,6 +17,7 @@ export default function RequireRole({ roles, children }: { roles: AppRole[]; chi
   }
 
   if (!roles.includes(user.role)) {
+    if (user.role === 'ADMIN' && adminRedirectTo) return <Navigate to={adminRedirectTo} replace />;
     const allowedLanding = getRoleLanding(user.role);
     return <ForbiddenPage returnTo={allowedLanding} />;
   }

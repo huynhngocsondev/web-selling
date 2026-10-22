@@ -23,11 +23,13 @@ export function getRoleLanding(role: AppRole): string {
 function isKnownPath(pathname: string): boolean {
   if (storefrontPaths.has(pathname) || adminPaths.has(pathname)) return true;
   if (/^\/products\/[^/]+$/.test(pathname)) return true;
+  if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return true;
   return /^\/admin\/catalog\/products\/[^/]+$/.test(pathname);
 }
 
 export function canAccessPath(pathname: string, role: AppRole): boolean {
   if (!isKnownPath(pathname)) return false;
+  if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return role === 'STAFF';
   if (adminPaths.has(pathname) || /^\/admin\/catalog\/products\/[^/]+$/.test(pathname)) return role === 'ADMIN';
   return role !== 'ADMIN';
 }

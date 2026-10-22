@@ -23,6 +23,8 @@ import {
   serializeVnd,
 } from './errors.js';
 import { catalogWriteUnavailable, getCatalogReadiness } from './readiness.js';
+import InventoryBalance from '../models/InventoryBalance.js';
+import { inventoryWriteUnavailable } from '../inventory/readiness.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
@@ -604,18 +606,30 @@ export async function updateProduct(productIdValue: string, value: unknown) {
 
 export async function createVariant(productIdValue: string, value: unknown) {
   await requireIndexReadiness();
+  if (inventoryWriteUnavailable(true)) throw catalogUnavailable('Chức năng kho chưa sẵn sàng để tạo biến thể mới.');
   const productId = requireObjectId(productIdValue, 'Sản phẩm');
-  const product = await Product.findById(productId).select('_id').lean().exec();
-  if (!product) throw catalogNotFound();
   const input = parseVariantInput(value);
-  const variant = await Variant.create({
-    productId,
-    sku: input.sku,
-    attributes: input.attributes,
-    priceVnd: parseVnd(input.priceVnd),
-    isActive: input.isActive ?? true,
+  let created: VariantRecord | undefined;
+  await mongoose.connection.transaction(async (session) => {
+    const product = await Product.findById(productId).select('_id').session(session).lean().exec();
+    if (!product) throw catalogNotFound();
+    const [variant] = await Variant.create([{
+      productId,
+      sku: input.sku,
+      attributes: input.attributes,
+      priceVnd: parseVnd(input.priceVnd),
+      isActive: input.isActive ?? true,
+    }], { session });
+    await InventoryBalance.create([{
+      variantId: variant._id,
+      onHand: 0n,
+      reserved: 0n,
+      openingStatus: 'OPENING_PENDING',
+    }], { session });
+    created = variant.toObject() as VariantRecord;
   });
-  return variantDto(variant.toObject() as VariantRecord);
+  if (!created) throw catalogUnavailable();
+  return variantDto(created);
 }
 
 export async function updateVariant(variantIdValue: string, value: unknown) {

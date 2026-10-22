@@ -6,6 +6,7 @@ import { initializeAuthIndexes } from '../../src/auth/readiness.js';
 import { hashPassword } from '../../src/auth/password.js';
 import { closeSessionStore, initializeSession } from '../../src/auth/session.js';
 import { initializeCatalogReadiness } from '../../src/catalog/readiness.js';
+import { initializeInventoryReadiness } from '../../src/inventory/readiness.js';
 import { createApp } from '../../src/app.js';
 import User, { type UserRole } from '../../src/models/User.js';
 import { clearCatalogTestMongo, connectCatalogTestMongo } from './catalog-mongo.js';
@@ -26,6 +27,9 @@ export async function startCatalogApiTest(): Promise<void> {
   const readiness = await initializeCatalogReadiness();
   assert.equal(readiness.indexesReady, true);
   assert.equal(readiness.transactionsSupported, true);
+  const inventoryReadiness = await initializeInventoryReadiness();
+  assert.equal(inventoryReadiness.indexesReady, true);
+  assert.equal(inventoryReadiness.transactionsSupported, true);
   server = createServer(createApp(config.clientOrigin));
   await new Promise<void>((resolve, reject) => {
     server!.once('error', reject);

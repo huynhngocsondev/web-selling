@@ -26,6 +26,19 @@ test('the personal account route is only available to CUSTOMER and STAFF', () =>
   assert.equal(canAccessPath('/account', 'ADMIN'), false, 'ADMIN account information belongs in AdminLayout.');
 });
 
+test('Staff inventory routes are safe return targets only for STAFF', () => {
+  for (const path of ['/staff/inventory', '/staff/inventory/receipts/receipt-123', '/staff/inventory/issues']) {
+    assert.equal(getSafeReturnCandidate(path), path);
+    assert.equal(canAccessPath(path, 'STAFF'), true);
+    assert.equal(sanitizeReturnTo(path, 'STAFF'), path);
+    assert.equal(canAccessPath(path, 'CUSTOMER'), false);
+    assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), null);
+    assert.equal(canAccessPath(path, 'ADMIN'), false);
+    assert.equal(sanitizeReturnTo(path, 'ADMIN'), null);
+  }
+  assert.equal(getRoleLanding('STAFF'), '/account');
+});
+
 test('Admin routes are only allowed for ADMIN', () => {
   const paths = [
     '/admin',

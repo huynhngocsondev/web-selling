@@ -1,29 +1,18 @@
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-
-function assertCatalogTestDatabase(): void {
-  assert.match(
-    mongoose.connection.name,
-    /^webselling_auth_[a-zA-Z0-9_-]+_test$/,
-    'Refusing catalog test database operations outside webselling_auth_*_test.',
-  );
-}
+import { clearInventoryTestMongo, connectInventoryTestMongo } from './inventory-mongo.js';
 
 export async function connectCatalogTestMongo(options: { transactions?: boolean } = {}): Promise<void> {
-  const mongoUri = process.env.MONGODB_URI;
-  assert.ok(mongoUri, 'Catalog integration tests require the isolated test URI from setup-env.ts.');
-  const uri = new URL(mongoUri);
-  assert.match(decodeURIComponent(uri.pathname.slice(1)), /^webselling_auth_[a-zA-Z0-9_-]+_test$/);
-
-  await mongoose.connect(mongoUri);
-  assertCatalogTestDatabase();
-
   try {
-    if (options.transactions) {
-      const hello = await mongoose.connection.db?.admin().command({ hello: 1 });
-      assert.ok(hello?.setName || hello?.msg === 'isdbgrid', 'Transaction tests require a replica set or sharded cluster.');
+    await connectInventoryTestMongo();
+    if (options.transactions && mongoose.connection.readyState !== 1) {
+      throw new Error('Catalog transaction tests require the guarded rs0 test connection.');
     }
-    await mongoose.connection.dropDatabase();
+    const database = mongoose.connection.db;
+    assert.ok(database, 'Guarded catalog test database must be connected.');
+    for (const collection of await database.listCollections().toArray()) {
+      assert.equal(await database.collection(collection.name).countDocuments(), 0, 'Refusing to run catalog tests against a non-empty per-process _test database.');
+    }
   } catch (error) {
     await mongoose.disconnect();
     throw error;
@@ -31,11 +20,5 @@ export async function connectCatalogTestMongo(options: { transactions?: boolean 
 }
 
 export async function clearCatalogTestMongo(): Promise<void> {
-  if (mongoose.connection.readyState !== 1) return;
-  assertCatalogTestDatabase();
-  try {
-    await mongoose.connection.dropDatabase();
-  } finally {
-    await mongoose.disconnect();
-  }
+  await clearInventoryTestMongo();
 }

@@ -81,6 +81,124 @@ export interface CatalogPage<T> {
   totalPages: number;
 }
 
+export type InventoryOpeningStatus = 'OPENING_PENDING' | 'OPENING_RECORDED';
+export type InventoryVoucherStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
+export type InventoryMovementKind = 'OPENING_BALANCE' | 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'REVERSAL';
+
+export interface InventoryBalanceItem {
+  variantId: string;
+  sku: string;
+  productName: string;
+  attributes: Record<string, string>;
+  variantActive: boolean;
+  openingStatus: InventoryOpeningStatus;
+  onHand: string | null;
+  reserved: string | null;
+  available: string | null;
+}
+
+export interface InventoryMovementItem {
+  id: string;
+  sku: string;
+  kind: InventoryMovementKind;
+  deltaOnHand: string;
+  deltaReserved: string;
+  onHandAfter: string;
+  reservedAfter: string;
+  voucherId: string;
+  voucherLineId: string;
+  actor: { id: string; displayName: string };
+  createdAt: string;
+  reason: string | null;
+}
+
+export interface InventoryVoucherLine {
+  id: string;
+  variantId: string;
+  skuSnapshot: string;
+  quantity: string;
+  countSource: string;
+  note: string;
+}
+
+export interface InventoryOpeningVoucher {
+  id: string;
+  version: number;
+  receiptCode: string;
+  kind: 'OPENING_BALANCE';
+  status: InventoryVoucherStatus;
+  receivedAt: string;
+  createdBy: string;
+  postedBy: string | null;
+  postedAt: string | null;
+  cancelledBy: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  note: string;
+  lines: InventoryVoucherLine[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryReceiptVoucher extends Omit<InventoryOpeningVoucher, 'kind'> {
+  kind: 'RECEIPT';
+}
+
+export interface InventoryIssueVoucher {
+  id: string;
+  version: number;
+  issueCode: string;
+  status: InventoryVoucherStatus;
+  issuedAt: string;
+  createdBy: string;
+  postedBy: string | null;
+  postedAt: string | null;
+  cancelledBy: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  note: string;
+  lines: InventoryIssueLine[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryAdjustmentLine {
+  id: string;
+  variantId: string;
+  skuSnapshot: string;
+  quantity: string;
+  direction: 'INCREASE' | 'DECREASE';
+  physicalGoodsConfirmed: boolean;
+}
+
+export interface InventoryAdjustmentVoucher {
+  id: string;
+  version: number;
+  adjustmentCode: string;
+  kind: 'COUNT_ADJUSTMENT' | 'REVERSAL';
+  status: InventoryVoucherStatus;
+  reason: string;
+  sourceVoucherId: string | null;
+  sourceLineId: string | null;
+  createdBy: string;
+  postedBy: string | null;
+  postedAt: string | null;
+  cancelledBy: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  lines: InventoryAdjustmentLine[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryIssueLine {
+  id: string;
+  variantId: string;
+  skuSnapshot: string;
+  quantity: string;
+  note: string;
+}
+
 export class AuthApiError extends Error {
   constructor(
     message: string,
@@ -222,6 +340,141 @@ function isCatalogProductSummary(value: unknown): value is CatalogProductSummary
     typeof product.hasPriceRange === 'boolean';
 }
 
+function isObjectIdString(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value);
+}
+
+function isInt64String(value: unknown, allowZero = true): value is string {
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)$/.test(value)) return false;
+  try {
+    const parsed = BigInt(value);
+    return parsed <= 9_223_372_036_854_775_807n && (allowZero || parsed > 0n);
+  } catch {
+    return false;
+  }
+}
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function isInventoryVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isInventoryBalanceItem(value: unknown): value is InventoryBalanceItem {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  if (!isObjectIdString(item.variantId) || typeof item.sku !== 'string' || typeof item.productName !== 'string' ||
+      typeof item.variantActive !== 'boolean' ||
+      (item.openingStatus !== 'OPENING_PENDING' && item.openingStatus !== 'OPENING_RECORDED') ||
+      typeof item.attributes !== 'object' || item.attributes === null || Array.isArray(item.attributes) ||
+      !Object.values(item.attributes as Record<string, unknown>).every((attribute) => typeof attribute === 'string')) return false;
+  if (item.openingStatus === 'OPENING_PENDING') {
+    return item.onHand === null && item.reserved === null && item.available === null;
+  }
+  return isInt64String(item.onHand) && isInt64String(item.reserved) && isInt64String(item.available);
+}
+
+function isInventoryMovementItem(value: unknown): value is InventoryMovementItem {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  const actor = item.actor as Record<string, unknown> | null;
+  return isObjectIdString(item.id) && typeof item.sku === 'string' &&
+    ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL'].includes(String(item.kind)) &&
+    typeof item.deltaOnHand === 'string' && /^-?(0|[1-9]\d*)$/.test(item.deltaOnHand) &&
+    typeof item.deltaReserved === 'string' && /^-?(0|[1-9]\d*)$/.test(item.deltaReserved) &&
+    isInt64String(item.onHandAfter) && isInt64String(item.reservedAfter) &&
+    isObjectIdString(item.voucherId) && isObjectIdString(item.voucherLineId) &&
+    Boolean(actor && isObjectIdString(actor.id) && typeof actor.displayName === 'string') &&
+    isIsoDate(item.createdAt) && (item.reason === null || typeof item.reason === 'string');
+}
+
+function isInventoryVoucherLine(value: unknown): value is InventoryVoucherLine {
+  if (!value || typeof value !== 'object') return false;
+  const line = value as Record<string, unknown>;
+  return isObjectIdString(line.id) && isObjectIdString(line.variantId) && typeof line.skuSnapshot === 'string' &&
+    isInt64String(line.quantity) && typeof line.countSource === 'string' && typeof line.note === 'string';
+}
+
+function isInventoryOpeningVoucher(value: unknown): value is InventoryOpeningVoucher {
+  if (!value || typeof value !== 'object') return false;
+  const voucher = value as Record<string, unknown>;
+  return isObjectIdString(voucher.id) && isInventoryVersion(voucher.version) && typeof voucher.receiptCode === 'string' && voucher.kind === 'OPENING_BALANCE' &&
+    ['DRAFT', 'POSTED', 'CANCELLED'].includes(String(voucher.status)) && isIsoDate(voucher.receivedAt) &&
+    isObjectIdString(voucher.createdBy) && (voucher.postedBy === null || isObjectIdString(voucher.postedBy)) &&
+    (voucher.postedAt === null || isIsoDate(voucher.postedAt)) &&
+    (voucher.cancelledBy === null || isObjectIdString(voucher.cancelledBy)) &&
+    (voucher.cancelledAt === null || isIsoDate(voucher.cancelledAt)) &&
+    (voucher.cancelReason === null || typeof voucher.cancelReason === 'string') && typeof voucher.note === 'string' &&
+    Array.isArray(voucher.lines) && voucher.lines.every(isInventoryVoucherLine) &&
+    isIsoDate(voucher.createdAt) && isIsoDate(voucher.updatedAt);
+}
+
+function isInventoryReceiptVoucher(value: unknown): value is InventoryReceiptVoucher {
+  if (!value || typeof value !== 'object') return false;
+  const voucher = value as Record<string, unknown>;
+  return isObjectIdString(voucher.id) && isInventoryVersion(voucher.version) && typeof voucher.receiptCode === 'string' && voucher.kind === 'RECEIPT' &&
+    ['DRAFT', 'POSTED', 'CANCELLED'].includes(String(voucher.status)) && isIsoDate(voucher.receivedAt) &&
+    isObjectIdString(voucher.createdBy) && (voucher.postedBy === null || isObjectIdString(voucher.postedBy)) &&
+    (voucher.postedAt === null || isIsoDate(voucher.postedAt)) &&
+    (voucher.cancelledBy === null || isObjectIdString(voucher.cancelledBy)) &&
+    (voucher.cancelledAt === null || isIsoDate(voucher.cancelledAt)) &&
+    (voucher.cancelReason === null || typeof voucher.cancelReason === 'string') && typeof voucher.note === 'string' &&
+    Array.isArray(voucher.lines) && voucher.lines.every(isInventoryVoucherLine) &&
+    isIsoDate(voucher.createdAt) && isIsoDate(voucher.updatedAt);
+}
+
+function isInventoryIssueVoucher(value: unknown): value is InventoryIssueVoucher {
+  if (!value || typeof value !== 'object') return false;
+  const voucher = value as Record<string, unknown>;
+  return isObjectIdString(voucher.id) && isInventoryVersion(voucher.version) && typeof voucher.issueCode === 'string' &&
+    ['DRAFT', 'POSTED', 'CANCELLED'].includes(String(voucher.status)) && isIsoDate(voucher.issuedAt) &&
+    isObjectIdString(voucher.createdBy) && (voucher.postedBy === null || isObjectIdString(voucher.postedBy)) &&
+    (voucher.postedAt === null || isIsoDate(voucher.postedAt)) &&
+    (voucher.cancelledBy === null || isObjectIdString(voucher.cancelledBy)) &&
+    (voucher.cancelledAt === null || isIsoDate(voucher.cancelledAt)) &&
+    (voucher.cancelReason === null || typeof voucher.cancelReason === 'string') && typeof voucher.note === 'string' &&
+    Array.isArray(voucher.lines) && voucher.lines.every(isInventoryIssueLine) &&
+    isIsoDate(voucher.createdAt) && isIsoDate(voucher.updatedAt);
+}
+
+function isInventoryIssueLine(value: unknown): value is InventoryIssueLine {
+  if (!value || typeof value !== 'object') return false;
+  const line = value as Record<string, unknown>;
+  return isObjectIdString(line.id) && isObjectIdString(line.variantId) && typeof line.skuSnapshot === 'string' &&
+    isInt64String(line.quantity, false) && typeof line.note === 'string';
+}
+
+function isInventoryAdjustmentLine(value: unknown): value is InventoryAdjustmentLine {
+  if (!value || typeof value !== 'object') return false;
+  const line = value as Record<string, unknown>;
+  return isObjectIdString(line.id) && isObjectIdString(line.variantId) && typeof line.skuSnapshot === 'string' &&
+    isInt64String(line.quantity, false) && (line.direction === 'INCREASE' || line.direction === 'DECREASE') &&
+    typeof line.physicalGoodsConfirmed === 'boolean';
+}
+
+function isInventoryAdjustmentVoucher(value: unknown): value is InventoryAdjustmentVoucher {
+  if (!value || typeof value !== 'object') return false;
+  const voucher = value as Record<string, unknown>;
+  return isObjectIdString(voucher.id) && isInventoryVersion(voucher.version) && typeof voucher.adjustmentCode === 'string' &&
+    (voucher.kind === 'COUNT_ADJUSTMENT' || voucher.kind === 'REVERSAL') &&
+    ['DRAFT', 'POSTED', 'CANCELLED'].includes(String(voucher.status)) && typeof voucher.reason === 'string' &&
+    (voucher.sourceVoucherId === null || isObjectIdString(voucher.sourceVoucherId)) &&
+    (voucher.sourceLineId === null || isObjectIdString(voucher.sourceLineId)) &&
+    isObjectIdString(voucher.createdBy) && (voucher.postedBy === null || isObjectIdString(voucher.postedBy)) &&
+    (voucher.postedAt === null || isIsoDate(voucher.postedAt)) &&
+    (voucher.cancelledBy === null || isObjectIdString(voucher.cancelledBy)) &&
+    (voucher.cancelledAt === null || isIsoDate(voucher.cancelledAt)) &&
+    (voucher.cancelReason === null || typeof voucher.cancelReason === 'string') &&
+    Array.isArray(voucher.lines) && voucher.lines.every(isInventoryAdjustmentLine) &&
+    isIsoDate(voucher.createdAt) && isIsoDate(voucher.updatedAt);
+}
+
+function isInventoryPage<T>(value: unknown, itemValidator: (item: unknown) => item is T): value is CatalogPage<T> {
+  return isCatalogPage(value, itemValidator);
+}
+
 async function catalogRequest<T>(path: string, validator: (value: unknown) => value is T, init: RequestInit = {}): Promise<T> {
   const body = await authRequest<unknown>(path, init);
   if (!validator(body)) throw new AuthApiError('Backend trả về dữ liệu danh mục không hợp lệ.', 0, 'INVALID_RESPONSE');
@@ -321,6 +574,264 @@ export async function saveAdminVariant(productId: string, input: Record<string, 
   const body = await catalogMutation(id ? `/api/admin/catalog/variants/${encodeURIComponent(id)}` : `/api/admin/catalog/products/${encodeURIComponent(productId)}/variants`, id ? 'PATCH' : 'POST', input,
     (value): value is { variant: CatalogVariant } => Boolean(value && typeof value === 'object' && isCatalogVariant((value as { variant?: unknown }).variant)));
   return body.variant;
+}
+
+async function inventoryRequest<T>(path: string, validator: (value: unknown) => value is T): Promise<T> {
+  const body = await authRequest<unknown>(path);
+  if (!validator(body)) throw new AuthApiError('Backend trả về dữ liệu kho không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+async function inventoryMutation<T>(path: string, method: 'POST' | 'PATCH', payload: unknown, validator: (value: unknown) => value is T): Promise<T> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(path, {
+    method,
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(payload),
+  });
+  if (!validator(body)) throw new AuthApiError('Backend trả về dữ liệu kho không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+function inventoryBalancePath(scope: 'admin' | 'staff', filters: {
+  q?: string;
+  openingStatus?: InventoryOpeningStatus;
+  variantActive?: boolean;
+  page?: number;
+} = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  return `/api/${scope}/inventory/balances${query.size ? `?${query.toString()}` : ''}`;
+}
+
+function inventoryMovementPath(scope: 'admin' | 'staff', filters: {
+  sku?: string;
+  kind?: InventoryMovementKind;
+  from?: string;
+  to?: string;
+  page?: number;
+} = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return `/api/${scope}/inventory/movements${query.size ? `?${query.toString()}` : ''}`;
+}
+
+export function getAdminInventoryBalances(filters: Parameters<typeof inventoryBalancePath>[1] = {}): Promise<CatalogPage<InventoryBalanceItem>> {
+  return inventoryRequest(inventoryBalancePath('admin', filters), (value): value is CatalogPage<InventoryBalanceItem> =>
+    isInventoryPage(value, isInventoryBalanceItem));
+}
+
+export function getStaffInventoryBalances(filters: Parameters<typeof inventoryBalancePath>[1] = {}): Promise<CatalogPage<InventoryBalanceItem>> {
+  return inventoryRequest(inventoryBalancePath('staff', filters), (value): value is CatalogPage<InventoryBalanceItem> =>
+    isInventoryPage(value, isInventoryBalanceItem));
+}
+
+export function getAdminInventoryMovements(filters: Parameters<typeof inventoryMovementPath>[1] = {}): Promise<CatalogPage<InventoryMovementItem>> {
+  return inventoryRequest(inventoryMovementPath('admin', filters), (value): value is CatalogPage<InventoryMovementItem> =>
+    isInventoryPage(value, isInventoryMovementItem));
+}
+
+export function getStaffInventoryMovements(filters: Parameters<typeof inventoryMovementPath>[1] = {}): Promise<CatalogPage<InventoryMovementItem>> {
+  return inventoryRequest(inventoryMovementPath('staff', filters), (value): value is CatalogPage<InventoryMovementItem> =>
+    isInventoryPage(value, isInventoryMovementItem));
+}
+
+export function getOpeningBalances(filters: { status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryOpeningVoucher>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  const path = `/api/admin/inventory/opening-balances${query.size ? `?${query.toString()}` : ''}`;
+  return inventoryRequest(path, (value): value is CatalogPage<InventoryOpeningVoucher> =>
+    isInventoryPage(value, isInventoryOpeningVoucher));
+}
+
+export async function getOpeningBalance(voucherId: string): Promise<InventoryOpeningVoucher> {
+  const body = await inventoryRequest(`/api/admin/inventory/opening-balances/${encodeURIComponent(voucherId)}`,
+    (value): value is { voucher: InventoryOpeningVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryOpeningVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function saveOpeningBalance(input: {
+  version?: number;
+  receivedAt?: string;
+  note?: string;
+  lines: Array<{ variantId: string; quantity: string; countSource: string; note?: string }>;
+}, voucherId?: string): Promise<InventoryOpeningVoucher> {
+  const body = await inventoryMutation(
+    voucherId ? `/api/admin/inventory/opening-balances/${encodeURIComponent(voucherId)}` : '/api/admin/inventory/opening-balances',
+    voucherId ? 'PATCH' : 'POST',
+    input,
+    (value): value is { voucher: InventoryOpeningVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryOpeningVoucher((value as { voucher?: unknown }).voucher)),
+  );
+  return body.voucher;
+}
+
+export async function postOpeningBalance(voucherId: string): Promise<InventoryOpeningVoucher> {
+  const body = await inventoryMutation(`/api/admin/inventory/opening-balances/${encodeURIComponent(voucherId)}/post`, 'POST', {},
+    (value): value is { voucher: InventoryOpeningVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryOpeningVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function cancelOpeningBalance(voucherId: string, version: number, reason?: string): Promise<InventoryOpeningVoucher> {
+  const body = await inventoryMutation(`/api/admin/inventory/opening-balances/${encodeURIComponent(voucherId)}/cancel`, 'POST', { reason, version },
+    (value): value is { voucher: InventoryOpeningVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryOpeningVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+function receiptPath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return `/api/${scope}/inventory/receipts${query.size ? `?${query.toString()}` : ''}`;
+}
+
+export function getInventoryReceipts(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryReceiptVoucher>> {
+  return inventoryRequest(receiptPath(scope, filters), (value): value is CatalogPage<InventoryReceiptVoucher> =>
+    isInventoryPage(value, isInventoryReceiptVoucher));
+}
+
+export async function getInventoryReceipt(scope: 'admin' | 'staff', receiptId: string): Promise<InventoryReceiptVoucher> {
+  const body = await inventoryRequest(`${receiptPath(scope)}/${encodeURIComponent(receiptId)}`,
+    (value): value is { voucher: InventoryReceiptVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function saveInventoryReceipt(
+  scope: 'admin' | 'staff',
+  input: { version?: number; receivedAt?: string; note?: string; lines: Array<{ variantId: string; quantity: string; note?: string }> },
+  receiptId?: string,
+): Promise<InventoryReceiptVoucher> {
+  const body = await inventoryMutation(
+    receiptId ? `${receiptPath(scope)}/${encodeURIComponent(receiptId)}` : receiptPath(scope),
+    receiptId ? 'PATCH' : 'POST',
+    input,
+    (value): value is { voucher: InventoryReceiptVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)),
+  );
+  return body.voucher;
+}
+
+export async function postInventoryReceipt(scope: 'admin' | 'staff', receiptId: string): Promise<InventoryReceiptVoucher> {
+  const body = await inventoryMutation(`${receiptPath(scope)}/${encodeURIComponent(receiptId)}/post`, 'POST', {},
+    (value): value is { voucher: InventoryReceiptVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function cancelInventoryReceipt(scope: 'admin' | 'staff', receiptId: string, version: number, reason?: string): Promise<InventoryReceiptVoucher> {
+  const body = await inventoryMutation(`${receiptPath(scope)}/${encodeURIComponent(receiptId)}/cancel`, 'POST', { reason, version },
+    (value): value is { voucher: InventoryReceiptVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+function issuePath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return `/api/${scope}/inventory/issues${query.size ? `?${query.toString()}` : ''}`;
+}
+
+export function getInventoryIssues(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryIssueVoucher>> {
+  return inventoryRequest(issuePath(scope, filters), (value): value is CatalogPage<InventoryIssueVoucher> =>
+    isInventoryPage(value, isInventoryIssueVoucher));
+}
+
+export async function getInventoryIssue(scope: 'admin' | 'staff', issueId: string): Promise<InventoryIssueVoucher> {
+  const body = await inventoryRequest(`${issuePath(scope)}/${encodeURIComponent(issueId)}`,
+    (value): value is { voucher: InventoryIssueVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryIssueVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function saveInventoryIssue(
+  scope: 'admin' | 'staff',
+  input: { version?: number; issuedAt?: string; note?: string; lines: Array<{ variantId: string; quantity: string; note?: string }> },
+  issueId?: string,
+): Promise<InventoryIssueVoucher> {
+  const body = await inventoryMutation(
+    issueId ? `${issuePath(scope)}/${encodeURIComponent(issueId)}` : issuePath(scope),
+    issueId ? 'PATCH' : 'POST',
+    input,
+    (value): value is { voucher: InventoryIssueVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryIssueVoucher((value as { voucher?: unknown }).voucher)),
+  );
+  return body.voucher;
+}
+
+export async function postInventoryIssue(scope: 'admin' | 'staff', issueId: string): Promise<InventoryIssueVoucher> {
+  const body = await inventoryMutation(`${issuePath(scope)}/${encodeURIComponent(issueId)}/post`, 'POST', {},
+    (value): value is { voucher: InventoryIssueVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryIssueVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export async function cancelInventoryIssue(scope: 'admin' | 'staff', issueId: string, version: number, reason?: string): Promise<InventoryIssueVoucher> {
+  const body = await inventoryMutation(`${issuePath(scope)}/${encodeURIComponent(issueId)}/cancel`, 'POST', { reason, version },
+    (value): value is { voucher: InventoryIssueVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryIssueVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export function getInventoryAdjustments(filters: { q?: string; status?: InventoryVoucherStatus; kind?: 'COUNT_ADJUSTMENT' | 'REVERSAL'; page?: number } = {}): Promise<CatalogPage<InventoryAdjustmentVoucher>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const path = `/api/admin/inventory/adjustments${query.size ? `?${query.toString()}` : ''}`;
+  return inventoryRequest(path, (value): value is CatalogPage<InventoryAdjustmentVoucher> =>
+    isInventoryPage(value, isInventoryAdjustmentVoucher));
+}
+
+export async function getInventoryAdjustment(adjustmentId: string): Promise<InventoryAdjustmentVoucher> {
+  const body = await inventoryRequest(`/api/admin/inventory/adjustments/${encodeURIComponent(adjustmentId)}`,
+    (value): value is { adjustment: InventoryAdjustmentVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryAdjustmentVoucher((value as { adjustment?: unknown }).adjustment)));
+  return body.adjustment;
+}
+
+export async function saveInventoryAdjustment(input: {
+  version?: number;
+  kind: 'COUNT_ADJUSTMENT' | 'REVERSAL';
+  reason: string;
+  sourceVoucherId?: string;
+  sourceLineId?: string;
+  lines: Array<{ variantId: string; quantity: string; direction: 'INCREASE' | 'DECREASE'; physicalGoodsConfirmed?: boolean }>;
+}, adjustmentId?: string): Promise<InventoryAdjustmentVoucher> {
+  const body = await inventoryMutation(
+    adjustmentId ? `/api/admin/inventory/adjustments/${encodeURIComponent(adjustmentId)}` : '/api/admin/inventory/adjustments',
+    adjustmentId ? 'PATCH' : 'POST',
+    input,
+    (value): value is { adjustment: InventoryAdjustmentVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryAdjustmentVoucher((value as { adjustment?: unknown }).adjustment)),
+  );
+  return body.adjustment;
+}
+
+export async function postInventoryAdjustment(adjustmentId: string): Promise<InventoryAdjustmentVoucher> {
+  const body = await inventoryMutation(`/api/admin/inventory/adjustments/${encodeURIComponent(adjustmentId)}/post`, 'POST', {},
+    (value): value is { adjustment: InventoryAdjustmentVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryAdjustmentVoucher((value as { adjustment?: unknown }).adjustment)));
+  return body.adjustment;
+}
+
+export async function cancelInventoryAdjustment(adjustmentId: string, version: number, reason?: string): Promise<InventoryAdjustmentVoucher> {
+  const body = await inventoryMutation(`/api/admin/inventory/adjustments/${encodeURIComponent(adjustmentId)}/cancel`, 'POST', { reason, version },
+    (value): value is { adjustment: InventoryAdjustmentVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryAdjustmentVoucher((value as { adjustment?: unknown }).adjustment)));
+  return body.adjustment;
 }
 
 export function clearAuthMemory(): void {
