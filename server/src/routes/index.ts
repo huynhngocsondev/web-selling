@@ -7,6 +7,7 @@ import catalogRouter from './catalog.js';
 import adminCatalogRouter from './admin-catalog.js';
 import adminInventoryRouter from './admin-inventory.js';
 import staffInventoryRouter from './staff-inventory.js';
+import cartRouter from './cart.js';
 
 export const apiRouter = Router();
 
@@ -17,4 +18,5 @@ apiRouter.use('/catalog', catalogRouter);
 apiRouter.use('/admin/catalog', adminCatalogRouter);
 apiRouter.use('/admin/inventory', adminInventoryRouter);
 apiRouter.use('/staff/inventory', staffInventoryRouter);
+apiRouter.use('/cart', cartRouter);
 apiRouter.use(demoRouter);

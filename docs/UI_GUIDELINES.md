@@ -97,8 +97,24 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Từ desktop breakpoint, menu danh mục dùng disclosure “Danh mục” mở thành nhóm cột: category cha có link tới nhánh và các link lá thụt cấp dưới; category không có con là link trực tiếp. Ở viewport hẹp, cùng dữ liệu hiển thị trong drawer theo nhóm cha/con. Không dẹt cây thành một danh sách đồng cấp. Category filtering giữ `categoryId`/`q` trong URL và dùng API semantics hiện có.
 - Trang chủ có hero hình không gian nội thất từ `interior-room.svg`, heading rõ và CTA “Khám phá sản phẩm” tới `/products`; bên dưới là nhóm danh mục cha/con và product grid lấy từ API thật. Không thêm ưu đãi, review, doanh số, số liệu hay mô tả chất lượng không có nguồn.
 - Home/list dùng cùng product card và nhịp typography/spacing: ảnh có tỉ lệ nhất quán, tên/mã/giá đọc theo thứ bậc; giá dùng DTO API và ghi “Từ” khi có price range. Detail giữ gallery bên cạnh thông tin/biến thể trên desktop, xếp dọc ở mobile; thumbnail, SKU, giá và variant disabled giữ nguyên behavior feature 003.
-- Home/list/detail dùng loading, empty, retry/error và broken-image fallback hiện có. Không thêm cart/checkout, tồn kho, giỏ hàng hay CTA chưa có chức năng.
+- Home/list/detail dùng loading, empty, retry/error và broken-image fallback hiện có. Product detail có Add to cart chỉ cho biến thể/catalog đang active theo feature 006, có server stock rejection sát action và mở shared drawer chỉ sau success. Không hiển thị số tồn trên public catalog và không có checkout CTA.
 - Drawer dùng `Dialog` primitive chung trong `client/src/components/ui/dialog.tsx`; tại viewport hẹp, menu chứa sản phẩm, danh mục thật và link account phù hợp role. Search vẫn là field dùng chung, không nhân đôi form.
+
+### Cart — feature `006-shopping-cart`
+
+- `/cart` nằm trong StorefrontLayout; guest/CUSTOMER dùng cùng lối vào giỏ ở header, icon-only trên mobile có accessible name/title và số lượng chỉ là thông tin đọc.
+- Desktop tách danh tính sản phẩm, số lượng, giá hiện hành và trạng thái/thao tác thành các vùng thẳng hàng có separator; mobile xếp thành block có label, ảnh/fallback, số lượng và nút xóa riêng, không ép bảng ngang.
+- Ảnh dùng URL public hiện tại từ API; dòng hidden/unavailable chỉ dùng snapshot được giữ trong cart, không lộ ảnh/catalog hiện tại. Khi thiếu hoặc tải ảnh lỗi, dùng fallback `CatalogImage`/`BrokenImageFallback` đã có.
+- Tạm tính nêu rõ phạm vi dòng được tính, không thêm nút checkout hoặc tuyên bố giữ tồn. Loading, lỗi, context reset và mutation success/error hiển thị thành trạng thái riêng; lỗi không biến thành thành công giả.
+- Thay đổi số lượng/xóa là button; liên kết sản phẩm và tiếp tục mua sắm là link thường trực. Quantity có label/error association, live status cho mutation và controls dùng được bằng bàn phím tại 360px/desktop.
+- Cart và trang chi tiết dùng chung `client/src/components/QuantityStepper.tsx` với nút giảm/tăng, input số nguyên và label bền vững. Ba phần −/số lượng/+ ghép liền nhau, cùng kích thước tối thiểu 44×44px, chỉ bo góc ngoài; chữ số căn giữa và input không dùng spinner của `type=number`. Nút giảm bị khóa ở 1; nút tăng bị khóa tại giới hạn int64. Giá trị nhiều chữ số vẫn có thể nhập/chọn, có title đầy đủ và cần được kiểm tra không bị che tại viewport dùng thật. Trang chi tiết chỉ đổi lượng muốn thêm; chưa gọi cart API cho tới nút Add.
+- Trên `/cart`, +/-/nhập số chỉ đổi draft; Enter/blur không tự lưu. Phía trên list chỉ có số lượng dòng sản phẩm; khu vực dưới sản phẩm cuối cùng chứa trạng thái đang lưu/thành công/lỗi chung, “Có thay đổi chưa lưu”, giải thích tổng tiền theo lượng đã lưu và nút “Cập nhật giỏ hàng”. Nút căn trái desktop, full-width trên mobile; disabled khi clean, input sai hoặc đang gửi. Lỗi riêng vẫn nằm dưới dòng tương ứng, giữ draft và có hành động tải lại rõ ràng.
+- Dùng shared `useUnsavedNavigationGuard` + `UnsavedNavigationDialog` để giữ/bỏ đúng draft khi link nội bộ hoặc Back/Forward; beforeunload cảnh báo reload/close. Xóa dòng chỉ bỏ draft của dòng đó, giữ draft các dòng còn lại.
+- Trên desktop, cột định danh, số lượng, đơn giá, thành tiền và thao tác xóa giữ thẳng hàng. Cảnh báo giá/tồn/trạng thái và lỗi mutation nằm thành vùng rộng toàn hàng bên dưới, không chen vào cột dữ liệu; trên mobile các trường xếp thành block có nhãn.
+- Header cart action mở mini-cart drawer dùng Radix Sheet, không đổi URL. Drawer rộng 380–440px desktop, vừa viewport mobile; overlay tối theo token Ink, header/close riêng, danh sách cuộn và footer cố định. Loading, empty, error/retry, populated là các trạng thái riêng; empty không có subtotal/View cart; lỗi tải không được trình bày thành empty. “Xem giỏ hàng” mới đóng drawer và điều hướng `/cart`.
+- Drawer dùng chung CartProvider với header badge, product detail và `/cart`; mở từ header phải GET cart mới nhất, add thành công mới mở, add lỗi không mở. Remove dòng cuối chuyển ngay sang empty. Dialog modal phải khóa scroll nền, trap/restore focus, đóng bằng Escape/overlay và tắt chuyển động khi `prefers-reduced-motion`.
+- `/cart` desktop đặt danh sách bên trái và “Tóm tắt giỏ hàng” bên phải; mobile xếp danh sách trước summary. Summary chỉ dùng eligible subtotal do backend trả; nếu loại dòng do giá thiếu phải nói tổng chưa đầy đủ, không coi null là 0. Không hiện shipping/free shipping/final total/checkout khi chưa có dữ liệu và chức năng.
+- Khi thêm/tăng bị backend từ chối do tồn, cạnh nút “Thêm vào giỏ” nêu lượng có thể bán hiện tại, số đang có trong giỏ và lượng tối đa còn thêm; dùng đúng dữ liệu lỗi có cấu trúc từ API. Giữ nguyên giỏ và đóng drawer. Dòng bị vượt tồn từ trước có thể giảm hoặc xóa; tăng thêm bị từ chối.
 
 ### Admin workspace
 
@@ -190,6 +206,7 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Toàn bộ form, nav, filter, dialog và status actions hoạt động bằng bàn phím; focus order theo thứ tự đọc.
 - Focus ring luôn nhìn thấy; icon/màu phải đi cùng text/status label.
 - Tôn trọng `prefers-reduced-motion`; không auto-run animation khi tải trang. Motion chỉ phản hồi thao tác, ngắn và không cản luồng auth.
+- Shared `Button` và `Input` bỏ chuyển động translate/transition màu khi `prefers-reduced-motion: reduce`; trang cart không phụ thuộc animation để biểu diễn loading, trạng thái hay kết quả thao tác. Có thể ép media feature `reduce` trên browser để xác nhận transition duration ở mức không đáng kể.
 - Select popup tắt zoom/slide animation và CSS transition khi `prefers-reduced-motion: reduce`; selection bằng bàn phím và focus trở về trigger vẫn phải hoạt động.
 
 ## Không thuộc hệ thống thiết kế feature này

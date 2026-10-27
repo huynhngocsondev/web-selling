@@ -4,7 +4,7 @@ import mongoose, { Types } from 'mongoose';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import Variant from '../../src/models/Variant.js';
-import { initializeInventoryReadiness } from '../../src/inventory/readiness.js';
+import { initializeInventoryReadiness, initializeInventoryReadinessForDemoSeed } from '../../src/inventory/readiness.js';
 import { initializeCatalogReadiness } from '../../src/catalog/readiness.js';
 import { createCategory, createProduct, createVariant } from '../../src/catalog/catalog-service.js';
 import { clearInventoryTestMongo, connectInventoryTestMongo } from '../helpers/inventory-mongo.js';
@@ -56,6 +56,25 @@ test('readiness backfills only pending balances and is idempotent on a live rs0 
   assert.equal(secondReadiness.indexesReady, true);
   assert.equal(secondReadiness.transactionsSupported, true);
   assert.equal(await InventoryBalance.countDocuments({ variantId }), 1);
+  assert.equal(await InventoryMovement.countDocuments({ variantId }), 0);
+});
+
+test('demo-seed readiness verifies transaction writes without backfilling legacy SKU balances', async () => {
+  const variantId = new Types.ObjectId();
+  await Variant.create({
+    _id: variantId,
+    productId: new Types.ObjectId(),
+    sku: 'INVENTORY-SEED-READINESS-LEGACY-01',
+    priceVnd: 950_000n,
+    attributes: { material: 'Gỗ' },
+    isActive: true,
+  });
+
+  const readiness = await initializeInventoryReadinessForDemoSeed();
+  assert.equal(readiness.indexesReady, true);
+  assert.equal(readiness.transactionsSupported, true);
+  assert.equal(await InventoryBalance.countDocuments({ variantId }), 0,
+    'Seed readiness must not create or alter balances for non-demo legacy variants.');
   assert.equal(await InventoryMovement.countDocuments({ variantId }), 0);
 });
 

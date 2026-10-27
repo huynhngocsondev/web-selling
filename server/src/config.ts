@@ -21,6 +21,26 @@ export interface AppConfig {
   sessionCookieName: string;
   sessionConfigurationReady: boolean;
   initialDatabaseState: InitialDatabaseState;
+  guestCartInactivityDays: number;
+}
+
+const DEFAULT_GUEST_CART_INACTIVITY_DAYS = 30;
+const MAX_DATE_MILLISECONDS = 8_640_000_000_000_000;
+const MILLISECONDS_PER_DAY = 86_400_000;
+
+export function readGuestCartInactivityDays(rawValue: string | undefined): number {
+  const value = rawValue?.trim();
+  if (!value) return DEFAULT_GUEST_CART_INACTIVITY_DAYS;
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error('GUEST_CART_INACTIVITY_DAYS must be a positive integer.');
+  }
+
+  const days = Number(value);
+  const milliseconds = days * MILLISECONDS_PER_DAY;
+  if (!Number.isSafeInteger(days) || !Number.isSafeInteger(milliseconds) || milliseconds > MAX_DATE_MILLISECONDS) {
+    throw new Error('GUEST_CART_INACTIVITY_DAYS exceeds the supported date range.');
+  }
+  return days;
 }
 
 function readPort(rawPort: string | undefined): number {
@@ -92,6 +112,7 @@ const clientOrigin = readClientOrigin(process.env.CLIENT_ORIGIN);
 const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
 const sessionCookieSecure = new URL(clientOrigin).protocol === 'https:';
+const guestCartInactivityDays = readGuestCartInactivityDays(process.env.GUEST_CART_INACTIVITY_DAYS);
 
 export const config: AppConfig = {
   port: readPort(process.env.PORT),
@@ -106,5 +127,6 @@ export const config: AppConfig = {
     sessionStoreEncryptionKey &&
     sessionSecret !== sessionStoreEncryptionKey,
   ),
+  guestCartInactivityDays,
   ...databaseConfig,
 };

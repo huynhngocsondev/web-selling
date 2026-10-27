@@ -1,10 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AuthApiError, getCatalogProduct, type CatalogProduct } from '../api';
+import { useAuth } from '../auth/AuthProvider';
+import FormMessage from '../components/FormMessage';
+import { Button } from '../components/ui/button';
+import QuantityStepper from '../components/QuantityStepper';
+import { useCart } from '../cart/CartProvider';
 import { BrokenImageFallback, CatalogError, CatalogImage, CatalogLoading } from './CatalogStates';
 
 function formatVnd(value: string | null): string {
   return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
+}
+
+interface CartStockErrorDetails {
+  currentAvailableQuantity: string | null;
+  quantityInCart: string;
+  requestedAdditionalQuantity: string;
+  maximumAdditionalQuantity: string | null;
+}
+
+function isCartStockErrorDetails(value: unknown): value is CartStockErrorDetails {
+  if (!value || typeof value !== 'object') return false;
+  const details = value as Record<string, unknown>;
+  return (details.currentAvailableQuantity === null || typeof details.currentAvailableQuantity === 'string') &&
+    typeof details.quantityInCart === 'string' && typeof details.requestedAdditionalQuantity === 'string' &&
+    (details.maximumAdditionalQuantity === null || typeof details.maximumAdditionalQuantity === 'string');
 }
 
 export default function ProductDetailPage() {
@@ -15,6 +35,11 @@ export default function ProductDetailPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [quantity, setQuantity] = useState('1');
+  const [addPending, setAddPending] = useState(false);
+  const [quantityError, setQuantityError] = useState('');
+  const { status: authStatus, user } = useAuth();
+  const cart = useCart();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -36,6 +61,50 @@ export default function ProductDetailPage() {
 
   const selectedVariant = product?.variants.find((variant) => variant.id === selectedVariantId);
   const selectedImage = product?.images[imageIndex];
+  const addStockDetails = cart.addFailure?.variantId === selectedVariantId && isCartStockErrorDetails(cart.addFailure.details)
+    ? cart.addFailure.details
+    : null;
+  const addStockMessage = addStockDetails && cart.addFailure?.code === 'CART_STOCK_LIMIT'
+    ? `Hiện có thể bán ${addStockDetails.currentAvailableQuantity ?? '0'}. Trong giỏ đã có ${addStockDetails.quantityInCart}; hiện có thể thêm tối đa ${addStockDetails.maximumAdditionalQuantity ?? '0'}.`
+    : addStockDetails && cart.addFailure?.code === 'CART_STOCK_UNAVAILABLE'
+      ? `Tồn kho chưa được xác nhận. Trong giỏ hiện có ${addStockDetails.quantityInCart}; chưa thể xác định lượng có thể thêm.`
+    : null;
+  const canAddToCart = Boolean(
+    selectedVariant?.isActive && product?.businessStatus === 'ACTIVE' &&
+    (authStatus === 'signed-out' || (authStatus === 'signed-in' && user?.role === 'CUSTOMER')),
+  );
+
+  async function addToCart(trigger: HTMLButtonElement) {
+    if (!selectedVariant || !canAddToCart) return;
+    if (!/^[1-9]\d*$/.test(quantity)) {
+      setQuantityError('Nhập số lượng là số nguyên dương.');
+      return;
+    }
+    try {
+      if (BigInt(quantity) > 9_223_372_036_854_775_807n) {
+        setQuantityError('Số lượng vượt giới hạn được hỗ trợ.');
+        return;
+      }
+    } catch {
+      setQuantityError('Nhập số lượng là số nguyên dương.');
+      return;
+    }
+    setQuantityError('');
+    setAddPending(true);
+    try { await cart.addItem(selectedVariant.id, quantity, trigger); }
+    finally { setAddPending(false); }
+  }
+
+  function stepAddQuantity(direction: -1 | 1) {
+    if (!/^[1-9]\d*$/.test(quantity)) {
+      setQuantityError('Nhập số lượng là số nguyên dương.');
+      return;
+    }
+    const next = BigInt(quantity) + BigInt(direction);
+    if (next < 1n || next > 9_223_372_036_854_775_807n) return;
+    setQuantity(next.toString());
+    setQuantityError('');
+  }
 
   return (
       <div className="mx-auto max-w-screen-xl px-4 pb-12 pt-7 sm:px-6 lg:px-8 lg:pt-9">
@@ -94,6 +163,27 @@ export default function ProductDetailPage() {
                     })}
                   </div>
                 </fieldset>
+              )}
+              {canAddToCart && (
+                <div className="mt-6 grid gap-3 border-t border-line pt-5">
+                  <div className="grid max-w-64 gap-1.5">
+                    <label htmlFor="product-cart-quantity" className="text-sm font-medium text-ink">Số lượng muốn thêm</label>
+                    <QuantityStepper
+                      id="product-cart-quantity"
+                      value={quantity}
+                      invalid={Boolean(quantityError)}
+                      describedBy={quantityError ? 'product-cart-quantity-error' : undefined}
+                      onChange={(value) => { setQuantity(value); setQuantityError(''); }}
+                      onStep={stepAddQuantity}
+                    />
+                    {quantityError && <p id="product-cart-quantity-error" className="text-sm text-error-text">{quantityError}</p>}
+                  </div>
+                  <Button type="button" className="w-full sm:w-fit" disabled={addPending || cart.status !== 'ready' || !cart.cart} onClick={(event) => void addToCart(event.currentTarget)}>
+                    {addPending ? 'Đang thêm vào giỏ…' : cart.status === 'loading' ? 'Đang tải giỏ hàng…' : 'Thêm vào giỏ'}
+                  </Button>
+                  {cart.error && <FormMessage title="Chưa thêm được sản phẩm" message={addStockMessage ?? cart.error} action={<Button type="button" variant="outline" onClick={() => void cart.reload()}>Tải lại giỏ</Button>} />}
+                  {cart.success && <FormMessage title="Đã thêm sản phẩm" message={cart.success} variant="success" />}
+                </div>
               )}
               <div className="mt-8 border-t border-line-accent pt-6">
                 <h2 className="text-base font-semibold">Thông tin sản phẩm</h2>

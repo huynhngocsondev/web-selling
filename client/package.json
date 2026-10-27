@@ -7,7 +7,7 @@
     "dev": "vite --host localhost --strictPort",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
-    "test": "node --experimental-strip-types --test test/api-response.test.ts test/navigation-policy.test.ts",
+    "test": "node --experimental-strip-types --test test/api-response.test.ts test/navigation-policy.test.ts test/cart-state.test.ts",
     "preview": "vite preview --host localhost --strictPort"
   },
   "dependencies": {

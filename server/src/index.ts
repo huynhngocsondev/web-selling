@@ -5,6 +5,7 @@ import { initializeAuthIndexes } from './auth/readiness.js';
 import { closeSessionStore, initializeSession } from './auth/session.js';
 import { initializeCatalogReadiness } from './catalog/readiness.js';
 import { initializeInventoryReadiness } from './inventory/readiness.js';
+import { initializeCartReadiness } from './cart/readiness.js';
 
 const app = createApp(config.clientOrigin);
 let shuttingDown = false;
@@ -26,6 +27,15 @@ const server = app.listen(config.port, () => {
           console.warn('Inventory writes disabled: MongoDB topology does not support transactions.');
         } else {
           console.log('Inventory readiness ready; transaction-required writes enabled.');
+        }
+      });
+      void initializeCartReadiness().then((cart) => {
+        if (!cart.indexesReady) {
+          console.error('Cart unavailable: MongoDB cart indexes could not be initialized.');
+        } else if (!cart.transactionsSupported) {
+          console.warn('Cart merge disabled: MongoDB topology does not support transactions.');
+        } else {
+          console.log('Cart readiness ready; transactional merge enabled.');
         }
       });
     });

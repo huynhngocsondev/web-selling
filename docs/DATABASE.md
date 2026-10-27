@@ -196,15 +196,20 @@ Mỗi dòng phiếu, kể cả cùng variant, được xử lý riêng với `op
 
 ### 3.3 Giỏ, địa chỉ và phí
 
-**`carts`** — đề xuất một giỏ hoạt động cho mỗi tài khoản.
+**`carts`** — thiết kế đề xuất hỗ trợ cart CUSTOMER lưu theo tài khoản và cart guest trong ngữ cảnh trình duyệt; lựa chọn hiện tại cho feature 006 được chi tiết tại `specs/006-shopping-cart/data-model.md`.
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
-| `userId` | ObjectId (`users`) | Có / — | Chủ giỏ, duy nhất. |
-| `items` | Array<Object> | Có / `[]` | `{variantId:ObjectId, quantity:Long>0, addedAt:Date}`; mỗi variant tối đa một dòng theo logic ứng dụng. |
+| `ownerType`, `state` | Enum | Có | `GUEST`/`CUSTOMER`; guest `ACTIVE`/`MERGED`/`EXPIRED`, cart CUSTOMER `ACTIVE`. |
+| `userId` | ObjectId (`users`) | CUSTOMER cart: có; guest cart: không | Owner lấy từ principal đã xác thực, không từ payload. |
+| `guestTokenHash` | String | Guest cart: có; CUSTOMER cart: không | SHA-256 digest của opaque guest cookie; raw token không lưu. |
+| `items` | Array<Object> | Có / `[]` | VariantId, positive BSON int64 quantity, server-captured SKU/product/attribute/price-at-add snapshots; mỗi variant tối đa một dòng. Snapshot không phải giá chính thức hiện hành. |
+| `version` | Safe integer | Có / `0` | Tăng trên mutation để phát hiện stale concurrent edits. |
+| `expiresAt` | Date | Guest: có; CUSTOMER: không | Guest inactivity 30 ngày theo owner decision; `GUEST_CART_INACTIVITY_DAYS` default giữ 30. Chỉ state-changing mutation thành công mới gia hạn; app kiểm tra deadline tại `now >= expiresAt` và guest-only TTL cleanup. CUSTOMER cart không TTL. |
+| `mergedToUserId`, `mergedAt` | ObjectId / Date | Guest `MERGED` only | Dấu vết claim để retry không cộng lại; không lộ cho caller khác. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Lần tạo giỏ và cập nhật gần nhất. |
 
-Giỏ không chốt giá; checkout đọc lại giá/tồn. Guest cart và gộp giỏ chưa được chốt.
+Chủ dự án đã chốt guest cart, CUSTOMER cart bền vững theo tài khoản, gộp guest cart khi CUSTOMER đăng nhập và cấm STAFF/ADMIN dùng cart. Khi merge, các dòng cùng variant cộng số lượng và kết quả không được cộng lặp khi retry. Nếu số lượng vượt tồn khả dụng hoặc variant/sản phẩm/category không còn khả dụng, giữ nguyên dòng và số lượng, đánh dấu lý do; không tự bỏ hoặc giảm. **Quyết định 2026-10-23 cho add/increase:** backend từ chối nếu quantity cuối dòng vượt `onHand - reserved` hiện tại hoặc tồn chưa được xác nhận; trả lượng khả dụng, lượng hiện có trong giỏ, lượng xin thêm và tối đa còn thêm do backend tính. Đây là kiểm tra đọc, không reserve/decrement; nếu tồn giảm sau đó vẫn cho giảm hoặc xóa dòng cũ; merge vẫn giữ toàn bộ quantity. Khi edit/delete cạnh tranh merge, state/version predicate và transaction tạo thứ tự commit: mutation commit trước phải được merge đọc lại; nếu merge commit trước thì thao tác dùng version/token cũ conflict và không ghi đè/làm sống lại giỏ. CUSTOMER xóa variant trước merge nhưng guest cart còn variant đó thì guest line có thể được thêm lại. Cart không chốt giá; checkout tương lai đọc lại giá/tồn. `specs/006-shopping-cart/plan.md` đề xuất opaque token, indexes và transaction/consumed-state merge; owner-confirmed guest inactivity duration là 30 ngày và config default giữ 30. Guest token MERGED/EXPIRED/unknown không được rebinding; GET reset sang token độc lập, mutation từ chối. Guest checkout vẫn chưa được chốt (Q-05).
 
 **`userAddresses`**
 
@@ -365,7 +370,7 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 | `inventoryIssues` | unique `{issueCode: 1}`; unique partial `{orderId: 1}` với filter `{orderId: {$type: "objectId"}}`; `{issuedAt: -1}` | Chống hai phiếu xuất cho một order theo thiết kế xuất toàn phần; phiếu độc lập phải bỏ trường `orderId`. |
 | `inventoryMovements` | unique `{operationKey: 1}`; `{variantId: 1, createdAt: -1}`; `{referenceType: 1, referenceId: 1}` | Idempotency và truy vết. |
 | `inventoryReservations` | unique `{orderId: 1, orderItemId: 1}`; `{status: 1, expiresAt: 1}`; `{variantId: 1, status: 1}` | Một reservation/dòng và tìm giữ hết hạn. |
-| `carts` | unique `{userId: 1}` | Một giỏ hoạt động/người dùng. |
+| `carts` | unique partial `{userId: 1}` cho `ownerType=CUSTOMER,state=ACTIVE`; unique partial `{guestTokenHash: 1}` cho guest ACTIVE/MERGED; TTL `{expiresAt: 1}` với `expireAfterSeconds: 0` | Một cart CUSTOMER/owner, một guest cart/token; TTL chỉ cleanup document có deadline, không xóa CUSTOMER cart. |
 | `userAddresses` | `{userId: 1, isDefault: 1}`; partial unique `{userId: 1}` với filter `{isDefault: true}` | Liệt kê địa chỉ và tối đa một địa chỉ mặc định/người dùng; vẫn cần logic cập nhật nguyên tử. |
 | `shippingRates` | unique `{provinceCode: 1}` | Tra phí theo mã ổn định. |
 | `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử/hết hạn. |
@@ -520,7 +525,7 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
 | Mục | Trạng thái |
 |---|---|
 | Mã địa bàn, khu vực phục vụ, mức phí thực tế | **[CHƯA ĐỦ]** Q-01; không mặc định miễn phí. |
-| Guest checkout, giỏ chưa đăng nhập và gộp giỏ | **[CHƯA ĐỦ]** Q-05; thiết kế giỏ hiện tại phục vụ tài khoản, không tự kết luận guest bị cấm. |
+| Guest cart, CUSTOMER cart bền vững, merge khi đăng nhập và role được dùng cart | **[ĐÃ CHỐT]** theo `specs/006-shopping-cart/spec.md`; guest checkout / login bắt buộc khi checkout vẫn **[CHƯA ĐỦ]** Q-05. |
 | MoMo sandbox/production, callback, đổi phương thức và lần thử | **[CHƯA ĐỦ]** Q-03/Q-06; cần đối chiếu tài liệu nhà cung cấp khi tích hợp. |
 | Chuyển khoản thiếu/thừa/sai nội dung, trả lại sau lần thất bại | **[CHƯA ĐỦ]** Q-06; không tự xác nhận đủ tiền. |
 | Ai lập/xác nhận hoàn tiền; ai chỉnh bảng phí | **[CHƯA ĐỦ]** Q-04 và phân quyền; không mặc định mọi STAFF có quyền. |
