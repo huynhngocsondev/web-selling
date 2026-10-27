@@ -38,7 +38,7 @@ async function ensurePendingBalance(variantId: Types.ObjectId): Promise<void> {
   }
 }
 
-async function initialize(): Promise<InventoryReadiness> {
+async function initialize(ensurePendingBalances: boolean): Promise<InventoryReadiness> {
   if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
     state = { indexesReady: false, transactionsSupported: false };
     return state;
@@ -51,8 +51,10 @@ async function initialize(): Promise<InventoryReadiness> {
     await InventoryIssue.init();
     await InventoryAdjustment.init();
 
-    const variants = await Variant.find().select('_id').lean<VariantIdRecord[]>().exec();
-    for (const variant of variants) await ensurePendingBalance(variant._id);
+    if (ensurePendingBalances) {
+      const variants = await Variant.find().select('_id').lean<VariantIdRecord[]>().exec();
+      for (const variant of variants) await ensurePendingBalance(variant._id);
+    }
     state = { indexesReady: true, transactionsSupported: false };
   } catch {
     state = { indexesReady: false, transactionsSupported: false };
@@ -70,7 +72,18 @@ async function initialize(): Promise<InventoryReadiness> {
 
 export function initializeInventoryReadiness(): Promise<InventoryReadiness> {
   if (initialization) return initialization;
-  initialization = initialize().finally(() => { initialization = undefined; });
+  initialization = initialize(true).finally(() => { initialization = undefined; });
+  return initialization;
+}
+
+/**
+ * Readiness for the explicit demo-data CLI. Unlike app startup, it never
+ * backfills balances for pre-existing variants; the CLI creates demo variants
+ * through catalog-service, which creates their pending balances atomically.
+ */
+export function initializeInventoryReadinessForDemoSeed(): Promise<InventoryReadiness> {
+  if (initialization) return initialization;
+  initialization = initialize(false).finally(() => { initialization = undefined; });
   return initialization;
 }
 

@@ -236,3 +236,23 @@ npm run build
 ~~~
 
 Đây là hướng dẫn chạy nền tảng; không hàm ý tích hợp MoMo hoặc workflow đơn hàng/checkout/kho đã được triển khai. Catalog đã có transaction trong code và cần replica set dev ở mục trên; workflow kho/checkout tương lai cũng cần topology hỗ trợ transaction. D-01 đến D-04 không thay đổi.
+
+## Dữ liệu demo nội thất trên máy phát triển
+
+Chỉ dùng khi `server/.env` đã trỏ tới đúng MongoDB local `furniture_dev` trên `rs0 PRIMARY`. Script từ chối database/topology khác và chỉ thêm những record thuộc bundle demo; không reset/drop dữ liệu hiện hữu.
+
+Chạy dry-run trước:
+
+~~~powershell
+npm run demo:seed --workspace=server -- --dry-run
+~~~
+
+Sau khi xem đúng database, số liệu và dự kiến thêm, chạy seed:
+
+~~~powershell
+npm run demo:seed --workspace=server -- --apply
+~~~
+
+`--apply` tạo và xác minh snapshot backup nhất quán riêng cho `furniture_dev` bằng MongoDB transaction `readConcern=snapshot` trước mutation, sau đó dùng business services cho user/catalog/inventory/cart. Chạy lại dùng manifest để resume/no-op, không ghi sổ hoặc cộng tồn lần nữa; record demo đã sửa tay được bỏ qua và báo lại. `furniture_dev` không bị reset/drop, và lệnh không tự chạy khi app khởi động.
+
+Thông tin đăng nhập demo nằm trong file local bị Git ignore: `server/.demo-seed/credentials.local.json`. Mật khẩu không được in ra terminal hoặc lưu trong repo. Hai CUSTOMER và một STAFF demo được tạo inactive; ADMIN hiện hữu không bị đọc mật khẩu hoặc sửa. Guest cart không được seed giả, orders/payments/refunds không được tạo. Bộ demo có minh họa SVG nội thất tự tạo tại `client/public/demo-furniture/` (đây là minh họa demo, không phải ảnh chụp sản phẩm thật); UI vẫn dùng fallback nếu asset không tải. URL hiện trỏ tới Vite local `http://localhost:5173`, cần thay bằng host asset phù hợp trước khi triển khai nơi khác.

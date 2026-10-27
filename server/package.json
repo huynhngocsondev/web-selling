@@ -18,7 +18,8 @@
     "test:integration:inventory": "node --import tsx --import ./test/helpers/setup-env.ts --import ./test/helpers/setup-inventory-env.ts --test \"test/integration/inventory-*.test.ts\"",
     "bootstrap:admin": "tsx src/cli/bootstrap-admin.ts",
     "setup:auth": "tsx src/cli/setup-session-secrets.ts",
-    "test:integration:cart": "node --import tsx --import ./test/helpers/setup-env.ts --import ./test/helpers/setup-cart-env.ts --test \"test/integration/cart-*.test.ts\""
+    "test:integration:cart": "node --import tsx --import ./test/helpers/setup-env.ts --import ./test/helpers/setup-cart-env.ts --test \"test/integration/cart-*.test.ts\"",
+    "demo:seed": "tsx src/cli/demo-seed.ts"
   },
   "dependencies": {
     "argon2": "^0.45.1",
