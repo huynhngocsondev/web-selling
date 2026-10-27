@@ -9,6 +9,7 @@ import {
   type DatabaseReadinessResponse,
   type DemoResponse,
 } from './api-response.js';
+import { isCartDto, type CartDto } from './cart/cart-state.js';
 
 export type {
   ApiHealthResponse,
@@ -17,6 +18,7 @@ export type {
   DatabaseStatus,
   DemoResponse,
 } from './api-response.js';
+export type { CartDto, CartLineDto, CartOwner } from './cart/cart-state.js';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 let csrfTokenInMemory: string | null = null;
@@ -205,6 +207,7 @@ export class AuthApiError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly retryAfter?: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'AuthApiError';
@@ -221,14 +224,13 @@ function authUrl(path: string): string {
 async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
+    const headers = new Headers(init.headers);
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     response = await fetch(authUrl(path), {
       ...init,
       credentials: 'include',
-      headers: {
-        Accept: 'application/json',
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-        ...init.headers,
-      },
+      headers,
     });
   } catch {
     throw new AuthApiError('Chưa kết nối được. Kiểm tra kết nối rồi thử lại.', 0, 'NETWORK_ERROR');
@@ -244,7 +246,7 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
 
   if (!response.ok) {
     const payload = typeof body === 'object' && body !== null
-      ? (body as { error?: { code?: unknown; message?: unknown } }).error
+      ? (body as { error?: { code?: unknown; message?: unknown; details?: unknown } }).error
       : undefined;
     const code = typeof payload?.code === 'string' ? payload.code : undefined;
     if (
@@ -261,6 +263,7 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
       response.status,
       code,
       response.headers.get('retry-after') ?? undefined,
+      payload?.details,
     );
   }
 
@@ -289,6 +292,60 @@ async function ensureCsrfToken(): Promise<string> {
   }
   csrfTokenInMemory = body.csrfToken;
   return csrfTokenInMemory;
+}
+
+async function cartResponse(path: string, init: RequestInit = {}): Promise<CartDto> {
+  const method = init.method?.toUpperCase() ?? 'GET';
+  const headers = new Headers(init.headers);
+  if (method !== 'GET' && method !== 'HEAD') headers.set('X-CSRF-Token', await ensureCsrfToken());
+  const body = await authRequest<unknown>(path, { ...init, headers });
+  if (!isCartDto(body)) {
+    throw new AuthApiError('Backend trả về thông tin giỏ hàng không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body;
+}
+
+export function getCart(): Promise<CartDto> {
+  return cartResponse('/api/cart');
+}
+
+export function putCartItem(input: {
+  variantId: string;
+  expectedOwner: CartDto['owner'];
+  expectedCartId: string;
+  expectedVersion: number;
+  quantity: string;
+}): Promise<CartDto> {
+  const { variantId, ...payload } = input;
+  return cartResponse(`/api/cart/items/${encodeURIComponent(variantId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function putCartItems(input: {
+  expectedOwner: CartDto['owner'];
+  expectedCartId: string;
+  expectedVersion: number;
+  items: Array<{ variantId: string; quantity: string }>;
+}): Promise<CartDto> {
+  return cartResponse('/api/cart/items', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteCartItem(input: {
+  variantId: string;
+  expectedOwner: CartDto['owner'];
+  expectedCartId: string;
+  expectedVersion: number;
+}): Promise<CartDto> {
+  const { variantId, ...payload } = input;
+  return cartResponse(`/api/cart/items/${encodeURIComponent(variantId)}`, {
+    method: 'DELETE',
+    body: JSON.stringify(payload),
+  });
 }
 
 function isCatalogCategory(value: unknown): value is CatalogCategory {

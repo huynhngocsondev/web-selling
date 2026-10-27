@@ -3,6 +3,9 @@ import { Armchair, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthApiError, getCatalogCategories, type CatalogCategory } from '../api';
+import { CartProvider } from '../cart/CartProvider';
+import CartHeaderLink from '../cart/CartHeaderLink';
+import CartDrawer from '../cart/CartDrawer';
 import { Button } from '../components/ui/button';
 import {
   Dialog,
@@ -115,7 +118,7 @@ function MobileCategoryItems({
   ));
 }
 
-export default function StorefrontLayout() {
+function StorefrontLayoutContent() {
   const { status, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -170,7 +173,7 @@ export default function StorefrontLayout() {
       aria-label="Tài khoản"
       title="Tài khoản"
       aria-current={location.pathname === '/account' ? 'page' : undefined}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-sm px-2 text-sm text-secondary-text hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-w-0"
+      className="hidden min-h-11 min-w-11 items-center justify-center gap-2 rounded-sm px-2 text-sm text-secondary-text hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex sm:min-w-0"
     >
       <UserRound aria-hidden="true" className="size-5" />
       <span className="hidden sm:inline">Tài khoản</span>
@@ -203,6 +206,7 @@ export default function StorefrontLayout() {
           </form>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <CartHeaderLink />
             {accountLink}
           </div>
 
@@ -268,6 +272,15 @@ export default function StorefrontLayout() {
       <footer className="mt-16 border-t border-border bg-surface">
         <div className="mx-auto max-w-screen-xl px-4 py-6 text-sm text-secondary-text sm:px-6 lg:px-8">Thông tin sản phẩm và giá được cập nhật theo từng biến thể.</div>
       </footer>
+      <CartDrawer />
     </div>
+  );
+}
+
+export default function StorefrontLayout() {
+  return (
+    <CartProvider>
+      <StorefrontLayoutContent />
+    </CartProvider>
   );
 }

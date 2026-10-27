@@ -1,7 +1,8 @@
-export async function connectCatalogChrome(applicationUrl) {
+export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
   const devtoolsUrl = process.env.CHROME_DEVTOOLS_URL || 'http://localhost:9222';
   const targets = await fetch(`${devtoolsUrl}/json/list`).then((response) => response.json());
-  const page = targets.find((target) => target.type === 'page' && target.url.startsWith(applicationUrl));
+  const page = targets.find((target) => target.type === 'page' &&
+    (exactTargetUrl ? target.url === exactTargetUrl : target.url.startsWith(applicationUrl)));
   if (!page) throw new Error('Open the catalog application in the isolated Chrome remote-debugging browser first.');
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {

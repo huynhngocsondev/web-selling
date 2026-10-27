@@ -12,6 +12,15 @@ import {
 
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in' | 'error';
 
+const AUTH_CHANNEL_NAME = 'webselling-auth-state';
+
+function broadcastAuthChange(): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+  channel.postMessage({ type: 'AUTH_CHANGED' });
+  channel.close();
+}
+
 interface AuthContextValue {
   status: AuthStatus;
   user: AuthAccount | null;
@@ -29,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthAccount | null>(null);
   const [message, setMessage] = useState('');
   const hadAuthenticatedSession = useRef(false);
+  const suppressBroadcast = useRef(false);
 
   const refreshCurrentAccount = useCallback(async () => {
     try {
@@ -87,17 +97,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshCurrentAccount]);
 
-  useEffect(() => subscribeToAuthInvalidation((code) => {
-    const hadSession = hadAuthenticatedSession.current;
-    hadAuthenticatedSession.current = false;
-    setUser(null);
-    setStatus('signed-out');
-    setMessage(
-      hadSession || code === 'ACCOUNT_UNAVAILABLE'
-        ? 'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.'
-        : '',
-    );
-  }), []);
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthInvalidation((code) => {
+      const hadSession = hadAuthenticatedSession.current;
+      hadAuthenticatedSession.current = false;
+      setUser(null);
+      setStatus('signed-out');
+      setMessage(
+        hadSession || code === 'ACCOUNT_UNAVAILABLE'
+          ? 'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.'
+          : '',
+      );
+      if (!suppressBroadcast.current) broadcastAuthChange();
+      suppressBroadcast.current = false;
+    });
+
+    if (typeof BroadcastChannel === 'undefined') return unsubscribe;
+    const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== 'object' || event.data === null ||
+        (event.data as { type?: unknown }).type !== 'AUTH_CHANGED') return;
+      suppressBroadcast.current = true;
+      hadAuthenticatedSession.current = false;
+      clearAuthMemory();
+      setUser(null);
+      setStatus('loading');
+      setMessage('');
+      void refreshCurrentAccount().finally(() => { suppressBroadcast.current = false; });
+    };
+    return () => {
+      unsubscribe();
+      channel.close();
+    };
+  }, [refreshCurrentAccount]);
 
   const login = useCallback(async (input: { email: string; password: string }) => {
     const result = await loginAccount(input);
@@ -105,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hadAuthenticatedSession.current = true;
     setStatus('signed-in');
     setMessage('');
+    broadcastAuthChange();
   }, []);
 
   const register = useCallback(async (input: { email: string; displayName: string; password: string }) => {
@@ -118,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hadAuthenticatedSession.current = false;
       setStatus('signed-out');
       setMessage('Bạn đã đăng xuất.');
+      broadcastAuthChange();
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
         clearAuthMemory();

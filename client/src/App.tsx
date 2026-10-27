@@ -28,6 +28,8 @@ import InventoryReceiptEditorPage from './inventory/InventoryReceiptEditorPage';
 import InventoryIssueListPage from './inventory/InventoryIssueListPage';
 import InventoryIssueEditorPage from './inventory/InventoryIssueEditorPage';
 import InventoryAdjustmentPage from './inventory/InventoryAdjustmentPage';
+import RequireCartAccess from './cart/RequireCartAccess';
+import CartPage from './cart/CartPage';
 
 function NotFoundPage() {
   return (
@@ -49,6 +51,9 @@ export default function App() {
             <Route index element={<StorefrontHomePage />} />
             <Route path="products" element={<CustomerCatalogPage />} />
             <Route path="products/:slug" element={<ProductDetailPage />} />
+            <Route element={<RequireCartAccess />}>
+              <Route path="cart" element={<CartPage />} />
+            </Route>
             <Route element={<RequireAuth />}>
               <Route path="account" element={<AccountPage />} />
             </Route>

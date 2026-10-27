@@ -14,7 +14,7 @@ export function createApp(clientOrigin: string) {
       response.setHeader('Access-Control-Allow-Origin', clientOrigin);
       response.setHeader('Vary', 'Origin');
       response.setHeader('Access-Control-Allow-Credentials', 'true');
-      response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+      response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
     }
 
@@ -71,6 +71,20 @@ export function createApp(clientOrigin: string) {
             message: parserError
               ? 'Dữ liệu yêu cầu không hợp lệ.'
               : 'Dịch vụ tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+          },
+        });
+        return;
+      }
+
+      if (apiPath === '/api/cart' || apiPath.startsWith('/api/cart/')) {
+        const parserError = typeof error === 'object' && error !== null &&
+          'type' in error && error.type === 'entity.parse.failed';
+        response.status(parserError ? 400 : 503).json({
+          error: {
+            code: parserError ? 'CART_INVALID_INPUT' : 'CART_UNAVAILABLE',
+            message: parserError
+              ? 'Thông tin giỏ hàng không hợp lệ.'
+              : 'Giỏ hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.',
           },
         });
         return;

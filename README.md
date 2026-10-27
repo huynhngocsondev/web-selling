@@ -4,7 +4,7 @@ Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc ch
 
 Đã tích hợp các quyết định: hạn 5 phút cho cả MoMo và chuyển khoản; đơn hết hạn vẫn hủy nếu xác minh nhận tiền muộn và phải đối soát/hoàn thủ công; khách chỉ hủy khi chưa thanh toán; phí giao hàng theo tỉnh/thành.
 
-Nền tảng client/server được triển khai trong feature `001-bootstrap-platform`. Feature `002-auth-access` bổ sung đăng ký CUSTOMER, đăng nhập, session 8 giờ, logout, bootstrap ADMIN một lần, cấp STAFF và quản lý trạng thái CUSTOMER/STAFF. Các module sản phẩm/đơn hàng/kho/thanh toán thực tế chưa được triển khai.
+Nền tảng client/server được triển khai trong feature `001-bootstrap-platform`. Features `002-auth-access` đến `006-shopping-cart` hiện có xác thực/phân quyền, catalog và biến thể, layout theo vai trò, kho theo SKU và guest/CUSTOMER carts. Checkout, orders, payment/refund và shipping workflow chưa được triển khai; xem `docs/STATUS.md` để biết giới hạn hiện tại.
 
 Quyết định D-01 đến D-04 vẫn giữ nguyên; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
 
