@@ -1,13 +1,13 @@
 # Website blueprint — cửa hàng nội thất
 
-**Cập nhật:** 2026-10-23
+**Cập nhật:** 2026-10-28
 **Mục đích:** Bản đồ mục tiêu cho cấu trúc màn hình, layout, điều hướng và các hành trình xuyên suốt. Đây là tài liệu định hướng tổng thể; không tự biến đề xuất hoặc dữ liệu còn thiếu thành yêu cầu nghiệp vụ.
 
 ## 1. Cách đọc và nguồn quyết định
 
 Nhãn trạng thái:
 
-- **ĐÃ CHỐT**: có trong `docs/PROJECT.md`, `docs/REQUIREMENTS.md` hoặc chỉ dẫn trực tiếp của chủ dự án, gồm D-01–D-04.
+- **ĐÃ CHỐT**: có trong `docs/PROJECT.md`, `docs/REQUIREMENTS.md` hoặc chỉ dẫn trực tiếp của chủ dự án, gồm D-01–D-06.
 - **ĐỀ XUẤT**: cấu trúc màn hình, URL hoặc trình bày được đề xuất để tổ chức website; chưa phải nghiệp vụ mới được duyệt.
 - **CHƯA ĐỦ**: cần dữ liệu hoặc quyết định trước khi màn hình có thể xử lý luồng thật.
 - **ĐÃ CÓ / CẦN CHỈNH / CHƯA TRIỂN KHAI**: trạng thái code quan sát được tại ngày cập nhật, không suy ra từ checklist hoặc spec.
@@ -21,7 +21,8 @@ Nguồn nghiệp vụ chính là `docs/REQUIREMENTS.md`; `docs/WORKFLOWS.md` và
 | `specs/003-catalog-product-variants/spec.md` | Catalog, danh mục, sản phẩm, biến thể và SKU | Đã triển khai. Chỉ ADMIN ghi catalog; không có kho/giỏ/checkout/payment. |
 | `specs/004-role-based-layouts/spec.md` | Storefront/Auth/Admin layouts, role destinations, điều hướng và protected routes | Đã triển khai (T001–T033). STAFF landing `/account`, safe internal return, `/admin/accounts` và dashboard không có metric trong feature 004 là các quyết định đã chốt. |
 | `specs/005-inventory-management/spec.md` | Tồn theo SKU, phiếu nhập/xuất, điều chỉnh và lịch sử | Đã triển khai: Admin/Staff inventory routes, vouchers, adjustments/reversals và movement history; checkout/order holds vẫn ngoài phạm vi. |
-| `specs/006-shopping-cart/spec.md` | Guest/CUSTOMER cart, CUSTOMER persistence, one-time merge, giá/trạng thái hiện hành, stock gate khi add/increase, drawer và trang cart | Cart API/lifecycle/merge, stock gate, drawer và cart summary đã triển khai/kiểm chứng. Owner chấp nhận ngoại lệ bằng chứng lịch sử T044/T049 ngày 2026-10-27; giới hạn vẫn được công khai, không tuyên bố full test-first. Guest checkout tiếp tục mở theo Q-05. |
+| `specs/006-shopping-cart/spec.md` | Guest/CUSTOMER cart, CUSTOMER persistence, one-time merge, giá/trạng thái hiện hành, stock gate khi add/increase, drawer và trang cart | Cart API/lifecycle/merge, stock gate, drawer và cart summary đã triển khai/kiểm chứng. Owner chấp nhận ngoại lệ bằng chứng lịch sử T044/T049 ngày 2026-10-27; giới hạn vẫn được công khai, không tuyên bố full test-first. Checkout yêu cầu CUSTOMER đăng nhập và đặt toàn bộ cart theo owner decision 2026-10-27. |
+| `specs/007-checkout-orders/spec.md` | Checkout quote/review, internal order/reservation, CUSTOMER order reads/cancel/expiry, Admin order fulfillment/shipping config | **Implemented within feature 007 scope (59/59 tasks checked)**. Decision 19 parser/importer is tested; the 34-locality official catalogue was imported into dev `furniture_dev` on 2026-11-02. No shipping rates/service states were added, and production remains without locality/rate data. T048/T049 baseline limitations and owner exception are documented in STATUS; no test-first history is claimed for them. No public order-create/PAID endpoint; payment handoff is deferred. |
 
 Feature 004 triển khai ba layout và tổ chức URL cửa hàng/auth/Admin; blueprint này mô tả bản đồ tổng thể, còn phạm vi và bằng chứng chi tiết nằm trong spec/plan/tasks, `docs/STATUS.md` và `specs/004-role-based-layouts/quickstart.md`.
 
@@ -35,7 +36,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront.
 - Main content dùng ảnh nội thất đã được duyệt, danh mục và sản phẩm thật. Footer là thông tin chung, không chứa chỉ số giả.
 - Mobile: điều hướng thu gọn thành menu có nhãn và dùng được bằng bàn phím; nội dung không tràn ngang ở 360 px.
-- Không hiển thị entry point khả dụng cho giỏ/checkout trước khi các chức năng đó được triển khai.
+- Guest/CUSTOMER cart entry đã hoạt động theo feature 006. Chỉ hiển thị checkout entry sau khi feature order/checkout triển khai đầy đủ khả năng đặt hàng và payment handoff đã chốt; không trình bày thao tác không hoạt động.
 
 ### AuthLayout — đăng nhập và đăng ký
 
@@ -72,7 +73,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** guest/CUSTOMER/STAFF duyệt catalog, tìm theo tên/mã/SKU, chọn danh mục cha–con và sắp xếp; ADMIN chuyển về `/admin`.
 - **Layout:** StorefrontLayout, nội dung image-led theo UI guidelines.
-- **Nội dung / hành động:** cây/selector danh mục, tìm kiếm, sort, trang 12 sản phẩm; link từng sản phẩm. Không có tồn kho, status filter khách, giỏ hoặc checkout.
+- **Nội dung / hành động:** cây/selector danh mục, form tìm kiếm ở header có nút “Tìm kiếm” và “Xóa bộ lọc” ở cuối, sort, trang 12 sản phẩm; link từng sản phẩm. Search text là draft tới submit; sort/page dùng applied q và không submit text draft. Category navigation là link điều hướng riêng. Không có số tồn hay status filter khách; cart entry dùng lối vào chung ở header theo feature 006, checkout chưa có.
 - **Đi vào / đi tiếp:** trang chủ, điều hướng danh mục, link trở lại từ chi tiết; mở `/products/:slug`.
 - **Data/API:** `GET /api/catalog/categories`, `GET /api/catalog/products` với query đã có.
 - **Loading / empty / error / quyền:** loading/empty/network error; discontinued không xuất hiện; catalog public.
@@ -125,28 +126,28 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Nội dung / hành động:** trang `/cart` có danh sách bên trái, tóm tắt backend bên phải desktop và xếp danh sách trước tóm tắt trên mobile; item warnings trải toàn hàng. Số lượng +/-/nhập chỉ tạo draft; một nút “Cập nhật giỏ hàng” gửi atomic batch, không gọi API khi Enter/blur. Khi draft tồn tại, cảnh báo unsaved và summary vẫn là lượng server đã lưu; shared navigation guard bảo vệ link/Back/Forward. Xóa dòng riêng không bỏ draft dòng khác. Header mở drawer không đổi URL; chỉ “Xem giỏ hàng” điều hướng `/cart`. Add/increase vượt `onHand-reserved` bị từ chối; giảm/xóa overstock được, merge tiếp tục giữ nguyên dòng/lượng. Drawer có loading/empty/error/items; không chốt giá hoặc giữ tồn, không có checkout CTA.
 - **Đi vào / đi tiếp:** header cart button mở drawer từ Storefront; product detail add mở drawer chỉ sau API thành công; “Xem giỏ hàng” tới `/cart`, direct/reload hoạt động; tiếp tục mua sắm về `/products`. `/checkout` chưa được nối.
 - **Data/API:** R-04 xác nhận dòng giỏ gắn variant/SKU; server guest token và durable CUSTOMER cart, role/owner guards, current cart DTO, giá/trạng thái đọc từ server data, transactional guest→CUSTOMER merge và idempotency/race handling đã được triển khai. Owner decisions 2026-10-23 add/increase stock gate và 2026-10-23 manual atomic batch update đều chỉ đọc inventory; batch thay đổi nhiều dòng trong một cart compare-and-set/version increment.
-- **Loading / empty / error / quyền:** guest/CUSTOMER được vào; STAFF/ADMIN bị chặn UI và backend. Guest inactivity default 30 ngày đã được owner chốt; GET với token cũ sau expiry reset sang cart rỗng/token mới, stale mutation bị từ chối. Guest checkout tiếp tục **CHƯA ĐỦ (Q-05)**. Cart state không lưu vào Web Storage.
-- **Trạng thái:** **ĐÃ TRIỂN KHAI** cho API/lifecycle/merge/current price, stock gate add/increase, shared drawer, QuantityStepper và two-column cart summary; guarded API/browser flows và screenshots được ghi trong quickstart. T044 missing baseline và T049 partial baseline là các giới hạn bằng chứng lịch sử đã được owner chấp nhận ngoại lệ ngày 2026-10-27; không tuyên bố full test-first và không miễn trừ functional/current-test requirements. Q-05 tiếp tục mở.
+- **Loading / empty / error / quyền:** guest/CUSTOMER được dùng cart; STAFF/ADMIN bị chặn UI và backend. Guest inactivity default 30 ngày đã được owner chốt; GET với token cũ sau expiry reset sang cart rỗng/token mới, stale mutation bị từ chối. Owner decision 2026-10-27: checkout 007 yêu cầu CUSTOMER đăng nhập và đặt toàn bộ cart. Cart state không lưu vào Web Storage.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI** cho API/lifecycle/merge/current price, stock gate add/increase, shared drawer, QuantityStepper và two-column cart summary; guarded API/browser flows và screenshots được ghi trong quickstart. T044 missing baseline và T049 partial baseline là các giới hạn bằng chứng lịch sử đã được owner chấp nhận ngoại lệ ngày 2026-10-27; không tuyên bố full test-first và không miễn trừ functional/current-test requirements.
 
 #### 3.8 Checkout và xác nhận thông tin — `/checkout`
 
-- **Mục đích / vai trò:** CUSTOMER xem người nhận, địa chỉ, tỉnh/thành, phí và tổng backend trước khi xác nhận.
+- **Mục đích / vai trò:** CUSTOMER xem người nhận, địa chỉ, tỉnh/thành từ locality catalogue, phí và tổng backend trước khi xác nhận.
 - **Layout:** StorefrontLayout, form theo từng phần và tóm tắt đơn.
-- **Nội dung / hành động:** thông tin nhận hàng, địa chỉ, phương thức thanh toán MoMo/chuyển khoản; xác nhận tổng mới nếu giá/phí đổi.
-- **Đi vào / đi tiếp:** chỉ từ cart hợp lệ; sau tạo đơn sang chi tiết đơn/thanh toán.
-- **Data/API:** R-05 đã chốt backend lấy giá/fee và tính total; địa chỉ/shippingRates trong DATABASE là thiết kế đề xuất; checkout/order API chưa có.
-- **Loading / empty / error / quyền:** cart rỗng, biến thể inactive, thiếu hàng hoặc thiếu phí phải báo rõ và không tạo kết quả một phần. Phí theo tỉnh/thành là **ĐÃ CHỐT (D-04)** nhưng bảng/khu vực/mức tiền **CHƯA ĐỦ (Q-01)**. Guest checkout / yêu cầu đăng nhập khi checkout theo Q-05 còn mở; guest cart đã chốt trong feature 006.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**; màn hình chưa thể thu tổng tiền thật khi chưa có phí được cấu hình.
+- **Nội dung / hành động:** thông tin nhận hàng/địa chỉ và backend quote gồm tiền hàng, phí nền locality, phụ phí nhóm theo SKU/quantity và tổng; yêu cầu xác nhận lại nếu giá, bất kỳ thành phần fee, group assignment hoặc trạng thái phục vụ đổi. Dòng SKU thiếu group/inactive hoặc locality unavailable chặn toàn cart. MoMo/bank-transfer handoff thuộc payment feature kế tiếp; không render payment selector hoặc success giả trong 007.
+- **Đi vào / đi tiếp:** CUSTOMER có thể mở `/checkout` trực tiếp hoặc qua safe return; `/cart` chưa có CTA checkout vì chưa có payment handoff. Trang quote không tạo order và không chuyển sang payment.
+- **Data/API:** `GET /api/checkout/localities`, `POST /api/checkout/quote`; CUSTOMER-only, backend lấy giá/tồn/phí. Decision 19 source đã xác minh nhưng chưa có catalogue được import/activate nên endpoint vẫn trả unavailable. Internal order service không được gọi bởi public route.
+- **Loading / empty / error / quyền:** cart rỗng, biến thể inactive, thiếu hàng, thiếu/unserved base rate hoặc thiếu/inactive SKU group phải báo rõ và không tạo kết quả một phần. D-04 chốt phí theo tỉnh/thành; D-05 chốt phí nền một lần cộng phụ phí nhóm theo từng unit/dòng, dùng chung giữa locality. Actual locality/rate/group data được cấu hình sau; source/version mã locality cần xác minh. Owner chốt CUSTOMER login, full cart; payment integration ở feature kế tiếp.
+- **Trạng thái:** **ĐÃ CÓ QUOTE/REVIEW UI VÀ API**; page/route `/checkout` có địa chỉ, quote breakdown, no-active-catalogue state, dirty-navigation guard, không có order/payment action. Locality selection unavailable tới khi T048/T049 import/activate catalogue đã xác minh; live order creation vẫn tắt.
 
 #### 3.9 Chi tiết đơn và trạng thái thanh toán — `/orders/:orderId`
 
-- **Mục đích / vai trò:** CUSTOMER xem đơn của chính họ; STAFF/ADMIN xem theo quyền vận hành được xác định ở feature tương ứng.
+- **Mục đích / vai trò:** CUSTOMER xem đơn của chính họ; ADMIN quản lý order theo 007; STAFF không có order access trong 007.
 - **Layout:** StorefrontLayout cho khách; trạng thái đơn, payment và refund trình bày tách biệt.
 - **Nội dung / hành động:** snapshot sản phẩm/giá/phí, hạn thanh toán, trạng thái và các bước kế tiếp; hủy chỉ trước khi đã thanh toán (D-03).
 - **Đi vào / đi tiếp:** từ checkout, lịch sử đơn hoặc thông báo thanh toán; tiếp tục thanh toán trong hạn hoặc quay về lịch sử/cửa hàng.
-- **Data/API:** R-06/R-07/R-10; `orders`, `payments`, `paymentEvents` là thiết kế DATABASE; API chưa có.
-- **Loading / empty / error / quyền:** 404 khi không thuộc quyền; expired/cancelled không hiện như có thể khôi phục; không gộp đã nhận tiền với đã hoàn.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**.
+- **Data/API:** `GET /api/orders/:orderId`; snapshot order đọc riêng khỏi payment/refund. Chưa có public purchase/payment flow.
+- **Loading / empty / error / quyền:** CUSTOMER chỉ xem đơn mình; ADMIN có order access trong 007; STAFF không có order access. Expired/cancelled không hiện như có thể khôi phục; không gộp đã nhận tiền với đã hoàn.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/orders/:orderId`; đọc snapshot/hủy đơn đủ điều kiện có API. Payment/refund được trình bày là chưa có; production order list có thể rỗng tới khi payment handoff được triển khai.
 
 #### 3.10 Lịch sử đơn hàng — `/orders`
 
@@ -154,9 +155,9 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Layout:** StorefrontLayout; danh sách đọc được trên mobile.
 - **Nội dung / hành động:** mã, ngày, tổng snapshot, trạng thái đơn và payment riêng; mở chi tiết.
 - **Đi vào / đi tiếp:** tài khoản cá nhân; từ dòng đơn sang `/orders/:orderId`.
-- **Data/API:** R-10; order history API/model hiện chưa triển khai.
+- **Data/API:** `GET /api/orders` với owner scoping và pagination.
 - **Loading / empty / error / quyền:** yêu cầu login; empty state; khách không xem đơn người khác.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/orders`; list/empty/error/retry và owner authorization có API. Không có public order-create.
 
 ### Khu quản trị
 
@@ -184,10 +185,10 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** ADMIN tìm/lọc sản phẩm và mở editor.
 - **Layout:** AdminLayout; bảng desktop, block có nhãn trên mobile.
-- **Nội dung / hành động:** tìm name/productCode/SKU, lọc category/business status/variant status, phân trang; link tạo/sửa.
+- **Nội dung / hành động:** một form gồm name/productCode/SKU, category, business status và variant status; “Tìm kiếm”/“Xóa bộ lọc” ở cuối form. Chỉ submit mới áp dụng đồng thời toàn bộ draft; phân trang dùng applied state; link tạo/sửa.
 - **Đi vào / đi tiếp:** dashboard, danh mục hoặc sản phẩm; sang editor.
 - **Data/API:** `GET /api/admin/catalog/products` hiện có.
-- **Loading / empty / error / quyền:** chỉ ADMIN; backend 401/403 vẫn authoritative; empty/filter error rõ.
+- **Loading / empty / error / quyền:** chỉ ADMIN; backend 401/403 vẫn authoritative; empty/filter error rõ. Draft không cập nhật URL/list/request; submit áp dụng cả text/category/status trong một request; clear reset toàn form.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI** trong AdminLayout; list/filter/query API hiện có được giữ nguyên.
 
 #### 3.14 Tạo/sửa sản phẩm, biến thể và ảnh — `/admin/catalog/products/new`, `/admin/catalog/products/:id`
@@ -204,17 +205,17 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** ADMIN cấp STAFF và bật/tắt CUSTOMER/STAFF theo feature 002.
 - **Layout:** AdminLayout; tạo STAFF và danh sách có filter ở cùng vùng nội dung hoặc tabs.
-- **Nội dung / hành động:** form cấp STAFF với mật khẩu ban đầu được chuyển ngoài ứng dụng; danh sách không gồm ADMIN; đổi active có xác nhận.
+- **Nội dung / hành động:** form cấp STAFF với mật khẩu ban đầu được chuyển ngoài ứng dụng; danh sách không gồm ADMIN; một form tìm kiếm gồm tên/email, role và active status áp dụng toàn bộ khi submit; đổi active có xác nhận.
 - **Đi vào / đi tiếp:** dashboard sidebar; xong quay về dashboard hoặc list.
 - **Data/API:** `POST /api/auth/admin/staff`, `GET /api/auth/admin/accounts`, `PATCH /api/auth/admin/accounts/:userId/status` hiện có.
-- **Loading / empty / error / quyền:** ADMIN only ở backend; email trùng, network, 403 và status conflicts báo rõ; không tiết lộ mật khẩu.
+- **Loading / empty / error / quyền:** ADMIN only ở backend; email trùng, network, 403 và status conflicts báo rõ; không tiết lộ mật khẩu. Role/status/text là một applied query duy nhất; chỉnh draft không gửi request và pagination không áp dụng draft.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI** tại `/admin/accounts`; STAFF create, CUSTOMER/STAFF list/filter/status dùng auth API hiện có.
 
 #### 3.16 Tổng quan kho — `/admin/inventory`, `/staff/inventory`
 
 - **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN có toàn quyền kho tại `/admin/inventory`; STAFF role-level xem và thao tác phiếu thường tại khu vực STAFF riêng `/staff/inventory`, tuyệt đối không được cấp `/admin`. Phân công ai làm ca/tác vụ kho diễn ra ngoài ứng dụng; không thêm grant quyền theo từng tài khoản trong feature. STAFF chỉ hủy nháp do mình tạo; ADMIN hủy mọi nháp.
 - **Layout:** ADMIN dùng AdminLayout. STAFF dùng StaffInventoryLayout riêng cho `/staff/inventory/**`, không dùng AdminLayout; STAFF-only link từ `/account`, link quay lại account.
-- **Nội dung / hành động:** tìm SKU, xem tồn thực tế/lượng giữ/lượng có thể bán và lịch sử; `OPENING_PENDING` được ghi rõ chưa kiểm kê thay vì trình bày tồn 0 như hàng thật.
+- **Nội dung / hành động:** form tìm SKU và lọc tồn đầu kỳ/biến thể; mọi điều kiện chỉ áp dụng khi submit toàn form. Sau đó xem tồn thực tế/lượng giữ/lượng có thể bán và lịch sử; `OPENING_PENDING` được ghi rõ chưa kiểm kê thay vì trình bày tồn 0 như hàng thật.
 - **Đi vào / đi tiếp:** Admin sidebar/dashboard tới `/admin/inventory`; STAFF dùng link từ account hoặc URL `/staff/inventory`; từ tổng quan sang tồn đầu kỳ/điều chỉnh (ADMIN), phiếu nhập/xuất và lịch sử theo quyền.
 - **Data/API:** inventory balances, movements và role-protected APIs đã triển khai; public catalog không trả tồn.
 - **Loading / empty / error / quyền:** backend authorize role và mọi mutation; loading/empty/error/retry/conflict có trạng thái riêng, không giả tồn.
@@ -223,7 +224,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 #### 3.17 Phiếu nhập — khu vực kho ADMIN/STAFF
 
 - **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN và STAFF có thể lập/ghi sổ phiếu nhập thường theo quyền role-level đã chốt; ADMIN là người duy nhất xác nhận tồn đầu kỳ và điều chỉnh sau ghi sổ.
-- **Layout:** bảng phiếu và form nhiều dòng trong `/admin/inventory/receipts` cho ADMIN; `/staff/inventory/receipts` nằm trong StaffInventoryLayout theo plan.
+- **Layout:** bảng phiếu và form nhiều dòng trong `/admin/inventory/receipts` cho ADMIN; `/staff/inventory/receipts` nằm trong StaffInventoryLayout theo plan. Filter list dùng một form chung với nút submit/clear sau các field.
 - **Nội dung / hành động:** mã/ngày/người tạo/SKU/số lượng/ghi chú; hiển thị kết quả từng dòng.
 - **Đi vào / đi tiếp:** dashboard kho; sau ghi nhận xem phiếu/lịch sử.
 - **Data/API:** R-03; API và phiếu nhập đã triển khai dưới `/api/admin/inventory/**` và `/api/staff/inventory/**`.
@@ -233,7 +234,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 #### 3.18 Phiếu xuất — khu vực kho ADMIN/STAFF
 
 - **Mục đích / vai trò — ĐÃ CHỐT trong feature 005:** ADMIN và STAFF có thể lập/ghi sổ phiếu xuất thường theo quyền role-level; phiếu độc lập chỉ dùng lượng có thể xuất, không lấy hàng giữ.
-- **Layout:** bảng phiếu và form trong `/admin/inventory/issues` cho ADMIN; `/staff/inventory/issues` nằm trong StaffInventoryLayout theo plan.
+- **Layout:** bảng phiếu và form trong `/admin/inventory/issues` cho ADMIN; `/staff/inventory/issues` nằm trong StaffInventoryLayout theo plan. Filter list dùng một form chung với nút submit/clear sau các field.
 - **Nội dung / hành động:** mã/ngày/SKU/số lượng/ghi chú; liên kết đơn chỉ khi feature đơn hàng cung cấp dữ liệu và quyền tương ứng.
 - **Đi vào / đi tiếp:** khu vực kho; xem lịch sử theo SKU sau ghi sổ.
 - **Data/API:** R-03; issue API, voucher, balances and movement history đã triển khai. Feature 005 không tạo checkout holds, order picker hay xử lý hết hạn; order-linked issue thuộc feature đơn hàng.
@@ -246,18 +247,18 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Layout:** AdminLayout cho opening/adjustments/admin movements; StaffInventoryLayout cho Staff movement history.
 - **Nội dung / hành động:** tồn đầu kỳ lấy từ số đếm thực tế, kể cả 0; adjustment yêu cầu lý do; reversal liên kết phiếu/dòng nguồn, kiểm tra số dư hiện tại và yêu cầu xác nhận hàng vật lý khi đảo issue. Posted history không bị sửa/xóa.
 - **Data/API:** guarded opening/adjustment routes và immutable inventory movements; quantities được backend tính và serialize bằng số nguyên dạng chuỗi.
-- **Loading / empty / error / quyền:** chỉ ADMIN tạo/post tồn đầu kỳ và điều chỉnh/đảo; STAFF chỉ đọc movement. Conflict không được trình bày thành success.
+- **Loading / empty / error / quyền:** chỉ ADMIN tạo/post tồn đầu kỳ và điều chỉnh/đảo; STAFF chỉ đọc movement. Search, status/type và date trong từng list là draft; submit toàn form mới lọc. Conflict không được trình bày thành success.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI**; browser/API checks gồm opening-once, issue/receipt reversals, held-stock conflict và physical confirmation.
 
 #### 3.20 Đơn hàng quản trị — `/admin/orders`, `/admin/orders/:orderId`
 
-- **Mục đích / vai trò:** ADMIN quản lý; STAFF xử lý đơn trong phạm vi quyền được giao (R-01/R-10).
-- **Layout:** AdminLayout; filter/list và detail timeline.
-- **Nội dung / hành động:** đơn, snapshot giá/địa chỉ, trạng thái; liên kết phiếu xuất và thanh toán khi các luồng đó tồn tại.
+- **Mục đích / vai trò:** ADMIN quản lý order theo quyết định feature 007; STAFF không có order access trong feature này; CUSTOMER chỉ xem đơn của mình.
+- **Layout:** AdminLayout; filter/list và detail timeline. Search code, status, date là một form draft; action buttons nằm sau tất cả field.
+- **Nội dung / hành động:** đơn, snapshot giá/địa chỉ, trạng thái; ADMIN xác nhận SHIPPING tạo/ghi sổ phiếu xuất liên kết toàn đơn và tiêu thụ reservation nguyên tử theo D-06. Trạng thái payment tách riêng; payment integration thuộc feature sau.
 - **Đi vào / đi tiếp:** dashboard hoặc inventory/payment; chuyển state theo workflow được chốt.
-- **Data/API:** R-10 chốt các trạng thái; `orders` là thiết kế data, endpoint chưa có.
-- **Loading / empty / error / quyền:** khách chỉ xem đơn của mình; role thao tác trạng thái phải backend authorize. Người xác nhận hoàn tất, giao thất bại/hủy ngoại lệ còn **CHƯA ĐỦ (Q-07)**.
-- **Trạng thái:** **CHƯA TRIỂN KHAI**.
+- **Data/API:** `GET /api/admin/orders`, `GET /api/admin/orders/:orderId`, `PATCH /api/admin/orders/:orderId/status`; `PROCESSING→SHIPPING` gọi transaction D-06.
+- **Loading / empty / error / quyền:** CUSTOMER chỉ xem đơn mình; ADMIN xử lý order; STAFF bị từ chối trong feature 007. ADMIN xác nhận SHIPPING/COMPLETED; lỗi phiếu xuất làm nguyên tử transition rollback; delivery failure sau SHIPPING giữ order ở SHIPPING, không tự đảo tồn.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/admin/orders` và `/admin/orders/:orderId`; status/fulfillment controls chỉ ADMIN. Test fixture là `_test`, production order-create/payment handoff chưa có.
 
 #### 3.21 Xác minh và đối soát thanh toán — `/admin/payments`
 
@@ -279,24 +280,24 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** không ghi REFUNDED khi chưa có xác nhận thực; quyền lập/xử lý/xác nhận hoàn chưa chốt (Q-04), không mặc định mọi STAFF.
 - **Trạng thái:** **CHƯA TRIỂN KHAI**.
 
-#### 3.23 Cấu hình phí giao hàng — `/admin/shipping-rates`
+#### 3.23 Cấu hình phí giao hàng — `/admin/shipping`
 
-- **Mục đích / vai trò:** cấu hình phí phục vụ theo tỉnh/thành để backend tính checkout (D-04).
-- **Layout:** AdminLayout; danh sách và form chỉnh tỉnh/thành/phí/phục vụ.
-- **Nội dung / hành động:** tra theo mã ổn định; thiếu phí không mặc định 0; thay đổi không sửa đơn đã tạo.
-- **Đi vào / đi tiếp:** dashboard settings; lưu phí được dùng tại checkout.
-- **Data/API:** `shippingRates` là đề xuất schema; endpoint chưa có. D-04 chỉ xác nhận nguyên tắc theo tỉnh/thành.
-- **Loading / empty / error / quyền:** actual rates/khu vực phục vụ **CHƯA ĐỦ (Q-01)**; quyền STAFF/ADMIN sửa config cần xác nhận (Q-04).
-- **Trạng thái:** **CHƯA TRIỂN KHAI**.
+- **Mục đích / vai trò — owner decision 2026-10-27:** ADMIN quản lý locality base fee/service status và transport groups trong database; STAFF/CUSTOMER không sửa cấu hình.
+- **Layout:** AdminLayout; hai list/panel độc lập. Locality list căn thẳng hàng tỉnh/thành, base fee VND, trạng thái và thao tác; group list hiển thị code/tên, phụ phí mỗi đơn vị, trạng thái và thao tác. Add/edit dùng shared dialog; SKU group assignment nằm trong dialog biến thể/catalog.
+- **Nội dung / hành động:** locality lấy từ official versioned catalogue riêng; mỗi locality tối đa một base-fee configuration và có thể bật/tắt, không xóa cứng. Group code duy nhất; surcharge số nguyên VND không âm; group đang được tham chiếu không xóa cứng, có thể deactivate. SKU cũ không tự gán nhóm. Thiếu base rate/unserved locality hoặc SKU group thiếu/inactive chặn toàn bộ checkout; zero chỉ miễn phí khi được cấu hình rõ.
+- **Đi vào / đi tiếp:** Admin navigation tới `/admin/shipping`; rate hiện hành được checkout tra bằng stable locality ID, group/surcharge tra theo assignment SKU.
+- **Data/API:** ADMIN routes `/api/admin/shipping/groups`, `/localities`, `/rates`; locality/catalog version tách khỏi rate/group. Group CRUD, base-rate service khi có locality, fence/audit và SKU assignment đã có; localities trả unavailable khi catalogue vắng. Formula `baseFee(locality) + Σ(quantity × per-unit group surcharge)` có API/integration coverage trên `_test`.
+- **Loading / empty / error / quyền:** locality và group mỗi bên có form/filter state độc lập; mọi draft chỉ áp dụng khi submit form tương ứng, còn phân trang dùng applied. List, dialog, validation, dirty-close, loading/error/empty và responsive keyboard flow; chỉ ADMIN sửa ở backend. Missing/unserved/inactive config không trở thành 0. Actual rates/groups có thể cấu hình sau, không chặn hoàn tất spec.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN**: `/admin/shipping`, group/rate API, group CRUD, SKU assignment và locality UI đã có. Decision 19 catalogue 34 dòng đã được nạp vào dev `furniture_dev`; rate/service state chưa cấu hình nên chưa locality nào orderable ở dev. Production chưa có catalogue/rate data.
 
 ## 4. Ma trận quyền xuyên màn hình
 
 | Vai trò | Cửa hàng | Tài khoản | Admin routes | Ghi catalog | Ghi kho/đơn/payment |
 |---|---|---|---|---|---|
 | Guest | Đọc danh mục/sản phẩm theo chính sách catalog | `/login`/`/register` | Không | Không | Không |
-| CUSTOMER | Đọc cửa hàng; mua hàng chỉ sau khi workflow được triển khai | Chỉ tài khoản mình | Không | Không | Chỉ đơn/giỏ của mình theo feature tương lai |
+| CUSTOMER | Đọc cửa hàng; quote/review đã có nhưng chưa thể đặt hàng | Chỉ tài khoản/cart của mình; order API owner-only, dữ liệu production chờ payment handoff | Không | Không | Quote/review và order reads/cancel theo feature 007 |
 | STAFF | Đọc cửa hàng | Chỉ tài khoản mình, có link kho | Không có quyền `/admin`; kho qua `/staff/inventory` riêng | Không có quyền catalog theo feature 003 | Xem/lập/ghi sổ phiếu kho thường; chỉ hủy nháp mình tạo; không có quyền tồn đầu kỳ/điều chỉnh sau ghi sổ |
-| ADMIN | Không; mọi Storefront route chuyển về `/admin` | Identity/logout trong AdminLayout; `/account` chuyển `/admin` | Admin routes hiện có, gồm `/admin/inventory/**` | Catalog hiện chỉ ADMIN | Kho toàn quyền gồm tồn đầu kỳ/điều chỉnh/đảo; đơn/payment chưa triển khai |
+| ADMIN | Không; mọi Storefront route chuyển về `/admin` | Identity/logout trong AdminLayout; `/account` chuyển `/admin` | Admin routes hiện có, gồm `/admin/inventory/**`, `/admin/shipping`, `/admin/orders/**` | Catalog hiện chỉ ADMIN | Kho toàn quyền; shipping groups/SKU config và order fulfillment đã có một phần; payment chưa triển khai |
 
 Ẩn menu là điều hướng/UX; backend vẫn xác thực role, active state, quyền và quyền sở hữu dữ liệu. `/account` không phải trang quản trị.
 
@@ -310,14 +311,14 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 1. Guest duyệt `/` hoặc `/products`; vào `/login` khi chủ động chọn tài khoản/feature bảo vệ.
 2. Login CUSTOMER thành công mặc định về `/`; đăng ký thành công đưa đến `/login` theo feature 002, không tự cấp thêm role.
-3. `/account` chứa thông tin của chính mình và logout; lịch sử đơn chưa có route/API; cart guest/CUSTOMER đã triển khai trong feature 006.
-4. **Cart theo feature 006, đã triển khai:** guest/CUSTOMER add/edit/remove, persistence, one-time merge, current prices, check current availability on add/increase, shared drawer, `/cart` summary. STAFF/ADMIN không dùng; merge giữ nguyên over-stock lines; cart mutation không giữ/trừ tồn hoặc chốt giá. Guest checkout / yêu cầu đăng nhập khi checkout vẫn cần quyết định theo Q-05; checkout tương lai kiểm tra lại biến thể/giá/tồn và backend tính phí theo tỉnh/thành (Q-01).
+3. `/account` chứa thông tin của chính mình và logout; cart guest/CUSTOMER đã triển khai trong feature 006; `/checkout`, `/orders`, `/orders/:orderId` và các customer read/cancel APIs đã có nhưng chưa có public order-create/payment handoff.
+4. **Cart theo feature 006, đã triển khai:** guest/CUSTOMER add/edit/remove, persistence, one-time merge, current prices, check current availability on add/increase, shared drawer, `/cart` summary. STAFF/ADMIN không dùng; merge giữ nguyên over-stock lines; cart mutation không giữ/trừ tồn hoặc chốt giá. **Đã chốt cho 007:** checkout yêu cầu CUSTOMER đăng nhập và gửi toàn bộ cart; guest có thể dùng cart trước đó nhưng phải đăng nhập trước checkout. Backend quote lấy locality base fee một lần cộng từng SKU line quantity × surcharge nhóm đã gán; mọi giá/phí/group/status/tồn được xác minh lại và cần xác nhận lại nếu quote breakdown đổi.
 5. D-01: cả MoMo và chuyển khoản hết hạn 5 phút từ lúc tạo order. Hết hạn chưa xác nhận: hủy và giải phóng giữ theo R-07. Tiền xác minh sau hạn: D-02 giữ order CANCELLED, đối soát/hoàn thủ công, không khôi phục hoặc giữ hàng lại. D-03: CUSTOMER chỉ yêu cầu hủy trước khi thanh toán.
 6. Order, payment và refund progress trình bày riêng; không gộp CANCELLED thành “chưa nhận tiền” hoặc “đã hoàn”.
 
 ### ADMIN quản trị
 
-`/login` → ADMIN mặc định `/admin` → dashboard có lối tắt đến catalog/account/kho → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/accounts`, `/admin/inventory` → các chức năng kho đã triển khai; logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
+`/login` → ADMIN mặc định `/admin` → dashboard có lối tắt đến catalog/account/kho → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/accounts`, `/admin/inventory`, `/admin/shipping`, `/admin/orders` → catalog, kho, nhóm/SKU shipping và order fulfillment đã triển khai một phần; locality list fail-closed, production orders/payment handoff chưa sẵn sàng. Logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
 
 ### STAFF và truy cập sai quyền
 
@@ -365,8 +366,8 @@ Các bước dưới đây là **đề xuất thứ tự**, không mở rộng y
 1. **Hoàn tất — tách trải nghiệm và định tuyến:** feature `004-role-based-layouts` đã triển khai StorefrontLayout/AuthLayout/AdminLayout, role destinations, safe internal return, direct/reload/expiry/logout/forbidden và đã cập nhật UI guidelines; không đổi auth APIs/role permissions.
 2. **Hoàn tất — tổ chức catalog hiện hữu:** danh mục/sản phẩm/editor dùng AdminLayout; duyệt công khai dùng StorefrontLayout; customer→detail→Admin→store và desktop/mobile browser paths đã kiểm tra.
 3. **Hoàn tất — kho theo SKU:** feature `005-inventory-management` triển khai balance, phiếu nhập/xuất, tồn đầu kỳ, điều chỉnh/đảo và movement history với quyền Admin/Staff riêng; không tạo hoặc giải phóng checkout holds.
-4. **Cart R-04 — triển khai xong:** giỏ guest/CUSTOMER, merge, kiểm tra tồn chỉ khi thêm/tăng, không giữ tồn, drawer dùng chung và `/cart` responsive. STATUS công khai các giới hạn historical baseline T044/T049 cùng ngoại lệ có phạm vi owner chấp thuận; full test-first không được tuyên bố. **Checkout R-05/R-11:** Q-05 vẫn mở về guest checkout/đăng nhập bắt buộc; Q-01 cần chốt khu vực/mức phí trước khi dùng phí thật; backend tính giá/phí/tổng.
-5. **Orders R-10, payments R-06/R-07, late-money/refund R-08, cancel R-09:** tách spec riêng; MoMo thật chờ Q-03, quyền chuyển khoản/hoàn Q-04, thiếu/thừa/sai nội dung Q-06, completion/exception Q-07.
+4. **Cart R-04 — triển khai xong:** giỏ guest/CUSTOMER, merge, kiểm tra tồn chỉ khi thêm/tăng, không giữ tồn, drawer dùng chung và `/cart` responsive. STATUS công khai giới hạn T044/T049 và ngoại lệ lịch sử; full test-first không được tuyên bố. **Checkout/order 007 — hoàn tất trong phạm vi đã chốt (59/59):** quote/review, internal order/reservation, order views/cancel/expiry, Admin fulfillment, shipping group/SKU và Decision 19 importer. Catalogue 34 tỉnh/thành đã nạp vào dev; phí và trạng thái phục vụ chưa cấu hình; public order creation chờ payment handoff.
+5. **Payment R-06–R-08:** tách feature tiếp theo; MoMo environment Q-03, bank details/verification rights Q-04 và short/over/mismatched transfer Q-06 cần chốt. Không tạo order PENDING_PAYMENT cho khách nếu chưa có handoff thật.
 6. **Dashboard/reporting:** chỉ thêm metric sau khi Q-08 định nghĩa; đến lúc đó dashboard là hướng dẫn/lối tắt tới màn hình có thật.
 
-Checkout, order management, payment/refund và shipping-rate configuration vẫn **chưa triển khai** dù có mặt trong bản đồ mục tiêu hoặc tài liệu dữ liệu đề xuất. Cart và quản lý kho độc lập theo SKU đã triển khai; order-linked issue và checkout holds vẫn thuộc feature đơn hàng tương lai. D-01–D-04 giữ nguyên; Q-01, Q-03–Q-09 chỉ cần chốt trước feature tương ứng, không chặn layout/catalog/kho/cart hiện tại.
+Feature 007 **đã triển khai trong phạm vi đã chốt (59/59 tasks)**: quote/review, internal order/reservation, owner-scoped order reads/cancel/expiry, Admin fulfillment/shipping group/SKU screens and Decision 19 importer/parser. Ngoài các trial `_test`, operator đã import catalogue chính thức 34 tỉnh/thành vào dev `furniture_dev` ngày 2026-11-02; chưa cấu hình phí/trạng thái phục vụ và không import production. UI quản trị locality hiện khả dụng trong dev nhưng checkout thực tế chỉ phục vụ nơi được ADMIN cấu hình. The T048/T049 exception covers only missing historical baseline timing; no test-first history is claimed. No public order-create/payment handoff; payment/refund screens/API belong to a later feature. D-01–D-06 and D-05 fee formula unchanged.

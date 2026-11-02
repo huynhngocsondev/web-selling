@@ -5,7 +5,7 @@ import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
 import User from '../../src/models/User.js';
 import { InventoryError } from '../../src/inventory/inventory-errors.js';
-import { postOpeningBalance } from '../../src/inventory/inventory-service.js';
+import { listInventoryBalances, postOpeningBalance } from '../../src/inventory/inventory-service.js';
 import {
   createInventoryUser,
   createInventoryVariant,
@@ -31,6 +31,9 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   const second = await createInventoryVariant({ sku: 'INV-READ-02' });
   const third = await createInventoryVariant({ sku: 'INV-READ-03' });
 
+  const directPending = await listInventoryBalances({ q: first.sku, page: '1' });
+  assert.equal(directPending.items.length, 1);
+
   const guestRead = await inventoryApiRequest('/api/admin/inventory/balances');
   assert.equal(guestRead.status, 401);
   const customerRead = await inventoryApiRequest('/api/admin/inventory/balances', 'GET', undefined, customerSession);
@@ -45,7 +48,7 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     undefined,
     adminSession,
   );
-  assert.equal(pendingResponse.status, 200);
+  assert.equal(pendingResponse.status, 200, await pendingResponse.clone().text());
   const pendingBody = await pendingResponse.json() as {
     items: Array<{ sku: string; openingStatus: string; onHand: string | null; reserved: string | null; available: string | null }>;
   };
@@ -61,6 +64,18 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     reserved: null,
     available: null,
   });
+
+  const accentlessSearch = await inventoryApiRequest(
+    `/api/admin/inventory/balances?q=${encodeURIComponent(`san pham ${first.sku.toLowerCase()}`)}&page=999`,
+    'GET',
+    undefined,
+    adminSession,
+  );
+  assert.equal(accentlessSearch.status, 200, await accentlessSearch.clone().text());
+  const accentlessBody = await accentlessSearch.json() as { items: Array<{ sku: string }>; totalItems: number; page: number; pageSize: number };
+  assert.equal(accentlessBody.totalItems, 1);
+  assert.equal(accentlessBody.page, 1, 'An out-of-range page is clamped after filtering.');
+  assert.equal(accentlessBody.items[0]?.sku, first.sku);
 
   const openingDraft = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
     lines: [
@@ -150,6 +165,11 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     assert.ok(rows[0].voucherId);
     assert.ok(rows[0].voucherLineId);
   }
+  const today = new Date().toISOString().slice(0, 10);
+  const datedMovements = await inventoryApiRequest(`/api/admin/inventory/movements?kind=OPENING_BALANCE&from=${today}&to=${today}`, 'GET', undefined, adminSession);
+  assert.equal(datedMovements.status, 200);
+  assert.equal(((await datedMovements.json()) as { totalItems: number }).totalItems, 3);
+  assert.equal((await inventoryApiRequest('/api/admin/inventory/movements?from=2026-11-04&to=2026-11-02', 'GET', undefined, adminSession)).status, 400);
   const firstMovement = movementBody.items.find((movement) => movement.sku === first.sku)!;
   assert.equal(firstMovement.voucherId, openingDraftBody.voucher.id);
   assert.ok(openingDraftBody.voucher.lines.some((line) => line.id === firstMovement.voucherLineId));

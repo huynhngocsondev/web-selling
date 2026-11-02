@@ -6,7 +6,7 @@ const inventoryMovementSchema = new Schema({
   skuSnapshot: { type: String, required: true, trim: true },
   kind: {
     type: String,
-    enum: ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL'],
+    enum: ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL', 'RESERVATION', 'RESERVATION_RELEASE'],
     required: true,
   },
   deltaOnHand: { type: Schema.Types.BigInt, required: true },
@@ -23,12 +23,12 @@ const inventoryMovementSchema = new Schema({
   },
   referenceType: {
     type: String,
-    enum: ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL'],
+    enum: ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL', 'ORDER_RESERVATION', 'ORDER_RESERVATION_RELEASE', 'ORDER_ISSUE'],
     required: true,
   },
   referenceId: { type: Schema.Types.ObjectId, required: true },
   referenceLineId: { type: Schema.Types.ObjectId, required: true },
-  actorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   reason: { type: String, trim: true, default: null },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 

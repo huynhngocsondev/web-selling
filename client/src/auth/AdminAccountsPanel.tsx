@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, UsersRound } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import {
   AuthApiError,
   getManagedAccounts,
@@ -11,6 +12,10 @@ import FormMessage from '../components/FormMessage';
 import FormField from '../components/FormField';
 import SectionHeading from '../components/SectionHeading';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
+import ListPagination from '../components/ListPagination';
+import ListSearchForm from '../components/ListSearchForm';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 import {
   Select,
   SelectContent,
@@ -27,15 +32,22 @@ function roleLabel(role: ManagedAccount['role']): string {
 }
 
 export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
-  const [role, setRole] = useState<RoleFilter>('all');
-  const [active, setActive] = useState<StatusFilter>('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const roleValue = searchParams.get('role');
+  const role: RoleFilter = roleValue === 'CUSTOMER' || roleValue === 'STAFF' ? roleValue : 'all';
+  const activeValue = searchParams.get('isActive');
+  const active: StatusFilter = activeValue === 'true' || activeValue === 'false' ? activeValue : 'all';
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, role, isActive: active });
+  const [data, setData] = useState<{ accounts: ManagedAccount[]; page: number; limit: number; totalItems: number; totalPages: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<ManagedAccount | null>(null);
   const [error, setError] = useState('');
   const [rowError, setRowError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -46,10 +58,16 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
     void getManagedAccounts({
       role: role === 'all' ? undefined : role,
       isActive: active === 'all' ? undefined : active === 'true',
+      q: query || undefined,
+      page,
+      limit: 20,
     }).then((result) => {
-      if (current) setAccounts(result);
+      if (!current) return;
+      setData(result);
+      if (result.page !== page) patchListQuery(setSearchParams, { page: result.page }, null);
     }).catch((caught: unknown) => {
       if (!current) return;
+      setData(null);
       setError(caught instanceof AuthApiError && caught.status === 403
         ? 'Bạn không có quyền thực hiện thao tác này.'
         : caught instanceof Error
@@ -59,7 +77,27 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       if (current) setIsLoading(false);
     });
     return () => { current = false; };
-  }, [role, active, refreshKey]);
+  }, [role, active, query, page, refreshKey, reloadKey, setSearchParams]);
+
+  const accounts = data?.accounts ?? [];
+
+  function applyFilters(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = { ...filterDraft, q: filterDraft.q.trim() };
+    setFilterDraft(next);
+    if (next.q === query && next.role === role && next.isActive === active && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, {
+      q: next.q || undefined,
+      role: next.role === 'all' ? undefined : next.role,
+      isActive: next.isActive === 'all' ? undefined : next.isActive,
+    });
+  }
+
+  function clearFilters() {
+    setFilterDraft({ q: '', role: 'all', isActive: 'all' });
+    if (!query && role === 'all' && active === 'all' && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: undefined, role: undefined, isActive: undefined });
+  }
 
   async function confirmStatusChange() {
     if (!confirming) return;
@@ -67,9 +105,9 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
     setRowError('');
     try {
       const updated = await setManagedAccountStatus(confirming.id, !confirming.isActive);
-      setAccounts((current) => current.map((account) => account.id === updated.id ? updated : account));
       setSuccessMessage(`${updated.displayName} đã ${updated.isActive ? 'được kích hoạt' : 'được vô hiệu hóa'}.`);
       setConfirming(null);
+      setReloadKey((current) => current + 1);
     } catch (caught) {
       setRowError(caught instanceof Error ? caught.message : 'Chưa cập nhật được trạng thái.');
     } finally {
@@ -87,9 +125,9 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
         description="Chỉ CUSTOMER và STAFF xuất hiện trong danh sách này."
       />
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ListSearchForm id="accounts-search" label="Tìm theo tên hoặc email" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập tên hoặc email" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.role === 'all' && filterDraft.isActive === 'all' && !query && role === 'all' && active === 'all'} className="mb-4 border border-border bg-surface p-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1.3fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
         <FormField id="filter-role" label="Vai trò" className="gap-1.5">
-          <Select value={role} onValueChange={(value) => setRole(value as RoleFilter)}>
+          <Select value={filterDraft.role} onValueChange={(value) => setFilterDraft((current) => ({ ...current, role: value as RoleFilter }))}>
             <SelectTrigger id="filter-role" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo vai trò">
               <SelectValue />
             </SelectTrigger>
@@ -101,7 +139,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
           </Select>
         </FormField>
         <FormField id="filter-status" label="Trạng thái" className="gap-1.5">
-          <Select value={active} onValueChange={(value) => setActive(value as StatusFilter)}>
+          <Select value={filterDraft.isActive} onValueChange={(value) => setFilterDraft((current) => ({ ...current, isActive: value as StatusFilter }))}>
             <SelectTrigger id="filter-status" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo trạng thái">
               <SelectValue />
             </SelectTrigger>
@@ -112,7 +150,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
             </SelectContent>
           </Select>
         </FormField>
-      </div>
+      </ListSearchForm>
 
       {successMessage && <FormMessage variant="success" title="Đã cập nhật trạng thái" message={successMessage} className="mb-3" />}
 
@@ -121,7 +159,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       ) : error ? (
         <FormMessage title="Chưa tải được danh sách" message={error} />
       ) : accounts.length === 0 ? (
-        <p className="py-5 text-sm text-secondary-text">Chưa có tài khoản phù hợp với bộ lọc.</p>
+        <p className="border-y border-border py-8 text-sm text-secondary-text">Không tìm thấy tài khoản phù hợp.</p>
       ) : (
         <>
           <div className="hidden overflow-x-auto border-y border-border lg:block">
@@ -177,6 +215,13 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
           </ul>
         </>
       )}
+      {!isLoading && !error && data && <ListPagination
+        page={data.page}
+        pageSize={data.limit}
+        totalItems={data.totalItems}
+        label="tài khoản"
+        onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage })}
+      />}
       <h2 ref={headingRef} tabIndex={-1} className="sr-only">Danh sách tài khoản</h2>
       {confirming && <ConfirmActionDialog
         open

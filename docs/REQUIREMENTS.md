@@ -1,6 +1,6 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
-Tài liệu này diễn đạt lại TLCN_NghiepVu.docx và các quyết định D-01 đến D-04 trong PROJECT.md để AI có thể triển khai từng tính năng. Các yêu cầu bổ sung do chủ dự án chốt có ưu tiên hơn phần tương ứng trong tài liệu gốc.
+Tài liệu này diễn đạt lại TLCN_NghiepVu.docx và các quyết định D-01 đến D-06 trong PROJECT.md để AI có thể triển khai từng tính năng. Các yêu cầu bổ sung do chủ dự án chốt có ưu tiên hơn phần tương ứng trong tài liệu gốc.
 
 ## R-01 Người dùng và phân quyền
 
@@ -57,11 +57,13 @@ Nguồn: mục 4.1.
 
 Chủ dự án đã xác nhận guest được dùng giỏ; giỏ CUSTOMER được lưu theo tài khoản để dùng lại sau khi đăng nhập trên thiết bị khác; khi guest đăng nhập CUSTOMER thì gộp guest cart với cart tài khoản, dòng cùng variant cộng số lượng; STAFF/ADMIN không được dùng cart. Nếu dòng merge vượt tồn khả dụng hoặc SKU/sản phẩm/category không còn khả dụng, giữ nguyên dòng và số lượng, đánh dấu rõ tình trạng/lý do; không tự bỏ hoặc giảm số lượng. **Quyết định chủ dự án ngày 2026-10-23:** khi thêm hoặc tăng số lượng, backend từ chối nếu tổng số lượng sau thao tác vượt lượng có thể bán hiện tại; thông báo phải nêu lượng khả dụng hiện tại, lượng đã có trong giỏ và lượng có thể thêm. Khi tồn giảm làm một dòng hiện có vượt lượng khả dụng, vẫn cho giảm số lượng hoặc xóa; không tự clamp. **Quyết định giao diện ngày 2026-10-23 về `/cart`:** cộng/trừ/nhập số chỉ sửa draft trên frontend; không gọi API ở click, Enter hoặc blur. Một nút “Cập nhật giỏ hàng” gửi một batch các dòng đã đổi; backend kiểm tra toàn bộ và cập nhật nguyên tử hoặc từ chối toàn bộ. Nút bị khóa khi không có thay đổi, có draft sai hoặc đang gửi. Hiện rõ “Có thay đổi chưa lưu” và tổng tiền vẫn là số lượng đã lưu. Thành công đồng bộ cart/tổng/header/drawer từ response backend. Lỗi giữ mọi draft và gắn lỗi tại dòng; conflict không tự ghi đè. Rời trang khi còn draft phải dùng chung cơ chế unsaved-navigation. Xóa một dòng không được xóa draft của các dòng khác. Quy tắc tồn không giữ/trừ tồn và không đổi quy tắc merge giữ nguyên dòng/số lượng. Khi sửa/xóa cart cạnh tranh với merge, kết quả theo thứ tự commit: mutation trước phải được merge đọc lại; merge trước làm mutation version/token cũ bị từ chối, không ghi đè hoặc làm sống lại cart. CUSTOMER xóa variant trước merge nhưng guest cart còn variant đó thì merge có thể thêm lại; guest xóa trước merge thì guest line bị loại trừ, trừ khi nó độc lập tồn tại trong CUSTOMER cart. Request mutation mang `expectedOwner`, `expectedCartId`, `expectedVersion` làm context preconditions (không phải quyền); server resolve cart từ session/token, và request được gửi dưới một tài khoản nhưng nhận sau account switch phải bị từ chối trước khi ghi. Guest token MERGED/EXPIRED/không còn document không được tái sử dụng; GET reset sang token độc lập và cart rỗng, mutation token cũ bị từ chối. Chủ dự án đã xác nhận guest inactivity đúng 30 ngày theo định nghĩa ở R-04; cấu hình mặc định giữ 30 ngày. Guest checkout vẫn chưa được chốt và nằm ngoài quyết định này; xem STATUS.md.
 
+**Quyết định chủ dự án bổ sung 2026-10-27 cho Q-05**: Checkout feature 007 chỉ dành cho CUSTOMER đã đăng nhập và gửi toàn bộ cart; guest checkout và chọn một phần dòng cart không thuộc phạm vi 007. Cart guest vẫn được dùng trước khi đăng nhập theo R-04.
+
 ## R-05 Checkout và giá chính thức
 
-Nguồn: mục 4.2; bổ sung D-04.
+Nguồn: mục 4.2; bổ sung D-04 và D-05.
 
-Backend kiểm tra người nhận, địa chỉ, trạng thái kinh doanh của sản phẩm, trạng thái biến thể và số lượng có thể bán. Backend lấy giá hiện tại từ MongoDB, lấy phí giao hàng theo tỉnh/thành và tính tổng tiền.
+Backend kiểm tra người nhận, địa chỉ, trạng thái kinh doanh của sản phẩm, trạng thái biến thể và số lượng có thể bán. Backend lấy giá hiện tại từ MongoDB, phí nền theo tỉnh/thành và phụ phí mỗi đơn vị theo nhóm vận chuyển của từng SKU, rồi tính tổng tiền.
 
 Frontend gửi lựa chọn như biến thể, số lượng và địa chỉ. Các giá trị đơn giá, phí giao hàng, tổng tiền do frontend gửi không phải nguồn quyết định số tiền phải trả.
 
@@ -70,11 +72,12 @@ Sau khi khách xác nhận, đơn lưu giá mua và phí giao hàng tại thời
 Công thức đề xuất cho phạm vi hiện có:
 
 - Tiền hàng = tổng của đơn giá biến thể nhân số lượng.
+- Phí giao hàng = phí nền tỉnh/thành + tổng của (số lượng từng dòng SKU × phụ phí mỗi đơn vị của nhóm SKU).
 - Tổng phải trả = tiền hàng + phí giao hàng.
 
 Tài liệu hiện tại chưa mô tả khuyến mãi hoặc thuế tách riêng. Không thêm phép giảm giá hoặc khoản thu khác như một yêu cầu đã chốt. Nếu chủ dự án bổ sung chúng, phải cập nhật công thức, cách tính backend và tiêu chí kiểm tra.
 
-Nếu giá hoặc phí thay đổi giữa bước hiển thị và bước đặt, đề xuất yêu cầu khách xem tổng mới và xác nhận lại; không tạo khoản thanh toán theo tổng cũ mà không thông báo.
+**Owner decision 2026-10-27**: Nếu giá, phí nền, phụ phí nhóm, gán nhóm SKU hoặc trạng thái phục vụ thay đổi giữa preview và xác nhận đặt, hệ thống phải hiển thị breakdown/tiền hàng/tổng mới và yêu cầu CUSTOMER xác nhận lại; không tạo order theo breakdown mới một cách âm thầm. Phí nền cộng đúng một lần/order; phụ phí nhóm nhân theo quantity từng dòng, kể cả nhiều SKU cùng group. Group surcharge dùng chung giữa locality; chỉ phí nền thay đổi theo tỉnh/thành. Không tự thêm ngưỡng miễn phí, fee cap, cân nặng/thể tích/khoảng cách, chia kiện, đa kho hoặc carrier integration.
 
 ## R-06 Thanh toán
 
@@ -161,21 +164,25 @@ Luồng thường: PENDING_PAYMENT → CONFIRMED → PROCESSING → SHIPPING →
 
 Cần ràng buộc xuất kho với đơn để tránh xuất trùng hoặc giao khi chưa xuất. Cách ràng buộc này là đề xuất kỹ thuật, không phải chức năng quản lý giao vận bên ngoài.
 
+**Owner decision — 2026-10-28, D-06**: Chỉ order đủ điều kiện đang PROCESSING, đi từ payment-confirmed CONFIRMED, và có reservation ALLOCATED cho mọi dòng mới được ADMIN chuyển SHIPPING. Cùng một transaction tạo/ghi sổ phiếu xuất liên kết toàn đơn, tiêu thụ reservation, giảm `onHand` và `reserved` cùng quantity mỗi dòng, ghi movements và đổi status. Pending, cancelled, expired-unpaid, status sai hoặc reservation thiếu/sai trạng thái phải bị từ chối không ghi issue/movement hay đổi tồn. Retry của order SHIPPING đã có issue POSTED trả idempotent result; không xuất lần hai. Hạn 5 phút không áp dụng lại sau khi đã thanh toán hợp lệ. STAFF không có order access trong feature 007. Nếu giao thất bại, giữ SHIPPING; không tự ghi nhận trả hàng hoặc hoàn tồn.
+
 ## R-11 Phí giao hàng
 
-Nguồn: quyết định D-04.
+Nguồn: quyết định D-04 và D-05.
 
-Phí dựa trên tỉnh hoặc thành phố của địa chỉ giao hàng. Các mức tiền, danh sách nơi được giao và việc tính theo trọng lượng/kích thước chưa được cung cấp.
+Phí dựa trên tỉnh hoặc thành phố của địa chỉ giao hàng. Các mức tiền và danh sách nơi được giao thực tế chưa được cung cấp; không cần đợi toàn bộ bảng phí để hoàn thành spec nhưng checkout chỉ đặt được nơi có rate DB được ADMIN cấu hình và đang phục vụ.
 
-Đề xuất đơn giản cho phiên bản đầu: một mức phí VND cho mỗi tỉnh/thành, tính một lần cho mỗi đơn. Backend tra bằng mã địa bàn ổn định, không dùng chuỗi tên tự do làm khóa chính.
+**Owner decision — 2026-10-27, D-05**: ADMIN manages two database-backed sections at `/admin/shipping`: province/city base fee + service status, and transport groups. STAFF/CUSTOMER cannot edit configuration. Each locality has at most one current base fee. Each group has a unique code, name, description, per-unit VND surcharge and active status; a referenced group cannot be hard-deleted but can be deactivated. Fees are non-negative integer VND; zero is valid only when explicitly configured. The order fee formula is `baseFee(province/city) + sum(quantity per SKU line × per-unit surcharge of the SKU's group)`: base fee once per order, group surcharge per unit, including all quantities for repeated/same-group lines. Group surcharges are shared across provinces/cities; only base fee varies by locality. Do not add subtotal-based free shipping, caps, distance/weight/volume pricing, parcel splitting, multiple warehouses or carrier integration. Configuration changes record ADMIN and time and do not alter existing orders.
+
+Danh mục địa phương tách khỏi rates và trạng thái phục vụ. Checkout dùng mã định danh ổn định từ official versioned catalogue, không match tên tự do. Không hardcode danh sách hoặc tạo mã hành chính giả. Mỗi SKU dùng một transport group để tính phí; SKU cũ không tự gán group. SKU chưa gán group hoặc group ngừng hoạt động vẫn có thể được quản lý trong catalog nhưng không đủ điều kiện checkout; một dòng không đủ điều kiện chặn toàn bộ order.
 
 - Phí không âm; 0 chỉ có nghĩa miễn phí khi được cấu hình rõ ràng.
 - Thiếu bản ghi phí khác với phí bằng 0.
-- Nếu chưa xác định được phí, đề xuất chặn tạo đơn và thông báo rõ cho khách; không tự mặc định miễn phí.
-- Lưu mã và tên tỉnh/thành cùng mức phí vào đơn.
-- Thay bảng phí không sửa phí của đơn đã tạo.
+- Nếu chưa có rate hoặc địa phương bị tắt, backend chặn tạo đơn và giải thích rõ; không tự mặc định miễn phí.
+- Lưu mã/tên locality, địa chỉ và mức phí đã chốt làm snapshot trong order.
+- Thay bảng phí hoặc tắt phục vụ không sửa rate/address snapshot của order đã tạo.
 
-Danh mục địa bàn thực tế phải được kiểm tra theo nguồn hiện hành khi triển khai. Bộ tài liệu này không tự cung cấp danh sách tỉnh/thành hoặc mức phí thực tế.
+Danh mục địa bàn dùng Quyết định 19/2025/QĐ-TTg (ban hành 30-06-2025, hiệu lực 01-07-2025), nguồn Công báo Chính phủ có phụ lục mã cấp tỉnh dạng PDF trích xuất được: https://congbao.chinhphu.vn/van-ban/quyet-dinh-so-19-2025-qd-ttg-45430/57438.htm. Appendix I có mã hai chữ số dạng chuỗi; Quyết định 19 bãi bỏ Quyết định 124/2004/QĐ-TTg và nêu quy tắc duy trì/cấp/đóng mã. T002 đã xác minh nguồn; parser/importer đã triển khai và kiểm thử, T048/T049 được đánh dấu hoàn tất theo ngoại lệ baseline hẹp được ghi ở STATUS; không tuyên bố behavioral baseline đỏ lịch sử. Locality live vẫn unavailable vì import chỉ chạy trên `_test`; không dùng XLSX dự thảo của Bộ Tài chính, tự suy mã hoặc tự migrate old codes. Publisher checksum không bắt buộc nếu không công bố/contract không yêu cầu; SHA-256 tự tính chỉ fingerprint bytes. Cập nhật catalogue phải preserve order snapshots; mapping mã cũ/rate cần rà soát tường minh.
 
 ## R-12 Thống kê và giới hạn phạm vi
 

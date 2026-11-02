@@ -19,6 +19,11 @@ const variantSchema = new Schema({
     of: { type: String, trim: true, minlength: 1 },
     default: {},
   },
+  shippingGroupId: {
+    type: Schema.Types.ObjectId,
+    ref: 'ShippingGroup',
+    default: null,
+  },
   priceVnd: {
     type: Schema.Types.BigInt,
     required: true,

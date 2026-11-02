@@ -122,7 +122,7 @@ The server sets `role=STAFF` regardless of any submitted `role`; response is HTT
 
 ## `GET /api/auth/admin/accounts`
 
-Requires active ADMIN session. Optional filters: `role=CUSTOMER|STAFF`, `isActive=true|false`. This feature never returns ADMIN accounts in this list.
+Requires active ADMIN session. Optional query: `q` searches display name/email case-insensitively and without Vietnamese diacritics; `role=CUSTOMER|STAFF`; `isActive=true|false`; `page` (one-based, default 1); and `limit` (default 20, maximum 100). Results are filtered/count/paginated at the server, sorted by `createdAt` descending then `_id` descending. A requested page past the last result is clamped to the last valid page, or page 1 for an empty result. This feature never returns ADMIN accounts in this list.
 
 **Success — HTTP 200**
 
@@ -137,7 +137,11 @@ Requires active ADMIN session. Optional filters: `role=CUSTOMER|STAFF`, `isActiv
       "isActive": true,
       "createdAt": "2026-10-13T12:00:00.000Z"
     }
-  ]
+  ],
+  "page": 1,
+  "limit": 20,
+  "totalItems": 1,
+  "totalPages": 1
 }
 ```
 

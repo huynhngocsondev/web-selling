@@ -4,9 +4,9 @@ Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc ch
 
 Đã tích hợp các quyết định: hạn 5 phút cho cả MoMo và chuyển khoản; đơn hết hạn vẫn hủy nếu xác minh nhận tiền muộn và phải đối soát/hoàn thủ công; khách chỉ hủy khi chưa thanh toán; phí giao hàng theo tỉnh/thành.
 
-Nền tảng client/server được triển khai trong feature `001-bootstrap-platform`. Features `002-auth-access` đến `006-shopping-cart` hiện có xác thực/phân quyền, catalog và biến thể, layout theo vai trò, kho theo SKU và guest/CUSTOMER carts. Checkout, orders, payment/refund và shipping workflow chưa được triển khai; xem `docs/STATUS.md` để biết giới hạn hiện tại.
+Nền tảng và features `002-auth-access` đến `006-shopping-cart` đã triển khai xác thực/phân quyền, catalog, layout, kho và giỏ hàng. Feature `007-checkout-orders` đã hoàn tất trong phạm vi đã chốt: quote/review, order/reservation nội bộ, order reads/cancel/expiry, Admin fulfillment/shipping và Decision 19 importer. Catalogue 34 tỉnh/thành đã được import vào dev `furniture_dev`, nhưng chưa có rate/service state nào cấu hình và production chưa có catalogue/rate data. Public order creation/payment handoff vẫn chờ feature 008. Xem `docs/STATUS.md` và `specs/007-checkout-orders/tasks.md` để biết evidence/giới hạn.
 
-Quyết định D-01 đến D-04 vẫn giữ nguyên; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
+Quyết định D-01 đến D-06 vẫn giữ nguyên; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
 
 Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và font Be Vietnam Pro self-hosted. Design tokens và responsive/accessibility constraints nằm trong `docs/UI_GUIDELINES.md`.
 
@@ -221,11 +221,22 @@ npm run dev:client
 
 Check `Invoke-RestMethod http://localhost:3000/api/health/database` returns `connected`, then open <http://localhost:5173/products>. If MongoDB is stopped, use elevated PowerShell `Start-Service -Name MongoDB`; do not use the isolated `_test` database or test mongod as the dev service.
 
+The backend now retries an initial MongoDB connection failure automatically: it retries after 1, 2, 4, 8 seconds and continues with a maximum 30-second interval until MongoDB is reachable. Once connected, it initializes database indexes and session storage; auth routes become available after that initialization. Keep the backend window open while it retries. Check these endpoints after MongoDB starts:
+
+```powershell
+Get-Service -Name MongoDB
+Invoke-RestMethod http://localhost:3000/api/health/database
+$csrfCheck = Invoke-WebRequest http://localhost:3000/api/auth/csrf -UseBasicParsing
+"Auth CSRF HTTP $($csrfCheck.StatusCode)"
+```
+
+The database endpoint should report `connected`; the CSRF endpoint should return HTTP 200. If the backend is running older code and remains unavailable after MongoDB is confirmed running, restart the backend in its PowerShell window with `Ctrl+C`, then run `npm run dev:server` again. Do not start a second backend while port 3000 is already occupied.
+
 Các tình huống không có database:
 
 1. **Chưa cấu hình**: để `MONGODB_URI=` trống trong `server/.env`, restart backend; readiness trả `not_configured` / `DATABASE_NOT_CONFIGURED`.
 2. **URI sai cấu trúc**: đặt `MONGODB_URI=not-a-mongodb-uri`, restart backend; readiness trả `configuration_invalid` / `DATABASE_CONFIGURATION_INVALID`, không echo URI.
-3. **MongoDB không truy cập được**: đặt URI đúng cấu trúc nhưng không có listener, ví dụ `mongodb://127.0.0.1:27018/furniture_dev`; readiness báo `connecting`, sau timeout là `unavailable` / `DATABASE_UNAVAILABLE`.
+3. **MongoDB không truy cập được lúc backend khởi động**: readiness báo `connecting`, sau lần thử thất bại trả `unavailable` / `DATABASE_UNAVAILABLE`; backend tiếp tục thử lại theo khoảng chờ tăng dần và tự khởi tạo dịch vụ khi MongoDB trở lại.
 4. **Backend không chạy**: frontend vẫn mở nhưng báo không gọi được API, không hiển thị success giả.
 
 Kiểm tra TypeScript và build:

@@ -65,6 +65,13 @@ test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejecte
   assert.equal(listBody.items.length, 1);
   assert.equal(listBody.items[0]?.id, created.product.id);
 
+  const accentlessSearch = await catalogApiRequest('/api/admin/catalog/products?q=tu+go+soi&page=999', 'GET', undefined, adminSession);
+  assert.equal(accentlessSearch.status, 200);
+  const searchedBody = await accentlessSearch.json() as { items: Array<{ id: string }>; page: number; totalItems: number };
+  assert.equal(searchedBody.totalItems, 1);
+  assert.equal(searchedBody.page, 1);
+  assert.equal(searchedBody.items[0]?.id, created.product.id);
+
   const publicList = await catalogApiRequest('/api/catalog/products');
   const publicBody = await publicList.json() as { items: Array<{ id: string }> };
   assert.equal(publicBody.items.some((item) => item.id === created.product.id), false);

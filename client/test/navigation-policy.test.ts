@@ -26,6 +26,29 @@ test('the personal account route is only available to CUSTOMER and STAFF', () =>
   assert.equal(canAccessPath('/account', 'ADMIN'), false, 'ADMIN account information belongs in AdminLayout.');
 });
 
+test('checkout safe return is CUSTOMER-only and does not redirect STAFF into a disabled purchase flow', () => {
+  assert.equal(getSafeReturnCandidate('/checkout'), '/checkout');
+  assert.equal(createLoginRedirect('/checkout'), '/login?returnTo=%2Fcheckout');
+  assert.equal(sanitizeReturnTo('/checkout', 'CUSTOMER'), '/checkout');
+  assert.equal(canAccessPath('/checkout', 'CUSTOMER'), true);
+  assert.equal(sanitizeReturnTo('/checkout', 'STAFF'), null);
+  assert.equal(canAccessPath('/checkout', 'STAFF'), false);
+  assert.equal(sanitizeReturnTo('/checkout', 'ADMIN'), null);
+  assert.equal(canAccessPath('/checkout', 'ADMIN'), false);
+});
+
+test('customer order history and detail are safe return routes only for CUSTOMER', () => {
+  for (const path of ['/orders', '/orders/670000000000000000000001']) {
+    assert.equal(getSafeReturnCandidate(path), path);
+    assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), path);
+    assert.equal(canAccessPath(path, 'CUSTOMER'), true);
+    assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
+    assert.equal(canAccessPath(path, 'STAFF'), false);
+    assert.equal(sanitizeReturnTo(path, 'ADMIN'), null);
+    assert.equal(canAccessPath(path, 'ADMIN'), false);
+  }
+});
+
 test('Staff inventory routes are safe return targets only for STAFF', () => {
   for (const path of ['/staff/inventory', '/staff/inventory/receipts/receipt-123', '/staff/inventory/issues']) {
     assert.equal(getSafeReturnCandidate(path), path);

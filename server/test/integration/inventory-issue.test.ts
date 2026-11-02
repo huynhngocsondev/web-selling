@@ -40,11 +40,21 @@ test('real issue API respects current available stock, preserves reserved, rolls
     return variant;
   }
 
-  async function createIssue(lines: Array<{ variantId: string; quantity: string }>) {
-    const response = await inventoryApiRequest('/api/admin/inventory/issues', 'POST', { lines }, adminSession);
+  async function createIssue(lines: Array<{ variantId: string; quantity: string }>, issuedAt?: string) {
+    const response = await inventoryApiRequest('/api/admin/inventory/issues', 'POST', { lines, ...(issuedAt ? { issuedAt } : {}) }, adminSession);
     assert.equal(response.status, 201);
     return response.json() as Promise<{ voucher: { id: string; status: string; version: number } }>;
   }
+
+  const dateVariant = await createOpenedSku('INV-ISSUE-DATE-FILTER', '5', '0');
+  await createIssue([{ variantId: dateVariant.id, quantity: '1' }], '2026-01-01T12:00:00.000Z');
+  await createIssue([{ variantId: dateVariant.id, quantity: '1' }], '2026-02-01T12:00:00.000Z');
+  const inclusiveDateIssues = await inventoryApiRequest('/api/admin/inventory/issues?q=INV-ISSUE-DATE-FILTER&status=DRAFT&from=2026-01-01&to=2026-01-01&page=99', 'GET', undefined, adminSession);
+  assert.equal(inclusiveDateIssues.status, 200);
+  const inclusiveDateIssueBody = await inclusiveDateIssues.json() as { items: Array<{ issuedAt: string }>; page: number; totalItems: number };
+  assert.equal(inclusiveDateIssueBody.totalItems, 1);
+  assert.equal(inclusiveDateIssueBody.page, 1);
+  assert.equal(inclusiveDateIssueBody.items[0]?.issuedAt, '2026-01-01T12:00:00.000Z');
 
   const exactVariant = await createOpenedSku('INV-ISSUE-EXACT', '5', '2');
   const exactDraft = await createIssue([{ variantId: exactVariant.id, quantity: '3' }]);

@@ -21,12 +21,19 @@ adminUsersRouter.post('/staff', requireCsrf, async (request, response) => {
 
 adminUsersRouter.get('/accounts', async (request, response) => {
   try {
-    const accounts = await listManagedAccounts({
+    const result = await listManagedAccounts({
       role: request.query.role,
       isActive: request.query.isActive,
+      q: request.query.q,
+      page: request.query.page,
+      limit: request.query.limit,
     });
     response.status(200).json({
-      accounts: accounts.map((account) => toAccountDto(account, { includeStatus: true })),
+      accounts: result.accounts.map((account) => toAccountDto(account, { includeStatus: true })),
+      page: result.page,
+      limit: result.limit,
+      totalItems: result.totalItems,
+      totalPages: result.totalPages,
     });
   } catch (error) {
     sendAuthError(response, error);

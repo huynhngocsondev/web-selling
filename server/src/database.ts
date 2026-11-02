@@ -65,6 +65,8 @@ export function startDatabaseConnection(): Promise<boolean> {
       // Mongoose rejects the initial connect promise. Do not expose its details,
       // which can contain server or URI information, in API responses.
       status = 'unavailable';
+      initialConnectionStarted = false;
+      initialConnectionPromise = undefined;
       return false;
     },
   );

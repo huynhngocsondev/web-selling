@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { AuthApiError, saveAdminVariant, type CatalogVariant } from '../../api';
+import { AuthApiError, getAdminShippingGroups, saveAdminVariant, type CatalogVariant, type ShippingGroupDto } from '../../api';
 import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import FormField from '../../components/FormField';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 
 export default function VariantEditor({ productId, variants, onSaved, onDirtyChange }: { productId: string; variants: CatalogVariant[]; onSaved: () => Promise<void>; onDirtyChange: (dirty: boolean) => void }) {
   const [sku, setSku] = useState('');
@@ -15,6 +16,9 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   ]);
   const [price, setPrice] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [shippingGroupId, setShippingGroupId] = useState('');
+  const [shippingGroups, setShippingGroups] = useState<ShippingGroupDto[]>([]);
+  const [shippingGroupsLoading, setShippingGroupsLoading] = useState(false);
   const [editingId, setEditingId] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -26,15 +30,26 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const initialFormValuesRef = useRef('');
 
-  const initialForm = () => ({ sku: '', attributes: [{ key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' }], price: '', isActive: true });
-  const formValues = JSON.stringify({ sku, attributes, price, isActive });
+  const initialForm = () => ({ sku: '', attributes: [{ key: 'material', value: '' }, { key: 'color', value: '' }, { key: 'size', value: '' }], price: '', isActive: true, shippingGroupId: '' });
+  const formValues = JSON.stringify({ sku, attributes, price, isActive, shippingGroupId });
   const isDirty = formValues !== initialFormValuesRef.current;
 
   useEffect(() => { onDirtyChange(dialogOpen && isDirty); }, [dialogOpen, isDirty, onDirtyChange]);
 
+  useEffect(() => {
+    let active = true;
+    setShippingGroupsLoading(true);
+    void getAdminShippingGroups().then((result) => {
+      if (active) setShippingGroups(result);
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : 'Chưa tải được nhóm vận chuyển.');
+    }).finally(() => { if (active) setShippingGroupsLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   function resetForm() {
     const empty = initialForm();
-    setSku(empty.sku); setAttributes(empty.attributes); setPrice(empty.price); setIsActive(empty.isActive);
+    setSku(empty.sku); setAttributes(empty.attributes); setPrice(empty.price); setIsActive(empty.isActive); setShippingGroupId(empty.shippingGroupId);
     initialFormValuesRef.current = JSON.stringify(empty);
     setEditingId(''); setError(''); setConfirmDiscard(false);
   }
@@ -69,7 +84,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     setMessage('');
     const attributeMap = Object.fromEntries(attributes.filter((attribute) => attribute.key.trim() && attribute.value.trim()).map((attribute) => [attribute.key.trim(), attribute.value.trim()]));
     try {
-      await saveAdminVariant(productId, { sku: sku.trim(), attributes: attributeMap, priceVnd: price, isActive }, editingId || undefined);
+      await saveAdminVariant(productId, { sku: sku.trim(), attributes: attributeMap, priceVnd: price, isActive, shippingGroupId: shippingGroupId || null }, editingId || undefined);
       setMessage(editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.');
       await onSaved();
       resetForm();
@@ -100,12 +115,13 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const edit = (variant: CatalogVariant, trigger: HTMLButtonElement) => {
     triggerRef.current = trigger;
     const variantAttributes = Object.entries(variant.attributes).map(([key, value]) => ({ key, value }));
-    initialFormValuesRef.current = JSON.stringify({ sku: variant.sku, attributes: variantAttributes, price: variant.priceVnd, isActive: variant.isActive });
+    initialFormValuesRef.current = JSON.stringify({ sku: variant.sku, attributes: variantAttributes, price: variant.priceVnd, isActive: variant.isActive, shippingGroupId: variant.shippingGroupId ?? '' });
     setEditingId(variant.id);
     setSku(variant.sku);
     setAttributes(variantAttributes);
     setPrice(variant.priceVnd);
     setIsActive(variant.isActive);
+    setShippingGroupId(variant.shippingGroupId ?? '');
     setError(''); setMessage('');
     setConfirmDiscard(false);
     setDialogOpen(true);
@@ -136,7 +152,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
               <tbody className="divide-y divide-border">
                 {variants.map((variant) => (
                   <tr key={variant.id} data-selected={editingId === variant.id || undefined} className="data-[selected=true]:bg-surface-muted">
-                    <td className="px-4 py-4"><span className="block font-medium text-ink">{Object.values(variant.attributes).join(' · ') || 'Biến thể'}</span><span className="mt-1 block text-xs text-secondary-text">SKU: {variant.sku}</span></td>
+                    <td className="px-4 py-4"><span className="block font-medium text-ink">{Object.values(variant.attributes).join(' · ') || 'Biến thể'}</span><span className="mt-1 block text-xs text-secondary-text">SKU: {variant.sku}</span><span className="mt-1 block text-xs text-secondary-text">Nhóm vận chuyển: {shippingGroups.find((group) => group.id === variant.shippingGroupId)?.name ?? 'Chưa chọn nhóm vận chuyển'}</span></td>
                     <td className="px-4 py-4 font-medium text-ink">{new Intl.NumberFormat('vi-VN').format(BigInt(variant.priceVnd))} ₫</td>
                     <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${variant.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{variant.isActive ? 'Đang hoạt động' : 'Không hoạt động'}</span></td>
                     <td className="px-4 py-3 text-right"><div role="group" aria-label={`Thao tác SKU ${variant.sku}`} className="flex flex-wrap justify-end gap-2">
@@ -155,6 +171,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
                   <div className="col-span-2"><dt className="text-xs text-secondary-text">Tên biến thể</dt><dd className="mt-1 break-words text-sm font-medium text-ink">{Object.values(variant.attributes).join(' · ') || 'Biến thể'}</dd></div>
                   <div><dt className="text-xs text-secondary-text">SKU</dt><dd className="mt-1 break-all text-sm text-ink">{variant.sku}</dd></div>
                   <div><dt className="text-xs text-secondary-text">Giá</dt><dd className="mt-1 text-sm text-ink">{new Intl.NumberFormat('vi-VN').format(BigInt(variant.priceVnd))} ₫</dd></div>
+                  <div className="col-span-2"><dt className="text-xs text-secondary-text">Nhóm vận chuyển</dt><dd className="mt-1 text-sm text-ink">{shippingGroups.find((group) => group.id === variant.shippingGroupId)?.name ?? 'Chưa chọn nhóm vận chuyển'}</dd></div>
                   <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${variant.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{variant.isActive ? 'Đang hoạt động' : 'Không hoạt động'}</span></dd></div>
                 </dl>
                 <div role="group" aria-label={`Thao tác SKU ${variant.sku}`} className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
@@ -170,7 +187,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
         <DialogContent className="w-[min(36rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreDialogFocus(); }}>
           <DialogHeader className="relative gap-2 pr-12">
             <DialogTitle>{editingId ? 'Sửa biến thể SKU' : 'Thêm biến thể SKU'}</DialogTitle>
-            <DialogDescription>Nhập SKU duy nhất, giá và thuộc tính của biến thể.</DialogDescription>
+              <DialogDescription>Nhập SKU duy nhất, giá, thuộc tính và nhóm vận chuyển phù hợp.</DialogDescription>
             <Button type="button" variant="outline" size="icon" aria-label="Đóng hộp thoại" title="Đóng" disabled={saving} onClick={requestClose} className="absolute right-0 top-0"><X aria-hidden="true" /></Button>
           </DialogHeader>
           <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4" aria-busy={saving}>
@@ -179,6 +196,16 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
               <FormField id="variant-sku" label="SKU"><Input id="variant-sku" required value={sku} disabled={saving} onChange={(event) => setSku(event.target.value)} /></FormField>
               <FormField id="variant-price" label="Giá (VND)"><Input id="variant-price" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={price} disabled={saving} onChange={(event) => setPrice(event.target.value)} aria-describedby="variant-price-help" /><p id="variant-price-help" className="text-xs leading-5 text-secondary-text">Nhập số nguyên không âm; 0 được chấp nhận.</p></FormField>
             </div>
+            <FormField id="variant-shipping-group" label="Nhóm vận chuyển">
+              <Select value={shippingGroupId || '__unassigned__'} onValueChange={(value) => setShippingGroupId(value === '__unassigned__' ? '' : value)} disabled={saving || shippingGroupsLoading}>
+                <SelectTrigger id="variant-shipping-group" className="w-full"><SelectValue placeholder="Chọn nhóm vận chuyển" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__unassigned__">Chưa chọn nhóm vận chuyển</SelectItem>
+                  {shippingGroups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}{group.isActive ? '' : ' — Đã tắt'}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-xs leading-5 text-secondary-text">SKU chưa có nhóm vẫn lưu được nhưng chưa đủ điều kiện tính phí giao hàng.</p>
+            </FormField>
             <fieldset className="grid min-w-0 gap-3 border-t border-line pt-4">
               <legend className="px-1 text-sm font-semibold text-ink">Thuộc tính</legend>
               {attributes.map((attribute, index) => <div key={index} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">

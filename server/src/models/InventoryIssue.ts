@@ -8,11 +8,13 @@ const issueLineSchema = new Schema({
     required: true,
     validate: { validator: (value: bigint) => value > 0n, message: 'Số lượng xuất phải lớn hơn 0.' },
   },
+  orderItemId: { type: Schema.Types.ObjectId, default: undefined },
   note: { type: String, trim: true, default: '' },
 });
 
 const inventoryIssueSchema = new Schema({
   issueCode: { type: String, required: true, trim: true },
+  orderId: { type: Schema.Types.ObjectId, ref: 'Order', default: undefined },
   status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
   issuedAt: { type: Date, required: true, default: Date.now },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -28,6 +30,7 @@ const inventoryIssueSchema = new Schema({
 inventoryIssueSchema.index({ issueCode: 1 }, { unique: true, name: 'uniq_inventory_issue_code' });
 inventoryIssueSchema.index({ status: 1, issuedAt: -1 }, { name: 'inventory_issue_status_date' });
 inventoryIssueSchema.index({ createdBy: 1, status: 1, updatedAt: -1 }, { name: 'inventory_issue_owner_status' });
+inventoryIssueSchema.index({ orderId: 1 }, { unique: true, sparse: true, name: 'uniq_order_linked_issue' });
 
 inventoryIssueSchema.pre('validate', function validateIssue() {
   if (!this.lines.length) this.invalidate('lines', 'Phiếu phải có ít nhất một dòng SKU.');

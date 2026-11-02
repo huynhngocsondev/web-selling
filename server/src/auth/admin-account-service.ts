@@ -3,6 +3,19 @@ import User, { type UserDocument } from '../models/User.js';
 import { canonicalEmail, displayNameValue, passwordValue } from './account-service.js';
 import { AuthError } from './errors.js';
 import { hashPassword } from './password.js';
+import { clampPage, diacriticInsensitiveRegex } from '../search-query.js';
+
+const ACCOUNT_PAGE_SIZE = 20;
+const MAX_PAGE = 1_000_000;
+const MAX_LIMIT = 100;
+
+function readPositiveQuery(value: unknown, fallback: number, maximum: number, label: string): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw new AuthError(400, 'INVALID_INPUT', `${label} không hợp lệ.`);
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed > maximum) throw new AuthError(400, 'INVALID_INPUT', `${label} vượt giới hạn cho phép.`);
+  return parsed;
+}
 
 export async function createStaffAccount(value: unknown): Promise<UserDocument> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -31,7 +44,10 @@ export async function createStaffAccount(value: unknown): Promise<UserDocument> 
 export async function listManagedAccounts(filters: {
   role?: unknown;
   isActive?: unknown;
-}): Promise<UserDocument[]> {
+  q?: unknown;
+  page?: unknown;
+  limit?: unknown;
+}) {
   const query: Record<string, unknown> = { role: { $in: ['CUSTOMER', 'STAFF'] } };
 
   if (filters.role !== undefined) {
@@ -48,7 +64,25 @@ export async function listManagedAccounts(filters: {
     query.isActive = filters.isActive === 'true';
   }
 
-  return User.find(query).sort({ createdAt: -1 });
+  let search: RegExp | undefined;
+  if (filters.q !== undefined && filters.q !== '') {
+    if (typeof filters.q !== 'string' || filters.q.trim().length > 100) {
+      throw new AuthError(400, 'INVALID_INPUT', 'Từ khóa tìm kiếm tối đa 100 ký tự.');
+    }
+    search = diacriticInsensitiveRegex(filters.q.trim());
+    query.$or = [{ displayName: search }, { email: search }];
+  }
+
+  const requestedPage = readPositiveQuery(filters.page, 1, MAX_PAGE, 'Trang');
+  const limit = readPositiveQuery(filters.limit, ACCOUNT_PAGE_SIZE, MAX_LIMIT, 'Số dòng');
+  const totalItems = await User.countDocuments(query).exec();
+  const page = clampPage(requestedPage, totalItems, limit);
+  const accounts = await User.find(query)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
+    .exec();
+  return { accounts, page, limit, totalItems, totalPages: Math.ceil(totalItems / limit) };
 }
 
 export async function setManagedAccountStatus(

@@ -7,6 +7,7 @@ const roleLandings: Record<AppRole, string> = {
 };
 
 const storefrontPaths = new Set(['/', '/products', '/account']);
+const customerOnlyPaths = new Set(['/checkout', '/orders']);
 const adminPaths = new Set([
   '/admin',
   '/admin/accounts',
@@ -21,14 +22,16 @@ export function getRoleLanding(role: AppRole): string {
 }
 
 function isKnownPath(pathname: string): boolean {
-  if (storefrontPaths.has(pathname) || adminPaths.has(pathname)) return true;
+  if (storefrontPaths.has(pathname) || customerOnlyPaths.has(pathname) || adminPaths.has(pathname)) return true;
   if (/^\/products\/[^/]+$/.test(pathname)) return true;
+  if (/^\/orders\/[^/]+$/.test(pathname)) return true;
   if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return true;
   return /^\/admin\/catalog\/products\/[^/]+$/.test(pathname);
 }
 
 export function canAccessPath(pathname: string, role: AppRole): boolean {
   if (!isKnownPath(pathname)) return false;
+  if (customerOnlyPaths.has(pathname) || /^\/orders\/[^/]+$/.test(pathname)) return role === 'CUSTOMER';
   if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return role === 'STAFF';
   if (adminPaths.has(pathname) || /^\/admin\/catalog\/products\/[^/]+$/.test(pathname)) return role === 'ADMIN';
   return role !== 'ADMIN';

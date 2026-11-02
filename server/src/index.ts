@@ -6,53 +6,90 @@ import { closeSessionStore, initializeSession } from './auth/session.js';
 import { initializeCatalogReadiness } from './catalog/readiness.js';
 import { initializeInventoryReadiness } from './inventory/readiness.js';
 import { initializeCartReadiness } from './cart/readiness.js';
+import { initializeOrderReadiness } from './orders/readiness.js';
+import { initializeShippingReadiness } from './shipping/readiness.js';
+import { startOrderExpiryWorker, stopOrderExpiryWorker } from './orders/order-expiry-worker.js';
+import { connectWithRetry } from './database-retry.js';
 
 const app = createApp(config.clientOrigin);
 let shuttingDown = false;
+const shutdownController = new AbortController();
+
+async function initializeDatabaseBackedServices(): Promise<void> {
+  if (!config.mongoUri) {
+    console.error('Database unavailable: configure a valid MONGODB_URI and restart the backend.');
+    return;
+  }
+
+  const connected = await connectWithRetry(startDatabaseConnection, {
+    signal: shutdownController.signal,
+    onRetry: (attempt, delayMs) => {
+      console.warn(`MongoDB is unavailable; retry ${attempt} scheduled in ${Math.ceil(delayMs / 1_000)}s.`);
+    },
+  });
+  if (!connected || shuttingDown) return;
+
+  void initializeCatalogReadiness().then((catalog) => {
+    if (!catalog.indexesReady) {
+      console.error('Catalog unavailable: MongoDB catalog indexes could not be initialized.');
+    } else if (!catalog.transactionsSupported) {
+      console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
+    }
+    void initializeInventoryReadiness().then((inventory) => {
+      if (!inventory.indexesReady) {
+        console.error('Inventory unavailable: MongoDB inventory indexes or balances could not be initialized.');
+      } else if (!inventory.transactionsSupported) {
+        console.warn('Inventory writes disabled: MongoDB topology does not support transactions.');
+      } else {
+        console.log('Inventory readiness ready; transaction-required writes enabled.');
+      }
+    });
+    void initializeCartReadiness().then((cart) => {
+      if (!cart.indexesReady) {
+        console.error('Cart unavailable: MongoDB cart indexes could not be initialized.');
+      } else if (!cart.transactionsSupported) {
+        console.warn('Cart merge disabled: MongoDB topology does not support transactions.');
+      } else {
+        console.log('Cart readiness ready; transactional merge enabled.');
+      }
+    });
+    void initializeOrderReadiness().then((order) => {
+      if (!order.indexesReady) {
+        console.error('Order services unavailable: MongoDB order indexes could not be initialized.');
+      } else if (!order.transactionsSupported) {
+        console.warn('Order writes disabled: MongoDB must be a writable rs0 primary.');
+      } else {
+        console.log('Order readiness ready; transaction-required writes enabled.');
+        startOrderExpiryWorker();
+      }
+    });
+    void initializeShippingReadiness().then((shipping) => {
+      if (!shipping.indexesReady) {
+        console.error('Shipping configuration unavailable: MongoDB indexes could not be initialized.');
+      } else if (!shipping.localityCatalogAvailable) {
+        console.warn('Shipping locality selection unavailable: no verified current catalogue is installed.');
+      }
+    });
+  });
+
+  void initializeAuthIndexes().then((indexesReady) => {
+    if (!indexesReady) {
+      console.error('Auth unavailable: MongoDB account indexes could not be initialized.');
+      return;
+    }
+    void initializeSession().then((sessionReady) => {
+      if (!sessionReady) {
+        console.error(config.sessionConfigurationReady
+          ? 'Auth unavailable: MongoDB session store could not be initialized.'
+          : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.');
+      }
+    });
+  });
+}
 
 const server = app.listen(config.port, () => {
   console.log(`Backend API listening at http://localhost:${config.port}`);
-  void startDatabaseConnection().then((connected) => {
-    if (!connected) return;
-    void initializeCatalogReadiness().then((catalog) => {
-      if (!catalog.indexesReady) {
-        console.error('Catalog unavailable: MongoDB catalog indexes could not be initialized.');
-      } else if (!catalog.transactionsSupported) {
-        console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
-      }
-      void initializeInventoryReadiness().then((inventory) => {
-        if (!inventory.indexesReady) {
-          console.error('Inventory unavailable: MongoDB inventory indexes or balances could not be initialized.');
-        } else if (!inventory.transactionsSupported) {
-          console.warn('Inventory writes disabled: MongoDB topology does not support transactions.');
-        } else {
-          console.log('Inventory readiness ready; transaction-required writes enabled.');
-        }
-      });
-      void initializeCartReadiness().then((cart) => {
-        if (!cart.indexesReady) {
-          console.error('Cart unavailable: MongoDB cart indexes could not be initialized.');
-        } else if (!cart.transactionsSupported) {
-          console.warn('Cart merge disabled: MongoDB topology does not support transactions.');
-        } else {
-          console.log('Cart readiness ready; transactional merge enabled.');
-        }
-      });
-    });
-    void initializeAuthIndexes().then((indexesReady) => {
-      if (!indexesReady) {
-        console.error('Auth unavailable: MongoDB account indexes could not be initialized.');
-        return;
-      }
-      void initializeSession().then(async (sessionReady) => {
-          if (!sessionReady) {
-            console.error(config.sessionConfigurationReady
-              ? 'Auth unavailable: MongoDB session store could not be initialized.'
-              : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.');
-          }
-        });
-      });
-  });
+  void initializeDatabaseBackedServices();
 });
 
 server.on('error', (error: NodeJS.ErrnoException) => {
@@ -66,6 +103,8 @@ function shutdown(): void {
   }
 
   shuttingDown = true;
+  shutdownController.abort();
+  stopOrderExpiryWorker();
   console.log('Received shutdown signal; closing backend resources.');
 
   server.close((error) => {

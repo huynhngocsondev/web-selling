@@ -30,7 +30,7 @@ Return only effectively active categories: a category is public if it and every 
 
 ### `GET /api/catalog/products`
 
-Query: `q` (product name/productCode/variant SKU), `categoryId`, `sort=name|price`, `direction=asc|desc`, `page` (1-based, default 1). Page size is fixed at 12. Selecting a root includes eligible products from descendant leaves; selecting a child is exact. No status query is defined on public endpoints; `status`, `businessStatus` or `variantActive` returns `400` because status filters are Admin-only.
+Query: `q` (product name/productCode/variant SKU; case- and Vietnamese-diacritic-insensitive literal substring), `categoryId`, `sort=name|price`, `direction=asc|desc`, `page` (1-based, default 1). Page size is fixed at 12. Selecting a root includes eligible products from descendant leaves; selecting a child is exact. No status query is defined on public endpoints; `status`, `businessStatus` or `variantActive` returns `400` because status filters are Admin-only.
 
 List API includes only `businessStatus=ACTIVE` products whose category path is active. `startingPriceVnd` is the minimum price among variants permitted for public display, including inactive variants exposed disabled by policy. Price sort uses that value. For a product with no variant, return `null`; never synthesize price/stock.
 
@@ -98,7 +98,7 @@ Example child create:
 
 ### Products
 
-- `GET /api/admin/catalog/products` supports `q`, `categoryId`, `businessStatus=ACTIVE|DISCONTINUED`, variant active-status filter and `page` (12/page). Parent category selection includes descendant products.
+- `GET /api/admin/catalog/products` supports `q` (product name/productCode/variant SKU, case- and Vietnamese-diacritic-insensitive), `categoryId`, `businessStatus=ACTIVE|DISCONTINUED`, variant active-status filter and `page` (12/page). Parent category selection includes descendant products. Filtering/counting and fetching the requested stable page are server-side; an out-of-range page clamps after filtering.
 - `POST /api/admin/catalog/products` requires a leaf `categoryId`; fields include `name`, unique `productCode`, unique `slug`, description, business status and image references.
 - `GET /api/admin/catalog/products/{productId}` returns Admin-safe details independent of storefront visibility.
 - `PATCH /api/admin/catalog/products/{productId}` updates product fields or moves it to a leaf. Reassignment participates in the category/product transaction and counter updates.

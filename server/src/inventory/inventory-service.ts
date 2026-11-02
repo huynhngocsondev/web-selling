@@ -12,6 +12,7 @@ import type { UserRole } from '../models/User.js';
 import { inventoryConflict, inventoryForbidden, inventoryInvalid, inventoryNotFound, inventoryUnavailable } from './inventory-errors.js';
 import { assertBalanceInvariant, assertOrdinaryMovementInitialized, parseInventoryQuantity } from './inventory-validation.js';
 import { getInventoryReadiness, inventoryWriteUnavailable } from './readiness.js';
+import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 
 const PAGE_SIZE = 12;
 const MAX_PAGE = 1_000_000;
@@ -63,15 +64,7 @@ function readDraftVersion(value: unknown): number {
 function readSearch(value: unknown, field = 'Từ khóa'): RegExp | undefined {
   if (value === undefined || value === '') return undefined;
   if (typeof value !== 'string' || value.trim().length > 100) throw inventoryInvalid(`${field} tối đa 100 ký tự.`);
-  return new RegExp(value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-}
-
-function parseIsoDate(value: unknown, field: string): Date | undefined {
-  if (value === undefined || value === '') return undefined;
-  if (typeof value !== 'string') throw inventoryInvalid(`${field} không hợp lệ.`);
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) throw inventoryInvalid(`${field} không hợp lệ.`);
-  return date;
+  return diacriticInsensitiveRegex(value.trim());
 }
 
 function readOpeningStatus(value: unknown): 'OPENING_PENDING' | 'OPENING_RECORDED' | undefined {
@@ -88,7 +81,7 @@ function readVariantActive(value: unknown): boolean | undefined {
 
 function readMovementKind(value: unknown): string | undefined {
   if (value === undefined || value === '') return undefined;
-  if (!['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL'].includes(String(value))) {
+  if (!['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL', 'RESERVATION', 'RESERVATION_RELEASE'].includes(String(value))) {
     throw inventoryInvalid('Loại biến động kho không hợp lệ.');
   }
   return String(value);
@@ -104,7 +97,7 @@ function normalizeAttributes(value: Map<string, string> | Record<string, string>
 
 export async function listInventoryBalances(query: BalanceQuery) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filters: Record<string, unknown>[] = [];
   const openingStatus = readOpeningStatus(query.openingStatus);
   const variantActive = readVariantActive(query.variantActive);
@@ -123,6 +116,7 @@ export async function listInventoryBalances(query: BalanceQuery) {
 
   const filter = filters.length ? { $and: filters } : {};
   const totalItems = await Variant.countDocuments(filter);
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const variants = await Variant.find(filter).sort({ sku: 1, _id: 1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
   const variantIds = variants.map((variant) => variant._id);
   const products = await Product.find({ _id: { $in: variants.map((variant) => variant.productId) } }).exec();
@@ -154,25 +148,27 @@ export async function listInventoryBalances(query: BalanceQuery) {
 
 export async function listInventoryMovements(query: MovementQuery) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filters: Record<string, unknown>[] = [];
   const skuSearch = readSearch(query.sku, 'SKU');
   if (skuSearch) {
-    const variants = await Variant.find({ sku: skuSearch }).select('_id').exec();
-    filters.push({ variantId: { $in: variants.map((variant) => variant._id) } });
+    const [skuVariants, matchingProducts] = await Promise.all([
+      Variant.find({ sku: skuSearch }).select('_id').exec(),
+      Product.find({ $or: [{ name: skuSearch }, { productCode: skuSearch }] }).select('_id').exec(),
+    ]);
+    const productVariants = matchingProducts.length
+      ? await Variant.find({ productId: { $in: matchingProducts.map((product) => product._id) } }).select('_id').exec()
+      : [];
+    filters.push({ variantId: { $in: [...skuVariants, ...productVariants].map((variant) => variant._id) } });
   }
   const kind = readMovementKind(query.kind);
   if (kind) filters.push({ kind });
-  const from = parseIsoDate(query.from, 'Ngày bắt đầu');
-  const to = parseIsoDate(query.to, 'Ngày kết thúc');
-  if (from && to && from > to) throw inventoryInvalid('Ngày bắt đầu phải trước ngày kết thúc.');
-  const createdAt: Record<string, Date> = {};
-  if (from) createdAt.$gte = from;
-  if (to) createdAt.$lte = to;
-  if (Object.keys(createdAt).length) filters.push({ createdAt });
+  const createdAt = parseDateRange(query.from, query.to, inventoryInvalid);
+  if (createdAt) filters.push({ createdAt });
 
   const filter = filters.length ? { $and: filters } : {};
   const totalItems = await InventoryMovement.countDocuments(filter);
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const movements = await InventoryMovement.find(filter)
     .sort({ createdAt: -1, _id: -1 })
     .skip((page - 1) * PAGE_SIZE)
@@ -180,7 +176,7 @@ export async function listInventoryMovements(query: MovementQuery) {
     .exec();
   const [variants, actors] = await Promise.all([
     Variant.find({ _id: { $in: movements.map((movement) => movement.variantId) } }).select('sku').exec(),
-    User.find({ _id: { $in: movements.map((movement) => movement.actorId) } }).select('displayName').exec(),
+    User.find({ _id: { $in: movements.map((movement) => movement.actorId).filter((actorId): actorId is Types.ObjectId => Boolean(actorId)) } }).select('displayName').exec(),
   ]);
   const skuById = new Map(variants.map((variant) => [String(variant._id), variant.sku]));
   const actorById = new Map(actors.map((actor) => [String(actor._id), actor.displayName]));
@@ -194,7 +190,9 @@ export async function listInventoryMovements(query: MovementQuery) {
     reservedAfter: movement.reservedAfter.toString(),
     voucherId: String(movement.referenceId),
     voucherLineId: String(movement.referenceLineId),
-    actor: { id: String(movement.actorId), displayName: actorById.get(String(movement.actorId)) ?? 'Người dùng đã xóa' },
+    actor: movement.actorId
+      ? { id: String(movement.actorId), displayName: actorById.get(String(movement.actorId)) ?? 'Người dùng đã xóa' }
+      : { id: 'SYSTEM', displayName: 'Hệ thống' },
     createdAt: movement.createdAt.toISOString(),
     reason: movement.reason,
   }));
@@ -317,7 +315,7 @@ function readReceiptLines(value: unknown) {
 
 export async function listReceipts(query: Record<string, unknown>, actor: InventoryActor) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined && query.status !== '') {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái phiếu nhập không hợp lệ.');
@@ -333,10 +331,17 @@ export async function listReceipts(query: Record<string, unknown>, actor: Invent
     const matchingDrafts = await InventoryReceipt.find({ kind: 'RECEIPT', 'lines.variantId': { $in: matchingVariantIds } }).select('_id').exec();
     filter.$and = [
       ...(Array.isArray(filter.$and) ? filter.$and as Record<string, unknown>[] : []),
-      { $or: [{ receiptCode: codeSearch }, { _id: { $in: matchingDrafts.map((voucher) => voucher._id) } }] },
+      { $or: [
+        { receiptCode: codeSearch },
+        { 'lines.skuSnapshot': codeSearch },
+        { _id: { $in: matchingDrafts.map((voucher) => voucher._id) } },
+      ] },
     ];
   }
+  const receivedAt = parseDateRange(query.from, query.to, inventoryInvalid);
+  if (receivedAt) filter.receivedAt = receivedAt;
   const totalItems = await InventoryReceipt.countDocuments({ kind: 'RECEIPT', ...filter });
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const vouchers = await InventoryReceipt.find({ kind: 'RECEIPT', ...filter })
     .sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
   return pageResult(vouchers.map(receiptVoucherDto), totalItems, page);
@@ -539,20 +544,29 @@ function readIssueLines(value: unknown) {
 
 export async function listIssues(query: Record<string, unknown>, actor: InventoryActor) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filter: Record<string, unknown> = {};
+  const clauses: Record<string, unknown>[] = [];
   if (query.status !== undefined && query.status !== '') {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái phiếu xuất không hợp lệ.');
     filter.status = query.status;
   }
-  if (actor.role === 'STAFF') filter.$or = [{ status: 'POSTED' }, { status: 'DRAFT', createdBy: actor.id }];
+  if (actor.role === 'STAFF') clauses.push({ $or: [{ status: 'POSTED' }, { status: 'DRAFT', createdBy: actor.id }] });
   const search = readSearch(query.q);
   if (search) {
     const matchingVariants = await Variant.find({ sku: search }).select('_id').exec();
     const matchingIssues = await InventoryIssue.find({ 'lines.variantId': { $in: matchingVariants.map((variant) => variant._id) } }).select('_id').exec();
-    filter.$and = [{ $or: [{ issueCode: search }, { _id: { $in: matchingIssues.map((issue) => issue._id) } }] }];
+    clauses.push({ $or: [
+      { issueCode: search },
+      { 'lines.skuSnapshot': search },
+      { _id: { $in: matchingIssues.map((issue) => issue._id) } },
+    ] });
   }
+  const issuedAt = parseDateRange(query.from, query.to, inventoryInvalid);
+  if (issuedAt) filter.issuedAt = issuedAt;
+  if (clauses.length) filter.$and = clauses;
   const totalItems = await InventoryIssue.countDocuments(filter);
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const issues = await InventoryIssue.find(filter).sort({ issuedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
   return pageResult(issues.map(issueVoucherDto), totalItems, page);
 }
@@ -838,7 +852,7 @@ async function validateReversalDraft(input: {
 
 export async function listAdjustments(query: Record<string, unknown> = {}) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined && query.status !== '') {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái điều chỉnh không hợp lệ.');
@@ -854,7 +868,10 @@ export async function listAdjustments(query: Record<string, unknown> = {}) {
       { 'lines.variantId': { $in: variants.map((variant) => variant._id) } },
     ];
   }
+  const createdAt = parseDateRange(query.from, query.to, inventoryInvalid);
+  if (createdAt) filter.createdAt = createdAt;
   const totalItems = await InventoryAdjustment.countDocuments(filter);
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const adjustments = await InventoryAdjustment.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
   return pageResult(adjustments.map(adjustmentDto), totalItems, page);
 }
@@ -1056,13 +1073,18 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
 
 export async function listOpeningBalances(query: Record<string, unknown> = {}) {
   requireInventoryIndexes();
-  const page = readPage(query.page);
+  const requestedPage = readPage(query.page);
   const filter: Record<string, unknown> = { kind: 'OPENING_BALANCE' };
   if (query.status !== undefined) {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái phiếu không hợp lệ.');
     filter.status = query.status;
   }
+  const search = readSearch(query.q);
+  if (search) filter.$or = [{ receiptCode: search }, { 'lines.skuSnapshot': search }];
+  const receivedAt = parseDateRange(query.from, query.to, inventoryInvalid);
+  if (receivedAt) filter.receivedAt = receivedAt;
   const totalItems = await InventoryReceipt.countDocuments(filter);
+  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const vouchers = await InventoryReceipt.find(filter).sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
   return pageResult(vouchers.map(openingVoucherDto), totalItems, page);
 }
