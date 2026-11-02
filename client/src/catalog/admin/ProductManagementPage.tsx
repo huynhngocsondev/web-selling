@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
-import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { Pencil, Plus, RefreshCw } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, getAdminCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
+import ListSearchForm from '../../components/ListSearchForm';
 import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
+import ListPagination from '../../components/ListPagination';
+import useListFilterDraft from '../../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../../lib/list-query';
 
 function flatten(categories: CatalogCategory[], depth = 0, parentName = ''): Array<CatalogCategory & { depth: number; parentName: string }> {
   return categories.flatMap((category) => [
@@ -20,23 +24,32 @@ function priceLabel(product: CatalogProduct): string {
 }
 
 export default function ProductManagementPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [data, setData] = useState<CatalogPage<CatalogProduct> | null>(null);
-  const [queryInput, setQueryInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [businessStatus, setBusinessStatus] = useState('');
-  const [variantActive, setVariantActive] = useState('');
-  const [page, setPage] = useState(1);
+  const query = searchParams.get('q') ?? '';
+  const categoryId = searchParams.get('categoryId') ?? '';
+  const businessStatusValue = searchParams.get('businessStatus') ?? 'all';
+  const businessStatus = businessStatusValue === 'ACTIVE' || businessStatusValue === 'DISCONTINUED' ? businessStatusValue : '';
+  const variantActiveValue = searchParams.get('variantActive') ?? 'all';
+  const variantActive = variantActiveValue === 'true' || variantActiveValue === 'false' ? variantActiveValue : '';
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({
+    q: query,
+    categoryId,
+    businessStatus: businessStatus ?? '',
+    variantActive: variantActive ?? '',
+  });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let current = true;
     setLoading(true);
     setError('');
-    try {
-      const [nextCategories, nextData] = await Promise.all([
+    void Promise.all([
         getAdminCatalogCategories(),
         getAdminCatalogProducts({
           q: query,
@@ -45,26 +58,33 @@ export default function ProductManagementPage() {
           variantActive: variantActive ? variantActive === 'true' : undefined,
           page,
         }),
-      ]);
-      setCategories(nextCategories);
-      setData(nextData);
-    } catch (reason) {
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được danh sách sản phẩm.');
-    } finally {
-      setLoading(false);
-    }
-  }, [query, categoryId, businessStatus, variantActive, page, reload]);
+      ]).then(([nextCategories, nextData]) => {
+        if (!current) return;
+        setCategories(nextCategories);
+        setData(nextData);
+        if (nextData.page !== page) patchListQuery(setSearchParams, { page: nextData.page }, null);
+      }).catch((reason: unknown) => {
+        if (current) { setData(null); setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được danh sách sản phẩm.'); }
+      }).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [query, categoryId, businessStatus, variantActive, page, reload, setSearchParams]);
 
-  useEffect(() => { void load(); }, [load]);
-
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPage(1);
-    setQuery(queryInput.trim());
+  const clearFilters = () => {
+    setFilterDraft({ q: '', categoryId: '', businessStatus: '', variantActive: '' });
+    setSearchParams((current) => { const next = new URLSearchParams(current); for (const key of ['q', 'categoryId', 'businessStatus', 'variantActive', 'page']) next.delete(key); return next; }, { replace: true });
   };
-  const changeFilter = (setter: (value: string) => void, value: string) => {
-    setter(value);
-    setPage(1);
+
+  const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const next = { ...filterDraft, q: filterDraft.q.trim() };
+    setFilterDraft(next);
+    if (next.q === query && next.categoryId === categoryId && next.businessStatus === (businessStatus ?? '') && next.variantActive === (variantActive ?? '') && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, {
+      q: next.q || undefined,
+      categoryId: next.categoryId || undefined,
+      businessStatus: next.businessStatus || undefined,
+      variantActive: next.variantActive || undefined,
+    });
   };
 
   return (
@@ -73,44 +93,39 @@ export default function ProductManagementPage() {
           <div><h1 className="text-3xl font-semibold tracking-tight text-ink">Sản phẩm</h1><p className="mt-2 text-sm text-secondary-text">Tìm và chỉnh sửa sản phẩm cùng các biến thể SKU.</p></div>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} className="min-h-11"><RefreshCw aria-hidden="true" />Tải lại</Button>
-            <Button asChild className="min-h-11"><Link to="/admin/catalog/products/new"><Plus aria-hidden="true" />Tạo sản phẩm</Link></Button>
+            <Button asChild className="min-h-11"><Link to={`/admin/catalog/products/new${location.search}`}><Plus aria-hidden="true" />Tạo sản phẩm</Link></Button>
           </div>
         </div>
         {error && <div className="mt-5"><FormMessage title="Chưa tải được danh sách" message={error} /></div>}
 
         <section aria-labelledby="admin-product-filters-heading" className="mt-6 border border-border bg-surface p-4 sm:p-5">
           <h2 id="admin-product-filters-heading" className="text-base font-semibold text-ink">Bộ lọc sản phẩm</h2>
-          <form onSubmit={submitSearch} className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1.4fr)_repeat(3,minmax(10rem,1fr))_auto]">
-          <div>
-            <label htmlFor="admin-product-search" className="mb-2 block text-sm font-medium">Tìm theo tên, mã hoặc SKU</label>
-            <input id="admin-product-search" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} maxLength={100} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
-          </div>
-          <div>
+          <ListSearchForm id="admin-product-search" label="Tìm theo tên, mã hoặc SKU" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && !filterDraft.categoryId && !filterDraft.businessStatus && !filterDraft.variantActive && !query && !categoryId && !businessStatus && !variantActive} className="mt-4" fieldsClassName="md:grid-cols-2 xl:grid-cols-[minmax(19rem,1.4fr)_repeat(3,minmax(9rem,1fr))]">
+           <div>
             <label htmlFor="admin-product-category" className="mb-2 block text-sm font-medium">Danh mục</label>
-            <select id="admin-product-category" value={categoryId} onChange={(event) => changeFilter(setCategoryId, event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <select id="admin-product-category" value={filterDraft.categoryId} onChange={(event) => setFilterDraft((current) => ({ ...current, categoryId: event.target.value }))} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <option value="">Tất cả</option>{flatten(categories).map((category) => <option key={category.id} value={category.id}>{category.depth > 0 ? `${category.parentName} / ${category.name}` : category.name}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="admin-product-status" className="mb-2 block text-sm font-medium">Trạng thái sản phẩm</label>
-            <select id="admin-product-status" value={businessStatus} onChange={(event) => changeFilter(setBusinessStatus, event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <select id="admin-product-status" value={filterDraft.businessStatus} onChange={(event) => setFilterDraft((current) => ({ ...current, businessStatus: event.target.value }))} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <option value="">Tất cả</option><option value="ACTIVE">Đang kinh doanh</option><option value="DISCONTINUED">Ngừng kinh doanh</option>
             </select>
           </div>
           <div>
             <label htmlFor="admin-variant-status" className="mb-2 block text-sm font-medium">Trạng thái biến thể</label>
-            <select id="admin-variant-status" value={variantActive} onChange={(event) => changeFilter(setVariantActive, event.target.value)} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <select id="admin-variant-status" value={filterDraft.variantActive} onChange={(event) => setFilterDraft((current) => ({ ...current, variantActive: event.target.value }))} className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <option value="">Tất cả</option><option value="true">Có biến thể đang hoạt động</option><option value="false">Có biến thể không hoạt động</option>
             </select>
           </div>
-          <Button type="submit" variant="outline" className="min-h-11 self-end"><Search aria-hidden="true" />Tìm kiếm</Button>
-          </form>
+          </ListSearchForm>
         </section>
 
         <section aria-labelledby="admin-products-list-heading" className="mt-6 min-w-0 border border-border bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
             <h2 id="admin-products-list-heading" className="text-base font-semibold text-ink">Danh sách sản phẩm</h2>
-            {data && <p className="m-0 text-sm text-secondary-text" aria-live="polite">{data.totalItems} sản phẩm</p>}
+              {data && <p className="m-0 text-sm text-secondary-text" aria-live="polite">{data.totalItems} sản phẩm</p>}
           </div>
           {loading ? <CatalogLoading /> : !data?.items.length ? <div className="mt-5"><CatalogEmpty>Chưa có sản phẩm phù hợp với bộ lọc.</CatalogEmpty></div> : (
             <>
@@ -129,7 +144,7 @@ export default function ProductManagementPage() {
                     </dl>
                     <div className="mt-3 border-t border-line pt-3">
                       <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
-                      <Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}`}><Pencil aria-hidden="true" />Sửa sản phẩm</Link></Button>
+                       <Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}${location.search}`}><Pencil aria-hidden="true" />Sửa sản phẩm</Link></Button>
                     </div>
                   </li>;
                 })}
@@ -145,19 +160,16 @@ export default function ProductManagementPage() {
                         <td className="px-4 py-4">{category?.name ?? 'Danh mục không xác định'}</td>
                         <td className="px-4 py-4">{priceLabel(product)}</td>
                         <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span></td>
-                        <td className="px-4 py-3 text-right"><Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}`}><Pencil aria-hidden="true" />Sửa</Link></Button></td>
+                         <td className="px-4 py-3 text-right"><Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}${location.search}`}><Pencil aria-hidden="true" />Sửa</Link></Button></td>
                       </tr>;
                     })}
                   </tbody>
                 </table>
               </div>
-              <nav aria-label="Phân trang quản trị sản phẩm" className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-4">
-                <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="min-h-11">Trang trước</Button>
-                <p aria-live="polite" className="text-sm text-secondary-text">Trang {page} / {data.totalPages}</p>
-                <Button type="button" variant="outline" disabled={page >= data.totalPages} onClick={() => setPage((value) => value + 1)} className="min-h-11">Trang sau</Button>
-              </nav>
+               <ListPagination page={data.page} pageSize={data.pageSize} totalItems={data.totalItems} label="sản phẩm" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />
             </>
           )}
+          {!loading && !error && data && data.items.length === 0 && <div className="mt-5"><ListPagination page={data.page} pageSize={data.pageSize} totalItems={data.totalItems} label="sản phẩm" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} /></div>}
         </section>
       </div>
   );

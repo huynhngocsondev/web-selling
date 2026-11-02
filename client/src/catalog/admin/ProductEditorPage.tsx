@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, ImagePlus, Trash2, X } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, type CatalogCategory, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
@@ -33,6 +33,7 @@ export default function ProductEditorPage() {
   const { productId } = useParams();
   const isNew = !productId || productId === 'new';
   const navigate = useNavigate();
+  const location = useLocation();
   const [product, setProduct] = useState<CatalogProduct>(emptyProduct);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [error, setError] = useState('');
@@ -93,7 +94,7 @@ export default function ProductEditorPage() {
       initialProductSnapshotRef.current = productFormSnapshot(saved);
       setProduct(saved);
       setMessage('Đã lưu thông tin sản phẩm.');
-      if (isNew) navigate(`/admin/catalog/products/${saved.id}`, { replace: true });
+      if (isNew) navigate(`/admin/catalog/products/${saved.id}${location.search}`, { replace: true });
     } catch (reason) {
       if (reason instanceof AuthApiError && reason.status === 409) {
         setError('Mã sản phẩm hoặc slug đã được sử dụng. Sửa thông tin này rồi thử lại.');
@@ -166,7 +167,7 @@ export default function ProductEditorPage() {
 
   return (
       <div className="mx-auto max-w-4xl">
-        <Link to="/admin/catalog/products" className="inline-flex min-h-11 items-center text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
+        <Link to={`/admin/catalog/products${location.search}`} className="inline-flex min-h-11 items-center text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
         <h1 ref={pageHeadingRef} tabIndex={-1} className="mt-4 text-3xl font-semibold tracking-tight">{isNew ? 'Tạo sản phẩm' : 'Sửa sản phẩm'}</h1>
         <p className="mt-2 text-sm text-secondary-text">Chọn danh mục lá phù hợp để sản phẩm xuất hiện đúng nhóm.</p>
         {error && <div className="mt-5"><FormMessage title="Chưa lưu được sản phẩm" message={error} /></div>}
@@ -196,7 +197,7 @@ export default function ProductEditorPage() {
             </ul>
             <Button type="button" variant="outline" onClick={(event) => openAddImage(event.currentTarget)} disabled={saving} className="mt-4 min-h-11"><ImagePlus aria-hidden="true" />Thêm ảnh</Button>
           </section>
-          <div className="flex flex-wrap gap-2 border-t border-line pt-5"><Button type="submit" disabled={saving || leaves.length === 0} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Button asChild type="button" variant="outline" className="min-h-11"><Link to="/admin/catalog/products">Hủy</Link></Button></div>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5"><Button type="submit" disabled={saving || leaves.length === 0} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Button asChild type="button" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products${location.search}`}>Hủy</Link></Button></div>
         </form>
         </section>
         {!isNew && product.id && <div className="mt-6"><VariantEditor productId={product.id} variants={product.variants} onSaved={async () => { setReload((value) => value + 1); }} onDirtyChange={setVariantDialogDirty} /></div>}

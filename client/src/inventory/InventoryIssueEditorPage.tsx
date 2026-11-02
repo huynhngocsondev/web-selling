@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PackageMinus, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   AuthApiError,
   cancelInventoryIssue,
@@ -44,6 +44,7 @@ export default function InventoryIssueEditorPage() {
   const { user } = useAuth();
   const scope = user?.role === 'ADMIN' ? 'admin' : 'staff';
   const basePath = `/${scope}/inventory/issues`;
+  const location = useLocation();
   const navigate = useNavigate();
   const { issueId } = useParams();
   const isNew = !issueId || issueId === 'new';
@@ -146,7 +147,7 @@ export default function InventoryIssueEditorPage() {
       setLines(saved.lines.map((line) => ({ localId: line.id, variantId: line.variantId, quantity: line.quantity, note: line.note })));
       setEditorDirty(false);
       setMessage('Đã lưu bản nháp phiếu xuất. Số dư kho chưa thay đổi.');
-      if (isNew) navigate(`${basePath}/${saved.id}`, { replace: true });
+      if (isNew) navigate(`${basePath}/${saved.id}${location.search}`, { replace: true });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa lưu được bản nháp. Kiểm tra thông tin rồi thử lại.');
     } finally {
@@ -199,7 +200,7 @@ export default function InventoryIssueEditorPage() {
     <section aria-labelledby="issue-editor-heading" className="min-w-0">
       <header ref={pageFallbackRef} tabIndex={-1} className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         <div><SectionHeading level="h1" icon={<PackageMinus className="size-4" />} titleId="issue-editor-heading" title={title} description="Phiếu xuất độc lập chỉ dùng lượng có thể bán; lượng giữ không được xuất nhầm." className="mb-0" />{voucher && <p className="mt-2 text-sm text-secondary-text">Trạng thái: <span className="font-semibold text-ink">{voucher.status === 'DRAFT' ? 'Bản nháp' : voucher.status === 'POSTED' ? 'Đã ghi sổ' : 'Đã hủy'}</span></p>}</div>
-        <Link ref={returnFocusRef} to={basePath} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại phiếu xuất</Link>
+        <Link ref={returnFocusRef} to={`${basePath}${location.search}`} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại phiếu xuất</Link>
       </header>
 
       {error && <FormMessage title="Chưa hoàn tất phiếu xuất" message={error} className="mt-5" />}
