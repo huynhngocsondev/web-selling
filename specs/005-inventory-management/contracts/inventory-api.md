@@ -1,6 +1,6 @@
 # Inventory API Contract — feature 005
 
-This is the proposed API design for feature 005; it is a contract, not evidence of an implemented API. It reuses existing session, CSRF and JSON error conventions. ADMIN and STAFF have separate route prefixes; no order, checkout, reservation, payment or public-catalog endpoint is added by this feature.
+This is the API contract for feature 005, including list query behavior. It reuses existing session, CSRF and JSON error conventions. ADMIN and STAFF have separate route prefixes; no order, checkout, reservation, payment or public-catalog endpoint is added by this feature.
 
 ## Shared conventions
 
@@ -16,7 +16,7 @@ This is the proposed API design for feature 005; it is a contract, not evidence 
 
 ### `GET /api/{admin|staff}/inventory/balances`
 
-Query proposal: `q` (SKU, product name or product code), `openingStatus=OPENING_PENDING|OPENING_RECORDED`, `variantActive=true|false`, `page` (one-based). Results are server-paginated and stably sorted by SKU.
+Query: `q` (SKU, product name or product code; case- and Vietnamese-diacritic-insensitive), `openingStatus=OPENING_PENDING|OPENING_RECORDED`, `variantActive=true|false`, `page` (one-based, default 1). Results are filtered/count/paginated at the server, stably sorted by SKU then ID, and clamp a stale page to the last valid result or page 1 when empty. Fixed page size is 12.
 
 ```json
 {
@@ -44,7 +44,7 @@ For `OPENING_PENDING`, the DTO returns `openingStatus` and null/unavailable phys
 
 ### `GET /api/{admin|staff}/inventory/movements`
 
-Query proposal: `sku`, `kind`, `from`, `to`, `page`. Only committed movements are returned. Staff can read all posted movements; drafts are not movements.
+Query: `sku` (SKU, product name or product code; case- and Vietnamese-diacritic-insensitive), `kind`, `from`, `to` (`YYYY-MM-DD`, inclusive calendar days), `page` (one-based, default 1). Only committed movements are returned. Staff can read all posted movements; drafts are not movements. Filtering/count/pagination are server-side with stable newest-first ordering, page clamping and fixed size 12.
 
 ```json
 {
@@ -75,7 +75,7 @@ Query proposal: `sku`, `kind`, `from`, `to`, `page`. Only committed movements ar
 
 Equivalent routes exist under `/api/admin/inventory/receipts` and `/api/staff/inventory/receipts`.
 
-- `GET /receipts`: filter by `q`, `status`, date range and page. ADMIN sees all; STAFF sees all posted vouchers plus their own drafts.
+- `GET /receipts`: filter by `q` (receipt code/SKU), `status`, inclusive `from`/`to` date range on `receivedAt`, and `page`. ADMIN sees all; STAFF sees all posted vouchers plus their own drafts. Search/filter/count/pagination are server-side; results sort by date then ID and clamp stale pages. Fixed size 12.
 - `GET /receipts/{receiptId}`: detail and line snapshots; a Staff user cannot read another Staff member’s draft.
 - `POST /receipts`: create a `DRAFT` ordinary receipt with one or more `{variantId, quantity, note?}` lines. The backend resolves each SKU snapshot.
 - `PATCH /receipts/{receiptId}`: edit a `DRAFT` only; Staff must own it, Admin may edit any draft. Include the loaded voucher `version`; stale state/version returns 409. No balance/movement changes.
@@ -86,7 +86,7 @@ Sequential retry or concurrent duplicate `POST` requests for the same voucher re
 
 ## Opening-count vouchers — ADMIN only
 
-- `GET /api/admin/inventory/opening-balances`: opening-count list and status.
+- `GET /api/admin/inventory/opening-balances`: opening-count list and status; supports `q` (voucher code/SKU), inclusive `from`/`to` date range on count date and `page`, server-paginated at 12 rows with stable order and stale-page clamping.
 - `POST /api/admin/inventory/opening-balances`: create a DRAFT physical-count voucher with distinct SKU lines; each line allows quantity zero and carries count source/note. There is no supplier or unit-cost field.
 - `PATCH /api/admin/inventory/opening-balances/{voucherId}`: edit a DRAFT only and include the loaded voucher `version`; stale state/version returns 409.
 - `POST /api/admin/inventory/opening-balances/{voucherId}/post`: initialize each SKU exactly once, set `onHand` to the physical count and `reserved` to zero, mark opening state `OPENING_RECORDED` and write an opening movement in the same transaction. Reject any SKU with a prior opening or other posted movement; do not overwrite.
@@ -100,7 +100,7 @@ If opening initialization races an ordinary receipt while the balance is `OPENIN
 
 Equivalent routes exist under `/api/admin/inventory/issues` and `/api/staff/inventory/issues`.
 
-- `GET /issues`, `GET /issues/{issueId}`: lists and detail; Staff sees posted issues and its own drafts.
+- `GET /issues`, `GET /issues/{issueId}`: lists and detail; list supports issue code/SKU, status, inclusive `from`/`to` date range on `issuedAt`, and page. STAFF sees posted issues and its own drafts. Results are server-paginated at 12 rows with stable order and stale-page clamping.
 - `POST /issues`: create a DRAFT with positive `{variantId, quantity, note?}` lines. Feature 005 supports independent issues only; it does not accept or select an order.
 - `PATCH /issues/{issueId}`: edit a DRAFT only; Staff must own it. Include the loaded voucher `version`; stale state/version returns 409.
 - `POST /issues/{issueId}/post`: post once if every SKU is initialized and has `onHand - reserved >= quantity`. Decrease `onHand`, leave `reserved` unchanged (`deltaReserved=0`), and write movements atomically.
@@ -108,7 +108,7 @@ Equivalent routes exist under `/api/admin/inventory/issues` and `/api/staff/inve
 
 ## Opening-stock corrections and reversals — ADMIN only
 
-- `GET /api/admin/inventory/adjustments`: list with status/SKU/date filters.
+- `GET /api/admin/inventory/adjustments`: list with `q` (adjustment code/SKU), `kind=COUNT_ADJUSTMENT|REVERSAL`, `status`, inclusive `from`/`to` date range on creation date and `page`; server-paginated at 12 rows, newest first with ID tie-breaker and stale-page clamping.
 - `POST /api/admin/inventory/adjustments`: create a DRAFT with reason, positive magnitude lines, direction `INCREASE|DECREASE`, and optional source voucher/line reference. A reversal line sourced from an ISSUE must include `physicalGoodsConfirmed=true`, an explicit ADMIN attestation that the goods are still physically present/returned.
 - `PATCH /api/admin/inventory/adjustments/{adjustmentId}`: edit a DRAFT only and include the loaded voucher `version`; stale state/version returns 409.
 - `POST /api/admin/inventory/adjustments/{adjustmentId}/post`: post once. Negative changes must fit current available stock and keep `reserved <= onHand`; positive changes require a reason. Ordinary adjustments and reversals preserve `reserved` (`deltaReserved=0`). A reversal references a posted source line and can be applied only once; reversing an ISSUE requires its per-line physical-goods confirmation, and reversing a RECEIPT must pass the current available-stock guard.

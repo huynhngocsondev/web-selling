@@ -30,6 +30,12 @@ import InventoryIssueEditorPage from './inventory/InventoryIssueEditorPage';
 import InventoryAdjustmentPage from './inventory/InventoryAdjustmentPage';
 import RequireCartAccess from './cart/RequireCartAccess';
 import CartPage from './cart/CartPage';
+import CheckoutPage from './checkout/CheckoutPage';
+import AdminShippingPage from './shipping/AdminShippingPage';
+import OrderListPage from './orders/OrderListPage';
+import OrderDetailPage from './orders/OrderDetailPage';
+import AdminOrderListPage from './orders/AdminOrderListPage';
+import AdminOrderDetailPage from './orders/AdminOrderDetailPage';
 
 function NotFoundPage() {
   return (
@@ -56,6 +62,11 @@ export default function App() {
             </Route>
             <Route element={<RequireAuth />}>
               <Route path="account" element={<AccountPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
+              <Route path="checkout" element={<CheckoutPage />} />
+              <Route path="orders" element={<OrderListPage />} />
+              <Route path="orders/:orderId" element={<OrderDetailPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>
@@ -88,6 +99,9 @@ export default function App() {
             <Route element={<AdminLayout />}>
               <Route index element={<AdminDashboardPage />} />
               <Route path="accounts" element={<AdminAccountsPage />} />
+              <Route path="shipping" element={<AdminShippingPage />} />
+              <Route path="orders" element={<AdminOrderListPage />} />
+              <Route path="orders/:orderId" element={<AdminOrderDetailPage />} />
               <Route path="inventory" element={<InventoryBalancePage />} />
               <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
               <Route path="inventory/receipts/new" element={<InventoryReceiptEditorPage />} />

@@ -8,6 +8,7 @@ import { hashPassword } from '../../src/auth/password.js';
 import { initializeAuthIndexes } from '../../src/auth/readiness.js';
 import { closeSessionStore, initializeSession } from '../../src/auth/session.js';
 import User, { type UserRole } from '../../src/models/User.js';
+import { listManagedAccounts } from '../../src/auth/admin-account-service.js';
 import { clearTestMongo, connectTestMongo } from '../helpers/mongo.js';
 
 const FIXTURE_PASSWORD = 'admin-account-fixture-password';
@@ -146,6 +147,19 @@ test('ADMIN alone provisions STAFF and manages CUSTOMER/STAFF active status safe
   const staffList = await staffOnly.json() as { accounts: Array<{ role: string }> };
   assert.equal(staffList.accounts.length, 2);
   assert.ok(staffList.accounts.every((account) => account.role === 'STAFF'));
+
+  const directSearched = await listManagedAccounts({ q: 'new stáff', role: 'STAFF', isActive: 'true', page: '99', limit: '1' });
+  assert.equal(directSearched.totalItems, 1);
+  assert.equal(directSearched.accounts[0]?.displayName, 'New Staff');
+  const searchedPage = await request('/api/auth/admin/accounts?q=new+st%C3%A1ff&role=STAFF&isActive=true&page=99&limit=1', 'GET', undefined, adminSession);
+  assert.equal(searchedPage.status, 200, await searchedPage.clone().text());
+  const searchedBody = await searchedPage.json() as { accounts: Array<{ displayName: string; role: string }>; page: number; limit: number; totalItems: number; totalPages: number };
+  assert.equal(searchedBody.totalItems, 1);
+  assert.equal(searchedBody.totalPages, 1);
+  assert.equal(searchedBody.page, 1, 'A stale page clamps to the last valid page.');
+  assert.equal(searchedBody.limit, 1);
+  assert.equal(searchedBody.accounts[0]?.displayName, 'New Staff');
+  assert.equal((await request('/api/auth/admin/accounts?limit=101', 'GET', undefined, adminSession)).status, 400);
 
   const beforeStatus = await User.findById(customer._id).select('+authVersion');
   assert.ok(beforeStatus);

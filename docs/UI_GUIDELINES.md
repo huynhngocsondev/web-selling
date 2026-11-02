@@ -1,6 +1,6 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
-**Phạm vi**: design system và quy ước ba shell đã triển khai cho Storefront, Auth và Admin (features `002-auth-access` và `004-role-based-layouts`). Design tokens không thay đổi quy tắc quyền nghiệp vụ. Backend luôn là nguồn quyết định quyền.
+**Phạm vi**: design system và quy ước ba shell đã triển khai cho Storefront, Auth và Admin (features `002-auth-access` và `004-role-based-layouts`), cùng các màn hình hiện có của feature `007-checkout-orders`; public order creation/payment handoff vẫn chờ feature thanh toán. Design tokens không thay đổi quy tắc quyền nghiệp vụ. Backend luôn là nguồn quyết định quyền.
 
 ## Hướng nghệ thuật
 
@@ -86,9 +86,9 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 
 | Layout | Routes hiện dùng | Quy ước |
 |---|---|---|
-| `StorefrontLayout` (`client/src/layouts/StorefrontLayout.tsx`) | `/`, `/products`, `/products/:slug`, `/account` | Guest/CUSTOMER/STAFF; `/account` chỉ hồ sơ CUSTOMER/STAFF và có link kho cho STAFF. ADMIN được chuyển về `/admin` trước khi shell render, kể cả khi mở URL trực tiếp. |
+| `StorefrontLayout` (`client/src/layouts/StorefrontLayout.tsx`) | `/`, `/products`, `/products/:slug`, `/account`, `/checkout`, `/orders`, `/orders/:orderId` | Guest/CUSTOMER/STAFF trên storefront; `/account` chỉ hồ sơ CUSTOMER/STAFF và có link kho cho STAFF. Checkout/order pages yêu cầu CUSTOMER; checkout chỉ quote/review tới khi payment handoff sẵn sàng. ADMIN được chuyển về `/admin` trước khi shell render, kể cả khi mở URL trực tiếp. |
 | `AuthLayout` (`client/src/components/AuthLayout.tsx`) | `/login`, `/register` | Chỉ guest thấy form; CUSTOMER/STAFF đã đăng nhập về landing/safe return, ADMIN về `/admin` trước khi AuthLayout/form render. Đăng ký vẫn không tự đăng nhập. |
-| `AdminLayout` (`client/src/layouts/AdminLayout.tsx`) | `/admin`, `/admin/accounts`, `/admin/catalog/**`, `/admin/inventory/**` | Workspace ADMIN-only; sidebar chỉ Admin routes; logo về `/admin`; topbar chứa identity và logout thật, không có link Storefront/Auth hoặc `/account`. |
+| `AdminLayout` (`client/src/layouts/AdminLayout.tsx`) | `/admin`, `/admin/accounts`, `/admin/catalog/**`, `/admin/inventory/**`, `/admin/shipping`, `/admin/orders`, `/admin/orders/:orderId` | Workspace ADMIN-only; sidebar chỉ Admin routes; logo về `/admin`; topbar chứa identity và logout thật, không có link Storefront/Auth hoặc `/account`. Decision 19 đã được import vào dev `furniture_dev`; production chưa được nạp catalogue. |
 | `StaffInventoryLayout` (`client/src/layouts/StaffInventoryLayout.tsx`) | `/staff/inventory/**` | Workspace hẹp chỉ có tổng quan kho, phiếu nhập/xuất và lịch sử; không dùng AdminLayout. STAFF login mặc định vẫn tới `/account`; link từ account vào kho và link quay lại account. |
 
 ### Storefront shell
@@ -123,6 +123,15 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - `/admin/accounts` ghép form tạo STAFF với danh sách CUSTOMER/STAFF và filter/status controls hiện có. Không đưa ADMIN thành lựa chọn đích hay quyền đổi trạng thái ADMIN.
 - Sidebar route active và breadcrumb dùng state từ React Router. Không có navigation link sang Storefront/Auth/account cá nhân; ADMIN vào các route đó được chuyển về `/admin` sau khi xác minh phiên. Trang Admin không hợp lệ/không đủ quyền không làm lộ DTO; backend vẫn kiểm tra quyền cho mọi API.
 - Logout gọi API hủy session server-side. Chỉ sau khi xác nhận thành công mới clear user/CSRF state và replace tới `/login`; nếu lỗi, giữ màn hình Admin, hiển thị lỗi và cho thử lại.
+
+### Shipping configuration — feature `007-checkout-orders`
+
+- `/admin/shipping` là màn hình ADMIN-only đã triển khai một phần. Giữ hai tập dữ liệu rõ ràng, không nhập chung một list: khu vực giao hàng (tỉnh/thành, phí nền VND, trạng thái phục vụ) và nhóm vận chuyển (code/tên, phụ phí mỗi đơn vị VND, trạng thái hoạt động). Danh mục địa phương là tham chiếu versioned độc lập. Catalogue Decision 19 gồm 34 tỉnh/thành đã được import/activate vào dev `furniture_dev`; production chưa được nạp catalogue. Phí nền và trạng thái phục vụ vẫn chưa được cấu hình, không tự thay bằng mức phí hoặc trạng thái giả.
+- Mỗi tập dùng list có cột/nhãn dễ quét và shared add/edit dialog. Trên desktop giữ header/cột thẳng hàng, trạng thái tách khỏi action và có row separators; trên mobile chuyển thành hàng/card có nhãn trường, không ép bảng ngang. Form/list độc lập dùng Surface, border và spacing token.
+- Gán transport group trong dialog SKU/variant hiện có; SKU chưa gán group phải hiển thị rõ “Chưa chọn nhóm vận chuyển”, không tự gán. Group inactive vẫn là thông tin trạng thái, không trình bày badge như control; ADMIN chỉnh bằng action có label riêng.
+- Dialog giữ label/error association, zero fee giải thích là miễn phí đã cấu hình, phân biệt với dữ liệu còn thiếu; giữ draft và thông báo lỗi khi validation/API thất bại; dirty-close cần xác nhận. Icon-only action có `aria-label`, tooltip, focus-visible và target tối thiểu 44×44px.
+- Checkout quote trình bày riêng tiền hàng, base fee (một lần), surcharge theo từng SKU/quantity và tổng phí/tổng thanh toán. Không gộp breakdown thành một giá khó đối chiếu; lỗi thiếu/unserved locality hoặc thiếu/inactive group nêu hành động sửa dễ hiểu. Quote/review UI đã có; không có thao tác đặt hàng hoặc thanh toán trước handoff thật.
+- Dùng palette/type/radius/shadow từ `client/src/styles/tokens.css`, Tailwind utilities, shared shadcn primitives, shared Button/Alert/FormField và Lucide; không thêm bộ CSS/controls riêng theo trang. Kiểm tra viewport 1280px/360px, keyboard, focus, loading/disabled/error và `prefers-reduced-motion` khi triển khai.
 
 ### Inventory workspaces — feature `005-inventory-management`
 
@@ -162,6 +171,17 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Mobile đổi bảng thành từng hàng/card có nhãn trường, trạng thái riêng và action group; không thu nhỏ cột tới mức chữ/action chồng nhau hoặc buộc scroll ngang.
 - Panel độc lập chứa form/list dùng Surface, border và padding chung. Không bọc mọi đoạn text thành card; card dành cho nhóm nội dung hoặc hành động cần vùng làm việc riêng.
 - Helper text hướng người dùng bằng hành động khả thi, ví dụ “Chuyển sản phẩm sang danh mục lá khác trước khi thêm nhánh con.” Không hiển thị chi tiết kỹ thuật như “backend kiểm tra lại khi lưu”.
+
+### Search, filters and pagination on lists
+
+- Dùng shared `client/src/components/ListPagination.tsx` cho summary “Hiển thị X–Y trên N kết quả” và điều hướng trang. Control có label, hỗ trợ bàn phím, trạng thái disabled rõ; nếu có page-size selector thì dùng lựa chọn được contract của danh sách cho phép.
+- Mọi điều kiện tìm kiếm trong form chỉ được áp dụng khi submit toàn bộ form. Từ khóa, select, trạng thái, danh mục và ngày đều là draft; khi sửa draft không đổi URL, bảng, trang hiện tại hoặc phát request lọc/tìm kiếm.
+- Bấm nút chữ “Tìm kiếm” hoặc Enter trên ô tìm kiếm áp dụng đồng thời toàn bộ draft bằng một lần cập nhật URL và một lần tải/lọc; filter mới đưa đúng danh sách về trang 1. Enter dùng để chọn giá trị ở select/date không được submit form. Nút x trong ô từ khóa chỉ xóa từ khóa draft.
+- Phân trang, page size và sắp xếp chỉ dùng điều kiện applied hiện có; không kèm theo draft đang chỉnh dở. URL là nguồn applied: tải trực tiếp, reload, Back/Forward đồng bộ cả draft lẫn applied. “Xóa bộ lọc” reset toàn bộ draft/applied và trang về mặc định, trong một lần cập nhật.
+- Ignore kết quả request cũ khi một query đã submit mới bắt đầu. Có trạng thái rỗng riêng; nút submit và nút xóa đặt cuối form sau toàn bộ ô nhập/bộ lọc, xếp dọc trên mobile, và nút submit phải có chữ hiển thị.
+- Lưu query/page/filter trong URL khi danh sách là nơi tra cứu thường xuyên hoặc cần reload/back/share link; mỗi bảng độc lập trên cùng trang phải có query-key prefix riêng. Giữ query khi mở chi tiết rồi quay lại sau khi thao tác.
+- Danh sách lớn phải tìm/lọc/count/sort/page ở server; không lọc dữ liệu của trang hiện tại như thể đó là toàn bộ danh sách. Chỉ dùng client-side search/paging khi endpoint trả đầy đủ tập dữ liệu vốn nhỏ/cố định, như catalogue 34 tỉnh/thành. Không mở rộng role chỉ để hiển thị control.
+- Filter chỉ dùng trạng thái/dữ liệu đã có. Không thêm payment-status filter khi API không trả payment status; không suy diễn “đã thanh toán” từ trạng thái đơn.
 
 ### Dialogs, compact forms and confirmations
 
@@ -212,5 +232,5 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 ## Không thuộc hệ thống thiết kế feature này
 
 - Không social login, email verification, email tự động, password change/forgot/reset UI.
-- Không thêm menu giỏ/checkout/đơn/payment/refund trước khi các chức năng đó được triển khai. Inventory navigation đã có theo feature 005; không dùng link kho để ngụ ý có checkout/order holds.
+- Cart navigation và mini-cart drawer đã được triển khai theo feature 006. Chỉ thêm entry/action checkout, đơn hàng, payment hoặc refund khi feature tương ứng hoạt động thật; không dùng link kho để ngụ ý có order holds.
 - Ẩn control chỉ là UX. Mọi list/status/STAFF API đều phải xác thực và authorize ở backend.

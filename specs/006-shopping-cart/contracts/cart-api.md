@@ -157,4 +157,4 @@ Use the existing `{ "error": { "code", "message", "details?" } }` envelope. Only
 - `GET /api/cart`, cart mutation results and merge results send `Cache-Control: no-store`.
 - Do not log opaque cookie/token, cart line personal data or full cart request bodies.
 - Guests can access only the cart matching their HttpOnly token digest. CUSTOMER can access only the cart matching the server-authenticated user ID.
-- Q-05 guest checkout remains unresolved and does not affect these endpoints.
+- Owner decision 2026-10-27: checkout requires an authenticated CUSTOMER and uses the full cart. This policy is outside these cart endpoints; cart mutations still do not create an order or reserve stock.

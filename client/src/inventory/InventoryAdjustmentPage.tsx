@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { ClipboardCheck, X } from 'lucide-react';
 import { AuthApiError, cancelInventoryAdjustment, getAdminInventoryBalances, getAdminInventoryMovements, getInventoryAdjustments, postInventoryAdjustment, saveInventoryAdjustment, type InventoryAdjustmentVoucher, type InventoryBalanceItem, type InventoryMovementItem } from '../api';
 import FormField from '../components/FormField';
+import ListSearchForm from '../components/ListSearchForm';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
@@ -13,12 +15,27 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
+import ListPagination from '../components/ListPagination';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 
 function adjustmentLabel(adjustment: InventoryAdjustmentVoucher): string {
   return adjustment.kind === 'REVERSAL' ? 'Phiếu đảo' : 'Điều chỉnh kiểm kê';
 }
 
 export default function InventoryAdjustmentPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const statusParam = searchParams.get('status') ?? 'all';
+  const statusValue = ['DRAFT', 'POSTED', 'CANCELLED'].includes(statusParam) ? statusParam : 'all';
+  const status = statusValue === 'all' ? undefined : statusValue as 'DRAFT' | 'POSTED' | 'CANCELLED';
+  const kindParam = searchParams.get('kind') ?? 'all';
+  const kindValue = kindParam === 'COUNT_ADJUSTMENT' || kindParam === 'REVERSAL' ? kindParam : 'all';
+  const kind = kindValue === 'all' ? undefined : kindValue as 'COUNT_ADJUSTMENT' | 'REVERSAL';
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, status: statusValue, kind: kindValue, from, to });
   const [balances, setBalances] = useState<InventoryBalanceItem[]>([]);
   const [sources, setSources] = useState<InventoryMovementItem[]>([]);
   const [adjustments, setAdjustments] = useState<InventoryAdjustmentVoucher[]>([]);
@@ -36,6 +53,8 @@ export default function InventoryAdjustmentPage() {
   const [confirmPostId, setConfirmPostId] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [adjustmentTotal, setAdjustmentTotal] = useState(0);
+  const [adjustmentPageSize, setAdjustmentPageSize] = useState(12);
   const [formDialog, setFormDialog] = useState<'count' | 'reversal' | null>(null);
   const [confirmFormDiscard, setConfirmFormDiscard] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
@@ -43,7 +62,22 @@ export default function InventoryAdjustmentPage() {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const adjustmentReasonRef = useRef<HTMLInputElement | null>(null);
   const reversalReasonRef = useRef<HTMLInputElement | null>(null);
+  const requestSequenceRef = useRef(0);
   const navigationGuard = useUnsavedNavigationGuard(formDialog !== null && formDirty);
+
+  function applyAdjustmentFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = { ...filterDraft, q: filterDraft.q.trim() };
+    setFilterDraft(next);
+    if (next.q === query && next.status === statusValue && next.kind === kindValue && next.from === from && next.to === to && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: next.q || undefined, status: next.status === 'all' ? undefined : next.status, kind: next.kind === 'all' ? undefined : next.kind, from: next.from || undefined, to: next.to || undefined });
+  }
+
+  function clearAdjustmentFilters() {
+    setFilterDraft({ q: '', status: 'all', kind: 'all', from: '', to: '' });
+    if (!query && statusValue === 'all' && kindValue === 'all' && !from && !to && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: undefined, status: undefined, kind: undefined, from: undefined, to: undefined });
+  }
 
   const sourceMovement = sources.find((movement) => movement.id === sourceMovementId);
   const sourceBalance = sourceMovement ? balances.find((balance) => balance.sku === sourceMovement.sku) : undefined;
@@ -84,6 +118,7 @@ export default function InventoryAdjustmentPage() {
   }
 
   const loadPage = useCallback(async () => {
+    const requestId = ++requestSequenceRef.current;
     setLoading(true);
     setError('');
     try {
@@ -91,18 +126,23 @@ export default function InventoryAdjustmentPage() {
         getAdminInventoryBalances({ openingStatus: 'OPENING_RECORDED', page: 1 }),
         getAdminInventoryMovements({ kind: 'RECEIPT', page: 1 }),
         getAdminInventoryMovements({ kind: 'ISSUE', page: 1 }),
-        getInventoryAdjustments({ page: 1 }),
+        getInventoryAdjustments({ q: query || undefined, status, kind, from: from || undefined, to: to || undefined, page }),
       ]);
+      if (requestId !== requestSequenceRef.current) return;
       setBalances(balanceResult.items);
       setSources([...receiptMovements.items, ...issueMovements.items].filter((movement) => BigInt(movement.deltaOnHand) !== 0n));
       setAdjustments(adjustmentResult.items);
+      setAdjustmentTotal(adjustmentResult.totalItems);
+      setAdjustmentPageSize(adjustmentResult.pageSize);
+      if (adjustmentResult.page !== page) patchListQuery(setSearchParams, { page: adjustmentResult.page }, null);
       if (!countVariantId && balanceResult.items[0]) setCountVariantId(balanceResult.items[0].variantId);
     } catch (caught) {
+      if (requestId !== requestSequenceRef.current) return;
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được danh sách điều chỉnh. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setLoading(false);
+      if (requestId === requestSequenceRef.current) setLoading(false);
     }
-  }, [countVariantId]);
+  }, [countVariantId, query, status, kind, from, to, page, setSearchParams]);
 
   useEffect(() => { void loadPage(); }, [loadPage, reloadKey]);
 
@@ -215,11 +255,18 @@ export default function InventoryAdjustmentPage() {
 
       {!loading && <section className="mt-6 border border-border bg-surface p-4 sm:p-6" aria-labelledby="adjustments-list-heading">
         <h2 id="adjustments-list-heading" className="text-lg font-semibold text-ink">Phiếu điều chỉnh đã tạo</h2>
-        {adjustments.length === 0 ? <p className="mt-3 text-sm text-secondary-text">Chưa có phiếu điều chỉnh hoặc đảo phiếu.</p> : <ul className="mt-4 divide-y divide-border border-y border-border">{adjustments.map((adjustment) => <li key={adjustment.id} className="grid gap-3 py-4">
+        <ListSearchForm id="adjustment-search" label="Tìm mã phiếu hoặc SKU" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã phiếu hoặc SKU" onSubmit={applyAdjustmentFilters} onClear={clearAdjustmentFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && filterDraft.kind === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && kindValue === 'all' && !from && !to} className="mt-4 border-y border-line py-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(14rem,1fr)_minmax(11rem,.5fr)_minmax(11rem,.5fr)_minmax(10rem,.45fr)_minmax(10rem,.45fr)]">
+          <FormField id="adjustment-status-filter" label="Trạng thái"><Select value={filterDraft.status} onValueChange={(status) => setFilterDraft((current) => ({ ...current, status }))}><SelectTrigger id="adjustment-status-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="DRAFT">Bản nháp</SelectItem><SelectItem value="POSTED">Đã ghi sổ</SelectItem><SelectItem value="CANCELLED">Đã hủy</SelectItem></SelectContent></Select></FormField>
+          <FormField id="adjustment-kind-filter" label="Loại phiếu"><Select value={filterDraft.kind} onValueChange={(kind) => setFilterDraft((current) => ({ ...current, kind }))}><SelectTrigger id="adjustment-kind-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="COUNT_ADJUSTMENT">Điều chỉnh kiểm kê</SelectItem><SelectItem value="REVERSAL">Đảo phiếu</SelectItem></SelectContent></Select></FormField>
+          <FormField id="adjustment-from" label="Tạo từ ngày"><Input id="adjustment-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
+          <FormField id="adjustment-to" label="Tạo đến ngày"><Input id="adjustment-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
+        </ListSearchForm>
+        {adjustments.length === 0 ? <p className="mt-3 text-sm text-secondary-text">{query || status || kind || from || to ? 'Không tìm thấy phiếu điều chỉnh hoặc đảo phiếu phù hợp.' : 'Chưa có phiếu điều chỉnh hoặc đảo phiếu.'}</p> : <ul className="mt-4 divide-y divide-border border-y border-border">{adjustments.map((adjustment) => <li key={adjustment.id} className="grid gap-3 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-ink">{adjustment.adjustmentCode}</p><p className="mt-1 text-sm text-secondary-text">{adjustmentLabel(adjustment)} · {adjustment.reason}</p>{adjustment.sourceVoucherId && <p className="mt-1 break-all text-xs text-secondary-text">Phiếu nguồn {adjustment.sourceVoucherId} · dòng {adjustment.sourceLineId}</p>}</div><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{adjustment.status === 'DRAFT' ? 'Bản nháp' : adjustment.status === 'POSTED' ? 'Đã ghi sổ' : 'Đã hủy'}</span></div>
           <ul className="grid gap-2 text-sm">{adjustment.lines.map((line) => <li key={line.id} className="flex flex-wrap justify-between gap-2"><span className="font-medium text-ink">{line.skuSnapshot} · {line.direction === 'INCREASE' ? 'Tăng' : 'Giảm'}</span><span className="tabular-nums">{line.quantity}</span></li>)}</ul>
            {adjustment.status === 'DRAFT' && <div className="flex flex-wrap gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(adjustment.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(adjustment.id); }}>Hủy bản nháp</Button></div>}
         </li>)}</ul>}
+        <ListPagination page={page} pageSize={adjustmentPageSize} totalItems={adjustmentTotal} label="phiếu điều chỉnh" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />
       </section>}
       <Dialog open={formDialog !== null} onOpenChange={(open) => { if (open) return; requestFormClose(); }}>
         <DialogContent className="w-[min(36rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreFormFocus(); }}>

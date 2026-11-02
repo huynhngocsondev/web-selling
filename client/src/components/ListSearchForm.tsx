@@ -1,0 +1,51 @@
+import { useRef, type FormEvent, type ReactNode } from 'react';
+import { Search } from 'lucide-react';
+import FormField from './FormField';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+
+interface ListSearchFormProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  placeholder?: string;
+  maxLength?: number;
+  className?: string;
+  fieldsClassName?: string;
+  children?: ReactNode;
+  onClear?: () => void;
+  clearDisabled?: boolean;
+}
+
+export default function ListSearchForm({ id, label, value, onChange, onSubmit, placeholder, maxLength = 100, className = '', fieldsClassName = '', children, onClear, clearDisabled = false }: ListSearchFormProps) {
+  const submitButtonClicked = useRef(false);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    const activeElement = document.activeElement;
+    const submittedFromSearch = activeElement instanceof HTMLInputElement && activeElement.id === id && (activeElement.type === 'search' || activeElement.type === 'text');
+    const submittedFromButton = submitButtonClicked.current;
+    submitButtonClicked.current = false;
+    if (!submittedFromSearch && !submittedFromButton) {
+      event.preventDefault();
+      return;
+    }
+    onSubmit(event);
+  }
+
+  return (
+    <form role="search" onSubmit={handleSubmit} className={`grid min-w-0 gap-4 ${className}`}>
+      <div className={`grid min-w-0 gap-3 ${fieldsClassName}`}>
+        <FormField id={id} label={label}>
+          <Input id={id} type="search" maxLength={maxLength} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        </FormField>
+        {children}
+      </div>
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
+        <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={(event) => { if (event.detail > 0 || document.activeElement === event.currentTarget) submitButtonClicked.current = true; }}><Search aria-hidden="true" />Tìm kiếm</Button>
+        {onClear && <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={clearDisabled} onClick={onClear}>Xóa bộ lọc</Button>}
+      </div>
+    </form>
+  );
+}

@@ -8,11 +8,11 @@ Yêu cầu liên quan: R-03, R-05, R-07, R-11.
 
 1. Backend xác định người mua và kiểm tra dữ liệu người nhận, địa chỉ, biến thể và số lượng.
 2. Đọc sản phẩm và biến thể hiện tại, kiểm tra hoạt động, SKU, giá và số lượng có thể bán.
-3. Tra mức phí của tỉnh/thành. Không có mức phí thì chưa tạo đơn.
-4. Tính tiền hàng và tổng phải trả. Nếu tổng khác báo giá mà khách vừa xem, đề xuất cho khách xác nhận lại.
-5. Giữ toàn bộ số lượng của đơn, tạo đơn cùng bản chụp tên/SKU/giá/phí/địa chỉ và thời điểm hết hạn theo một đơn vị xử lý nhất quán.
-6. Đơn khởi tạo ở PENDING_PAYMENT. Hạn = thời điểm tạo đơn + 5 phút.
-7. Chuẩn bị giao dịch thanh toán hoặc hướng dẫn chuyển khoản.
+3. Tra locality stable ID, base fee đang phục vụ và active transport group được gán cho từng SKU. Thiếu/unserved locality, group thiếu hoặc inactive thì chặn toàn bộ cart; không bỏ dòng hoặc mặc định 0.
+4. Tính tiền hàng và `shippingFee = baseFee(locality) + Σ(quantity per SKU line × per-unit surcharge of assigned group)`. Phí nền chỉ cộng một lần/order; phụ phí tính từng unit, kể cả các SKU cùng group, và group surcharge dùng chung giữa locality. Nếu giá, thành phần fee, assignment hoặc trạng thái đổi so với quote, trả breakdown mới và yêu cầu CUSTOMER xác nhận lại.
+5. Giữ toàn bộ số lượng của đơn, tạo đơn cùng snapshot tên/SKU/giá/fee/group/địa chỉ và thời điểm hết hạn theo một đơn vị xử lý nhất quán.
+6. Khi có payment handoff thật ở feature payment tiếp theo, order khởi tạo `PENDING_PAYMENT` và hạn = thời điểm tạo order + 5 phút theo D-01. Feature 007 không bật customer-facing order creation trước khi handoff đó có.
+7. Payment feature chuẩn bị giao dịch thật hoặc hướng dẫn chuyển khoản; không tạo order chờ tiền hay báo thành công giả trong 007.
 
 Đề xuất dùng cơ chế chống tạo đơn trùng khi người dùng nhấp nút nhiều lần hoặc mạng gửi lại yêu cầu. Không tạo hai đơn, hai lần giữ hàng hoặc hai khoản thu chỉ vì cùng một thao tác bị gửi lại.
 
@@ -118,22 +118,22 @@ Yêu cầu liên quan: R-03 và R-10.
 |---|---|
 | PENDING_PAYMENT → CONFIRMED | Thanh toán được xác minh đúng hạn, đơn còn hiệu lực. |
 | PENDING_PAYMENT → CANCELLED | Hết hạn hoặc khách hủy hợp lệ. |
-| CONFIRMED → PROCESSING | Nhân viên được phân quyền bắt đầu chuẩn bị. |
-| PROCESSING → SHIPPING | Nhân viên xác nhận giao; đề xuất yêu cầu có phiếu xuất hợp lệ. |
-| SHIPPING → COMPLETED | Xác nhận đã giao xong theo quy trình của dự án. |
+| CONFIRMED → PROCESSING | ADMIN bắt đầu chuẩn bị trong Admin order workspace 007; STAFF không có order access trong feature này. |
+| PROCESSING → SHIPPING | Chỉ order đã payment-confirmed và mọi reservation ALLOCATED mới đủ điều kiện. ADMIN xác nhận; trong cùng transaction ghi order-linked issue, consume reservation, giảm `onHand`/`reserved`, ghi movement và đổi status theo D-06. |
+| SHIPPING → COMPLETED | ADMIN xác nhận đã giao xong. |
 
-Ai được xác nhận hoàn tất, có cần khách xác nhận hay không, chưa được tài liệu nguồn nêu cụ thể. Không tự tạo cơ chế tự động hoàn tất sau một số ngày.
+**Owner decision — 2026-10-27 (feature 007)**: ADMIN-only order access; ADMIN xác nhận SHIPPING và COMPLETED. Nếu giao thất bại, order giữ SHIPPING để ADMIN follow up; không tự hủy đơn, giải phóng/điều chỉnh tồn hoặc hoàn tiền.
 
-Trả hàng, giao thất bại và hủy ngoại lệ đơn đã thanh toán chưa có luồng được chốt. Tách khỏi chức năng hoàn tiền do thanh toán được xác minh sau khi đơn hết hạn.
+**Owner decision — 2026-10-28, D-06**: Chỉ order đang PROCESSING theo luồng payment-confirmed và có reservation ALLOCATED đúng cho mọi dòng đủ điều kiện chuyển SHIPPING. Khi ADMIN xác nhận, một transaction duy nhất CAS-update order status/version, tạo/ghi sổ phiếu xuất liên kết toàn đơn, consume reservation, giảm `onHand` và `reserved` cùng quantity từng order line, và ghi movement duy nhất. Pending, cancelled, expired-unpaid, status khác PROCESSING hoặc thiếu/mismatched/non-ALLOCATED reservation bị từ chối không có ghi kho. Mọi line phải thành công hoặc rollback cả issue, movement, reservation, balance và status. Retry order SHIPPING đã có issue POSTED trả kết quả đã commit; không xuất lần hai. Hạn 5 phút chỉ áp dụng trong lúc chờ thanh toán, không áp dụng lại sau payment-confirmed. Đây là đường xuất order-linked riêng, không dùng guard phiếu xuất độc lập vốn chỉ xuất từ available và giữ nguyên `reserved`.
+
+Chi tiết ADMIN follow-up, retry, hàng trả về và xử lý giao thất bại tiếp theo chưa được chốt; không tự thêm workflow hoặc đồng nhất các trường hợp này với hoàn tiền do xác minh thanh toán sau hạn. Khi giao thất bại, reservation đã được tiêu thụ tại bước SHIPPING; không tự đảo phiếu, nhập lại hoặc điều chỉnh tồn.
 
 ## 8 Phí theo tỉnh hoặc thành phố
 
 Yêu cầu liên quan: R-05 và R-11.
 
-Đề xuất bảng phí: mã tỉnh/thành, tên hiển thị, phí VND, trạng thái phục vụ, thời điểm cập nhật và người cập nhật. ADMIN quản lý bảng; việc STAFF có được chỉnh phí hay không cần phân quyền cụ thể.
+**Owner decision — 2026-10-27 (feature 007)**: ADMIN quản lý hai phần độc lập trong database tại `/admin/shipping`: locality base fee/service status và transport groups; STAFF/CUSTOMER không sửa. Mỗi locality tối đa một base-fee configuration; mỗi group có unique code, mô tả, non-negative integer VND surcharge per unit và active state. Zero chỉ miễn phí khi cấu hình rõ; group được gán từng SKU; SKU cũ không tự gán group. Phí checkout là `baseFee(locality) + Σ(quantity per SKU line × per-unit surcharge of assigned group)`. Base fee chỉ tính một lần; phụ phí tính theo toàn bộ quantity trong từng SKU line; group surcharge dùng chung giữa locality. Thiếu/unserved rate hoặc SKU thiếu/inactive group chặn toàn bộ cart. Cấu hình ghi actor/time và thay đổi về sau không sửa snapshot order. Không thêm free-shipping threshold, cap, cân nặng/thể tích/khoảng cách, chia kiện, multi-warehouse hoặc carrier logic.
 
-Backend nhận mã tỉnh/thành trong địa chỉ rồi lấy mức phí. Không nhận phí từ frontend như giá trị đáng tin cậy.
+Danh mục tỉnh/thành tách riêng khỏi base rate và service status. Checkout chọn stable ID trong catalogue đã xác minh; backend lấy base fee/group assignment/surcharge từ database, không nhận tên tự do hoặc phí/group từ frontend làm authority. Source/version catalogue phải được kiểm chứng trong plan; không hardcode hay đoán mã địa phương.
 
-Giá trị chưa cấu hình phải phân biệt với 0 VND. Đề xuất chặn checkout nếu khu vực chưa có phí hoặc chưa phục vụ. Thông báo cho khách bằng ngôn ngữ đơn giản, không hiển thị tên bảng hoặc chi tiết cấu hình nội bộ.
-
-Bảng phí trong môi trường phát triển được phép dùng dữ liệu giả có nhãn rõ. Không mô tả dữ liệu giả là giá giao hàng thực tế. Chưa có mức phí nào được chủ dự án chốt trong bộ tài liệu này.
+Bảng phí thực tế chưa được cung cấp nhưng không chặn spec/plan; không có rate nghĩa locality unavailable cho đến khi ADMIN cấu hình. Seed demo nếu cần là luồng riêng với dữ liệu được gắn nhãn demo, không chèn bảng phí giả vào application logic hoặc tự ghi vào `furniture_dev`.

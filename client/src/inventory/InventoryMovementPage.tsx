@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { History } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { AuthApiError, getAdminInventoryMovements, getStaffInventoryMovements, type InventoryMovementItem, type InventoryMovementKind } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormField from '../components/FormField';
@@ -9,6 +10,10 @@ import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import ListPagination from '../components/ListPagination';
+import ListSearchForm from '../components/ListSearchForm';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 
 const kindLabels: Record<InventoryMovementKind, string> = {
   OPENING_BALANCE: 'Tồn đầu kỳ',
@@ -16,6 +21,8 @@ const kindLabels: Record<InventoryMovementKind, string> = {
   ISSUE: 'Xuất kho',
   ADJUSTMENT: 'Điều chỉnh',
   REVERSAL: 'Đảo phiếu',
+  RESERVATION: 'Giữ hàng cho đơn',
+  RESERVATION_RELEASE: 'Giải phóng giữ hàng',
 };
 
 function displayDate(value: string): string {
@@ -25,43 +32,58 @@ function displayDate(value: string): string {
 export default function InventoryMovementPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [skuInput, setSkuInput] = useState('');
-  const [kindInput, setKindInput] = useState('all');
-  const [filters, setFilters] = useState<{ sku?: string; kind?: InventoryMovementKind }>({});
-  const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sku = searchParams.get('sku') ?? '';
+  const kindParam = searchParams.get('kind') ?? 'all';
+  const kindValue = ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL', 'RESERVATION', 'RESERVATION_RELEASE'].includes(kindParam) ? kindParam : 'all';
+  const kind = kindValue === 'all' ? undefined : kindValue as InventoryMovementKind;
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ sku, kind: kindValue, from, to });
   const [items, setItems] = useState<InventoryMovementItem[]>([]);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const [pageSize, setPageSize] = useState(12);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const loadMovements = useCallback(async () => {
+  const loadMovements = useCallback(async (isCurrent: () => boolean) => {
     setLoading(true);
     setError('');
     try {
-      const query = { ...filters, page };
+      const query = { sku: sku || undefined, kind, from: from || undefined, to: to || undefined, page };
       const result = isAdmin ? await getAdminInventoryMovements(query) : await getStaffInventoryMovements(query);
+      if (!isCurrent()) return;
       setItems(result.items);
-      setTotalPages(result.totalPages);
+      setTotalItems(result.totalItems);
+      setPageSize(result.pageSize);
+      if (result.page !== page) patchListQuery(setSearchParams, { page: result.page }, null);
     } catch (caught) {
+      if (!isCurrent()) return;
       setItems([]);
-      setTotalPages(0);
+      setTotalItems(0);
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được lịch sử kho. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [filters, isAdmin, page]);
+  }, [sku, kind, from, to, isAdmin, page, setSearchParams]);
 
-  useEffect(() => { void loadMovements(); }, [loadMovements, reloadKey]);
+  useEffect(() => { let current = true; void loadMovements(() => current); return () => { current = false; }; }, [loadMovements, reloadKey]);
 
-  function submitFilters(event: FormEvent<HTMLFormElement>) {
+  const clearFilters = () => {
+    setFilterDraft({ sku: '', kind: 'all', from: '', to: '' });
+    if (!sku && kindValue === 'all' && !from && !to && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { sku: undefined, kind: undefined, from: undefined, to: undefined });
+  };
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setPage(1);
-    setFilters({
-      sku: skuInput.trim() || undefined,
-      kind: kindInput === 'all' ? undefined : kindInput as InventoryMovementKind,
-    });
-  }
+    const next = { ...filterDraft, sku: filterDraft.sku.trim() };
+    setFilterDraft(next);
+    if (next.sku === sku && next.kind === kindValue && next.from === from && next.to === to && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { sku: next.sku || undefined, kind: next.kind === 'all' ? undefined : next.kind, from: next.from || undefined, to: next.to || undefined });
+  };
 
   return (
     <section aria-labelledby="inventory-movement-heading" className="min-w-0">
@@ -69,13 +91,10 @@ export default function InventoryMovementPage() {
         <SectionHeading level="h1" icon={<History className="size-4" />} titleId="inventory-movement-heading" title="Lịch sử kho" description="Các biến động đã ghi sổ, kèm SKU, người thao tác và số dư sau giao dịch." className="mb-0" />
       </header>
 
-      <form onSubmit={submitFilters} className="mt-6 grid gap-4 border border-border bg-surface p-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(13rem,0.45fr)_auto] sm:items-end sm:p-5">
-        <FormField id="movement-sku" label="Lọc theo SKU">
-          <Input id="movement-sku" type="search" value={skuInput} maxLength={100} placeholder="Nhập SKU" onChange={(event) => setSkuInput(event.target.value)} />
-        </FormField>
+      <ListSearchForm id="movement-sku" label="Lọc theo SKU" value={filterDraft.sku} onChange={(sku) => setFilterDraft((current) => ({ ...current, sku }))} placeholder="Nhập SKU hoặc tên sản phẩm" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.sku && filterDraft.kind === 'all' && !filterDraft.from && !filterDraft.to && !sku && kindValue === 'all' && !from && !to} className="mt-6 border border-border bg-surface p-4 sm:p-5" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(17rem,1.2fr)_minmax(12rem,.5fr)_minmax(10rem,.4fr)_minmax(10rem,.4fr)]">
         <div className="grid gap-2">
           <label htmlFor="movement-kind" className="text-sm font-medium text-ink">Loại biến động</label>
-          <Select value={kindInput} onValueChange={setKindInput}>
+          <Select value={filterDraft.kind} onValueChange={(kind) => setFilterDraft((current) => ({ ...current, kind }))}>
             <SelectTrigger id="movement-kind" className="w-full min-w-0"><SelectValue className="min-w-0 truncate" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tất cả</SelectItem>
@@ -83,13 +102,14 @@ export default function InventoryMovementPage() {
             </SelectContent>
           </Select>
         </div>
-        <Button type="submit" className="min-h-11" disabled={loading}>Lọc lịch sử</Button>
-      </form>
+        <FormField id="movement-from" label="Từ ngày"><Input id="movement-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
+        <FormField id="movement-to" label="Đến ngày"><Input id="movement-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
+      </ListSearchForm>
 
       <div className="mt-5">
         {loading && <><LoadingStatus>Đang tải lịch sử kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải lịch sử kho…</p></>}
         {!loading && error && <FormMessage title="Chưa tải được lịch sử kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">Chưa có biến động phù hợp</p><p className="mt-2 text-sm leading-6 text-secondary-text">Thử đổi SKU hoặc loại biến động.</p><Button type="button" variant="outline" className="mt-4" onClick={() => setReloadKey((key) => key + 1)}>Tải lại</Button></div>}
+        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{sku || kind || from || to ? 'Không tìm thấy biến động phù hợp' : 'Chưa có biến động kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Thử đổi từ khóa hoặc bộ lọc.</p></div>}
         {!loading && !error && items.length > 0 && (
           <>
             <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
@@ -116,9 +136,9 @@ export default function InventoryMovementPage() {
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Tồn sau</dt><dd className="mt-0.5 tabular-nums">{item.onHandAfter}</dd></div><div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-0.5 tabular-nums">{item.reservedAfter}</dd></div><div><dt className="text-xs text-secondary-text">Người thao tác</dt><dd className="mt-0.5">{item.actor.displayName}</dd></div><div><dt className="text-xs text-secondary-text">Thời điểm</dt><dd className="mt-0.5">{displayDate(item.createdAt)}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Phiếu nguồn</dt><dd className="mt-0.5 break-all font-mono text-xs">{item.voucherId}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Lý do / ghi chú</dt><dd className="mt-0.5 break-words">{item.reason || '—'}</dd></div></dl>
               </li>)}
             </ul>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-secondary-text">Trang {page} / {Math.max(totalPages, 1)}</p><div className="flex gap-2"><Button type="button" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Trang trước</Button><Button type="button" variant="outline" disabled={page >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>Trang sau</Button></div></div>
           </>
         )}
+        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="lịch sử kho" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

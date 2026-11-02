@@ -15,7 +15,7 @@ Trước tiên hãy đọc:
 
 Sau đó:
 
-1. Tóm tắt phạm vi và nhắc lại chính xác D-01 đến D-04.
+1. Tóm tắt phạm vi và nhắc lại chính xác D-01 đến D-06.
 2. Phân biệt yêu cầu đã chốt với thiết kế đề xuất. Không coi đề xuất trong WORKFLOWS.md là quyết định đã được tôi duyệt.
 3. Giải thích ngắn luồng tạo đơn, giữ hàng, thanh toán đúng hạn, hết hạn và xử lý khoản tiền được xác minh muộn.
 4. Đọc repo hiện có, xác định đã có code hoặc Spec Kit hay chưa. Không tuyên bố đã cài, đã chạy hay đã kiểm tra nếu chưa thực hiện.

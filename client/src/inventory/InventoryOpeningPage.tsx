@@ -23,6 +23,10 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import ListPagination from '../components/ListPagination';
+import ListSearchForm from '../components/ListSearchForm';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 
 function todayInput(): string {
   const today = new Date();
@@ -34,10 +38,22 @@ function dateLabel(value: string): string {
 }
 
 export default function InventoryOpeningPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedVariantId = searchParams.get('variantId') ?? '';
+  const pendingQuery = searchParams.get('pendingQ') ?? '';
+  const pendingPage = readPositivePage(searchParams.get('pendingPage'));
+  const draftQuery = searchParams.get('draftQ') ?? '';
+  const draftFrom = searchParams.get('draftFrom') ?? '';
+  const draftTo = searchParams.get('draftTo') ?? '';
+  const draftPage = readPositivePage(searchParams.get('draftPage'));
+  const [pendingFilterDraft, setPendingFilterDraft] = useListFilterDraft({ q: pendingQuery });
+  const [openingDraftFilters, setOpeningDraftFilters] = useListFilterDraft({ q: draftQuery, from: draftFrom, to: draftTo });
   const [pendingBalances, setPendingBalances] = useState<InventoryBalanceItem[]>([]);
   const [drafts, setDrafts] = useState<InventoryOpeningVoucher[]>([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
+  const [pendingPageSize, setPendingPageSize] = useState(12);
+  const [draftTotal, setDraftTotal] = useState(0);
+  const [draftPageSize, setDraftPageSize] = useState(12);
   const [selectedVariantId, setSelectedVariantId] = useState(requestedVariantId);
   const [quantity, setQuantity] = useState('0');
   const [countSource, setCountSource] = useState('');
@@ -56,20 +72,29 @@ export default function InventoryOpeningPage() {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const openingQuantityRef = useRef<HTMLInputElement | null>(null);
   const autoOpenedRef = useRef(false);
+  const requestSequenceRef = useRef(0);
   const navigationGuard = useUnsavedNavigationGuard(entryDialogOpen && entryDirty);
 
   const selectedVariant = useMemo(() => pendingBalances.find((item) => item.variantId === selectedVariantId), [pendingBalances, selectedVariantId]);
 
   const loadPage = useCallback(async () => {
+    const requestId = ++requestSequenceRef.current;
     setLoading(true);
     setError('');
     try {
       const [balancesResult, draftsResult] = await Promise.all([
-        getAdminInventoryBalances({ openingStatus: 'OPENING_PENDING', page: 1 }),
-        getOpeningBalances({ status: 'DRAFT', page: 1 }),
+        getAdminInventoryBalances({ openingStatus: 'OPENING_PENDING', q: pendingQuery || undefined, page: pendingPage }),
+        getOpeningBalances({ q: draftQuery || undefined, status: 'DRAFT', from: draftFrom || undefined, to: draftTo || undefined, page: draftPage }),
       ]);
+      if (requestId !== requestSequenceRef.current) return;
       setPendingBalances(balancesResult.items);
+      setPendingTotal(balancesResult.totalItems);
+      setPendingPageSize(balancesResult.pageSize);
       setDrafts(draftsResult.items);
+      setDraftTotal(draftsResult.totalItems);
+      setDraftPageSize(draftsResult.pageSize);
+      if (balancesResult.page !== pendingPage) patchListQuery(setSearchParams, { pendingPage: balancesResult.page }, null);
+      if (draftsResult.page !== draftPage) patchListQuery(setSearchParams, { draftPage: draftsResult.page }, null);
       if (requestedVariantId && balancesResult.items.some((item) => item.variantId === requestedVariantId)) {
         setSelectedVariantId(requestedVariantId);
         if (!autoOpenedRef.current) {
@@ -81,11 +106,12 @@ export default function InventoryOpeningPage() {
         setSelectedVariantId(balancesResult.items[0].variantId);
       }
     } catch (caught) {
+      if (requestId !== requestSequenceRef.current) return;
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được tồn đầu kỳ. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setLoading(false);
+      if (requestId === requestSequenceRef.current) setLoading(false);
     }
-  }, [requestedVariantId, selectedVariantId]);
+  }, [requestedVariantId, selectedVariantId, pendingQuery, pendingPage, draftQuery, draftFrom, draftTo, draftPage, setSearchParams]);
 
   useEffect(() => { void loadPage(); }, [loadPage]);
 
@@ -196,7 +222,16 @@ export default function InventoryOpeningPage() {
           <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-pending-heading">
             <h2 id="opening-pending-heading" className="text-lg font-semibold text-ink">SKU chờ ghi tồn đầu kỳ</h2>
             <p className="mt-1 text-sm leading-6 text-secondary-text">Ghi nhận số đếm thực tế cho từng SKU. Số 0 hợp lệ nếu đã kiểm kê và không còn hàng.</p>
-            {pendingBalances.length === 0 ? <p className="mt-4 border-t border-border pt-4 text-sm text-secondary-text">Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.</p> : (
+            <ListSearchForm id="opening-pending-search" label="Tìm theo SKU, tên hoặc mã sản phẩm" value={pendingFilterDraft.q} onChange={(q) => setPendingFilterDraft({ q })} placeholder="Nhập SKU hoặc tên" className="mt-4 border-y border-line py-4" fieldsClassName="sm:grid-cols-[minmax(14rem,1fr)]" onSubmit={(event) => {
+              event.preventDefault();
+              const next = pendingFilterDraft.q.trim();
+              setPendingFilterDraft({ q: next });
+              if (next !== pendingQuery || pendingPage !== 1 || searchParams.has('pendingPage')) patchListQuery(setSearchParams, { pendingQ: next || undefined }, 'pendingPage');
+            }} onClear={() => {
+              setPendingFilterDraft({ q: '' });
+              if (pendingQuery || searchParams.has('pendingPage')) patchListQuery(setSearchParams, { pendingQ: undefined }, 'pendingPage');
+            }} clearDisabled={!pendingFilterDraft.q && !pendingQuery} />
+            {pendingBalances.length === 0 ? <div className="border-b border-border py-4"><p className="text-sm text-secondary-text">{pendingQuery ? 'Không tìm thấy SKU phù hợp.' : 'Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.'}</p></div> : (
               <ul className="mt-4 divide-y divide-border border-y border-border">
                 {pendingBalances.map((item) => <li key={item.variantId} className="flex flex-wrap items-center justify-between gap-3 py-4">
                   <div className="min-w-0"><p className="break-all font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {Object.values(item.attributes).join(' · ')}</p></div>
@@ -204,11 +239,25 @@ export default function InventoryOpeningPage() {
                 </li>)}
               </ul>
             )}
+            {!loading && <ListPagination page={pendingPage} pageSize={pendingPageSize} totalItems={pendingTotal} label="SKU chờ tồn đầu kỳ" onPageChange={(nextPage) => patchListQuery(setSearchParams, { pendingPage: nextPage }, null)} />}
           </section>
 
           <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-drafts-heading">
             <h2 id="opening-drafts-heading" className="text-lg font-semibold text-ink">Phiếu tồn đầu kỳ đang chờ</h2>
-            {drafts.length === 0 ? <p className="mt-3 text-sm text-secondary-text">Chưa có bản nháp tồn đầu kỳ.</p> : (
+            <ListSearchForm id="opening-draft-search" label="Tìm mã phiếu hoặc SKU" value={openingDraftFilters.q} onChange={(q) => setOpeningDraftFilters((current) => ({ ...current, q }))} placeholder="Nhập mã phiếu hoặc SKU" className="mt-4 border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1fr)_minmax(10rem,.5fr)_minmax(10rem,.5fr)]" onSubmit={(event) => {
+              event.preventDefault();
+              const next = { ...openingDraftFilters, q: openingDraftFilters.q.trim() };
+              setOpeningDraftFilters(next);
+              if (next.q === draftQuery && next.from === draftFrom && next.to === draftTo && draftPage === 1 && !searchParams.has('draftPage')) return;
+              patchListQuery(setSearchParams, { draftQ: next.q || undefined, draftFrom: next.from || undefined, draftTo: next.to || undefined }, 'draftPage');
+            }} onClear={() => {
+              setOpeningDraftFilters({ q: '', from: '', to: '' });
+              if (draftQuery || draftFrom || draftTo || searchParams.has('draftPage')) patchListQuery(setSearchParams, { draftQ: undefined, draftFrom: undefined, draftTo: undefined }, 'draftPage');
+            }} clearDisabled={!openingDraftFilters.q && !openingDraftFilters.from && !openingDraftFilters.to && !draftQuery && !draftFrom && !draftTo}>
+              <FormField id="opening-draft-from" label="Ngày kiểm kê từ"><Input id="opening-draft-from" type="date" value={openingDraftFilters.from} onChange={(event) => setOpeningDraftFilters((current) => ({ ...current, from: event.target.value }))} /></FormField>
+              <FormField id="opening-draft-to" label="Ngày kiểm kê đến"><Input id="opening-draft-to" type="date" value={openingDraftFilters.to} onChange={(event) => setOpeningDraftFilters((current) => ({ ...current, to: event.target.value }))} /></FormField>
+            </ListSearchForm>
+            {drafts.length === 0 ? <div className="py-4 text-sm text-secondary-text">{draftQuery || draftFrom || draftTo ? 'Không tìm thấy phiếu tồn đầu kỳ phù hợp.' : 'Chưa có bản nháp tồn đầu kỳ.'}</div> : (
               <ul className="mt-4 divide-y divide-border border-y border-border">
                 {drafts.map((voucher) => (
                   <li key={voucher.id} className="grid gap-3 py-4">
@@ -224,6 +273,7 @@ export default function InventoryOpeningPage() {
                 ))}
               </ul>
             )}
+            {!loading && <ListPagination page={draftPage} pageSize={draftPageSize} totalItems={draftTotal} label="phiếu tồn đầu kỳ" onPageChange={(nextPage) => patchListQuery(setSearchParams, { draftPage: nextPage }, null)} />}
           </section>
         </div>
       )}

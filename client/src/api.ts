@@ -36,6 +36,14 @@ export interface ManagedAccount extends AuthAccount {
   createdAt: string;
 }
 
+export interface ManagedAccountsPage {
+  accounts: ManagedAccount[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
 export interface CatalogCategory {
   id: string;
   name: string;
@@ -56,6 +64,156 @@ export interface CatalogVariant {
   attributes: Record<string, string>;
   priceVnd: string;
   isActive: boolean;
+  shippingGroupId?: string | null;
+}
+
+export interface CheckoutLocalityOption {
+  id: string;
+  code: string;
+  name: string;
+  available: boolean;
+  baseFeeVnd: string | null;
+}
+
+export interface CheckoutLocalitiesResponse {
+  catalogVersion: { id: string; sourceVersion: string; effectiveDate: unknown };
+  localities: CheckoutLocalityOption[];
+}
+
+export interface CheckoutQuoteLine {
+  lineId: string;
+  variantId: string;
+  sku: string;
+  productName: string;
+  productSlug: string;
+  attributes: Record<string, string>;
+  quantity: string;
+  unitPriceVnd: string;
+  lineTotalVnd: string;
+  availableQuantity: string;
+  shippingGroup: {
+    id: string;
+    code: string;
+    name: string;
+    perUnitSurchargeVnd: string;
+    quantityCharged: string;
+    surchargeTotalVnd: string;
+  };
+}
+
+export interface CheckoutQuoteResponse {
+  cartId: string;
+  cartVersion: number;
+  lines: CheckoutQuoteLine[];
+  shippingAddress: { recipientName: string; phone: string; streetAddress: string };
+  locality: { id: string; sourceLocalityCode: string; name: string; catalogVersionId: string };
+  baseFeeVnd: string;
+  groupSurchargeVnd: string;
+  shippingFeeVnd: string;
+  subtotalVnd: string;
+  totalVnd: string;
+  revisions: Record<string, unknown>;
+  quoteFingerprint: string;
+}
+
+export interface ShippingGroupDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  perUnitSurchargeVnd: string;
+  isActive: boolean;
+  revision: number;
+}
+
+export interface ShippingGroupsPage {
+  groups: ShippingGroupDto[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface AdminShippingLocality {
+  id: string;
+  sourceLocalityCode: string;
+  name: string;
+  level: string;
+  rate: { id: string; baseFeeVnd: string; isServed: boolean; revision: number } | null;
+}
+
+export interface AdminShippingLocalitiesResponse {
+  available: boolean;
+  code?: string;
+  catalogVersion?: { id: string; publisher: string; version: string; effectiveDate: unknown; checksumSha256: string };
+  localities: AdminShippingLocality[];
+}
+
+export type OrderStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
+
+export interface OrderItemSnapshot {
+  id: string;
+  variantId: string;
+  productName: string;
+  sku: string;
+  attributes: Record<string, string>;
+  unitPriceVnd: string;
+  quantity: string;
+  lineTotalVnd: string;
+  shippingGroup: {
+    code: string;
+    name: string;
+    perUnitSurchargeVnd: string;
+    quantityCharged: string;
+    surchargeTotalVnd: string;
+  };
+}
+
+export interface OrderSnapshot {
+  id: string;
+  orderCode: string;
+  status: OrderStatus;
+  version: number;
+  createdAt: string;
+  paymentExpiresAt: string;
+  subtotalVnd: string;
+  shippingFeeVnd: string;
+  totalVnd: string;
+  shippingAddress: {
+    recipientName: string;
+    phone: string;
+    streetAddress: string;
+    localityId: string;
+    localityCode: string;
+    localityName: string;
+    catalogVersionId: string;
+  };
+  shippingRateSnapshot: {
+    localityId: string;
+    localityCode: string;
+    localityName: string;
+    catalogVersionId: string;
+    baseFeeVnd: string;
+    groupSurchargeVnd: string;
+    totalShippingFeeVnd: string;
+    rateRevision: number;
+    groupRevisions: unknown[];
+    assignmentRevisions: unknown[];
+  };
+  items: OrderItemSnapshot[];
+  statusHistory: Array<{ status: OrderStatus; at: string; actorId: string | null; reason: string | null }>;
+  paymentSummary: null;
+  refundSummary: null;
+  shippingEligible?: boolean;
+  completionEligible?: boolean;
+}
+
+export interface OrderListResponse {
+  orders: OrderSnapshot[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
 }
 
 export interface CatalogProductSummary {
@@ -85,7 +243,7 @@ export interface CatalogPage<T> {
 
 export type InventoryOpeningStatus = 'OPENING_PENDING' | 'OPENING_RECORDED';
 export type InventoryVoucherStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
-export type InventoryMovementKind = 'OPENING_BALANCE' | 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'REVERSAL';
+export type InventoryMovementKind = 'OPENING_BALANCE' | 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'REVERSAL' | 'RESERVATION' | 'RESERVATION_RELEASE';
 
 export interface InventoryBalanceItem {
   variantId: string;
@@ -348,6 +506,74 @@ export function deleteCartItem(input: {
   });
 }
 
+const decimalIntegerPattern = /^(0|[1-9]\d*)$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCheckoutLocality(value: unknown): value is CheckoutLocalityOption {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && typeof value.code === 'string' && typeof value.name === 'string' &&
+    typeof value.available === 'boolean' &&
+    (value.baseFeeVnd === null || (typeof value.baseFeeVnd === 'string' && decimalIntegerPattern.test(value.baseFeeVnd)));
+}
+
+function isCheckoutLocalities(value: unknown): value is CheckoutLocalitiesResponse {
+  return isRecord(value) && isRecord(value.catalogVersion) && typeof value.catalogVersion.id === 'string' &&
+    typeof value.catalogVersion.sourceVersion === 'string' && Array.isArray(value.localities) && value.localities.every(isCheckoutLocality);
+}
+
+function isCheckoutQuoteLine(value: unknown): value is CheckoutQuoteLine {
+  if (!isRecord(value) || !isRecord(value.shippingGroup) || !isRecord(value.attributes)) return false;
+  const group = value.shippingGroup;
+  const moneyFields = ['unitPriceVnd', 'lineTotalVnd', 'quantity', 'availableQuantity'];
+  const groupMoneyFields = ['perUnitSurchargeVnd', 'quantityCharged', 'surchargeTotalVnd'];
+  return typeof value.lineId === 'string' && typeof value.variantId === 'string' && typeof value.sku === 'string' &&
+    typeof value.productName === 'string' && typeof value.productSlug === 'string' &&
+    Object.values(value.attributes).every((item) => typeof item === 'string') &&
+    moneyFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
+    typeof value.shippingGroup.id === 'string' && typeof value.shippingGroup.code === 'string' &&
+    typeof value.shippingGroup.name === 'string' &&
+    groupMoneyFields.every((field) => typeof group[field] === 'string' && decimalIntegerPattern.test(group[field] as string));
+}
+
+function isCheckoutQuote(value: unknown): value is CheckoutQuoteResponse {
+  if (!isRecord(value) || !isRecord(value.shippingAddress) || !isRecord(value.locality) || !isRecord(value.revisions)) return false;
+  const moneyFields = ['baseFeeVnd', 'groupSurchargeVnd', 'shippingFeeVnd', 'subtotalVnd', 'totalVnd'];
+  return typeof value.cartId === 'string' && Number.isSafeInteger(value.cartVersion) &&
+    Array.isArray(value.lines) && value.lines.length > 0 && value.lines.every(isCheckoutQuoteLine) &&
+    typeof value.shippingAddress.recipientName === 'string' && typeof value.shippingAddress.phone === 'string' &&
+    typeof value.shippingAddress.streetAddress === 'string' && typeof value.locality.id === 'string' &&
+    typeof value.locality.sourceLocalityCode === 'string' && typeof value.locality.name === 'string' &&
+    typeof value.locality.catalogVersionId === 'string' &&
+    moneyFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
+    typeof value.quoteFingerprint === 'string' && /^[a-f0-9]{64}$/.test(value.quoteFingerprint);
+}
+
+export async function getCheckoutLocalities(): Promise<CheckoutLocalitiesResponse> {
+  const result = await authRequest<unknown>('/api/checkout/localities');
+  if (!isCheckoutLocalities(result)) throw new AuthApiError('Danh sách tỉnh/thành trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return result;
+}
+
+export async function requestCheckoutQuote(input: {
+  expectedCartId: string;
+  expectedCartVersion: number;
+  recipientName: string;
+  phone: string;
+  streetAddress: string;
+  localityId: string;
+}): Promise<CheckoutQuoteResponse> {
+  const body = await authRequest<unknown>('/api/checkout/quote', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify(input),
+  });
+  if (!isCheckoutQuote(body)) throw new AuthApiError('Báo giá trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
 function isCatalogCategory(value: unknown): value is CatalogCategory {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
@@ -369,6 +595,7 @@ function isCatalogVariant(value: unknown): value is CatalogVariant {
   const variant = value as Record<string, unknown>;
   return typeof variant.id === 'string' && typeof variant.sku === 'string' &&
     typeof variant.priceVnd === 'string' && typeof variant.isActive === 'boolean' &&
+    (variant.shippingGroupId === undefined || variant.shippingGroupId === null || typeof variant.shippingGroupId === 'string') &&
     typeof variant.attributes === 'object' && variant.attributes !== null && !Array.isArray(variant.attributes);
 }
 
@@ -633,6 +860,191 @@ export async function saveAdminVariant(productId: string, input: Record<string, 
   return body.variant;
 }
 
+function isShippingGroup(value: unknown): value is ShippingGroupDto {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.code === 'string' &&
+    typeof value.name === 'string' && (value.description === null || typeof value.description === 'string') &&
+    typeof value.perUnitSurchargeVnd === 'string' && decimalIntegerPattern.test(value.perUnitSurchargeVnd) &&
+    typeof value.isActive === 'boolean' && Number.isSafeInteger(value.revision);
+}
+
+function isAdminShippingLocality(value: unknown): value is AdminShippingLocality {
+  if (!isRecord(value)) return false;
+  const rate = value.rate;
+  return typeof value.id === 'string' && typeof value.sourceLocalityCode === 'string' &&
+    typeof value.name === 'string' && typeof value.level === 'string' &&
+    (rate === null || isRecord(rate) && typeof rate.id === 'string' && typeof rate.baseFeeVnd === 'string' &&
+      decimalIntegerPattern.test(rate.baseFeeVnd) && typeof rate.isServed === 'boolean' && Number.isSafeInteger(rate.revision));
+}
+
+async function shippingAdminMutation<T>(path: string, method: 'POST' | 'PATCH', payload: unknown, validator: (value: unknown) => value is T): Promise<T> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(path, {
+    method,
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(payload),
+  });
+  if (!validator(body)) throw new AuthApiError('Backend trả về cấu hình giao hàng không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getAdminShippingGroups(): Promise<ShippingGroupDto[]> {
+  const body = await authRequest<unknown>('/api/admin/shipping/groups');
+  if (!isRecord(body) || !Array.isArray(body.groups) || !body.groups.every(isShippingGroup)) {
+    throw new AuthApiError('Danh sách nhóm vận chuyển không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body.groups;
+}
+
+export async function getAdminShippingGroupsPage(filters: { q?: string; isActive?: boolean; page?: number; limit?: 10 | 20 | 50 } = {}): Promise<ShippingGroupsPage> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  const body = await authRequest<unknown>(`/api/admin/shipping/groups?${query.toString()}`);
+  if (!isRecord(body) || !Array.isArray(body.groups) || !body.groups.every(isShippingGroup) ||
+      !Number.isSafeInteger(body.page) || !Number.isSafeInteger(body.pageSize) ||
+      !Number.isSafeInteger(body.totalItems) || !Number.isSafeInteger(body.totalPages)) {
+    throw new AuthApiError('Danh sách nhóm vận chuyển không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as ShippingGroupsPage;
+}
+
+export function saveAdminShippingGroup(input: {
+  code?: string;
+  name?: string;
+  description?: string | null;
+  perUnitSurchargeVnd: string;
+  isActive: boolean;
+  expectedRevision?: number;
+}, id?: string): Promise<{ group: ShippingGroupDto }> {
+  const path = id ? `/api/admin/shipping/groups/${encodeURIComponent(id)}` : '/api/admin/shipping/groups';
+  return shippingAdminMutation(path, id ? 'PATCH' : 'POST', input, (value): value is { group: ShippingGroupDto } =>
+    isRecord(value) && isShippingGroup(value.group));
+}
+
+export async function getAdminShippingLocalities(): Promise<AdminShippingLocalitiesResponse> {
+  const body = await authRequest<unknown>('/api/admin/shipping/localities');
+  if (!isRecord(body) || typeof body.available !== 'boolean' || !Array.isArray(body.localities) || !body.localities.every(isAdminShippingLocality)) {
+    throw new AuthApiError('Danh sách khu vực giao hàng không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  if (body.available && (!isRecord(body.catalogVersion) || typeof body.catalogVersion.id !== 'string' ||
+      typeof body.catalogVersion.publisher !== 'string' || typeof body.catalogVersion.version !== 'string' ||
+      typeof body.catalogVersion.checksumSha256 !== 'string')) {
+    throw new AuthApiError('Thông tin phiên bản danh sách địa phương không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as AdminShippingLocalitiesResponse;
+}
+
+export function saveAdminShippingRate(input: {
+  localityId?: string;
+  baseFeeVnd: string;
+  isServed: boolean;
+  expectedRevision?: number;
+}, id?: string): Promise<{ rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; revision: number } }> {
+  const path = id ? `/api/admin/shipping/rates/${encodeURIComponent(id)}` : '/api/admin/shipping/rates';
+  return shippingAdminMutation(path, id ? 'PATCH' : 'POST', input, (value): value is { rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; revision: number } } => {
+    if (!isRecord(value) || !isRecord(value.rate)) return false;
+    return typeof value.rate.id === 'string' && typeof value.rate.localityId === 'string' &&
+      typeof value.rate.baseFeeVnd === 'string' && decimalIntegerPattern.test(value.rate.baseFeeVnd) &&
+      typeof value.rate.isServed === 'boolean' && Number.isSafeInteger(value.rate.revision);
+  });
+}
+
+const orderStatuses = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
+
+function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
+  if (!isRecord(value) || !isRecord(value.attributes) || !isRecord(value.shippingGroup)) return false;
+  const group = value.shippingGroup;
+  const decimalFields = ['unitPriceVnd', 'quantity', 'lineTotalVnd'];
+  const feeFields = ['perUnitSurchargeVnd', 'quantityCharged', 'surchargeTotalVnd'];
+  return typeof value.id === 'string' && typeof value.variantId === 'string' &&
+    typeof value.productName === 'string' && typeof value.sku === 'string' &&
+    Object.values(value.attributes).every((item) => typeof item === 'string') &&
+    decimalFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
+    typeof group.code === 'string' && typeof group.name === 'string' &&
+    feeFields.every((field) => typeof group[field] === 'string' && decimalIntegerPattern.test(group[field] as string));
+}
+
+function isOrderSnapshot(value: unknown): value is OrderSnapshot {
+  if (!isRecord(value) || !isRecord(value.shippingAddress) || !isRecord(value.shippingRateSnapshot)) return false;
+  const shippingAddress = value.shippingAddress;
+  const shippingRateSnapshot = value.shippingRateSnapshot;
+  const addressFields = ['recipientName', 'phone', 'streetAddress', 'localityId', 'localityCode', 'localityName', 'catalogVersionId'];
+  const rateFields = ['localityId', 'localityCode', 'localityName', 'catalogVersionId'];
+  const amounts = ['subtotalVnd', 'shippingFeeVnd', 'totalVnd'];
+  return typeof value.id === 'string' && typeof value.orderCode === 'string' &&
+    typeof value.status === 'string' && orderStatuses.has(value.status as OrderStatus) &&
+    Number.isSafeInteger(value.version) && typeof value.createdAt === 'string' && typeof value.paymentExpiresAt === 'string' &&
+    amounts.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
+    addressFields.every((field) => typeof shippingAddress[field] === 'string') &&
+    rateFields.every((field) => typeof shippingRateSnapshot[field] === 'string') &&
+    ['baseFeeVnd', 'groupSurchargeVnd', 'totalShippingFeeVnd'].every((field) => typeof shippingRateSnapshot[field] === 'string' && decimalIntegerPattern.test(shippingRateSnapshot[field] as string)) &&
+    Number.isSafeInteger(shippingRateSnapshot.rateRevision) && Array.isArray(shippingRateSnapshot.groupRevisions) &&
+    Array.isArray(shippingRateSnapshot.assignmentRevisions) && Array.isArray(value.items) && value.items.every(isOrderItemSnapshot) &&
+    Array.isArray(value.statusHistory) && value.statusHistory.every((entry) => isRecord(entry) && typeof entry.status === 'string' && orderStatuses.has(entry.status as OrderStatus) && typeof entry.at === 'string') &&
+    value.paymentSummary === null && value.refundSummary === null &&
+    (value.shippingEligible === undefined || typeof value.shippingEligible === 'boolean') &&
+    (value.completionEligible === undefined || typeof value.completionEligible === 'boolean');
+}
+
+function isOrderListResponse(value: unknown): value is OrderListResponse {
+  return isRecord(value) && Array.isArray(value.orders) && value.orders.every(isOrderSnapshot) &&
+    Number.isSafeInteger(value.page) && Number.isSafeInteger(value.limit) &&
+    Number.isSafeInteger(value.totalItems) && Number.isSafeInteger(value.totalPages);
+}
+
+function orderQuery(filters: { page?: number; limit?: number; status?: OrderStatus; q?: string; from?: string; to?: string } = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  return query.size ? `?${query.toString()}` : '';
+}
+
+export async function getCustomerOrders(filters: { page?: number; limit?: number; status?: OrderStatus; q?: string; from?: string; to?: string } = {}): Promise<OrderListResponse> {
+  const body = await authRequest<unknown>(`/api/orders${orderQuery(filters)}`);
+  if (!isOrderListResponse(body)) throw new AuthApiError('Danh sách đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getCustomerOrder(orderId: string): Promise<OrderSnapshot> {
+  const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}`);
+  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body.order;
+}
+
+export async function cancelCustomerOrder(orderId: string, expectedVersion: number): Promise<{ status: 'CANCELLED'; reason: 'CUSTOMER_REQUEST'; idempotent: boolean }> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ expectedVersion }),
+  });
+  if (!isRecord(body) || body.status !== 'CANCELLED' || body.reason !== 'CUSTOMER_REQUEST' || typeof body.idempotent !== 'boolean') {
+    throw new AuthApiError('Kết quả hủy đơn trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as { status: 'CANCELLED'; reason: 'CUSTOMER_REQUEST'; idempotent: boolean };
+}
+
+export async function getAdminOrders(filters: { page?: number; limit?: number; status?: OrderStatus; q?: string; from?: string; to?: string } = {}): Promise<OrderListResponse> {
+  const body = await authRequest<unknown>(`/api/admin/orders${orderQuery(filters)}`);
+  if (!isOrderListResponse(body)) throw new AuthApiError('Danh sách đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getAdminOrder(orderId: string): Promise<OrderSnapshot> {
+  const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`);
+  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body.order;
+}
+
+export async function updateAdminOrderStatus(orderId: string, expectedVersion: number, toStatus: 'PROCESSING' | 'SHIPPING' | 'COMPLETED'): Promise<OrderSnapshot> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
+    method: 'PATCH',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ expectedVersion, toStatus }),
+  });
+  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Trạng thái đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body.order;
+}
+
 async function inventoryRequest<T>(path: string, validator: (value: unknown) => value is T): Promise<T> {
   const body = await authRequest<unknown>(path);
   if (!validator(body)) throw new AuthApiError('Backend trả về dữ liệu kho không hợp lệ.', 0, 'INVALID_RESPONSE');
@@ -697,7 +1109,7 @@ export function getStaffInventoryMovements(filters: Parameters<typeof inventoryM
     isInventoryPage(value, isInventoryMovementItem));
 }
 
-export function getOpeningBalances(filters: { status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryOpeningVoucher>> {
+export function getOpeningBalances(filters: { q?: string; status?: InventoryVoucherStatus; from?: string; to?: string; page?: number } = {}): Promise<CatalogPage<InventoryOpeningVoucher>> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined) query.set(key, String(value));
@@ -744,7 +1156,7 @@ export async function cancelOpeningBalance(voucherId: string, version: number, r
   return body.voucher;
 }
 
-function receiptPath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): string {
+function receiptPath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; from?: string; to?: string; page?: number } = {}): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -752,7 +1164,7 @@ function receiptPath(scope: 'admin' | 'staff', filters: { q?: string; status?: I
   return `/api/${scope}/inventory/receipts${query.size ? `?${query.toString()}` : ''}`;
 }
 
-export function getInventoryReceipts(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryReceiptVoucher>> {
+export function getInventoryReceipts(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; from?: string; to?: string; page?: number } = {}): Promise<CatalogPage<InventoryReceiptVoucher>> {
   return inventoryRequest(receiptPath(scope, filters), (value): value is CatalogPage<InventoryReceiptVoucher> =>
     isInventoryPage(value, isInventoryReceiptVoucher));
 }
@@ -793,7 +1205,7 @@ export async function cancelInventoryReceipt(scope: 'admin' | 'staff', receiptId
   return body.voucher;
 }
 
-function issuePath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): string {
+function issuePath(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; from?: string; to?: string; page?: number } = {}): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -801,7 +1213,7 @@ function issuePath(scope: 'admin' | 'staff', filters: { q?: string; status?: Inv
   return `/api/${scope}/inventory/issues${query.size ? `?${query.toString()}` : ''}`;
 }
 
-export function getInventoryIssues(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; page?: number } = {}): Promise<CatalogPage<InventoryIssueVoucher>> {
+export function getInventoryIssues(scope: 'admin' | 'staff', filters: { q?: string; status?: InventoryVoucherStatus; from?: string; to?: string; page?: number } = {}): Promise<CatalogPage<InventoryIssueVoucher>> {
   return inventoryRequest(issuePath(scope, filters), (value): value is CatalogPage<InventoryIssueVoucher> =>
     isInventoryPage(value, isInventoryIssueVoucher));
 }
@@ -842,7 +1254,7 @@ export async function cancelInventoryIssue(scope: 'admin' | 'staff', issueId: st
   return body.voucher;
 }
 
-export function getInventoryAdjustments(filters: { q?: string; status?: InventoryVoucherStatus; kind?: 'COUNT_ADJUSTMENT' | 'REVERSAL'; page?: number } = {}): Promise<CatalogPage<InventoryAdjustmentVoucher>> {
+export function getInventoryAdjustments(filters: { q?: string; status?: InventoryVoucherStatus; kind?: 'COUNT_ADJUSTMENT' | 'REVERSAL'; from?: string; to?: string; page?: number } = {}): Promise<CatalogPage<InventoryAdjustmentVoucher>> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -975,16 +1387,24 @@ export async function createStaffAccount(input: {
 export async function getManagedAccounts(filters: {
   role?: 'CUSTOMER' | 'STAFF';
   isActive?: boolean;
-} = {}): Promise<ManagedAccount[]> {
+  q?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<ManagedAccountsPage> {
   const query = new URLSearchParams();
   if (filters.role) query.set('role', filters.role);
   if (filters.isActive !== undefined) query.set('isActive', String(filters.isActive));
+  if (filters.q) query.set('q', filters.q);
+  if (filters.page !== undefined) query.set('page', String(filters.page));
+  if (filters.limit !== undefined) query.set('limit', String(filters.limit));
   const suffix = query.size ? `?${query.toString()}` : '';
-  const body = await authRequest<{ accounts?: unknown }>(`/api/auth/admin/accounts${suffix}`);
-  if (!Array.isArray(body.accounts) || !body.accounts.every(isManagedAccount)) {
+  const body = await authRequest<unknown>(`/api/auth/admin/accounts${suffix}`);
+  if (!isRecord(body) || !Array.isArray(body.accounts) || !body.accounts.every(isManagedAccount) ||
+      !Number.isSafeInteger(body.page) || !Number.isSafeInteger(body.limit) ||
+      !Number.isSafeInteger(body.totalItems) || !Number.isSafeInteger(body.totalPages)) {
     throw new AuthApiError('Backend trả về danh sách tài khoản không hợp lệ.', 0, 'INVALID_RESPONSE');
   }
-  return body.accounts;
+  return body as unknown as ManagedAccountsPage;
 }
 
 export async function setManagedAccountStatus(

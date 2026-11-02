@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { AuthApiError, getInventoryReceipts, type InventoryReceiptVoucher, type InventoryVoucherStatus } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormField from '../components/FormField';
@@ -10,6 +10,10 @@ import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import ListPagination from '../components/ListPagination';
+import ListSearchForm from '../components/ListSearchForm';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 
 const statusLabels: Record<InventoryVoucherStatus, string> = { DRAFT: 'Bản nháp', POSTED: 'Đã ghi sổ', CANCELLED: 'Đã hủy' };
 
@@ -22,58 +26,73 @@ export default function InventoryReceiptListPage() {
   const isAdmin = user?.role === 'ADMIN';
   const scope = isAdmin ? 'admin' : 'staff';
   const basePath = `/${scope}/inventory/receipts`;
-  const [queryInput, setQueryInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<InventoryVoucherStatus | 'all'>('all');
-  const [page, setPage] = useState(1);
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const statusValue = searchParams.get('status') ?? 'all';
+  const status = ['DRAFT', 'POSTED', 'CANCELLED'].includes(statusValue) ? statusValue as InventoryVoucherStatus : 'all';
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, status, from, to });
   const [vouchers, setVouchers] = useState<InventoryReceiptVoucher[]>([]);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const [pageSize, setPageSize] = useState(12);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const loadReceipts = useCallback(async () => {
+  const loadReceipts = useCallback(async (isCurrent: () => boolean) => {
     setLoading(true);
     setError('');
     try {
-      const result = await getInventoryReceipts(scope, { q: query, status: status === 'all' ? undefined : status, page });
+      const result = await getInventoryReceipts(scope, { q: query || undefined, status: status === 'all' ? undefined : status, from: from || undefined, to: to || undefined, page });
+      if (!isCurrent()) return;
       setVouchers(result.items);
-      setTotalPages(result.totalPages);
+      setTotalItems(result.totalItems);
+      setPageSize(result.pageSize);
+      if (result.page !== page) patchListQuery(setSearchParams, { page: result.page }, null);
     } catch (caught) {
+      if (!isCurrent()) return;
       setVouchers([]);
-      setTotalPages(0);
+      setTotalItems(0);
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được danh sách phiếu nhập. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [page, query, scope, status]);
+  }, [page, query, from, to, scope, status, setSearchParams]);
 
-  useEffect(() => { void loadReceipts(); }, [loadReceipts, reloadKey]);
+  useEffect(() => { let current = true; void loadReceipts(() => current); return () => { current = false; }; }, [loadReceipts, reloadKey]);
 
-  function submitFilters(event: FormEvent<HTMLFormElement>) {
+  const clearFilters = () => {
+    setFilterDraft({ q: '', status: 'all', from: '', to: '' });
+    if (!query && status === 'all' && !from && !to && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: undefined, status: undefined, from: undefined, to: undefined });
+  };
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setPage(1);
-    setQuery(queryInput.trim());
-  }
+    const next = { ...filterDraft, q: filterDraft.q.trim() };
+    setFilterDraft(next);
+    if (next.q === query && next.status === status && next.from === from && next.to === to && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: next.q || undefined, status: next.status === 'all' ? undefined : next.status, from: next.from || undefined, to: next.to || undefined });
+  };
 
   function openVoucher(voucher: InventoryReceiptVoucher): string {
-    return `${basePath}/${encodeURIComponent(voucher.id)}`;
+    return `${basePath}/${encodeURIComponent(voucher.id)}${location.search}`;
   }
 
   return (
     <section aria-labelledby="inventory-receipts-heading" className="min-w-0">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <SectionHeading level="h1" icon={<ClipboardList className="size-4" />} titleId="inventory-receipts-heading" title="Phiếu nhập kho" description="Bản nháp chưa thay đổi số dư. Chỉ ghi sổ mới cập nhật tồn kho." className="mb-0" />
-        <Link to={`${basePath}/new`} className="inline-flex min-h-11 items-center gap-2 border border-forest bg-primary px-3 text-sm font-medium text-primary-foreground underline underline-offset-4 hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus aria-hidden="true" className="size-4" />Tạo phiếu nhập</Link>
+        <Link to={`${basePath}/new${location.search}`} className="inline-flex min-h-11 items-center gap-2 border border-forest bg-primary px-3 text-sm font-medium text-primary-foreground underline underline-offset-4 hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus aria-hidden="true" className="size-4" />Tạo phiếu nhập</Link>
       </header>
 
-      <form onSubmit={submitFilters} className="mt-6 grid gap-4 border border-border bg-surface p-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.4fr)_auto] sm:items-end sm:p-5">
-        <FormField id="receipt-search" label="Tìm mã phiếu hoặc SKU">
-          <Input id="receipt-search" type="search" value={queryInput} maxLength={100} onChange={(event) => setQueryInput(event.target.value)} placeholder="Nhập mã phiếu hoặc SKU" />
-        </FormField>
+      <ListSearchForm id="receipt-search" label="Tìm mã phiếu hoặc SKU" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã phiếu hoặc SKU" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && !filterDraft.from && !filterDraft.to && !query && status === 'all' && !from && !to} className="mt-6 border border-border bg-surface p-4 sm:p-5" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(10rem,.5fr)_minmax(10rem,.45fr)_minmax(10rem,.45fr)]">
         <div className="grid gap-2">
           <label htmlFor="receipt-status" className="text-sm font-medium text-ink">Trạng thái</label>
-          <Select value={status} onValueChange={(value) => { setPage(1); setStatus(value as InventoryVoucherStatus | 'all'); }}>
+          <Select value={filterDraft.status} onValueChange={(status) => setFilterDraft((current) => ({ ...current, status }))}>
             <SelectTrigger id="receipt-status" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tất cả</SelectItem>
@@ -83,13 +102,14 @@ export default function InventoryReceiptListPage() {
             </SelectContent>
           </Select>
         </div>
-        <Button type="submit" disabled={loading}>Tìm phiếu</Button>
-      </form>
+        <FormField id="receipt-from" label="Ngày nhập từ"><Input id="receipt-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
+        <FormField id="receipt-to" label="Ngày nhập đến"><Input id="receipt-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
+      </ListSearchForm>
 
       <div className="mt-5">
         {loading && <><LoadingStatus>Đang tải phiếu nhập…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải phiếu nhập…</p></>}
         {!loading && error && <FormMessage title="Chưa tải được phiếu nhập" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && vouchers.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">Chưa có phiếu nhập phù hợp</p><p className="mt-2 text-sm text-secondary-text">Tạo bản nháp để bắt đầu ghi nhận hàng nhập.</p></div>}
+        {!loading && !error && vouchers.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || status !== 'all' || from || to ? 'Không tìm thấy phiếu nhập phù hợp' : 'Chưa có phiếu nhập'}</p><p className="mt-2 text-sm text-secondary-text">Tạo bản nháp để bắt đầu ghi nhận hàng nhập.</p></div>}
         {!loading && !error && vouchers.length > 0 && (
           <>
             <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
@@ -111,9 +131,9 @@ export default function InventoryReceiptListPage() {
                 <Link to={openVoucher(voucher)} className="inline-flex min-h-11 items-center font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Mở phiếu</Link>
               </li>)}
             </ul>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-secondary-text">Trang {page} / {Math.max(totalPages, 1)}</p><div className="flex gap-2"><Button type="button" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Trang trước</Button><Button type="button" variant="outline" disabled={page >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>Trang sau</Button></div></div>
           </>
         )}
+        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="phiếu nhập" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

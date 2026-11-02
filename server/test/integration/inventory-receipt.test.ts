@@ -28,6 +28,22 @@ test('receipt drafts enforce ownership and posting is atomic, idempotent, concur
   const pendingVariant = await createInventoryVariant({ sku: 'INV-RECEIPT-PENDING' });
   const raceVariant = await createInventoryVariant({ sku: 'INV-OPENING-RECEIPT-RACE' });
 
+  const dateVariant = await createInventoryVariant({ sku: 'INV-RECEIPT-DATE-FILTER' });
+  for (const date of ['2026-01-01T12:00:00.000Z', '2026-02-01T12:00:00.000Z']) {
+    const dated = await inventoryApiRequest('/api/admin/inventory/receipts', 'POST', {
+      receivedAt: date,
+      lines: [{ variantId: dateVariant.id, quantity: '1' }],
+    }, adminSession);
+    assert.equal(dated.status, 201);
+  }
+  const inclusiveDate = await inventoryApiRequest('/api/admin/inventory/receipts?q=INV-RECEIPT-DATE-FILTER&status=DRAFT&from=2026-01-01&to=2026-01-01&page=99', 'GET', undefined, adminSession);
+  assert.equal(inclusiveDate.status, 200);
+  const inclusiveDateBody = await inclusiveDate.json() as { items: Array<{ receivedAt: string }>; page: number; totalItems: number };
+  assert.equal(inclusiveDateBody.totalItems, 1);
+  assert.equal(inclusiveDateBody.page, 1);
+  assert.equal(inclusiveDateBody.items[0]?.receivedAt, '2026-01-01T12:00:00.000Z');
+  assert.equal((await inventoryApiRequest('/api/admin/inventory/receipts?from=2026-02-02&to=2026-02-01', 'GET', undefined, adminSession)).status, 400);
+
   const opening = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
     lines: [{ variantId: initializedVariant.id, quantity: '10', countSource: 'Phiếu kiểm thử' }],
   }, adminSession);

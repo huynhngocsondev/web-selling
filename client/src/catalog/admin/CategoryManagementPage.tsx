@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Check, CornerDownRight, Eye, EyeOff, FolderPlus, FolderTree, Pencil, Plus } from 'lucide-react';
 import { AuthApiError, getAdminCatalogCategories, saveAdminCategory, type CatalogCategory } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import SectionHeading from '../../components/SectionHeading';
 import { Button } from '../../components/ui/button';
+import ListSearchForm from '../../components/ListSearchForm';
 import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
 import CategoryEditorDialog, { type CategoryEditorInput, type CategoryEditorMode } from './CategoryEditorDialog';
 import UnsavedNavigationDialog from '../../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../../routes/useUnsavedNavigationGuard';
+import useListFilterDraft from '../../lib/useListFilterDraft';
+import { patchListQuery } from '../../lib/list-query';
+import { foldSearchText } from '../../lib/search-text';
 
 interface CategoryRow {
   category: CatalogCategory;
@@ -87,6 +92,9 @@ function CategoryActions({
 }
 
 export default function CategoryManagementPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query });
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [editorMode, setEditorMode] = useState<CategoryEditorMode | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
@@ -97,7 +105,13 @@ export default function CategoryManagementPage() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
-  const rows = categoryRows(categories);
+  const foldedQuery = foldSearchText(query);
+  const visibleCategories = foldedQuery ? categories.flatMap((root) => {
+    if (foldSearchText(root.name).includes(foldedQuery)) return [root];
+    const children = root.children.filter((child) => foldSearchText(child.name).includes(foldedQuery));
+    return children.length ? [{ ...root, children }] : [];
+  }) : categories;
+  const rows = categoryRows(visibleCategories);
   const navigationGuard = useUnsavedNavigationGuard(editorDirty);
 
   const load = useCallback(async (showLoading = true) => {
@@ -215,11 +229,19 @@ export default function CategoryManagementPage() {
       {error && <div className="mt-5"><FormMessage title="Chưa hoàn tất thao tác" message={error} /></div>}
       {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
 
+      <ListSearchForm id="category-search" label="Tìm theo tên danh mục" value={filterDraft.q} onChange={(q) => setFilterDraft({ q })} placeholder="Nhập tên danh mục" className="mt-6 border border-border bg-surface p-4" fieldsClassName="sm:grid-cols-[minmax(16rem,1fr)]" onSubmit={(event) => {
+        event.preventDefault();
+        const next = filterDraft.q.trim();
+        setFilterDraft({ q: next });
+        if (next !== query) patchListQuery(setSearchParams, { q: next || undefined });
+      }} onClear={() => { setFilterDraft({ q: '' }); if (query || searchParams.has('page')) patchListQuery(setSearchParams, { q: undefined }); }} clearDisabled={!query && !filterDraft.q} />
+
       {loading ? <div className="mt-7"><CatalogLoading>Đang tải cây danh mục…</CatalogLoading></div> : (
         <section aria-labelledby="category-tree-heading" className="mt-7 min-w-0 border border-border bg-surface p-4 sm:p-6">
           <SectionHeading icon={<FolderTree className="size-5" />} titleId="category-tree-heading" title="Cây danh mục" description="Danh mục con được hiển thị thụt vào bên dưới nhóm cha." />
-          {categories.length === 0 ? <CatalogEmpty>Chưa có danh mục. Tạo danh mục gốc để bắt đầu.</CatalogEmpty> : (
+          {categories.length === 0 ? <CatalogEmpty>Chưa có danh mục. Tạo danh mục gốc để bắt đầu.</CatalogEmpty> : visibleCategories.length === 0 ? <CatalogEmpty>Không tìm thấy danh mục phù hợp.</CatalogEmpty> : (
             <>
+              <p className="mt-4 text-sm text-secondary-text" aria-live="polite">{rows.length} danh mục trong cây</p>
               <div className="mt-5 hidden overflow-x-auto lg:block">
                 <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
                   <thead className="bg-surface-muted text-secondary-text">
@@ -258,7 +280,7 @@ export default function CategoryManagementPage() {
               </div>
 
               <ul className="mt-5 grid gap-4 p-0 lg:hidden">
-                {categories.map((root) => (
+                {visibleCategories.map((root) => (
                   <li key={root.id} data-selected={editorMode?.kind === 'edit' && editorMode.category.id === root.id || undefined} className="list-none border border-line bg-surface p-4 data-[selected=true]:border-forest data-[selected=true]:bg-surface-muted">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="min-w-0"><p className="mb-1 text-xs text-secondary-text">Tên danh mục</p><CategoryIdentity category={root} level={0} /></div>

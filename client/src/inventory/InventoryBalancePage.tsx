@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Boxes, ClipboardPlus, History, Search } from 'lucide-react';
+import { Boxes, ClipboardPlus, History } from 'lucide-react';
 import { Link } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { AuthApiError, getAdminInventoryBalances, getStaffInventoryBalances, type InventoryBalanceItem, type InventoryOpeningStatus } from '../api';
 import { useAuth } from '../auth/AuthProvider';
-import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
+import ListSearchForm from '../components/ListSearchForm';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import ListPagination from '../components/ListPagination';
+import useListFilterDraft from '../lib/useListFilterDraft';
+import { patchListQuery, readPositivePage } from '../lib/list-query';
 
 interface BalanceFilters {
   q: string;
@@ -34,49 +37,62 @@ function OpeningStatus({ item }: { item: InventoryBalanceItem }) {
 export default function InventoryBalancePage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [searchInput, setSearchInput] = useState('');
-  const [filters, setFilters] = useState<BalanceFilters>({ q: '' });
-  const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') ?? '';
+  const openingValue = searchParams.get('openingStatus') ?? 'all';
+  const activeValue = searchParams.get('variantActive') ?? 'all';
+  const filters: BalanceFilters = {
+    q: query,
+    openingStatus: openingValue === 'all' ? undefined : openingValue as InventoryOpeningStatus,
+    variantActive: activeValue === 'all' ? undefined : activeValue === 'true',
+  };
+  const page = readPositivePage(searchParams.get('page'));
+  const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, openingStatus: openingValue, variantActive: activeValue });
   const [items, setItems] = useState<InventoryBalanceItem[]>([]);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const loadBalances = useCallback(async () => {
+  const loadBalances = useCallback(async (isCurrent: () => boolean) => {
     setLoading(true);
     setError('');
     try {
       const query = { ...filters, page };
       const result = isAdmin ? await getAdminInventoryBalances(query) : await getStaffInventoryBalances(query);
+      if (!isCurrent()) return;
       setItems(result.items);
-      setTotalPages(result.totalPages);
+      setTotalItems(result.totalItems);
+      if (result.page !== page) patchListQuery(setSearchParams, { page: result.page }, null);
     } catch (caught) {
+      if (!isCurrent()) return;
       setItems([]);
-      setTotalPages(0);
+      setTotalItems(0);
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được số dư kho. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [filters, isAdmin, page]);
+  }, [filters.q, filters.openingStatus, filters.variantActive, isAdmin, page, setSearchParams]);
 
-  useEffect(() => { void loadBalances(); }, [loadBalances, reloadKey]);
+  useEffect(() => {
+    let current = true;
+    void loadBalances(() => current);
+    return () => { current = false; };
+  }, [loadBalances, reloadKey]);
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
+  const clearFilters = () => {
+    setFilterDraft({ q: '', openingStatus: 'all', variantActive: 'all' });
+    if (!query && openingValue === 'all' && activeValue === 'all' && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: undefined, openingStatus: undefined, variantActive: undefined });
+  };
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setPage(1);
-    setFilters((current) => ({ ...current, q: searchInput.trim() }));
-  }
-
-  function setOpeningFilter(value: string) {
-    setPage(1);
-    setFilters((current) => ({ ...current, openingStatus: value === 'all' ? undefined : value as InventoryOpeningStatus }));
-  }
-
-  function setActivityFilter(value: string) {
-    setPage(1);
-    setFilters((current) => ({ ...current, variantActive: value === 'all' ? undefined : value === 'active' }));
-  }
+    const next = { ...filterDraft, q: filterDraft.q.trim() };
+    setFilterDraft(next);
+    if (next.q === query && next.openingStatus === openingValue && next.variantActive === activeValue && page === 1 && !searchParams.has('page')) return;
+    patchListQuery(setSearchParams, { q: next.q || undefined, openingStatus: next.openingStatus === 'all' ? undefined : next.openingStatus, variantActive: next.variantActive === 'all' ? undefined : next.variantActive });
+  };
 
   return (
     <section aria-labelledby="inventory-balance-heading" className="min-w-0">
@@ -93,13 +109,10 @@ export default function InventoryBalancePage() {
         </div>
       </header>
 
-      <form onSubmit={submitSearch} className="mt-6 grid gap-4 border border-border bg-surface p-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.35fr)_minmax(12rem,0.35fr)_auto] sm:items-end sm:p-5">
-        <FormField id="inventory-search" label="Tìm SKU, tên hoặc mã sản phẩm">
-          <Input id="inventory-search" type="search" value={searchInput} maxLength={100} placeholder="Ví dụ: SOFA-MILANO-01" onChange={(event) => setSearchInput(event.target.value)} />
-        </FormField>
+      <ListSearchForm id="inventory-search" label="Tìm SKU, tên hoặc mã sản phẩm" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Ví dụ: SOFA-MILANO-01" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.openingStatus === 'all' && filterDraft.variantActive === 'all' && !query && openingValue === 'all' && activeValue === 'all'} className="mt-6 border border-border bg-surface p-4 sm:p-5" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(18rem,1.3fr)_minmax(12rem,.35fr)_minmax(12rem,.35fr)]">
         <div className="grid gap-2">
           <label htmlFor="inventory-opening-filter" className="text-sm font-medium text-ink">Tồn đầu kỳ</label>
-          <Select value={filters.openingStatus ?? 'all'} onValueChange={setOpeningFilter}>
+          <Select value={filterDraft.openingStatus} onValueChange={(openingStatus) => setFilterDraft((current) => ({ ...current, openingStatus }))}>
             <SelectTrigger id="inventory-opening-filter" className="w-full min-w-0"><SelectValue className="min-w-0 truncate" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tất cả</SelectItem>
@@ -110,7 +123,7 @@ export default function InventoryBalancePage() {
         </div>
         <div className="grid gap-2">
           <label htmlFor="inventory-activity-filter" className="text-sm font-medium text-ink">Trạng thái biến thể</label>
-          <Select value={filters.variantActive === undefined ? 'all' : filters.variantActive ? 'active' : 'inactive'} onValueChange={setActivityFilter}>
+          <Select value={filterDraft.variantActive === 'all' ? 'all' : filterDraft.variantActive === 'true' ? 'active' : 'inactive'} onValueChange={(value) => setFilterDraft((current) => ({ ...current, variantActive: value === 'all' ? 'all' : value === 'active' ? 'true' : 'false' }))}>
             <SelectTrigger id="inventory-activity-filter" className="w-full min-w-0"><SelectValue className="min-w-0 truncate" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tất cả</SelectItem>
@@ -119,13 +132,12 @@ export default function InventoryBalancePage() {
             </SelectContent>
           </Select>
         </div>
-        <Button type="submit" className="min-h-11 gap-2 sm:min-w-32" disabled={loading}><Search aria-hidden="true" className="size-4" />Tìm kiếm</Button>
-      </form>
+      </ListSearchForm>
 
       <div className="mt-5">
         {loading && <><LoadingStatus>Đang tải số dư kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải số dư kho…</p></>}
         {!loading && error && <FormMessage title="Chưa tải được số dư kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{filters.q ? 'Không tìm thấy SKU phù hợp' : 'Chưa có SKU trong danh sách kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Kiểm tra từ khóa hoặc bộ lọc rồi thử lại.</p><Button type="button" variant="outline" className="mt-4" onClick={() => setReloadKey((key) => key + 1)}>Tải lại</Button></div>}
+        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || openingValue !== 'all' || activeValue !== 'all' ? 'Không tìm thấy SKU phù hợp' : 'Chưa có SKU trong danh sách kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Kiểm tra từ khóa hoặc bộ lọc rồi thử lại.</p></div>}
         {!loading && !error && items.length > 0 && (
           <>
             <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
@@ -148,7 +160,7 @@ export default function InventoryBalancePage() {
                       <td className="px-4 py-4 text-right tabular-nums">{quantity(item.onHand)}</td>
                       <td className="px-4 py-4 text-right tabular-nums">{quantity(item.reserved)}</td>
                       <td className="px-4 py-4 text-right font-semibold tabular-nums">{quantity(item.available)}</td>
-                      {isAdmin && <td className="px-4 py-4">{item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}`} className="inline-flex min-h-10 items-center text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}</td>}
+                      {isAdmin && <td className="px-4 py-4">{item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}&pendingQ=${encodeURIComponent(item.sku)}`} className="inline-flex min-h-10 items-center text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -164,19 +176,13 @@ export default function InventoryBalancePage() {
                     <div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-1 font-medium tabular-nums">{quantity(item.reserved)}</dd></div>
                     <div><dt className="text-xs text-secondary-text">Có thể bán</dt><dd className="mt-1 font-semibold tabular-nums">{quantity(item.available)}</dd></div>
                   </dl>
-                  {isAdmin && item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}`} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}
+                  {isAdmin && item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}&pendingQ=${encodeURIComponent(item.sku)}`} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-secondary-text">Trang {page} / {Math.max(totalPages, 1)}</p>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Trang trước</Button>
-                <Button type="button" variant="outline" disabled={page >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>Trang sau</Button>
-              </div>
-            </div>
           </>
         )}
+        {!loading && !error && <ListPagination page={page} pageSize={12} totalItems={totalItems} label="số dư kho" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

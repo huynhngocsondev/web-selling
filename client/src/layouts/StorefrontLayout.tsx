@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Armchair, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
+import { Armchair, ChevronDown, ClipboardList, Menu, Search, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthApiError, getCatalogCategories, type CatalogCategory } from '../api';
 import { CartProvider } from '../cart/CartProvider';
 import CartHeaderLink from '../cart/CartHeaderLink';
 import CartDrawer from '../cart/CartDrawer';
+import useListFilterDraft from '../lib/useListFilterDraft';
 import { Button } from '../components/ui/button';
 import {
   Dialog,
@@ -125,16 +126,12 @@ function StorefrontLayoutContent() {
   const [searchParams] = useSearchParams();
   const queryFromUrl = searchParams.get('q') ?? '';
   const categoryFromUrl = searchParams.get('categoryId') ?? '';
-  const [searchInput, setSearchInput] = useState(queryFromUrl);
+  const [searchDraft, setSearchDraft] = useListFilterDraft({ q: queryFromUrl });
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [categoryError, setCategoryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const currentAccountPath = status === 'signed-in' && user ? '/account' : '/login';
-
-  useEffect(() => {
-    setSearchInput(queryFromUrl);
-  }, [queryFromUrl]);
-
+  const customerSignedIn = status === 'signed-in' && user?.role === 'CUSTOMER';
   useEffect(() => {
     let current = true;
     void getCatalogCategories().then((result) => {
@@ -159,12 +156,21 @@ function StorefrontLayoutContent() {
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const params = new URLSearchParams();
-    const query = searchInput.trim();
+    const params = new URLSearchParams(searchParams);
+    const query = searchDraft.q.trim();
     if (query) params.set('q', query);
-    if (location.pathname === '/products' && categoryFromUrl) params.set('categoryId', categoryFromUrl);
+    else params.delete('q');
+    params.delete('page');
     const suffix = params.size ? `?${params.toString()}` : '';
+    setSearchDraft({ q: query });
     navigate(`/products${suffix}`);
+  };
+
+  const clearCatalogSearch = () => {
+    setSearchDraft({ q: '' });
+    if (queryFromUrl || categoryFromUrl || searchParams.has('sort') || searchParams.has('direction') || searchParams.has('page')) {
+      navigate('/products', { replace: true });
+    }
   };
 
   const accountLink = (
@@ -183,30 +189,33 @@ function StorefrontLayoutContent() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-16 max-w-screen-xl items-center gap-2 px-4 sm:min-h-[72px] sm:gap-4 lg:px-8">
+        <div className="mx-auto flex min-h-16 max-w-screen-xl flex-wrap items-center gap-2 px-4 sm:min-h-[72px] sm:gap-4 lg:flex-nowrap lg:px-8">
           <Link to="/" aria-label="Nội thất — trang chủ" title="Trang chủ nội thất" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm font-semibold text-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             <Armchair aria-hidden="true" className="size-6" strokeWidth={1.6} />
             <span className="hidden sm:inline">Nội thất</span>
           </Link>
 
-          <form onSubmit={submitSearch} role="search" className="mx-auto flex min-w-0 w-full max-w-xl flex-1 items-center gap-1.5">
+          <form onSubmit={submitSearch} role="search" className="order-3 mx-auto flex min-w-0 w-full max-w-xl flex-1 basis-full items-center gap-1.5 sm:order-none sm:basis-auto">
             <label htmlFor="storefront-search" className="sr-only">Tìm theo tên, mã sản phẩm hoặc SKU</label>
             <input
               id="storefront-search"
               type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              value={searchDraft.q}
+              onChange={(event) => setSearchDraft({ q: event.target.value })}
               placeholder="Tìm sản phẩm"
               maxLength={100}
               className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-canvas px-3 text-sm text-ink placeholder:text-secondary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4"
             />
-            <Button type="submit" variant="outline" size="icon" className="min-h-11 min-w-11 shrink-0" aria-label="Tìm kiếm sản phẩm" title="Tìm kiếm sản phẩm">
+            <Button type="submit" variant="outline" className="min-h-11 shrink-0 px-3" aria-label="Tìm kiếm sản phẩm">
               <Search aria-hidden="true" />
+              <span>Tìm kiếm</span>
             </Button>
+            {location.pathname === '/products' && <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3" disabled={!searchDraft.q && !queryFromUrl && !categoryFromUrl && !searchParams.has('sort') && !searchParams.has('direction') && !searchParams.has('page')} onClick={clearCatalogSearch}>Xóa bộ lọc</Button>}
           </form>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <CartHeaderLink />
+            {customerSignedIn && <NavLink to="/orders" aria-current={location.pathname.startsWith('/orders') ? 'page' : undefined} className="hidden min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"><ClipboardList aria-hidden="true" className="size-4" />Đơn hàng</NavLink>}
             {accountLink}
           </div>
 
@@ -253,6 +262,7 @@ function StorefrontLayoutContent() {
                 <DialogClose asChild>
                   <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tài khoản</NavLink>
                 </DialogClose>
+                {customerSignedIn && <DialogClose asChild><NavLink to="/orders" aria-current={location.pathname.startsWith('/orders') ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ClipboardList aria-hidden="true" className="mr-2 size-4" />Đơn hàng</NavLink></DialogClose>}
               </nav>
             </DialogContent>
           </Dialog>

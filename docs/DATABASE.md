@@ -1,10 +1,10 @@
 # Thiết kế cơ sở dữ liệu MongoDB
 
-Cập nhật ngày 19 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. Các cập nhật kỹ thuật trong phiên này không thay đổi D-01 đến D-04.
+Cập nhật ngày 28 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. D-01–D-05 được giữ nguyên; D-06 chốt thời điểm order-linked issue/tiêu thụ reservation.
 
 ## 1. Quy ước và mức độ xác nhận
 
-- **[ĐÃ CHỐT]**: yêu cầu trong `PROJECT.md`/`REQUIREMENTS.md` hoặc quyết định D-01 đến D-04.
+- **[ĐÃ CHỐT]**: yêu cầu trong `PROJECT.md`/`REQUIREMENTS.md` hoặc quyết định D-01 đến D-06.
 - **[ĐỀ XUẤT]**: cách tổ chức collection, tên trường, index và cơ chế kỹ thuật để đáp ứng yêu cầu; xem lại khi viết spec/code tính năng.
 - **[CHƯA ĐỦ]**: thông tin nghiệp vụ/dữ liệu thực tế chưa được cung cấp; tài liệu không tự đặt giá trị thay thế.
 - Tiền và số lượng lưu dưới dạng số nguyên 64-bit BSON `Long` (BSON `int64`), không dùng số thực. Với Mongoose, đề xuất ánh xạ sang `Schema.Types.BigInt` và dùng `bigint` trong TypeScript; Mongoose/BSON driver sẽ tuần tự hóa giá trị thành BSON `Long`. Cần xác minh API/type này theo phiên bản Mongoose thực tế trước khi viết model. Nếu dùng BSON `Long` trực tiếp từ driver, giữ kiểu `Long` xuyên suốt tầng persistence, không chuyển qua `number`.
@@ -12,7 +12,7 @@ Cập nhật ngày 19 tháng 10 năm 2026. Đây là thiết kế dữ liệu đ
 - Default là giá trị ứng dụng gán khi tạo document. JSON Schema Validator kiểm tra kiểu/tính hợp lệ nhưng không tự tạo default.
 - Các collection dùng `_id: ObjectId` mặc định. `createdAt`, `updatedAt` là thời gian UTC; `createdAt` bắt buộc và `updatedAt` được cập nhật khi document thay đổi.
 - Mọi document mutable có `createdAt` và `updatedAt` bắt buộc, cả hai mặc định là thời điểm tạo. `updatedAt` đổi ở mọi mutation thành công. Append-only `inventoryMovements` cố ý chỉ có `createdAt`; phiếu nhập/xuất sau khi ghi sổ cũng được đề xuất bất biến, vì vậy chỉ có `createdAt`. Các trường con nhúng dùng mốc thời gian riêng khi cần; quy tắc cụ thể được ghi ở bảng trường.
-- Quy ước timestamp theo collection: dùng cặp `createdAt`/`updatedAt` cho `users`, `categories`, `products`, `variants`, `inventoryBalances`, `inventoryReservations`, `carts`, `userAddresses`, `shippingRates`, `orders`, `payments`, `refundCases`; chỉ `createdAt` cho append-only `inventoryReceipts`, `inventoryIssues`, `inventoryMovements`, `paymentEvents`. Với phiếu nhập/xuất, đây là đề xuất ghi sổ bất biến; sửa sai bằng record điều chỉnh mới.
+- Quy ước timestamp theo collection: dùng cặp `createdAt`/`updatedAt` cho `users`, `categories`, `products`, `variants`, `inventoryBalances`, `inventoryReservations`, `carts`, `administrativeLocalities`, `localityCatalogVersions`, `userAddresses`, `shippingRates`, `shippingGroups`, `orders`, `payments`, `refundCases`; chỉ `createdAt` cho append-only `inventoryReceipts`, `inventoryIssues`, `inventoryMovements`, `paymentEvents`. Với phiếu nhập/xuất, đây là đề xuất ghi sổ bất biến; sửa sai bằng record điều chỉnh mới.
 
 ## 2. Collection và mục đích
 
@@ -25,12 +25,15 @@ Cập nhật ngày 19 tháng 10 năm 2026. Đây là thiết kế dữ liệu đ
 | `variants` | Biến thể có SKU duy nhất, giá và trạng thái riêng. |
 | `inventoryBalances` | Tồn thực tế (`onHand`) và lượng đang giữ/dành (`reserved`) theo biến thể. |
 | `inventoryReceipts` | Phiếu nhập và các dòng nhập. |
-| `inventoryIssues` | Phiếu xuất và dòng xuất; đề xuất xuất toàn đơn một lần. |
+| `inventoryIssues` | Phiếu xuất độc lập và order-linked full-order issue theo D-06. |
 | `inventoryMovements` | Sổ biến động kho bất biến, truy vết và chống ghi nhận lặp. |
 | `inventoryReservations` | Giữ/dành hàng trên từng dòng đơn, chỉ giải phóng/tiêu thụ một lần. |
-| `carts` | Giỏ hàng khách đã đăng nhập. |
+| `carts` | Giỏ guest/CUSTOMER; cart không tạo order hoặc reservation. |
+| `administrativeLocalities` | Danh mục tỉnh/thành được import từ nguồn chính thức, có version/provenance; tách khỏi phí và trạng thái phục vụ. |
+| `localityCatalogVersions` | Nguồn, phiên bản/ngày hiệu lực, checksum và thời điểm import của từng bản danh mục địa phương. |
 | `userAddresses` | Địa chỉ giao hàng đã lưu. |
-| `shippingRates` | Phí và trạng thái phục vụ theo mã tỉnh/thành. |
+| `shippingRates` | Phí nền VND và trạng thái phục vụ theo locality ID ổn định. |
+| `shippingGroups` | Nhóm vận chuyển, code duy nhất và phụ phí mỗi đơn vị; SKU tham chiếu group. |
 | `orders` | Đơn cùng snapshot giá, phí, địa chỉ tại thời điểm mua và lịch sử trạng thái. |
 | `payments` | Trạng thái tổng hợp thanh toán, phương thức và các lần thử; tách khỏi trạng thái đơn. |
 | `paymentEvents` | Bằng chứng/sự kiện xác minh khoản thu, có khóa ổn định và unique index chống ghi nhận cùng giao dịch thực tế hai lần. |
@@ -126,6 +129,7 @@ Các mục sau là **quyết định nghiệp vụ**, không còn là đề xu�
 | `attributes` | Object<String,String> | Không / `{}` | Ví dụ chất liệu, màu, kích thước. |
 | `priceVnd` | Long | Có / — | Giá không âm; 0 được phép. |
 | `isActive` | Boolean | Có / `true` | Biến thể inactive không được mua; storefront hiển thị disabled theo owner decision. |
+| `shippingGroupId` | ObjectId (`shippingGroups`) | Không / không có | Nhóm phụ phí vận chuyển; SKU cũ hoặc chưa cấu hình có thể thiếu group nhưng không đủ điều kiện checkout. Không tự backfill SKU hiện có. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 Tồn kho không lặp trong `variants`: nguồn dữ liệu tồn là `inventoryBalances`; backend đọc balance và không nhận tồn từ client.
@@ -141,7 +145,7 @@ Tồn kho không lặp trong `variants`: nguồn dữ liệu tồn là `inventor
 | `reserved` | Long | Có / `0` | Hàng đang giữ/dành nhưng chưa xuất. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Tạo balance lúc khởi tạo biến thể; cập nhật `updatedAt` khi số dư đổi. |
 
-Bất biến đề xuất: `0 <= reserved <= onHand`; có thể bán = `onHand - reserved`. Thanh toán đúng hạn vẫn giữ hàng dành cho đơn. Khi xuất hợp lệ, giảm đồng thời `onHand` và `reserved` đúng lượng đã dành. Hủy/hết hạn chỉ giảm `reserved`, không tăng `onHand`.
+Bất biến đề xuất: `0 <= reserved <= onHand`; có thể bán = `onHand - reserved`. Thanh toán đúng hạn vẫn giữ hàng dành cho đơn. Theo D-06, chỉ order đang PROCESSING từ payment-confirmed flow và mọi reservation ALLOCATED mới đủ điều kiện SHIPPING. Khi ADMIN xác nhận, order-linked issue, movements, reservation consumption, giảm đồng thời `onHand`/`reserved` và order status cùng commit trong một transaction. Pending, cancelled, expired-unpaid, status sai hoặc reservation mismatch không ghi gì. Hủy/hết hạn unpaid trước khi xuất chỉ giảm `reserved`, không tăng `onHand`; deadline không áp dụng lại sau payment-confirmed.
 
 **`inventoryReceipts`** — đầu phiếu và dòng nhúng.
 
@@ -154,7 +158,7 @@ Bất biến đề xuất: `0 <= reserved <= onHand`; có thể bán = `onHand -
 | `note` | String | Không / `""` | Ghi chú chung. |
 | `createdAt` | Date | Có / thời điểm tạo | Dấu thời gian; phiếu đã ghi sổ là bất biến theo đề xuất. Sửa sai bằng biến động/phiếu điều chỉnh mới, không sửa lịch sử đã ghi. |
 
-**`inventoryIssues`** — đầu phiếu và dòng nhúng.
+**`inventoryIssues`** — đầu phiếu và dòng nhúng. Phiếu độc lập giữ quy tắc xuất từ available stock; order-linked issue theo D-06 có unique link tới order, đúng một line cho từng order line và chỉ được tạo/ghi sổ trong transaction `PROCESSING → SHIPPING` cùng order status/reservation/balances/movements. Retry của issue POSTED trả kết quả cũ; invalid transition hoặc một line lỗi không để lại phiếu hoặc delta kho.
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
@@ -209,7 +213,35 @@ Mỗi dòng phiếu, kể cả cùng variant, được xử lý riêng với `op
 | `mergedToUserId`, `mergedAt` | ObjectId / Date | Guest `MERGED` only | Dấu vết claim để retry không cộng lại; không lộ cho caller khác. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Lần tạo giỏ và cập nhật gần nhất. |
 
-Chủ dự án đã chốt guest cart, CUSTOMER cart bền vững theo tài khoản, gộp guest cart khi CUSTOMER đăng nhập và cấm STAFF/ADMIN dùng cart. Khi merge, các dòng cùng variant cộng số lượng và kết quả không được cộng lặp khi retry. Nếu số lượng vượt tồn khả dụng hoặc variant/sản phẩm/category không còn khả dụng, giữ nguyên dòng và số lượng, đánh dấu lý do; không tự bỏ hoặc giảm. **Quyết định 2026-10-23 cho add/increase:** backend từ chối nếu quantity cuối dòng vượt `onHand - reserved` hiện tại hoặc tồn chưa được xác nhận; trả lượng khả dụng, lượng hiện có trong giỏ, lượng xin thêm và tối đa còn thêm do backend tính. Đây là kiểm tra đọc, không reserve/decrement; nếu tồn giảm sau đó vẫn cho giảm hoặc xóa dòng cũ; merge vẫn giữ toàn bộ quantity. Khi edit/delete cạnh tranh merge, state/version predicate và transaction tạo thứ tự commit: mutation commit trước phải được merge đọc lại; nếu merge commit trước thì thao tác dùng version/token cũ conflict và không ghi đè/làm sống lại giỏ. CUSTOMER xóa variant trước merge nhưng guest cart còn variant đó thì guest line có thể được thêm lại. Cart không chốt giá; checkout tương lai đọc lại giá/tồn. `specs/006-shopping-cart/plan.md` đề xuất opaque token, indexes và transaction/consumed-state merge; owner-confirmed guest inactivity duration là 30 ngày và config default giữ 30. Guest token MERGED/EXPIRED/unknown không được rebinding; GET reset sang token độc lập, mutation từ chối. Guest checkout vẫn chưa được chốt (Q-05).
+Chủ dự án đã chốt guest cart, CUSTOMER cart bền vững theo tài khoản, gộp guest cart khi CUSTOMER đăng nhập và cấm STAFF/ADMIN dùng cart. Khi merge, các dòng cùng variant cộng số lượng và kết quả không được cộng lặp khi retry. Nếu số lượng vượt tồn khả dụng hoặc variant/sản phẩm/category không còn khả dụng, giữ nguyên dòng và số lượng, đánh dấu lý do; không tự bỏ hoặc giảm. **Quyết định 2026-10-23 cho add/increase:** backend từ chối nếu quantity cuối dòng vượt `onHand - reserved` hiện tại hoặc tồn chưa được xác nhận; trả lượng khả dụng, lượng hiện có trong giỏ, lượng xin thêm và tối đa còn thêm do backend tính. Đây là kiểm tra đọc, không reserve/decrement; nếu tồn giảm sau đó vẫn cho giảm hoặc xóa dòng cũ; merge vẫn giữ toàn bộ quantity. Khi edit/delete cạnh tranh merge, state/version predicate và transaction tạo thứ tự commit: mutation commit trước phải được merge đọc lại; nếu merge commit trước thì thao tác dùng version/token cũ conflict và không ghi đè/làm sống lại giỏ. CUSTOMER xóa variant trước merge nhưng guest cart còn variant đó thì guest line có thể được thêm lại. Cart không chốt giá; checkout tương lai đọc lại giá/tồn. `specs/006-shopping-cart/plan.md` đề xuất opaque token, indexes và transaction/consumed-state merge; owner-confirmed guest inactivity duration là 30 ngày và config default giữ 30. Guest token MERGED/EXPIRED/unknown không được rebinding; GET reset sang token độc lập, mutation từ chối. **Owner decision 2026-10-27:** checkout 007 yêu cầu CUSTOMER đăng nhập và gửi toàn bộ cart; guest checkout không thuộc 007.
+
+**Owner decision — Q-05, 2026-10-27**: Feature 007 checkout requires an authenticated CUSTOMER and submits the entire cart; guest checkout and partial-cart checkout are not included. This supersedes the earlier note above that guest checkout remained undecided. Saved-address CRUD is not inferred by this decision.
+
+**`administrativeLocalities` and `localityCatalogVersions` — feature 007 reference data**
+
+Keep the administrative province/city catalogue separate from shipping fees and whether a location is served. Each locality record references the catalogue version and stores the stable official code verbatim as a string, separately from the internal MongoDB ObjectId. Version metadata records the official source/document, source version/effective date, download/import times and a locally computed SHA-256 fingerprint of the exact imported bytes. Verify publisher-issued checksum/signature separately if provided or required; a locally computed hash is not publisher authentication. Do not join or authorize by free-text name. The application must not embed province lists or guessed codes.
+
+| `administrativeLocalities` field | Type | Required | Meaning |
+|---|---|---|---|
+| `_id` / `localityId` | ObjectId reference | Yes | Internal record/reference ID; not the source's administrative code. |
+| `sourceLocalityCode` | String | Yes | Exact identifier from the source catalogue; never derived from the locality name. |
+| `name` | String | Yes | Display name from this catalogue version. |
+| `catalogVersion` | String/reference | Yes | The imported source release/version containing this record. |
+| `isCurrent` | Boolean | Yes | Whether this locality belongs to the active catalogue version; not a delivery-service setting. |
+
+| `localityCatalogVersions` field | Type | Required | Meaning |
+|---|---|---|---|
+| `sourceUrl`, `sourceDocumentId` | String | Yes | Official publisher and document/source reference. |
+| `sourceVersion`, `effectiveDate` | String/Date | Yes | Published release/effective version; if none exists, record the official source date and local byte fingerprint without inventing a release number. |
+| `checksumSha256`, `downloadedAt`, `importedAt` | String/Date | Yes | SHA-256 fingerprint of exact downloaded bytes and download/import audit times. If the publisher provides/requires an authenticity checksum/signature, record and validate that separately. |
+| `status` | Enum | Yes | Proposed `CURRENT`/`RETIRED` release state; exact storage model is for plan. |
+| `migrationReview` | Object/nullable | For catalogue updates | Explicit previous-version mapping, official mapping-source reference, ADMIN reviewer and per-locality rate disposition; no automatic name/code inference or rate copying. |
+
+These field names/states are technical proposals, not newly approved business rules. If a future official catalogue changes/removes an identifier, preserve old order snapshots and require an explicit mapping/rate review; never silently rewrite historic addresses.
+
+Source research verifies Prime Minister Decision `19/2025/QĐ-TTg`, effective 2025-07-01, with a machine-extractable Appendix I for the 34 current province/city units. The official Gazette source, direct linked PDF, parsed rows, local SHA-256 fingerprint, code stability/change rules and source currentness check are recorded in `specs/007-checkout-orders/research.md`. Decision 19 repeals Decision 124/2004/QĐ-TTg; the Ministry of Finance 2025 XLSX draft remains excluded. Importer/parser code and current tests pass and are checked under the separately approved baseline exception; the missing historical behavioral-red result remains disclosed. The operator imported the official 34-row catalogue into dev `furniture_dev` on 2026-11-02; no rates/service states are configured there, and production has no locality/rate rows. If no release number exists, record the official document/date and compute a local exact-byte fingerprint; a publisher checksum/signature is checked only if published/required. Initial import is distinct from migration; future code changes require explicit reviewed mapping/rate disposition, never name-based or assumed code-retention mappings.
+
+**Owner decision — 2026-10-27**: The locality reference is not editable as arbitrary names by ADMIN. ADMIN configures fees/service status only for a locality present in the verified reference catalogue. No configured/served rate means unavailable for checkout; it is distinct from a configured zero fee.
 
 **`userAddresses`**
 
@@ -224,18 +256,30 @@ Chủ dự án đã chốt guest cart, CUSTOMER cart bền vững theo tài kho�
 | `isDefault` | Boolean | Có / `false` | Địa chỉ mặc định; ràng buộc một địa chỉ mặc định cần logic cập nhật. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
-**`shippingRates`**
+**`shippingRates` — base fee and service area per locality**
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
-| `provinceCode` | String | Có / — | Mã tỉnh/thành ổn định, duy nhất. |
-| `provinceName` | String | Có / — | Tên hiển thị. |
-| `feeVnd` | Long | Có / — | Phí không âm; 0 chỉ miễn phí nếu cấu hình rõ. Thiếu document không đồng nghĩa phí 0. |
-| `isServed` | Boolean | Có / `true` | Khu vực có phục vụ. |
-| `updatedBy` | ObjectId (`users`) | Không / `null` | Người cập nhật; quyền STAFF/ADMIN chưa chốt. |
-| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+| `localityId` | Stable ID / reference | Có / — | Liên kết tới locality trong một phiên bản catalog đã xác minh; không dùng tên tự do. |
+| `baseFeeVnd` | BSON int64 | Có / — | Phí nền số nguyên VND không âm; `0` là miễn phí chỉ khi được cấu hình rõ. |
+| `isServed` | Boolean | Có / phải chọn rõ | ADMIN bật/tắt phục vụ; rate thiếu hoặc false làm checkout unavailable. Không tự chọn trạng thái phục vụ ngầm khi tạo cấu hình. Không xóa cứng rate. |
+| `updatedBy` | ObjectId (`users`) | Có / — | ADMIN thực hiện thay đổi. STAFF/CUSTOMER không sửa. |
+| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo/cập nhật | Audit thời gian; thay đổi nào cũng ghi actor/time. |
 
-Phí/khu vực thực tế **[CHƯA ĐỦ]**. Đề xuất chặn tạo đơn nếu thiếu cấu hình hoặc khu vực không phục vụ. Dữ liệu giả phải ghi rõ là demo.
+Một locality có tối đa một base-rate configuration hiện hành (đề xuất unique index theo `localityId`). ADMIN quản lý tại `/admin/shipping` qua shared dialog. Công thức là `totalShippingFee = baseFee(locality) + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`: base fee cộng một lần/order; group surcharge cộng theo từng unit ở từng line, kể cả nhiều line cùng group. Group surcharge dùng chung across localities; chỉ base fee phụ thuộc locality. Không áp dụng subtotal/free-shipping threshold, cap, weight/volume/distance hoặc parcel splitting. Rate update/disable/group update không đổi order snapshot. Actual rate values chưa được cung cấp nhưng ADMIN có thể cấu hình khi có data; locality không có rate hoặc `isServed=false` vẫn unavailable. Rates/groups demo nếu cần được nạp bằng seed riêng có nhãn demo; không hardcode trong logic và không tự seed `furniture_dev`.
+
+**`shippingGroups` — shared per-unit transport surcharge groups**
+
+| Field | Type | Required/default | Meaning |
+|---|---|---|---|
+| `code` | String | Yes | Unique normalized group code. |
+| `name`, `description` | String | Name required; description optional | ADMIN-managed group display details. |
+| `perUnitSurchargeVnd` | BSON int64 | Yes | Non-negative integer VND added per unit assigned to the group; shared across localities. |
+| `isActive` | Boolean | Yes / explicit on create | Inactive groups cannot qualify an SKU for checkout. |
+| `createdBy`, `updatedBy` | ObjectId (`users`) | Yes / current ADMIN | Actor audit for configuration edits. |
+| `createdAt`, `updatedAt` | Date | Yes | Creation and last-update time. |
+
+Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SKUs remain editable but cannot be ordered until assigned to an active group. New/edit group and rate actions are ADMIN-only; record actor/time. Do not create fee/group seed records as application constants.
 
 ### 3.4 Đơn, thanh toán và hoàn tiền
 
@@ -245,11 +289,11 @@ Phí/khu vực thực tế **[CHƯA ĐỦ]**. Đề xuất chặn tạo đơn n�
 |---|---|---|---|
 | `orderCode` | String | Có / sinh mã duy nhất | Mã hiển thị và nội dung chuyển khoản. |
 | `customerId` | ObjectId (`users`) | Có / — | Chủ đơn. |
-| `items` | Array<Object> | Có / — | Snapshot nhúng, ít nhất một dòng: `{_id:ObjectId, variantId:ObjectId, productName:String, sku:String, attributes:Object, unitPriceVnd:Long, quantity:Long>0, lineTotalVnd:Long}`. |
-| `shippingAddress` | Object | Có / — | Snapshot nhúng gồm `recipientName`, `phone`, `provinceCode`, `provinceName`, `streetAddress` (String); `district`, `ward` là String tùy chọn, chỉ lưu nếu có và được xác minh là phù hợp. |
+| `items` | Array<Object> | Có / — | Snapshot nhúng, ít nhất một dòng: `{_id:ObjectId, variantId:ObjectId, productName:String, sku:String, attributes:Object, unitPriceVnd:Long, quantity:Long>0, lineTotalVnd:Long, shippingGroupSnapshot:{code,name,perUnitSurchargeVnd,quantityCharged,surchargeTotalVnd}}`. Group fee snapshot is frozen with the order line. |
+| `shippingAddress` | Object | Có / — | Snapshot nhúng gồm `recipientName`, `phone`, stable `localityId`/`provinceCode`, `provinceName`, `localityCatalogVersion`, `streetAddress` (String); `district`, `ward` là String tùy chọn, chỉ lưu nếu có và được xác minh là phù hợp. |
 | `subtotalVnd` | Long | Có / tính backend | Tổng tiền hàng từ các dòng. |
-| `shippingFeeVnd` | Long | Có / tra backend | Phí tại thời điểm tạo. |
-| `shippingRateSnapshot` | Object | Có / — | `{provinceCode:String, provinceName:String, feeVnd:Long, rateUpdatedAt:Date}`. |
+| `shippingFeeVnd` | Long | Có / tính backend | Tổng phí snapshot: base fee + group surcharge total. |
+| `shippingRateSnapshot` | Object | Có / — | `{localityId:String, provinceCode:String, provinceName:String, localityCatalogVersion:String, baseFeeVnd:Long, groupSurchargeTotalVnd:Long, totalShippingFeeVnd:Long, rateUpdatedAt:Date}`. Snapshot không thay đổi khi rate/group/catalog được cập nhật hoặc locality bị tắt phục vụ. |
 | `totalVnd` | Long | Có / tính backend | `subtotalVnd + shippingFeeVnd`; không lấy tổng từ frontend. |
 | `status` | String enum | Có / `PENDING_PAYMENT` | `PENDING_PAYMENT`, `CONFIRMED`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED`. |
 | `cancelReason` | String enum | Không / không có | Đề xuất `EXPIRED`, `CUSTOMER_REQUEST`; lý do khác/quyền hủy quản trị cần đặc tả. |
@@ -341,6 +385,8 @@ erDiagram
   USERS ||--o{ INVENTORY_RECEIPTS : creates
   USERS ||--o{ INVENTORY_ISSUES : creates
   USERS ||--o{ SESSIONS : authenticates
+  LOCALITY_CATALOG_VERSIONS ||--o{ ADMINISTRATIVE_LOCALITIES : versions
+  ADMINISTRATIVE_LOCALITIES ||--o| SHIPPING_RATES : has_current_rate
   ORDERS o|--o| INVENTORY_ISSUES : fulfilled_by
   ORDERS ||--|{ INVENTORY_RESERVATIONS : holds
   USERS ||--o{ USER_ADDRESSES : saves
@@ -352,7 +398,7 @@ erDiagram
   PAYMENTS ||--o| REFUND_CASES : reconciliation
 ```
 
-Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường user tham chiếu; thao tác quản trị sản phẩm là quan hệ nghiệp vụ/quyền backend, chưa được lưu là `createdBy` trong schema này. `SHIPPING_RATES` nối logic theo `provinceCode`; order giữ snapshot phí. Dòng đơn, địa chỉ snapshot, dòng phiếu và lịch sử nhúng không phải node riêng.
+Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường user tham chiếu; thao tác quản trị sản phẩm là quan hệ nghiệp vụ/quyền backend, chưa được lưu là `createdBy` trong schema này. `SHIPPING_RATES` liên kết bằng stable locality ID tới danh mục địa phương độc lập; order giữ snapshot locality/địa chỉ/phí. Dòng đơn, địa chỉ snapshot, dòng phiếu và lịch sử nhúng không phải node riêng.
 
 ## 6. Index, validator và ràng buộc
 
@@ -364,15 +410,18 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 | `sessions` | unique `{_id: 1}` (store key); TTL `{expires: 1}` | Một lookup key/phiên; TTL cleanup bất đồng bộ, không thay middleware kiểm tra session absolute expiry. Store có thể tự quản lý indexes; tránh tạo trùng key pattern. |
 | `categories` | `{parentId: 1, isActive: 1}`; optional `{parentId: 1, name: 1}` | Đề xuất truy vấn cây và effective storefront visibility theo ancestor status. Slug category không phải owner-confirmed unique constraint. |
 | `products` | unique `{productCode: 1}`; unique `{slug: 1}`; `{categoryId: 1, businessStatus: 1}` | ProductCode/slug duy nhất giữa products là owner-confirmed; truy vấn theo leaf category/status. |
-| `variants` | unique `{sku: 1}`; `{productId: 1, isActive: 1}` | SKU toàn hệ thống và danh sách variant. |
+| `variants` | unique `{sku: 1}`; `{productId: 1, isActive: 1}`; `{shippingGroupId: 1, isActive: 1}` | SKU toàn hệ thống, danh sách variant và tra các SKU đang tham chiếu group trước khi deactivate/delete. |
 | `inventoryBalances` | unique `{variantId: 1}` | Một balance mỗi variant. |
 | `inventoryReceipts` | unique `{receiptCode: 1}`; `{receivedAt: -1}` | Mã phiếu/lịch sử nhập. |
 | `inventoryIssues` | unique `{issueCode: 1}`; unique partial `{orderId: 1}` với filter `{orderId: {$type: "objectId"}}`; `{issuedAt: -1}` | Chống hai phiếu xuất cho một order theo thiết kế xuất toàn phần; phiếu độc lập phải bỏ trường `orderId`. |
 | `inventoryMovements` | unique `{operationKey: 1}`; `{variantId: 1, createdAt: -1}`; `{referenceType: 1, referenceId: 1}` | Idempotency và truy vết. |
 | `inventoryReservations` | unique `{orderId: 1, orderItemId: 1}`; `{status: 1, expiresAt: 1}`; `{variantId: 1, status: 1}` | Một reservation/dòng và tìm giữ hết hạn. |
 | `carts` | unique partial `{userId: 1}` cho `ownerType=CUSTOMER,state=ACTIVE`; unique partial `{guestTokenHash: 1}` cho guest ACTIVE/MERGED; TTL `{expiresAt: 1}` với `expireAfterSeconds: 0` | Một cart CUSTOMER/owner, một guest cart/token; TTL chỉ cleanup document có deadline, không xóa CUSTOMER cart. |
+| `administrativeLocalities` | unique `{catalogVersion: 1, sourceLocalityCode: 1}`; `{catalogVersion: 1, isCurrent: 1}` | Danh mục tham chiếu tỉnh/thành được import theo phiên bản nguồn; source codes/names không được hardcode trong logic. Hình dạng index là đề xuất cần chốt trong plan sau khi xác minh catalog chính thức. |
+| `localityCatalogVersions` | unique `{source, sourceVersion}`; partial unique `{isCurrent: 1}` khi `isCurrent=true` | Lưu nguồn, version/document ID, effective date, imported time và checksum; kỹ thuật import/update là proposal của plan. |
 | `userAddresses` | `{userId: 1, isDefault: 1}`; partial unique `{userId: 1}` với filter `{isDefault: true}` | Liệt kê địa chỉ và tối đa một địa chỉ mặc định/người dùng; vẫn cần logic cập nhật nguyên tử. |
-| `shippingRates` | unique `{provinceCode: 1}` | Tra phí theo mã ổn định. |
+| `shippingRates` | unique `{localityId: 1}`; `{isServed: 1, localityId: 1}` | Tối đa một cấu hình phí hiện hành/locality; service status độc lập với locality catalog. Không xóa cứng; rate update có audit actor/time. |
+| `shippingGroups` | unique `{code: 1}`; `{isActive: 1}` | Group code duy nhất; group inactive vẫn giữ để bảo toàn SKU/order history và không xóa cứng khi đang được tham chiếu. |
 | `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử/hết hạn. |
 | `payments` | unique `{orderId: 1}`; `{status: 1, updatedAt: -1}` | Một aggregate payment/đơn và tìm payment cần xử lý. |
 | `paymentEvents` | unique `{provider: 1, providerTransactionId: 1}`; `{paymentId: 1, verifiedAt: -1}` | Khóa duy nhất giao dịch thực nhận là cặp provider + transaction ID; provider khác nhau có thể dùng cùng chuỗi ID. `eventKey` chỉ là biểu diễn ổn định để log/tra cứu. |
@@ -388,9 +437,9 @@ Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần l�
 - Chuẩn hóa SKU, mã đơn, mã phiếu, email, mã tỉnh/thành trước unique index.
 - Với feature 002, đổi `isActive` của CUSTOMER/STAFF và tăng `authVersion` trong cùng một atomic update. Session middleware so sánh version với user hiện tại; version mismatch làm session cũ mất hiệu lực, kể cả khi account sau đó được kích hoạt lại. ADMIN target không được đổi status qua operation này.
 - `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
-- Order: backend tính subtotal từ dòng, `totalVnd = subtotalVnd + shippingFeeVnd`, `paymentExpiresAt = createdAt + 5 phút`; không tin dữ liệu giá/tổng từ client.
+- Order: backend tính subtotal từ dòng; `totalShippingFeeVnd = baseFeeVnd + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`; `totalVnd = subtotalVnd + totalShippingFeeVnd`; `paymentExpiresAt = createdAt + 5 phút`. Không tin giá, fee, group hoặc tổng từ client.
 - Xác nhận thanh toán kiểm tra lại trạng thái chờ và thời gian backend `< paymentExpiresAt`; tại/sau hạn đi nhánh hết hạn. Hủy, giải phóng giữ, xuất kho cập nhật có điều kiện và chỉ một lần.
-- Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservation, balance, payment khởi tạo và khóa idempotency. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai.
+- Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservations, balance, cart CAS và idempotency key; đọc config locality/base-rate/groups theo một phiên bản nhất quán trong lần xác nhận. Nếu config hoặc stock thay đổi giữa quote và commit, abort toàn bộ và yêu cầu quote/confirm lại; không trộn hai config version. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai. Payment handoff thuộc feature kế tiếp, không tạo success giả trong transaction checkout.
 - **Idempotency thanh toán [ĐỀ XUẤT]:** định danh duy nhất của giao dịch tiền thực nhận là cặp `(provider, providerTransactionId)`, đúng với unique index `{provider: 1, providerTransactionId: 1}` ở `paymentEvents`. `providerTransactionId` lấy từ giao dịch thực tế do MoMo hoặc nguồn sao kê cung cấp, không phải ID callback hay lần bấm xác nhận. Hai provider có thể dùng cùng chuỗi ID; một provider không thể ghi nhận cùng ID giao dịch hai lần. `eventKey` chỉ là biểu diễn xác định từ cặp này và loại sự kiện, không phải khóa duy nhất khác. Không tạo UUID mới theo mỗi callback/xác nhận. Với chuyển khoản không có mã giao dịch sao kê đáng tin cậy, không thể bảo đảm dedupe bằng khóa giả; để ở đối soát, không tuyên bố trường hợp này đã được giải quyết.
 - **Cập nhật nguyên tử thanh toán [ĐỀ XUẤT]:** trong một MongoDB transaction, (1) kiểm tra chưa có `paymentEvents` với cùng `(provider, providerTransactionId)`; (2) ghi sự kiện xác minh; (3) cập nhật `payments` với số tiền thực nhận/trạng thái; (4) đọc lại trạng thái và hạn của order, cập nhật order tương ứng (`CONFIRMED`/reservation `ALLOCATED` nếu xác minh hợp lệ trong hạn; `CANCELLED`/release nếu đã hết hạn); (5) nếu cần hủy thì chuyển các reservation `HELD` sang `RELEASED`, giảm `reserved`, ghi từng `inventoryMovement`; (6) nếu là tiền sau hủy/hết hạn thì tạo `refundCases` `PENDING_REVIEW` với khóa unique theo payment. Tất cả commit hoặc rollback cùng nhau. Unique index theo cặp provider + transaction ID xử lý cuộc đua; khi xung đột, đọc sự kiện đã ghi và trả kết quả idempotent, không áp dụng mutation lần nữa. Trạng thái chính xác cho tiền thiếu/thừa vẫn **[CHƯA ĐỦ]**, không tự suy diễn thành thanh toán đủ.
 - Callback thanh toán, hết hạn, giải phóng reservation, tạo phiếu xuất dùng operation key/reference ổn định, kiểm tra trạng thái và transaction. Callback lặp trả kết quả nhất quán, không thu/giữ/xuất thêm lần nữa.
@@ -438,20 +487,30 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
     variantId: ObjectId("670000000000000000000101"),
     productName: "Sofa Milano (DEMO)", sku: "DEMO-SOFA-MILANO-XAM",
     attributes: { material: "Vải", color: "Xám" },
-    unitPriceVnd: Long("8000000"), quantity: Long("2"), lineTotalVnd: Long("16000000")
+    unitPriceVnd: Long("8000000"), quantity: Long("2"), lineTotalVnd: Long("16000000"),
+    shippingGroupSnapshot: {
+      code: "DEMO-SOFA-GROUP", name: "Nhóm sofa minh họa",
+      perUnitSurchargeVnd: Long("25000"), quantityCharged: Long("2"), surchargeTotalVnd: Long("50000")
+    }
   }],
   shippingAddress: {
     recipientName: "Nguyễn Minh An (DEMO)", phone: "0900000000",
-    provinceCode: "DEMO-XX", provinceName: "Tỉnh mẫu (DEMO)",
+    localityId: "<stable-id-from-verified-catalogue>",
+    provinceCode: "<official-code-from-verified-catalogue>",
+    provinceName: "<name-from-verified-catalogue>", localityCatalogVersion: "<verified-catalogue-version>",
     district: "Quận mẫu", ward: "Phường mẫu", streetAddress: "123 Đường mẫu"
   },
   subtotalVnd: Long("16000000"),
-  shippingFeeVnd: Long("0"), // Chỉ minh họa; 0 phải là mức được cấu hình rõ.
+  shippingFeeVnd: Long("150000"), // 100000 base fee + 2 × 25000 group surcharge.
   shippingRateSnapshot: {
-    provinceCode: "DEMO-XX", provinceName: "Tỉnh mẫu (DEMO)",
-    feeVnd: Long("0"), rateUpdatedAt: ISODate("2026-10-13T08:00:00Z")
+    localityId: "<stable-id-from-verified-catalogue>",
+    provinceCode: "<official-code-from-verified-catalogue>",
+    provinceName: "<name-from-verified-catalogue>",
+    localityCatalogVersion: "<verified-catalogue-version>",
+    baseFeeVnd: Long("100000"), groupSurchargeTotalVnd: Long("50000"),
+    totalShippingFeeVnd: Long("150000"), rateUpdatedAt: ISODate("2026-10-13T08:00:00Z")
   },
-  totalVnd: Long("16000000"), status: "PENDING_PAYMENT",
+  totalVnd: Long("16150000"), status: "PENDING_PAYMENT",
   createdAt: ISODate("2026-10-13T09:00:00Z"),
   paymentExpiresAt: ISODate("2026-10-13T09:05:00Z"),
   idempotencyKey: "demo-checkout-req-0001",
@@ -459,6 +518,8 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
   updatedAt: ISODate("2026-10-13T09:00:00Z")
 }
 
+// Ví dụ schema cho workflow tương lai khi payment handoff đã được triển khai;
+// không có nghĩa feature 007 bật customer-facing order creation.
 // Cùng order sau transaction lúc 09:08: callback xác minh sau hạn;
 // tác vụ nền chưa chạy nên callback đồng thời hủy đơn và giải phóng reservation.
 {
@@ -525,7 +586,7 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
 | Mục | Trạng thái |
 |---|---|
 | Mã địa bàn, khu vực phục vụ, mức phí thực tế | **[CHƯA ĐỦ]** Q-01; không mặc định miễn phí. |
-| Guest cart, CUSTOMER cart bền vững, merge khi đăng nhập và role được dùng cart | **[ĐÃ CHỐT]** theo `specs/006-shopping-cart/spec.md`; guest checkout / login bắt buộc khi checkout vẫn **[CHƯA ĐỦ]** Q-05. |
+| Guest cart, CUSTOMER cart bền vững, merge khi đăng nhập và role được dùng cart | **[ĐÃ CHỐT]** theo `specs/006-shopping-cart/spec.md`; checkout 007 yêu cầu CUSTOMER đăng nhập và gửi toàn bộ cart theo owner decision 2026-10-27. |
 | MoMo sandbox/production, callback, đổi phương thức và lần thử | **[CHƯA ĐỦ]** Q-03/Q-06; cần đối chiếu tài liệu nhà cung cấp khi tích hợp. |
 | Chuyển khoản thiếu/thừa/sai nội dung, trả lại sau lần thất bại | **[CHƯA ĐỦ]** Q-06; không tự xác nhận đủ tiền. |
 | Ai lập/xác nhận hoàn tiền; ai chỉnh bảng phí | **[CHƯA ĐỦ]** Q-04 và phân quyền; không mặc định mọi STAFF có quyền. |

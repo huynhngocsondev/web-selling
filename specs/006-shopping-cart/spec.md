@@ -212,7 +212,7 @@ Trên `/cart`, guest/CUSTOMER thay đổi số lượng draft ở nhiều dòng.
 
 ### Scope boundaries
 
-- Guest checkout chưa được chốt và nằm ngoài feature này; Q-05 còn mở riêng về yêu cầu đăng nhập khi checkout.
+- Guest checkout nằm ngoài feature 006. Owner decision 2026-10-27 cho feature 007 chốt checkout yêu cầu CUSTOMER đăng nhập và đặt toàn bộ cart; cart feature không tự tạo order hoặc reservation.
 - Phí giao hàng và mức phí thực tế chưa có; checkout không thuộc feature này. Q-01 tiếp tục mở.
 - Cart API/model, guarded tests, guest/CUSTOMER storage, merge and manual batch endpoint are implemented in this feature; the proposed storage/TTL/transaction choices are detailed in `data-model.md` and `plan.md` and do not change owner decisions.
 - Không thay đổi auth/session policy, catalog rules, inventory balances, order/payment/refund, D-01–D-04.
