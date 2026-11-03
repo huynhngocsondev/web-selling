@@ -14,6 +14,8 @@ Nguồn: mục 1 và 7 của tài liệu gốc.
 
 Việc ẩn nút trên giao diện không thay thế kiểm tra quyền ở backend. Quyền cụ thể để lập và đánh dấu hoàn tất hồ sơ hoàn tiền cần được ghi rõ trong thiết kế; không mặc định mọi STAFF đều có quyền này.
 
+**Owner decision — 2026-11-02, feature 008:** chỉ ADMIN được xác nhận chuyển khoản, tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. STAFF không có các quyền payment/refund này.
+
 ## R-02 Sản phẩm và biến thể
 
 Nguồn: mục 2.
@@ -96,42 +98,52 @@ Hai phương thức được xác nhận là MoMo và chuyển khoản ngân hà
 
 MoMo: backend tạo giao dịch gắn với đơn, nhận kết quả từ cổng thanh toán và xác minh trước khi ghi nhận. Frontend không được tự đánh dấu PAID.
 
-Chuyển khoản ngân hàng: hiển thị tài khoản nhận, đúng số tiền và nội dung chuyển khoản theo mã đơn. Nhân viên hoặc quản trị viên được cấp quyền đối chiếu và xác nhận nhận đủ tiền.
+Chuyển khoản ngân hàng: hiển thị tài khoản nhận, đúng số tiền và nội dung chuyển khoản theo mã đơn. Theo nguồn nghiệp vụ gốc, nhân viên hoặc quản trị viên có thể kiểm tra/xác nhận theo quyền được cấp; quyết định feature 008 thu hẹp quyền này cho ADMIN.
+
+**Owner decisions — 2026-11-02, feature 008:** MoMo dùng sandbox trước; production không thuộc feature 008. Chuyển khoản dùng một bank feed đáng tin cậy. Chỉ một giao dịch có memo/mã đơn khớp chính xác và số tiền đúng amount due mới được tự xác nhận; thiếu/thừa tiền, sai/thiếu nội dung hoặc nhiều khoản thu cho cùng order không tự PAID mà chuyển ADMIN đối soát. Nhà cung cấp feed cụ thể được lựa chọn/kiểm chứng trong research plan; không yêu cầu thông tin tài khoản hay secret trong chat.
+
+Chỉ được retry cùng phương thức trên cùng order; không đổi phương thức. Chỉ cho tạo charge retry sau khi thất bại trước đó được xác minh dứt điểm. Timeout/kết quả chưa rõ tiếp tục chờ xác minh và chặn charge retry; deadline D-01 không thay đổi.
+
+**Owner decision — 2026-11-02, 008-PD-05:** ADMIN may manually aggregate separate verified receipts only when each has trustworthy `paidAt`/`receivedAt < paymentDueAt`; the total may be confirmed before `verificationEndsAt`. At exact amount due, ADMIN may confirm PAID; above due, ADMIN may confirm the order paid and track a manual refund for the surplus. Do not count money received at/after `paymentDueAt` toward order confirmation. A short total remains unpaid until sufficient eligible receipts or expiry. This does not change PD-03 auto-match or D-01/D-02.
 
 Kết quả chưa rõ hoặc về chậm không được tự coi là FAILED. Khi hết hạn áp dụng R-07; nếu sau đó xác minh có tiền áp dụng R-08. Điều này làm rõ cách kết hợp mục 5.4 và 5.5 của tài liệu gốc.
 
-Cách xử lý chuyển thiếu tiền, thừa tiền hoặc sai nội dung chưa được chốt. Không tự coi những trường hợp đó là thanh toán đủ và tự động xác nhận đơn.
+Theo quyết định feature 008, thiếu/thừa tiền, sai/thiếu nội dung và nhiều giao dịch cho cùng order không tự được xác nhận; các trường hợp này vào ADMIN reconciliation. Quy tắc tự động chỉ áp dụng một giao dịch đáng tin cậy có đúng memo/mã đơn và đúng chính xác amount due.
 
 ## R-07 Hạn thanh toán và giữ hàng
 
 Nguồn: mục 5.5; quyết định D-01.
 
-- Thời hạn là 5 phút, áp dụng cho cả hai phương thức.
-- Mốc bắt đầu là thời điểm tạo đơn.
+- `paymentDueAt = createdAt + 15 phút` là hạn để tiền thực nhận; áp dụng cho cả MoMo và chuyển khoản.
+- `verificationEndsAt = paymentDueAt + 5 phút` chính xác là hạn xác minh kết quả thanh toán đúng hạn. Grace luôn 5 phút, không phải cấu hình theo order; lưu deadline cố định lúc tạo order và không tính lại từ cấu hình thay đổi sau đó. Giữ hàng trong toàn bộ khoảng này.
+- Từ `paymentDueAt` trở đi không bắt đầu charge attempt/retry hoặc đổi phương thức; chỉ truy vấn/nhận callback/feed và đối soát. Kết quả chưa rõ trước hạn không được coi là thất bại để retry.
 - Khi tạo đơn, giữ số lượng tương ứng cho đúng SKU và đặt đơn ở PENDING_PAYMENT.
-- Nếu thanh toán được xác nhận hợp lệ trong hạn và đơn còn đủ điều kiện, Payment thành PAID, Order thành CONFIRMED.
-- Hết hạn mà chưa có kết quả thanh toán thành công được ghi nhận: đơn chuyển CANCELLED, thanh toán chờ chuyển EXPIRED và giải phóng lượng giữ.
+- Chỉ xác nhận nếu tiền thực nhận đáng tin cậy có `paidAt`/`receivedAt < paymentDueAt`, xác minh kết thúc tại `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order còn hợp lệ/chưa hủy, reservation còn đúng và cập nhật nguyên tử. Tiền nhận trước paymentDueAt có thể được xác minh trong grace.
+- Tại `now >= verificationEndsAt`, order chưa xác nhận chuyển CANCELLED, payment chưa thu được đủ hợp lệ chuyển trạng thái hết hạn phù hợp, và reservation được giải phóng đúng một lần.
 - Đóng trình duyệt không làm thay đổi thời hạn hoặc dừng xử lý hết hạn.
-- Khởi tạo lại thao tác thanh toán cho cùng đơn không được tự đặt lại hạn 5 phút.
+- Retry, reload, restart hoặc lỗi handoff không gia hạn `paymentDueAt` hay `verificationEndsAt`.
 
 Ví dụ gốc: còn 3 sản phẩm; A đặt 2 thì còn 1 có thể bán. Khi đơn của A hết hạn, 2 sản phẩm được giải phóng và số lượng có thể bán trở lại 3, nếu không có biến động khác.
 
-Quy ước ranh giới đúng thời điểm hết hạn và cơ chế chống xử lý trùng là đề xuất kỹ thuật ở WORKFLOWS.md.
+Tại đúng `paymentDueAt`, tiền không còn đủ điều kiện xác nhận đơn. Tại đúng `verificationEndsAt`, order chưa xác nhận phải hết hiệu lực. Cơ chế chống xử lý trùng được mô tả ở WORKFLOWS.md.
 
 ## R-08 Khoản tiền xác nhận sau khi hết hạn
 
 Nguồn: quyết định D-02.
 
-- Giữ đơn cũ ở CANCELLED.
+- Nếu verification window đã kết thúc hoặc order đã bị hủy, giữ order ở CANCELLED. Receipt nhận từ paymentDueAt trở đi nhưng trước verificationEndsAt không được dùng để xác nhận; tiếp tục chờ tới deadline xác minh rồi hủy nếu chưa có khoản đủ điều kiện.
 - Ghi nhận đúng thực tế đã nhận tiền và liên kết với đơn, giao dịch tương ứng.
-- Đưa khoản tiền vào quy trình đối soát và hoàn tiền thủ công.
+- Tiền nhận từ `paymentDueAt` trở đi không tự xác nhận order; đưa vào đối soát và hoàn thủ công. Nếu receipt đến trong grace, order vẫn chờ tới `verificationEndsAt` trong khi giữ hàng.
+- Tiền nhận trước `paymentDueAt` nhưng được xác minh tại/sau `verificationEndsAt`, hoặc sau khi order đã hủy, cũng không tự xác nhận.
 - Không tự khôi phục đơn, giữ lại hàng lần nữa hoặc chuyển đơn sang giao hàng.
 - Không ghi là đã hoàn tiền chỉ vì đã tạo một yêu cầu hoàn.
 - Cần lưu người xử lý, số tiền, thời điểm và tham chiếu đối soát hoặc hoàn tiền.
 
-Ví dụ đã làm rõ với chủ dự án: khách chuyển ở phút thứ 3, nhân viên xác nhận ở phút thứ 8 khi đơn đã hết hạn; đơn vẫn hủy và tiền được xử lý hoàn thủ công.
+Ví dụ: khách chuyển ở phút thứ 14 và giao dịch được xác minh ở phút thứ 18 thì có thể đủ điều kiện nếu các điều kiện D-02 khác đạt. Khách chuyển đúng phút thứ 15 hoặc muộn hơn không đủ điều kiện tự xác nhận, dù hệ thống nhận callback trong grace. Tiền được xác minh từ phút thứ 20 trở đi không khôi phục order đã hủy và được đối soát/hoàn thủ công.
 
 Refund case và trạng thái hoàn tiền là đề xuất mô hình hóa để thể hiện quyết định này, không phải các trạng thái Payment đã có sẵn trong tài liệu gốc.
+
+**Owner decision — 2026-11-02, feature 008:** chỉ ADMIN tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. MoMo sandbox trước; refund thủ công, không tự hoàn bởi callback/feed. Theo PD-05, hoàn một phần chỉ áp dụng để trả phần tiền thừa sau khi ADMIN đã xác nhận order được thanh toán; hồ sơ chưa hoàn đủ phần dư không được ghi là đã hoàn tất.
 
 ## R-09 Hủy đơn theo yêu cầu khách
 
@@ -139,9 +151,13 @@ Nguồn: mục 6; quyết định D-03.
 
 Khách chỉ được yêu cầu hủy khi chưa thanh toán. Backend phải kiểm tra quyền sở hữu đơn, trạng thái đơn và kết quả thanh toán tại thời điểm xử lý.
 
+**Owner decision — 2026-11-02, D-03 clarification:** Payment attempt `PENDING`/`UNKNOWN` chưa phải settlement PAID và không tự chặn CUSTOMER hủy. Nếu chưa có PAID commit, cancellation được phép; cancellation và verification cạnh tranh bằng trạng thái có điều kiện. Nếu hủy thắng, release giữ đúng một lần, order giữ CANCELLED; receipt được xác minh sau đó vào ADMIN đối soát/hoàn theo D-02, không reopen/re-reserve. Nếu PAID thắng trước, từ chối hủy.
+
 Nếu yêu cầu hủy hợp lệ, đơn chuyển CANCELLED và lượng giữ được giải phóng đúng một lần. Nếu đã ghi nhận thanh toán thành công, từ chối yêu cầu hủy của khách.
 
-Nếu yêu cầu hủy và xác nhận thanh toán đến đồng thời, phải kiểm tra lại trạng thái trước khi hoàn tất cập nhật. Nếu tiền được xác minh sau khi thao tác hủy đã hoàn tất, hệ thống không được bỏ mất khoản tiền đó. Cách áp dụng quy trình đối soát tương tự R-08 cho trường hợp này được đề xuất trong WORKFLOWS.md.
+Nếu yêu cầu hủy và xác nhận thanh toán đến đồng thời, phải kiểm tra lại trạng thái trước khi hoàn tất cập nhật. Nếu tiền được xác minh sau khi thao tác hủy đã hoàn tất, hệ thống không được bỏ mất khoản tiền đó.
+
+**Owner decision — 2026-11-02, feature 008:** khoản tiền được xác minh sau khi CUSTOMER hủy phải được ghi nhận và đưa ADMIN đối soát; order giữ CANCELLED, reservation không được tạo lại, và không tự đánh dấu đã hoàn tiền. ADMIN xử lý kết quả thủ công theo bằng chứng giao dịch.
 
 D-03 quy định quyền yêu cầu hủy của CUSTOMER. Quyền hủy ngoại lệ của ADMIN/STAFF đối với đơn đã trả tiền chưa được xác định; không suy ra quyền này từ vai trò quản trị chung.
 
@@ -164,7 +180,7 @@ Luồng thường: PENDING_PAYMENT → CONFIRMED → PROCESSING → SHIPPING →
 
 Cần ràng buộc xuất kho với đơn để tránh xuất trùng hoặc giao khi chưa xuất. Cách ràng buộc này là đề xuất kỹ thuật, không phải chức năng quản lý giao vận bên ngoài.
 
-**Owner decision — 2026-10-28, D-06**: Chỉ order đủ điều kiện đang PROCESSING, đi từ payment-confirmed CONFIRMED, và có reservation ALLOCATED cho mọi dòng mới được ADMIN chuyển SHIPPING. Cùng một transaction tạo/ghi sổ phiếu xuất liên kết toàn đơn, tiêu thụ reservation, giảm `onHand` và `reserved` cùng quantity mỗi dòng, ghi movements và đổi status. Pending, cancelled, expired-unpaid, status sai hoặc reservation thiếu/sai trạng thái phải bị từ chối không ghi issue/movement hay đổi tồn. Retry của order SHIPPING đã có issue POSTED trả idempotent result; không xuất lần hai. Hạn 5 phút không áp dụng lại sau khi đã thanh toán hợp lệ. STAFF không có order access trong feature 007. Nếu giao thất bại, giữ SHIPPING; không tự ghi nhận trả hàng hoặc hoàn tồn.
+**Owner decision — 2026-10-28, D-06**: Chỉ order đủ điều kiện đang PROCESSING, đi từ payment-confirmed CONFIRMED, và có reservation ALLOCATED cho mọi dòng mới được ADMIN chuyển SHIPPING. Cùng một transaction tạo/ghi sổ phiếu xuất liên kết toàn đơn, tiêu thụ reservation, giảm `onHand` và `reserved` cùng quantity mỗi dòng, ghi movements và đổi status. Pending, cancelled, expired-unpaid, status sai hoặc reservation thiếu/sai trạng thái phải bị từ chối không ghi issue/movement hay đổi tồn. Retry của order SHIPPING đã có issue POSTED trả idempotent result; không xuất lần hai. Hai deadline D-01 chỉ áp dụng khi order còn chưa xác nhận thanh toán; không expiry/release lại sau khi đã PAID hợp lệ. STAFF không có order access trong feature 007. Nếu giao thất bại, giữ SHIPPING; không tự ghi nhận trả hàng hoặc hoàn tồn.
 
 ## R-11 Phí giao hàng
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as orderValidationModule from '../../src/orders/order-validation.js';
 import {
   assertIdempotencyFingerprintMatches,
   assertOrderStatus,
@@ -12,6 +13,40 @@ import {
 } from '../../src/orders/order-validation.js';
 
 const maximumInt64 = 9_223_372_036_854_775_807n;
+
+test('008_V1 deadline factory returns immutable 15-minute payment and exact 5-minute verification deadlines', () => {
+  const validationWith008 = orderValidationModule as typeof orderValidationModule & {
+    createOrderDeadlinesV1?: (createdAt: Date) => { paymentDueAt: Date; verificationEndsAt: Date };
+  };
+  const createdAt = new Date('2026-11-02T12:00:00.000Z');
+  const deadlines = typeof validationWith008.createOrderDeadlinesV1 === 'function'
+    ? validationWith008.createOrderDeadlinesV1(createdAt)
+    : undefined;
+
+  assert.deepEqual(deadlines, {
+    paymentDueAt: new Date('2026-11-02T12:15:00.000Z'),
+    verificationEndsAt: new Date('2026-11-02T12:20:00.000Z'),
+  });
+  const retryDeadlines = typeof validationWith008.createOrderDeadlinesV1 === 'function'
+    ? validationWith008.createOrderDeadlinesV1(createdAt)
+    : undefined;
+  assert.deepEqual(retryDeadlines, deadlines);
+});
+
+test('payment cutoff rejects a charge at the exact paymentDueAt boundary', () => {
+  const paymentDueAt = new Date('2026-11-02T12:15:00.000Z');
+  assert.equal(isPaymentExpired(paymentDueAt, new Date('2026-11-02T12:14:59.999Z')), false);
+  assert.equal(isPaymentExpired(paymentDueAt, paymentDueAt), true);
+  assert.equal(isPaymentExpired(paymentDueAt, new Date('2026-11-02T12:15:00.001Z')), true);
+});
+
+test('verification expiry uses exact now-before/at/after boundary at paymentDueAt plus five minutes', () => {
+  const paymentDueAt = new Date('2026-11-02T12:15:00.000Z');
+  const verificationEndsAt = new Date(paymentDueAt.getTime() + 5 * 60 * 1000);
+  assert.equal(isPaymentExpired(verificationEndsAt, new Date('2026-11-02T12:19:59.999Z')), false);
+  assert.equal(isPaymentExpired(verificationEndsAt, new Date('2026-11-02T12:20:00.000Z')), true);
+  assert.equal(isPaymentExpired(verificationEndsAt, new Date('2026-11-02T12:20:00.001Z')), true);
+});
 
 test('order status validation accepts only persisted order states', () => {
   for (const status of ['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']) {

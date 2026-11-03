@@ -4,6 +4,7 @@ import { requireCsrf } from '../auth/csrf.js';
 import { createCheckoutQuote, listCheckoutLocalities } from '../checkout/quote-service.js';
 import { sendCheckoutError } from '../checkout/checkout-errors.js';
 import { parseCheckoutQuoteRequest } from '../checkout/checkout-validation.js';
+import { getPublicPaymentCapabilitySummaries } from '../payments/payment-capabilities.js';
 
 const checkoutRouter = Router();
 
@@ -19,6 +20,10 @@ checkoutRouter.get('/localities', async (_request, response) => {
   } catch (error) {
     sendCheckoutError(response, error);
   }
+});
+
+checkoutRouter.get('/payment-capabilities', (_request, response) => {
+  response.status(200).json({ methods: getPublicPaymentCapabilitySummaries() });
 });
 
 checkoutRouter.post('/quote', requireCsrf, async (request, response) => {

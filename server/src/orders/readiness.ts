@@ -3,6 +3,11 @@ import AdministrativeLocality from '../models/AdministrativeLocality.js';
 import InventoryReservation from '../models/InventoryReservation.js';
 import LocalityCatalogVersion from '../models/LocalityCatalogVersion.js';
 import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
+import PaymentAttempt from '../models/PaymentAttempt.js';
+import PaymentEvent from '../models/PaymentEvent.js';
+import PaymentReconciliation from '../models/PaymentReconciliation.js';
+import RefundCase from '../models/RefundCase.js';
 import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
@@ -33,13 +38,20 @@ async function initialize(): Promise<OrderReadiness> {
   }
 
   try {
-    await Order.init();
-    await InventoryReservation.init();
-    await ShippingRate.init();
-    await ShippingGroup.init();
-    await LocalityCatalogVersion.init();
-    await AdministrativeLocality.init();
-    await ShippingConfigFence.init();
+    await Promise.all([
+      Order.init(),
+      InventoryReservation.init(),
+      Payment.init(),
+      PaymentAttempt.init(),
+      PaymentEvent.init(),
+      PaymentReconciliation.init(),
+      RefundCase.init(),
+      ShippingRate.init(),
+      ShippingGroup.init(),
+      LocalityCatalogVersion.init(),
+      AdministrativeLocality.init(),
+      ShippingConfigFence.init(),
+    ]);
     state = { indexesReady: true, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
   } catch {
     state = { indexesReady: false, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };

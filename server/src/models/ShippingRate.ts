@@ -9,6 +9,7 @@ const shippingRateSchema = new Schema({
     validate: { validator: (value: unknown) => typeof value === 'bigint' && value >= 0n && value <= MAX_INT64, message: 'Phí nền phải là VND int64 không âm.' },
   },
   isServed: { type: Boolean, required: true },
+  demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   revision: { type: Number, required: true, default: 0, min: 0, validate: Number.isSafeInteger },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },

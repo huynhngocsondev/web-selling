@@ -20,13 +20,13 @@ Sau đó:
 3. Giải thích ngắn luồng tạo đơn, giữ hàng, thanh toán đúng hạn, hết hạn và xử lý khoản tiền được xác minh muộn.
 4. Đọc repo hiện có, xác định đã có code hoặc Spec Kit hay chưa. Không tuyên bố đã cài, đã chạy hay đã kiểm tra nếu chưa thực hiện.
 5. Đề xuất cấu trúc triển khai gọn, phù hợp ReactJS + NodeJS + MongoDB và phạm vi đồ án. Nêu rõ lựa chọn công nghệ còn cần chốt.
-6. Chỉ hỏi những điểm cần cho giai đoạn sắp bắt đầu. Không hỏi lại thời hạn 5 phút, cách xử lý tiền về muộn, quyền khách hủy đơn hoặc cách tính phí theo tỉnh/thành.
+6. Chỉ hỏi những điểm cần cho giai đoạn sắp bắt đầu. Không hỏi lại D-01 đến D-06 hoặc các quyết định payment đã ghi trong PROJECT.md; chỉ hỏi điểm khác chưa chốt nếu làm thay đổi nghiệp vụ, dữ liệu hoặc phạm vi.
 7. Nếu Spec Kit đã sẵn sàng, cho biết bước nào nên thực hiện đầu tiên và đề xuất phạm vi spec đầu tiên. Ở lượt này, hoàn thành phần rà soát và kế hoạch trước khi sinh mã ứng dụng.
 
 Những quy tắc cần giữ:
-- Cả MoMo và chuyển khoản có hạn 5 phút kể từ tạo đơn.
-- Tiền được xác minh sau khi đơn hết hạn: đơn vẫn hủy, ghi nhận tiền thực nhận, đối soát và hoàn tiền thủ công.
-- Khách chỉ được yêu cầu hủy khi chưa thanh toán.
+- D-01 (cập nhật 2026-11-02): paymentDueAt = tạo đơn + 15 phút; verificationEndsAt = paymentDueAt + đúng 5 phút. Lưu cố định deadline lúc tạo đơn, không tính lại từ cấu hình mới. Giữ hàng trong grace; không charge/retry/đổi phương thức từ paymentDueAt; hết grace chưa xác nhận thì hủy và release đúng một lần.
+- Tiền nhận từ paymentDueAt trở đi, hoặc chỉ được xác minh tại/sau verificationEndsAt/sau khi đơn hủy: order vẫn hủy, ghi nhận receipt, đối soát và hoàn thủ công; không mở lại/giữ hàng.
+- CUSTOMER được hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; cancel thắng thì receipt đến sau không mở lại order/giữ hàng.
 - Phí giao hàng dựa trên tỉnh/thành; tôi chưa cung cấp các mức phí.
 - Backend tính giá và phí; đơn lưu các giá trị tại lúc mua.
 - Không trừ kho hai lần khi giữ hàng rồi xuất kho.

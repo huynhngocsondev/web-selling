@@ -234,7 +234,7 @@ try {
   const quoteBody = await browser!.evaluate('document.body.innerText');
   assert.ok(quoteBody.includes('100.000 ₫'));
   assert.ok(quoteBody.includes('10.000 ₫'));
-  assert.ok(quoteBody.includes('Tính năng đặt hàng và thanh toán chưa khả dụng.'));
+  assert.ok(quoteBody.includes('Phương thức thanh toán chưa khả dụng'));
   assert.equal(await browser!.evaluate('Array.from(document.querySelectorAll("button")).some((button) => /đặt hàng|thanh toán/i.test(button.innerText))'), false);
   await assertNoOverflow(1280);
   await assertNoOverflow(768);

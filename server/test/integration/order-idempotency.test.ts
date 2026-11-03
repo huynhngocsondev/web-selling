@@ -19,6 +19,8 @@ import {
 import { seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 import { createCheckoutQuote } from '../../src/checkout/quote-service.js';
 import { createInternalOrder } from '../../src/orders/order-service.js';
+import { cancelCustomerOrder, expirePendingOrder } from '../../src/orders/order-expiry-service.js';
+import { getCustomerOrder } from '../../src/orders/order-query-service.js';
 import type { CheckoutQuoteRequest } from '../../src/checkout/checkout-validation.js';
 import { OrderError } from '../../src/orders/order-errors.js';
 
@@ -186,4 +188,79 @@ test('different idempotency keys cannot reserve the same final available quantit
   assert.equal(balance?.reserved, 2);
   assert.ok(balance && balance.reserved <= balance.onHand);
   assert.equal(await Cart.countDocuments({ _id: { $in: [cartA.cartId, cartB.cartId] }, items: { $size: 0 } }), 1);
+});
+
+test('same-key replay after CUSTOMER cancellation returns current terminal Order without recreating stock effects', async () => {
+  const customer = await createCheckoutUser('CUSTOMER');
+  const variant = await createCheckoutVariant();
+  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
+    shippingGroupId,
+  }, adminSession);
+  assert.equal(assignment.status, 200);
+  const cart = await addCheckoutCartLine(String(customer._id), variant.variantId);
+  const input: CheckoutQuoteRequest = {
+    expectedCartId: cart.cartId, expectedCartVersion: cart.version,
+    recipientName: 'TEST_ONLY replay cancel', phone: '0000000001', streetAddress: 'TEST_ONLY replay', localityId,
+  };
+  const quote = await createCheckoutQuote(String(customer._id), input);
+  const key = 'cancel-replay-order-key-01';
+  const first = await createInternalOrder(String(customer._id), input, quote.quoteFingerprint, key);
+  const paymentDueAt = first.paymentDueAt;
+  const verificationEndsAt = first.verificationEndsAt;
+  const cancelled = await cancelCustomerOrder(String(customer._id), first.id, 0);
+  assert.equal(cancelled.status, 'CANCELLED');
+
+  const replay = await createInternalOrder(String(customer._id), input, quote.quoteFingerprint, key);
+  assert.equal(String(replay.status), 'CANCELLED');
+  assert.equal(replay.id, first.id);
+  assert.equal(replay.deadlinePolicyVersion, '008_V1');
+  assert.equal(replay.paymentDueAt?.getTime(), paymentDueAt?.getTime());
+  assert.equal(replay.verificationEndsAt?.getTime(), verificationEndsAt?.getTime());
+  const readResult = await getCustomerOrder(String(customer._id), first.id)
+    .then((value) => ({ value }), (error: unknown) => ({ error }));
+  assert.equal(readResult.error, undefined, 'Order read must serialize V1 deadlines without requiring legacy paymentExpiresAt');
+  const readOrder = readResult.value as unknown as Record<string, unknown> | undefined;
+  assert.equal(readOrder?.status, 'CANCELLED');
+  assert.equal(readOrder?.deadlinePolicyVersion, '008_V1');
+  assert.equal(readOrder?.paymentDueAt, paymentDueAt?.toISOString());
+  assert.equal(readOrder?.verificationEndsAt, verificationEndsAt?.toISOString());
+  assert.equal(await Order.countDocuments({ customerId: customer._id, idempotencyKey: key }), 1);
+  assert.equal(await InventoryReservation.countDocuments({ orderId: first.id }), 1);
+  assert.equal(await InventoryMovement.countDocuments({ referenceId: first.id, kind: 'RESERVATION_RELEASE' }), 1);
+});
+
+test('same-key replay after legacy expiry preserves the stored deadline and never recreates a hold', async () => {
+  const customer = await createCheckoutUser('CUSTOMER');
+  const variant = await createCheckoutVariant();
+  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
+    shippingGroupId,
+  }, adminSession);
+  assert.equal(assignment.status, 200);
+  const cart = await addCheckoutCartLine(String(customer._id), variant.variantId);
+  const input: CheckoutQuoteRequest = {
+    expectedCartId: cart.cartId, expectedCartVersion: cart.version,
+    recipientName: 'TEST_ONLY replay expiry', phone: '0000000002', streetAddress: 'TEST_ONLY replay', localityId,
+  };
+  const quote = await createCheckoutQuote(String(customer._id), input);
+  const key = 'expiry-replay-order-key-01';
+  const first = await createInternalOrder(String(customer._id), input, quote.quoteFingerprint, key);
+  const legacyPaymentExpiresAt = new Date(first.createdAt.getTime() + 5 * 60 * 1000);
+  await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(first.id) }, {
+    $unset: { deadlinePolicyVersion: '', paymentDueAt: '', verificationEndsAt: '' },
+    $set: { paymentExpiresAt: legacyPaymentExpiresAt },
+  });
+  await InventoryReservation.collection.updateMany({ orderId: new mongoose.Types.ObjectId(first.id) }, {
+    $set: { expiresAt: legacyPaymentExpiresAt },
+  });
+  const expiryNow = legacyPaymentExpiresAt;
+  assert.equal(await expirePendingOrder(first.id, expiryNow), true);
+
+  const replay = await createInternalOrder(String(customer._id), input, quote.quoteFingerprint, key);
+  assert.equal(String(replay.status), 'CANCELLED');
+  assert.equal(replay.id, first.id);
+  assert.equal(replay.deadlinePolicyVersion, undefined);
+  assert.equal(replay.paymentExpiresAt?.getTime(), legacyPaymentExpiresAt.getTime());
+  assert.equal(await Order.countDocuments({ customerId: customer._id, idempotencyKey: key }), 1);
+  assert.equal(await InventoryReservation.countDocuments({ orderId: first.id }), 1);
+  assert.equal(await InventoryMovement.countDocuments({ referenceId: first.id, kind: 'RESERVATION_RELEASE' }), 1);
 });

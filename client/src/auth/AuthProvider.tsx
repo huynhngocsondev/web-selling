@@ -13,11 +13,12 @@ import {
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in' | 'error';
 
 const AUTH_CHANNEL_NAME = 'webselling-auth-state';
+const AUTH_INSTANCE_ID = globalThis.crypto?.randomUUID?.() ?? `auth-${Math.random().toString(36).slice(2)}`;
 
 function broadcastAuthChange(): void {
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
-  channel.postMessage({ type: 'AUTH_CHANGED' });
+  channel.postMessage({ type: 'AUTH_CHANGED', sourceId: AUTH_INSTANCE_ID });
   channel.close();
 }
 
@@ -117,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (typeof event.data !== 'object' || event.data === null ||
         (event.data as { type?: unknown }).type !== 'AUTH_CHANGED') return;
+      if ((event.data as { sourceId?: unknown }).sourceId === AUTH_INSTANCE_ID) return;
       suppressBroadcast.current = true;
       hadAuthenticatedSession.current = false;
       clearAuthMemory();

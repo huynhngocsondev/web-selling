@@ -155,6 +155,9 @@ export default function CartPage() {
             <p className="mt-3 text-sm leading-6 text-secondary-text">Tổng chưa đầy đủ; chưa bao gồm {cart.excludedUnavailableCount} dòng chưa có giá hiện hành.</p>
           )}
           <p className="mt-3 text-xs leading-5 text-secondary-text">Chưa tính giao hàng. Giá và tồn có thể thay đổi; chưa tạo đơn hàng hoặc giữ sản phẩm.</p>
+          {status === 'ready' && cart && cart.items.length > 0 && (
+            <Button asChild className="mt-4 w-full"><Link to="/checkout">Tiến hành đặt hàng</Link></Button>
+          )}
           <Button asChild variant="outline" className="mt-5 w-full"><Link to="/products">Tiếp tục mua sắm</Link></Button>
         </aside>
       </div>

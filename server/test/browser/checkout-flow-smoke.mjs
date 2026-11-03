@@ -8,6 +8,11 @@ const customerCookie = 'checkout-browser-test-session';
 let localitiesEnabled = false;
 let conflictNextQuote = false;
 let quoteRequests = 0;
+let paymentCapabilityRequests = 0;
+let guestAuthMeRequests = 0;
+let paymentReady = false;
+let changeQuoteNext = false;
+const orderPlacementRequests = [];
 const testCart = {
   owner: 'CUSTOMER',
   cartId: '670000000000000000000001',
@@ -42,6 +47,7 @@ const authStub = createServer(async (request, response) => {
   const customer = request.headers.cookie?.includes(`auth.sid=${customerCookie}`) ?? false;
   if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
   if (request.url === '/api/auth/me') {
+    if (!customer) guestAuthMeRequests += 1;
     response.writeHead(customer ? 200 : 401);
     response.end(JSON.stringify(customer
       ? { user: { id: '670000000000000000000003', email: 'checkout-browser@example.test', displayName: 'Checkout test', role: 'CUSTOMER' } }
@@ -56,15 +62,13 @@ const authStub = createServer(async (request, response) => {
     return;
   }
   if (request.url === '/api/cart') {
-    response.writeHead(200);
-    response.end(JSON.stringify(customer ? testCart : {
-      ...testCart,
-      owner: 'GUEST',
-      cartId: '670000000000000000000004',
-      guestContext: { state: 'ACTIVE', reason: null },
-      items: [],
-      eligibleSubtotalVnd: '0',
-    }));
+  response.writeHead(200);
+  response.end(JSON.stringify(customer ? testCart : {
+    ...testCart,
+    owner: 'GUEST',
+    cartId: '670000000000000000000004',
+    guestContext: { state: 'ACTIVE', reason: null },
+  }));
     return;
   }
   if (request.url === '/api/checkout/localities') {
@@ -80,6 +84,32 @@ const authStub = createServer(async (request, response) => {
         localities: [{ id: '670000000000000000000032', code: 'TEST_ONLY-CODE', name: 'TEST_ONLY locality', available: true, baseFeeVnd: '100000' }],
       }
       : { error: { code: 'LOCALITY_CATALOG_UNAVAILABLE', message: 'Danh sách tỉnh/thành hiện chưa sẵn sàng.' } }));
+    return;
+  }
+  if (request.url === '/api/checkout/payment-capabilities') {
+    paymentCapabilityRequests += 1;
+    if (!customer) {
+      response.writeHead(401);
+      response.end(JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } }));
+      return;
+    }
+    response.writeHead(200);
+    response.end(JSON.stringify({ methods: [
+      { method: 'MOMO', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+      { method: 'BANK_TRANSFER', available: false, reasonCode: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+    ] }));
+    return;
+  }
+  if (request.method === 'POST' && request.url === '/__test/payment-ready') {
+    paymentReady = true;
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+  if (request.method === 'POST' && request.url === '/__test/quote-change') {
+    changeQuoteNext = true;
+    response.writeHead(204);
+    response.end();
     return;
   }
   if (request.method === 'POST' && request.url === '/__test/localities') {
@@ -108,6 +138,8 @@ const authStub = createServer(async (request, response) => {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
+    const changedQuote = changeQuoteNext;
+    changeQuoteNext = false;
     response.writeHead(200);
     response.end(JSON.stringify({
       cartId: testCart.cartId,
@@ -116,13 +148,39 @@ const authStub = createServer(async (request, response) => {
         lineId: '670000000000000000000041', variantId: testCart.items[0].variantId,
         sku: testCart.items[0].sku, productName: testCart.items[0].productName,
         productSlug: testCart.items[0].productSlug, attributes: testCart.items[0].variantAttributes,
-        quantity: '2', unitPriceVnd: '12500000', lineTotalVnd: '25000000', availableQuantity: '8',
+        quantity: '2', unitPriceVnd: changedQuote ? '12600000' : '12500000', lineTotalVnd: changedQuote ? '25200000' : '25000000', availableQuantity: '8',
         shippingGroup: { id: '670000000000000000000042', code: 'TEST_ONLY-GROUP', name: 'TEST_ONLY group', perUnitSurchargeVnd: '5000', quantityCharged: '2', surchargeTotalVnd: '10000' },
       }],
       shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street' },
       locality: { id: '670000000000000000000032', sourceLocalityCode: 'TEST_ONLY-CODE', name: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031' },
-      baseFeeVnd: '100000', groupSurchargeVnd: '10000', shippingFeeVnd: '110000', subtotalVnd: '25000000', totalVnd: '25110000',
-      revisions: {}, quoteFingerprint: 'a'.repeat(64),
+      baseFeeVnd: '100000', groupSurchargeVnd: '10000', shippingFeeVnd: '110000', subtotalVnd: changedQuote ? '25200000' : '25000000', totalVnd: changedQuote ? '25310000' : '25110000',
+      revisions: {}, quoteFingerprint: changedQuote ? 'b'.repeat(64) : 'a'.repeat(64),
+    }));
+    return;
+  }
+  if (request.method === 'POST' && request.url === '/api/orders') {
+    orderPlacementRequests.push({ method: request.method, path: request.url });
+    const createdAt = '2026-11-03T12:00:00.000Z';
+    const paymentDueAt = '2026-11-03T12:15:00.000Z';
+    const verificationEndsAt = '2026-11-03T12:20:00.000Z';
+    response.writeHead(201);
+    response.end(JSON.stringify({
+      order: {
+        id: '670000000000000000000051', orderCode: 'TEST_ONLY-ORDER-PENDING', status: 'PENDING_PAYMENT', version: 0,
+        createdAt, deadlinePolicyVersion: '008_V1', paymentExpiresAt: null, paymentDueAt, verificationEndsAt,
+        subtotalVnd: '25200000', shippingFeeVnd: '110000', totalVnd: '25310000',
+        shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street', localityId: '670000000000000000000032', localityCode: 'TEST_ONLY-CODE', localityName: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031' },
+        shippingRateSnapshot: { localityId: '670000000000000000000032', localityCode: 'TEST_ONLY-CODE', localityName: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031', baseFeeVnd: '100000', groupSurchargeVnd: '10000', totalShippingFeeVnd: '110000', rateRevision: 1, groupRevisions: [], assignmentRevisions: [] },
+        items: [{ id: '670000000000000000000052', variantId: testCart.items[0].variantId, productName: 'Ghế gỗ thử nghiệm', sku: 'TEST_ONLY-SKU-01', attributes: { material: 'Gỗ' }, unitPriceVnd: '12600000', quantity: '2', lineTotalVnd: '25200000', shippingGroup: { code: 'TEST_ONLY-GROUP', name: 'TEST_ONLY group', perUnitSurchargeVnd: '5000', quantityCharged: '2', surchargeTotalVnd: '10000' } }],
+        statusHistory: [{ status: 'PENDING_PAYMENT', at: createdAt, actorId: null, reason: 'ORDER_CREATED' }], paymentSummary: null, refundSummary: null,
+      },
+      payment: {
+        id: '670000000000000000000053', method: 'MOMO', status: 'PENDING', amountDueVnd: '25310000', verifiedReceivedAmountVnd: '0',
+        deadlinePolicyVersion: '008_V1', paymentDueAt, verificationEndsAt, settlementTiming: null,
+        attempts: [{ id: '670000000000000000000054', attemptId: 'TEST_ONLY-ATTEMPT-PENDING', method: 'MOMO', status: 'PENDING', createdAt, submittedAt: createdAt, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
+        receipts: [], reconciliations: [],
+      },
+      handoffStatus: 'HANDOFF_CREATED',
     }));
     return;
   }
@@ -134,7 +192,8 @@ await new Promise((resolve, reject) => {
   authStub.once('error', reject);
   authStub.listen(3001, resolve);
 });
-const browser = await connectCatalogChrome(applicationUrl, browserPageUrl);
+const browser = await connectCatalogChrome(applicationUrl);
+const paymentMutationRequests = [];
 
 async function pageMetrics(expectedWidth) {
   const state = JSON.parse(await browser.evaluate(`JSON.stringify({
@@ -153,8 +212,33 @@ async function pageMetrics(expectedWidth) {
 
 try {
   await browser.command('Network.enable');
+  browser.on('Network.requestWillBeSent', (event) => {
+    const url = new URL(event.request.url);
+    if (/^\/api\/orders(?:\/|$)/.test(url.pathname) && event.request.method !== 'GET') {
+      paymentMutationRequests.push({ method: event.request.method, path: url.pathname });
+    }
+  });
   await browser.command('Network.deleteCookies', { name: 'auth.sid', url: applicationUrl });
   await browser.setViewport(1280, 800);
+  await browser.navigate(`${applicationUrl}/cart`);
+  await browser.waitFor('location.pathname === "/cart"', 'guest cart URL');
+  await browser.waitFor('!document.body.innerText.includes("Đang kiểm tra phiên đăng nhập")', 'guest cart auth resolution');
+  await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Giỏ hàng"', 'guest cart before checkout');
+  await browser.evaluate('new Promise((resolve) => setTimeout(resolve, 500))');
+  assert.ok(guestAuthMeRequests <= 4, `guest cart should settle after auth resolution, but auth was revalidated ${guestAuthMeRequests} times.`);
+  await browser.evaluate(`(async () => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const link = Array.from(document.querySelectorAll('a')).find((item) => item.innerText.trim() === 'Tiến hành đặt hàng');
+      if (link) { link.click(); return; }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('A populated guest cart must provide the checkout entry point.');
+  })()`);
+  await browser.waitFor('location.pathname === "/login"', 'guest cart checkout entry requires login');
+  const cartLoginUrl = await browser.evaluate('location.pathname + location.search');
+  assert.match(cartLoginUrl, /returnTo=%2Fcheckout|returnTo=\/checkout/);
+  console.log('Cart entry baseline passed: guest cart routes to login with a safe checkout return.');
+
   await browser.navigate(browserPageUrl);
   await browser.waitFor('location.pathname === "/login"', 'guest safe-return to login');
   const guestUrl = await browser.evaluate('location.pathname + location.search');
@@ -167,13 +251,14 @@ try {
     url: applicationUrl,
     sameSite: 'Lax',
   });
-  await browser.navigate(browserPageUrl);
-  await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Rà soát đơn hàng"', 'checkout review page');
+  await browser.navigate(`${applicationUrl}${cartLoginUrl}`);
+  await browser.waitFor('location.pathname === "/checkout"', 'login safe return from guest cart');
+  await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Rà soát đơn hàng"', 'checkout review page after login return');
   await browser.waitFor('document.body.innerText.includes("Chưa thể chọn tỉnh/thành")', 'truthful unavailable-locality state');
   const desktop = await pageMetrics(1280);
   assert.equal(desktop.path, '/checkout');
   assert.ok(desktop.body.includes('Ghế gỗ thử nghiệm'));
-  assert.ok(desktop.body.includes('Tính năng đặt hàng và thanh toán chưa khả dụng.'));
+  assert.ok(desktop.body.includes('Phương thức thanh toán chưa khả dụng'));
   assert.equal(desktop.localityDisabled, true);
   assert.equal(desktop.controls.some((control) => /đặt hàng|thanh toán/i.test(control.text)), false);
   console.log('Browser smoke passed: CUSTOMER unavailable-catalogue desktop state.');
@@ -216,14 +301,46 @@ try {
   }
   assert.equal(quoteRequests, 1);
   assert.equal(await browser.evaluate('document.body.innerText.includes("Phí nền") && document.body.innerText.includes("Phụ phí nhóm")'), true);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Phương thức thanh toán chưa khả dụng")'), true);
   assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("button")).some((button) => /đặt hàng|thanh toán/i.test(button.innerText))'), false);
+  assert.ok(paymentCapabilityRequests > 0, 'checkout must display payment capability readiness from the backend API.');
+  assert.deepEqual(paymentMutationRequests, [], 'unavailable capability must not submit an order or charge attempt.');
 
   await fetch('http://localhost:3001/__test/quote-conflict', { method: 'POST' });
   await browser.clickText('button', 'Xem phí giao hàng');
   await browser.waitFor('document.body.innerText.includes("Chưa tạo được báo giá")', 'stale quote conflict state');
   assert.equal(await browser.evaluate('document.getElementById("checkout-recipient-name")?.value === "Khách thử nghiệm"'), true, 'Quote conflict retains the address draft.');
   assert.equal(quoteRequests, 2);
-  console.log('Browser smoke passed: quote loading, full D-05 breakdown, stale-quote conflict and retained address (responses are test stubs).');
+  console.log('Browser smoke passed: quote loading, payment unavailable state, no order/charge POST, full D-05 breakdown, stale-quote conflict and retained address (responses are TEST_ONLY stubs).');
+
+  await fetch('http://localhost:3001/__test/payment-ready', { method: 'POST' });
+  await browser.command('Page.reload');
+  await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Rà soát đơn hàng"', 'ready-capability checkout reload');
+  await browser.waitFor('document.getElementById("checkout-locality")?.disabled === false', 'ready-capability locality control');
+  await browser.evaluate('document.getElementById("checkout-locality")?.click()');
+  await browser.waitFor('Array.from(document.querySelectorAll("[role=option]")).some((option) => option.innerText.trim() === "TEST_ONLY locality")', 'ready-capability locality option');
+  await browser.clickText('[role="option"]', 'TEST_ONLY locality');
+  await browser.setField('Tên người nhận', 'Khách thử nghiệm');
+  await browser.setField('Số liên hệ', '0000000000');
+  await browser.setField('Địa chỉ cụ thể', 'TEST_ONLY street');
+  await browser.clickText('button', 'Xem phí giao hàng');
+  await browser.waitFor('document.body.innerText.includes("25.110.000 ₫")', 'initial ready-capability quote');
+  await fetch('http://localhost:3001/__test/quote-change', { method: 'POST' });
+  await browser.clickText('button', 'Xem phí giao hàng');
+  await browser.waitFor('document.body.innerText.includes("25.310.000 ₫")', 'changed ready-capability quote');
+  assert.ok((await browser.evaluate('document.body.innerText')).includes('Giá hoặc phí giao hàng đã thay đổi'),
+    'changed quote must require an explicit customer review before placement.');
+  await browser.clickText('button', 'Xác nhận đơn hàng');
+  assert.equal(orderPlacementRequests.length, 0, 'placement must wait for confirmation of the changed quote.');
+  await browser.clickText('button', 'Xác nhận báo giá mới');
+  await browser.clickText('button', 'Xác nhận đơn hàng');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await browser.waitFor('document.body.innerText.includes("Lần thử thanh toán đang chờ xác minh")', 'PENDING handoff display');
+  assert.equal(orderPlacementRequests.length, 1);
+  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("[role=status]")).some((status) => status.innerText.includes("Lần thử thanh toán đang chờ xác minh"))'), true,
+    'created/pending handoff feedback is announced as an informational status.');
+  assert.equal((await browser.evaluate('document.body.innerText')).includes('Đã thanh toán'), false);
+  console.log('Browser smoke passed: TEST_ONLY capability-ready changed-quote confirmation, one placement request and explicit pending handoff state.');
 
   await browser.setField('Tên người nhận', 'Khách thử nghiệm');
   await browser.clickText('a', 'Quay lại giỏ hàng');

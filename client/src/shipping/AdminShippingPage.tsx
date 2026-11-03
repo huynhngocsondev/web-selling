@@ -256,7 +256,7 @@ export default function AdminShippingPage() {
                     <tr key={locality.id}>
                       <td className="px-4 py-4 font-medium text-ink">{locality.name}</td>
                       <td className="px-4 py-4 text-secondary-text">{locality.sourceLocalityCode}</td>
-                      <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}</td>
+                       <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}{locality.rate?.demoOnly && <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-surface-muted px-2 text-xs font-medium text-secondary-text">Mẫu demo</span>}</td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${locality.rate?.isServed ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</span></td>
                       <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditRate(locality)} className="min-h-11"><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button></td>
                     </tr>
@@ -270,7 +270,7 @@ export default function AdminShippingPage() {
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <div className="col-span-2"><dt className="text-xs text-secondary-text">Tỉnh/thành</dt><dd className="mt-1 break-words font-medium text-ink">{locality.name}</dd></div>
                     <div><dt className="text-xs text-secondary-text">Mã danh mục</dt><dd className="mt-1 break-all text-sm text-ink">{locality.sourceLocalityCode}</dd></div>
-                    <div><dt className="text-xs text-secondary-text">Phí nền</dt><dd className="mt-1 text-sm text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}</dd></div>
+                    <div><dt className="text-xs text-secondary-text">Phí nền</dt><dd className="mt-1 text-sm text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}{locality.rate?.demoOnly && <span className="mt-1 block text-xs text-secondary-text">Mức phí mẫu demo, chưa được duyệt kinh doanh</span>}</dd></div>
                     <div className="col-span-2"><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</dd></div>
                   </dl>
                   <div className="mt-3 border-t border-line pt-3"><Button type="button" variant="outline" onClick={() => openEditRate(locality)} className="min-h-11 w-full"><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button></div>
@@ -300,7 +300,7 @@ export default function AdminShippingPage() {
               <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">Mã nhóm</th><th className="px-4 py-3 font-medium">Tên nhóm</th><th className="px-4 py-3 font-medium">Phụ phí/đơn vị</th><th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
                 <tbody className="divide-y divide-line">{pageGroups.map((group) => <tr key={group.id}>
-                  <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
+                  <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}{group.demoOnly && <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-surface-muted px-2 text-xs font-medium text-secondary-text">Mẫu demo</span>}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
                   <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${group.isActive ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</span></td>
                   <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditGroup(group)} className="min-h-11"><Pencil aria-hidden="true" />Sửa</Button></td>
                 </tr>)}</tbody>
@@ -309,7 +309,7 @@ export default function AdminShippingPage() {
             <ul className="grid gap-3 p-0 md:hidden">{pageGroups.map((group) => <li key={group.id} className="list-none border border-line bg-surface p-4">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div><dt className="text-xs text-secondary-text">Mã nhóm</dt><dd className="mt-1 break-all text-sm text-ink">{group.code}</dd></div><div><dt className="text-xs text-secondary-text">Tên nhóm</dt><dd className="mt-1 break-words text-sm font-medium text-ink">{group.name}</dd></div>
-                <div><dt className="text-xs text-secondary-text">Phụ phí/đơn vị</dt><dd className="mt-1 text-sm text-ink">{formatVnd(group.perUnitSurchargeVnd)}</dd></div><div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</dd></div>
+                <div><dt className="text-xs text-secondary-text">Phụ phí/đơn vị</dt><dd className="mt-1 text-sm text-ink">{formatVnd(group.perUnitSurchargeVnd)}{group.demoOnly && <span className="mt-1 block text-xs text-secondary-text">Mẫu demo, chưa phải mức phí kinh doanh được duyệt</span>}</dd></div><div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</dd></div>
               </dl><div className="mt-3 border-t border-line pt-3"><Button type="button" variant="outline" onClick={() => openEditGroup(group)} className="min-h-11 w-full"><Pencil aria-hidden="true" />Sửa</Button></div>
             </li>)}</ul>
           </>

@@ -2,6 +2,11 @@ import { Types } from 'mongoose';
 import Order from '../models/Order.js';
 import InventoryReservation from '../models/InventoryReservation.js';
 import InventoryIssue from '../models/InventoryIssue.js';
+import Payment from '../models/Payment.js';
+import PaymentAttempt from '../models/PaymentAttempt.js';
+import PaymentEvent from '../models/PaymentEvent.js';
+import PaymentReconciliation from '../models/PaymentReconciliation.js';
+import RefundCase from '../models/RefundCase.js';
 import { ORDER_STATUSES, type OrderStatus } from './order-validation.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
 import { expireDueOrdersForOwner, expirePendingOrder } from './order-expiry-service.js';
@@ -38,14 +43,103 @@ function parseSearch(value: unknown): RegExp | undefined {
   return diacriticInsensitiveRegex(value.trim());
 }
 
-function orderDto(order: any) {
+async function orderDto(order: any) {
+  const isV1DeadlinePolicy = order.deadlinePolicyVersion === '008_V1';
+  const payment = await Payment.findOne({ orderId: order._id }).lean().exec();
+  const paymentAttempts = payment
+    ? await PaymentAttempt.find({ paymentId: payment._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
+    : [];
+  const refundCases = await RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec();
+  const reconciliationCases = payment
+    ? await PaymentReconciliation.find({ paymentId: payment._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
+    : [];
+  const paymentEvents = payment
+    ? await PaymentEvent.find({
+        $or: [
+          { paymentId: payment._id },
+          { orderId: order._id },
+          { claimedOrderId: order._id },
+          { refundCaseId: { $in: refundCases.map((refund) => refund._id) } },
+          { reconciliationId: { $in: reconciliationCases.map((reconciliation) => reconciliation._id) } },
+        ],
+      }).sort({ createdAt: 1, _id: 1 }).lean().exec()
+    : [];
+  const receipts = paymentEvents.filter((event) => event.eventKind === 'VERIFIED_RECEIPT').map((event) => ({
+    id: String(event._id),
+    amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
+    currency: event.currency,
+    receivedAt: event.receivedAt?.toISOString() ?? null,
+    notificationReceivedAt: event.notificationReceivedAt?.toISOString() ?? null,
+    verifiedAt: event.verifiedAt?.toISOString() ?? null,
+    claimState: event.claimState,
+    reasonCode: event.reasonCode,
+  }));
+  const paymentSummary = payment ? {
+    id: String(payment._id),
+    method: payment.method,
+    providerId: payment.providerId ?? null,
+    status: payment.status,
+    amountDueVnd: String(payment.amountDueVnd),
+    verifiedReceivedAmountVnd: String(payment.verifiedReceivedAmountVnd),
+    deadlinePolicyVersion: payment.deadlinePolicyVersion,
+    paymentDueAt: payment.paymentDueAt.toISOString(),
+    verificationEndsAt: payment.verificationEndsAt.toISOString(),
+    settlementTiming: payment.settlementTiming ?? null,
+    attempts: paymentAttempts.map((attempt) => ({
+      id: String(attempt._id),
+      attemptId: attempt.attemptId,
+      method: attempt.method,
+      providerId: attempt.providerId ?? null,
+      status: attempt.status,
+      createdAt: attempt.createdAt.toISOString(),
+      submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      lastCheckedAt: attempt.lastCheckedAt?.toISOString() ?? null,
+      resolvedAt: attempt.resolvedAt?.toISOString() ?? null,
+      failureCode: attempt.failureCode ?? null,
+    })),
+    receipts,
+    reconciliations: reconciliationCases.map((reconciliation) => ({
+      id: String(reconciliation._id),
+      status: reconciliation.status,
+      verifiedReceiptTotalVnd: String(reconciliation.verifiedReceiptTotalVnd),
+      surplusVnd: String(reconciliation.surplusVnd),
+      resolvedAt: reconciliation.resolvedAt?.toISOString() ?? null,
+    })),
+  } : null;
+  const refundSummary = refundCases.length > 0 ? {
+    cases: refundCases.map((refund) => {
+      const target = BigInt(String(refund.targetAmountVnd));
+      const refunded = BigInt(String(refund.amountRefundedVnd));
+      return {
+        id: String(refund._id),
+        status: refund.status,
+        reason: refund.reason,
+        targetAmountVnd: target.toString(),
+        amountRefundedVnd: refunded.toString(),
+        remainingAmountVnd: (target - refunded).toString(),
+        refundedAt: refund.refundedAt?.toISOString() ?? null,
+      };
+    }),
+    transfers: paymentEvents.filter((event) => event.eventKind === 'REFUND_TRANSFER_CONFIRMED').map((event) => ({
+      id: String(event._id),
+      refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
+      amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
+      reference: event.bankReference,
+      confirmedAt: event.verifiedAt?.toISOString() ?? null,
+      actorId: event.actorId ? String(event.actorId) : null,
+    })),
+  } : null;
   return {
     id: String(order._id),
     orderCode: order.orderCode,
     status: order.status,
     version: order.version,
     createdAt: order.createdAt.toISOString(),
-    paymentExpiresAt: order.paymentExpiresAt.toISOString(),
+    deadlinePolicyVersion: isV1DeadlinePolicy ? '008_V1' : null,
+    simulationProviderId: order.simulationProviderId ?? null,
+    paymentExpiresAt: isV1DeadlinePolicy ? null : order.paymentExpiresAt?.toISOString() ?? null,
+    paymentDueAt: isV1DeadlinePolicy ? order.paymentDueAt.toISOString() : null,
+    verificationEndsAt: isV1DeadlinePolicy ? order.verificationEndsAt.toISOString() : null,
     subtotalVnd: String(order.subtotalVnd),
     shippingFeeVnd: String(order.shippingFeeVnd),
     totalVnd: String(order.totalVnd),
@@ -93,8 +187,8 @@ function orderDto(order: any) {
       actorId: entry.actorId ? String(entry.actorId) : null,
       reason: entry.reason,
     })),
-    paymentSummary: null,
-    refundSummary: null,
+    paymentSummary,
+    refundSummary,
   };
 }
 
@@ -118,7 +212,8 @@ async function adminOrderDto(order: any) {
   const postedIssue = order.status === 'SHIPPING'
     ? await InventoryIssue.exists({ orderId: order._id, status: 'POSTED' }).exec()
     : null;
-  return { ...orderDto(order), shippingEligible, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
+  const dto = await orderDto(order);
+  return { ...dto, shippingEligible, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
 }
 
 async function listOrders(ownerId: string | undefined, query: OrderListQuery, admin = false) {
@@ -137,7 +232,7 @@ async function listOrders(ownerId: string | undefined, query: OrderListQuery, ad
   const page = clampPage(requestedPage, totalItems, limit);
   const orders = await Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).exec();
   return {
-    orders: admin ? await Promise.all(orders.map(adminOrderDto)) : orders.map(orderDto),
+    orders: admin ? await Promise.all(orders.map(adminOrderDto)) : await Promise.all(orders.map(orderDto)),
     page,
     limit,
     totalItems,

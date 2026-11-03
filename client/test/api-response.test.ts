@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isCustomerPaymentSummaryDto, isCustomerRefundSummaryDto } from '../src/orders/payment-dto.ts';
 import {
   decodeApiResponse,
   isApiHealthResponse,
@@ -117,4 +118,53 @@ test('rejects database error states returned with HTTP 200', async () => {
   if (!result.ok) {
     assert.match(result.message, /không đúng định dạng/);
   }
+});
+
+test('accepts independent payment attempts, late receipt times and reconciliation states', () => {
+  const summary = {
+    id: 'payment-1',
+    method: 'BANK_TRANSFER',
+    status: 'PENDING',
+    amountDueVnd: '100',
+    verifiedReceivedAmountVnd: '100',
+    deadlinePolicyVersion: '008_V1',
+    paymentDueAt: '2026-11-03T12:15:00.000Z',
+    verificationEndsAt: '2026-11-03T12:20:00.000Z',
+    settlementTiming: null,
+    attempts: [{ id: 'attempt-1', attemptId: 'attempt-ref-1', status: 'UNKNOWN', method: 'BANK_TRANSFER', createdAt: timestamp, submittedAt: timestamp, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
+    receipts: [{ id: 'receipt-1', amountVnd: '100', currency: 'VND', receivedAt: '2026-11-03T12:15:00.000Z', notificationReceivedAt: timestamp, verifiedAt: timestamp, claimState: 'RECONCILIATION', reasonCode: 'RECEIPT_LATE' }],
+    reconciliations: [{ id: 'reconciliation-1', status: 'OPEN', verifiedReceiptTotalVnd: '100', surplusVnd: '0', resolvedAt: null }],
+  };
+  assert.equal(isCustomerPaymentSummaryDto(summary), true);
+});
+
+test('requires coherent local simulator identity on customer payment summaries and attempts', () => {
+  const summary = {
+    id: 'payment-local',
+    method: 'LOCAL_SIMULATOR',
+    providerId: 'LOCAL_SIMULATOR',
+    status: 'PENDING',
+    amountDueVnd: '100',
+    verifiedReceivedAmountVnd: '0',
+    deadlinePolicyVersion: '008_V1',
+    paymentDueAt: '2026-11-03T12:15:00.000Z',
+    verificationEndsAt: '2026-11-03T12:20:00.000Z',
+    settlementTiming: null,
+    attempts: [{ id: 'attempt-local', attemptId: 'local-attempt-ref', status: 'PENDING', method: 'LOCAL_SIMULATOR', providerId: 'LOCAL_SIMULATOR', createdAt: timestamp, submittedAt: timestamp, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
+    receipts: [],
+    reconciliations: [],
+  };
+  assert.equal(isCustomerPaymentSummaryDto(summary), true);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, providerId: 'MOMO' }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, attempts: [{ ...summary.attempts[0], providerId: 'MOMO' }] }), false);
+});
+
+test('accepts refund progress as distinct from CANCELLED order status and rejects invalid money/state', () => {
+  const refund = {
+    cases: [{ id: 'refund-1', status: 'PARTIALLY_REFUNDED', reason: 'PD05_SURPLUS', targetAmountVnd: '25', amountRefundedVnd: '10', remainingAmountVnd: '15', refundedAt: null }],
+    transfers: [{ id: 'transfer-1', refundCaseId: 'refund-1', amountVnd: '10', reference: 'TEST_ONLY_TRANSFER', confirmedAt: timestamp, actorId: 'admin-1' }],
+  };
+  assert.equal(isCustomerRefundSummaryDto(refund), true);
+  assert.equal(isCustomerRefundSummaryDto({ cases: [{ ...refund.cases[0], status: 'REFUNDED', amountRefundedVnd: '10' }], transfers: [] }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ id: 'bad', status: 'PAID' }), false);
 });

@@ -78,6 +78,34 @@ test('Admin routes are only allowed for ADMIN', () => {
   }
 });
 
+test('local simulator route is a CUSTOMER-only safe return target', () => {
+  const path = '/payments/simulator/670000000000000000000001';
+  assert.equal(getSafeReturnCandidate(path), path);
+  assert.equal(createLoginRedirect(path), '/login?returnTo=%2Fpayments%2Fsimulator%2F670000000000000000000001');
+  assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), path);
+  assert.equal(canAccessPath(path, 'CUSTOMER'), true);
+  assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
+  assert.equal(canAccessPath(path, 'STAFF'), false);
+  assert.equal(sanitizeReturnTo(path, 'ADMIN'), null);
+  assert.equal(canAccessPath(path, 'ADMIN'), false);
+});
+
+test('payment and refund Admin routes survive guest login return and remain ADMIN-only', () => {
+  const paths = [
+    '/admin/payments',
+    '/admin/payments/670000000000000000000001',
+    '/admin/refunds',
+    '/admin/refunds/670000000000000000000002',
+  ];
+  for (const path of paths) {
+    assert.equal(getSafeReturnCandidate(path), path);
+    assert.equal(createLoginRedirect(path), `/login?returnTo=${encodeURIComponent(path)}`);
+    assert.equal(sanitizeReturnTo(path, 'ADMIN'), path);
+    assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), null);
+    assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
+  }
+});
+
 test('safe return retains query and hash for known permitted internal routes', () => {
   assert.equal(
     sanitizeReturnTo('/products?q=sofa%20xam#results', 'CUSTOMER'),

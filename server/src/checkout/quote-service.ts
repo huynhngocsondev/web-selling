@@ -181,6 +181,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
     const rate = await ShippingRate.findOne({ localityId: locality._id }).session(session).exec() as unknown as {
       baseFeeVnd: bigint;
       isServed: boolean;
+      demoOnly: boolean;
       revision: number;
     } | null;
     if (!rate || !rate.isServed) {
@@ -197,6 +198,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
       code: string;
       name: string;
       isActive: boolean;
+      demoOnly: boolean;
       perUnitSurchargeVnd: bigint;
       revision: number;
     }>;
@@ -257,6 +259,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
           id: feeLine.groupId,
           code: feeLine.groupCode,
           name: feeLine.groupName,
+          demoOnly: groupById.get(feeLine.groupId)?.demoOnly === true,
           perUnitSurchargeVnd: feeLine.perUnitSurchargeVnd.toString(),
           quantityCharged: feeLine.quantity.toString(),
           surchargeTotalVnd: feeLine.surchargeTotalVnd.toString(),
@@ -297,6 +300,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
         sourceLocalityCode: locality.sourceLocalityCode,
         name: locality.name,
         catalogVersionId: String(catalogVersion._id),
+        demoOnly: rate.demoOnly === true,
       },
       baseFeeVnd: calculation.baseFeeVnd.toString(),
       groupSurchargeVnd: calculation.groupSurchargeVnd.toString(),

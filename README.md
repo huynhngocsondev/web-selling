@@ -2,11 +2,11 @@
 
 Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc cho OpenCode dùng mô hình GPT. Mục tiêu là xây website từng tính năng, có căn cứ kiểm tra và có lời giải thích để người làm đồ án hiểu mã nguồn.
 
-Đã tích hợp các quyết định: hạn 5 phút cho cả MoMo và chuyển khoản; đơn hết hạn vẫn hủy nếu xác minh nhận tiền muộn và phải đối soát/hoàn thủ công; khách chỉ hủy khi chưa thanh toán; phí giao hàng theo tỉnh/thành.
+Đã chốt các quyết định thanh toán: khách có 15 phút từ lúc tạo đơn để khoản tiền được nhận; hệ thống có đúng 5 phút tiếp theo để xác minh khoản đã trả đúng hạn, trong thời gian này vẫn giữ hàng nhưng không thu thêm/đổi phương thức. `verificationEndsAt = paymentDueAt + 5 phút` được lưu cố định lúc tạo order, không cấu hình theo order hoặc tính lại từ cấu hình mới. Đơn chưa xác nhận tại `verificationEndsAt` bị hủy và release giữ một lần. Tiền nhận từ paymentDueAt trở đi không tự xác nhận; order đã hết thời gian xác minh vẫn hủy và tiền đi đối soát/hoàn thủ công. CUSTOMER có thể hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; nếu hủy thắng, receipt đến sau không mở lại order/giữ hàng. Phí giao hàng theo tỉnh/thành.
 
-Nền tảng và features `002-auth-access` đến `006-shopping-cart` đã triển khai xác thực/phân quyền, catalog, layout, kho và giỏ hàng. Feature `007-checkout-orders` đã hoàn tất trong phạm vi đã chốt: quote/review, order/reservation nội bộ, order reads/cancel/expiry, Admin fulfillment/shipping và Decision 19 importer. Catalogue 34 tỉnh/thành đã được import vào dev `furniture_dev`, nhưng chưa có rate/service state nào cấu hình và production chưa có catalogue/rate data. Public order creation/payment handoff vẫn chờ feature 008. Xem `docs/STATUS.md` và `specs/007-checkout-orders/tasks.md` để biết evidence/giới hạn.
+Nền tảng và features `002-auth-access` đến `007-checkout-orders` đã triển khai xác thực/phân quyền, catalog, layout, kho, giỏ hàng, checkout quote/order/reservation và fulfillment trong phạm vi đã chốt. Feature `008-payment-integration` có payment/reconciliation/refund services và local payment simulator riêng, default-off và chỉ được bật trên `furniture_payment_demo` hoặc guarded `_test`; simulator demo không gọi MoMo/bank, không chuyển tiền thật và không phải provider evidence. Demo local đã được seed và browser-verified trên cổng 5174/API 3001. MoMo sandbox, bank feed/Test Mode và production vẫn bị gate. Catalogue Decision 19 34 tỉnh/thành đã được import vào dev `furniture_dev`, nhưng chưa có rate/service state kinh doanh nào cấu hình ở dev và production chưa có catalogue/rate data. Xem `docs/STATUS.md` cùng `specs/008-payment-integration/tasks.md` để biết evidence/giới hạn.
 
-Quyết định D-01 đến D-06 vẫn giữ nguyên; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
+Quyết định D-01–D-06 và 008-PD-01–PD-07 được ghi trong `docs/PROJECT.md`; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
 
 Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và font Be Vietnam Pro self-hosted. Design tokens và responsive/accessibility constraints nằm trong `docs/UI_GUIDELINES.md`.
 
@@ -19,7 +19,7 @@ Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và fon
 | docs/PROJECT.md | Phạm vi, nguồn và các quyết định đã chốt. |
 | docs/REQUIREMENTS.md | Yêu cầu nghiệp vụ có mã R-01 đến R-12. |
 | docs/WORKFLOWS.md | Luồng, ngoại lệ và thiết kế đề xuất. |
-| docs/ACCEPTANCE.md | 35 tình huống để kiểm tra khi triển khai. |
+| docs/ACCEPTANCE.md | Tình huống nghiệm thu nghiệp vụ và simulator. |
 | docs/STATUS.md | Tiến độ thực tế và các quyết định còn mở. |
 | docs/START_PROMPT.md | Nội dung gửi cho OpenCode để bắt đầu. |
 | docs/UI_GUIDELINES.md | Hướng dẫn giao diện tiếng Việt, responsive và accessibility. |
@@ -47,7 +47,7 @@ Mở OpenCode từ gốc dự án:
 opencode
 ~~~
 
-Đọc docs/START_PROMPT.md và gửi phần lời nhắc cho OpenCode. Ở lượt đầu, yêu cầu AI kiểm tra hiểu biết và đề xuất kế hoạch. Đặc biệt kiểm tra AI nhắc đúng 4 quyết định D-01 đến D-04.
+Đọc docs/START_PROMPT.md và gửi phần lời nhắc cho OpenCode. Ở lượt đầu, yêu cầu AI kiểm tra hiểu biết và đề xuất kế hoạch. Đặc biệt kiểm tra AI nhắc đúng các quyết định D-01 đến D-06 và các quyết định riêng 008-PD-01–PD-07 khi làm payment.
 
 ## Dùng khi đã có repo
 
@@ -75,7 +75,7 @@ Ví dụ tính năng đầu tiên có thể là sản phẩm và biến thể v�
 
 ## Những gì chủ dự án còn cần cung cấp
 
-- Bảng phí theo tỉnh/thành hoặc xác nhận mức phí dùng cho demo.
+- Bảng phí kinh doanh theo tỉnh/thành; phí hiện có trong `furniture_payment_demo` chỉ là dữ liệu mẫu và không thay thế mức phí kinh doanh đã duyệt.
 - Một số lựa chọn kỹ thuật cụ thể trước khi khởi tạo ứng dụng.
 - Thông tin môi trường thanh toán và cấu hình thực tế khi đến bước tích hợp.
 

@@ -1,7 +1,9 @@
 import { model, Schema } from 'mongoose';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
-const PAYMENT_WINDOW_MS = 5 * 60 * 1000;
+const LEGACY_PAYMENT_WINDOW_MS = 5 * 60 * 1000;
+const PAYMENT_DUE_WINDOW_MS = 15 * 60 * 1000;
+const VERIFICATION_GRACE_MS = 5 * 60 * 1000;
 const ORDER_STATUSES = ['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED'] as const;
 
 function nonNegativeInt64(value: unknown): boolean {
@@ -78,7 +80,28 @@ const orderSchema = new Schema({
   shippingRateSnapshot: { type: shippingRateSnapshotSchema, required: true },
   status: { type: String, enum: ORDER_STATUSES, required: true, default: 'PENDING_PAYMENT' },
   createdAt: { type: Date, required: true },
-  paymentExpiresAt: { type: Date, required: true },
+  deadlinePolicyVersion: { type: String, enum: ['008_V1'], required: false, immutable: true },
+  simulationProviderId: { type: String, enum: ['LOCAL_SIMULATOR'], default: null, immutable: true },
+  paymentExpiresAt: {
+    type: Date,
+    required: function requireLegacyExpiry(this: { deadlinePolicyVersion?: string }) {
+      return this.deadlinePolicyVersion !== '008_V1';
+    },
+  },
+  paymentDueAt: {
+    type: Date,
+    required: function requireV1PaymentDueAt(this: { deadlinePolicyVersion?: string }) {
+      return this.deadlinePolicyVersion === '008_V1';
+    },
+    immutable: true,
+  },
+  verificationEndsAt: {
+    type: Date,
+    required: function requireV1VerificationEnd(this: { deadlinePolicyVersion?: string }) {
+      return this.deadlinePolicyVersion === '008_V1';
+    },
+    immutable: true,
+  },
   cancelReason: { type: String, default: null },
   cancelledAt: { type: Date, default: null },
   statusHistory: { type: [statusHistorySchema], required: true, default: [] },
@@ -89,11 +112,32 @@ orderSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_order_code' });
 orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_order_customer_idempotency' });
 orderSchema.index({ customerId: 1, createdAt: -1 }, { name: 'order_customer_created' });
 orderSchema.index({ status: 1, paymentExpiresAt: 1 }, { name: 'order_expiry_scan' });
+orderSchema.index(
+  { status: 1, verificationEndsAt: 1 },
+  { name: 'order_v1_verification_expiry_scan', partialFilterExpression: { deadlinePolicyVersion: '008_V1' } },
+);
 
 orderSchema.pre('validate', function validateOrderInvariants() {
-  if (!this.createdAt || !this.paymentExpiresAt ||
-      this.paymentExpiresAt.getTime() !== this.createdAt.getTime() + PAYMENT_WINDOW_MS) {
-    this.invalidate('paymentExpiresAt', 'Hạn thanh toán phải đúng năm phút từ lúc tạo đơn.');
+  if (this.deadlinePolicyVersion === '008_V1') {
+    const createdAtMs = this.createdAt instanceof Date ? this.createdAt.getTime() : Number.NaN;
+    const expectedPaymentDueAt = createdAtMs + PAYMENT_DUE_WINDOW_MS;
+    const expectedVerificationEndsAt = expectedPaymentDueAt + VERIFICATION_GRACE_MS;
+    if (!Number.isFinite(createdAtMs) || !(this.paymentDueAt instanceof Date) ||
+        this.paymentDueAt.getTime() !== expectedPaymentDueAt) {
+      this.invalidate('paymentDueAt', 'Hạn thanh toán phải đúng 15 phút từ lúc tạo đơn.');
+    }
+    if (!(this.verificationEndsAt instanceof Date) ||
+        this.verificationEndsAt.getTime() !== expectedVerificationEndsAt) {
+      this.invalidate('verificationEndsAt', 'Hạn xác minh phải đúng 5 phút sau hạn thanh toán.');
+    }
+    if (this.paymentExpiresAt != null) {
+      this.invalidate('paymentExpiresAt', 'Order 008_V1 không dùng deadline legacy paymentExpiresAt.');
+    }
+  } else if (!this.createdAt || !this.paymentExpiresAt ||
+      this.paymentExpiresAt.getTime() !== this.createdAt.getTime() + LEGACY_PAYMENT_WINDOW_MS) {
+    this.invalidate('paymentExpiresAt', 'Hạn legacy 007 phải giữ đúng giá trị năm phút đã lưu.');
+  } else if (this.paymentDueAt != null || this.verificationEndsAt != null) {
+    this.invalidate('deadlinePolicyVersion', 'Legacy order không được gán deadline 008_V1.');
   }
   const hasLineTotals = this.items.every((item) => typeof item.lineTotalVnd === 'bigint');
   let hasShippingLineTotals = true;
