@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Armchair, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, PackageSearch, Tags, Truck, UsersRound } from 'lucide-react';
+import { Armchair, Boxes, ClipboardList, CreditCard, LayoutDashboard, LogOut, Menu, PackageSearch, RefreshCw, Tags, Truck, UsersRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
@@ -28,6 +28,8 @@ const adminNavigation: AdminNavItem[] = [
   { to: '/admin/inventory', label: 'Kho', icon: <Boxes aria-hidden="true" className="size-5" /> },
   { to: '/admin/shipping', label: 'Vận chuyển', icon: <Truck aria-hidden="true" className="size-5" /> },
   { to: '/admin/orders', label: 'Đơn hàng', icon: <ClipboardList aria-hidden="true" className="size-5" /> },
+  { to: '/admin/payments', label: 'Thanh toán', icon: <CreditCard aria-hidden="true" className="size-5" /> },
+  { to: '/admin/refunds', label: 'Hoàn tiền', icon: <RefreshCw aria-hidden="true" className="size-5" /> },
   { to: '/admin/accounts', label: 'Tài khoản', icon: <UsersRound aria-hidden="true" className="size-5" /> },
 ];
 
@@ -37,6 +39,10 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
   if (pathname === '/admin/shipping') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Vận chuyển' }];
   if (pathname === '/admin/orders') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Đơn hàng' }];
   if (/^\/admin\/orders\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Đơn hàng', to: '/admin/orders' }, { label: 'Chi tiết đơn' }];
+  if (pathname === '/admin/payments') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán' }];
+  if (/^\/admin\/payments\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán', to: '/admin/payments' }, { label: 'Chi tiết thanh toán' }];
+  if (pathname === '/admin/refunds') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền' }];
+  if (/^\/admin\/refunds\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Chi tiết hồ sơ hoàn' }];
   if (pathname === '/admin/catalog/categories') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Danh mục' }];
   if (pathname === '/admin/catalog/products') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm' }];
   if (pathname === '/admin/inventory') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho' }];
@@ -65,9 +71,9 @@ function NavigationItems({ mobile = false, onNavigate }: { mobile?: boolean; onN
             key={item.to}
             to={item.to}
             end={item.end}
-            aria-current={location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) ? 'page' : undefined}
+            aria-current={location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'page' : undefined}
             onClick={onNavigate}
-            className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
+            className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
           >
             {item.icon}
             <span>{item.label}</span>

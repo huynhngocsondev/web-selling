@@ -23,6 +23,26 @@ function statusText(status: OrderStatus): string {
   } satisfies Record<OrderStatus, string>)[status];
 }
 
+function paymentStatusText(status: NonNullable<OrderSnapshot['paymentSummary']>['status']): string {
+  return ({ UNPAID: 'Chưa thanh toán', PENDING: 'Đang xác minh', PAID: 'Đã xác nhận thanh toán', FAILED: 'Thanh toán thất bại', EXPIRED: 'Hết hạn thanh toán', CANCELLED: 'Đã hủy phương thức thanh toán' } satisfies Record<typeof status, string>)[status];
+}
+
+function attemptStatusText(status: NonNullable<OrderSnapshot['paymentSummary']>['attempts'][number]['status']): string {
+  return ({
+    READY_TO_SUBMIT: 'Chưa bắt đầu thanh toán', SUBMITTING: 'Đang gửi yêu cầu thanh toán', PENDING: 'Đang xác minh',
+    UNKNOWN: 'Chưa rõ kết quả', FAILED_CONFIRMED: 'Đã xác minh thất bại', SUCCEEDED_VERIFIED: 'Đã xác minh giao dịch',
+    CANCELLED: 'Đã hủy lần thử', EXPIRED: 'Hết hạn',
+  } satisfies Record<typeof status, string>)[status];
+}
+
+function refundStatusText(status: NonNullable<OrderSnapshot['refundSummary']>['cases'][number]['status']): string {
+  return ({ PENDING_REVIEW: 'Đang chờ đối soát', PARTIALLY_REFUNDED: 'Đã hoàn một phần', REFUNDED: 'Đã hoàn đủ' } satisfies Record<typeof status, string>)[status];
+}
+
+function formatTimestamp(value: string | null): string {
+  return value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có thời điểm xác minh';
+}
+
 export default function OrderDetailPage() {
   const location = useLocation();
   const { orderId = '' } = useParams();
@@ -50,7 +70,10 @@ export default function OrderDetailPage() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  const canRequestCancel = Boolean(order && order.status === 'PENDING_PAYMENT' && Date.now() < Date.parse(order.paymentExpiresAt));
+  const cancelDeadline = order?.deadlinePolicyVersion === '008_V1'
+    ? order.verificationEndsAt
+    : order?.paymentExpiresAt;
+  const canRequestCancel = Boolean(order && order.status === 'PENDING_PAYMENT' && cancelDeadline && Date.now() < Date.parse(cancelDeadline));
 
   async function confirmCancel() {
     if (!order || cancelling) return;
@@ -82,6 +105,8 @@ export default function OrderDetailPage() {
       {error && <FormMessage title="Không thể hoàn tất yêu cầu" message={error} className="mb-5" action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
       {loading && <div className="border-y border-line py-8"><LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus></div>}
       {!loading && order && (
+        <>
+        {order.simulationProviderId === 'LOCAL_SIMULATOR' && <FormMessage title="Thanh toán mô phỏng — không dùng tiền thật" message="Đơn này thuộc môi trường demo. Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt." variant="info" className="mb-5" />}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="grid min-w-0 gap-6">
             <section aria-labelledby="order-items-heading" className="border-y border-line">
@@ -103,18 +128,74 @@ export default function OrderDetailPage() {
           <aside className="h-fit border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
             <h2 className="text-lg font-semibold text-ink">Tóm tắt đơn</h2>
             <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phí giao hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
-            <section aria-labelledby="order-payment-heading" className="mt-5 border-t border-line pt-4"><h3 id="order-payment-heading" className="font-semibold text-ink">Thanh toán</h3><p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có dữ liệu thanh toán trong tính năng này.</p></section>
-            <section aria-labelledby="order-refund-heading" className="mt-4 border-t border-line pt-4"><h3 id="order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h3><p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có dữ liệu hoàn tiền trong tính năng này.</p></section>
+            <section aria-labelledby="order-payment-heading" className="mt-5 border-t border-line pt-4">
+              <h3 id="order-payment-heading" className="font-semibold text-ink">Thanh toán</h3>
+              {!order.paymentSummary && <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có thông tin thanh toán cho đơn hàng này.</p>}
+              {order.paymentSummary && <div className="mt-3 grid gap-4 text-sm">
+                <dl className="grid gap-2">
+                  <div className="flex justify-between gap-3"><dt className="text-secondary-text">Trạng thái thanh toán</dt><dd className="m-0 font-medium text-ink">{paymentStatusText(order.paymentSummary.status)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'MOMO' ? 'MoMo' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-secondary-text">Số tiền cần thanh toán</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.paymentSummary.amountDueVnd)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền đã xác minh</dt><dd className="m-0 text-ink">{formatVnd(order.paymentSummary.verifiedReceivedAmountVnd)}</dd></div>
+                </dl>
+                {order.simulationProviderId === 'LOCAL_SIMULATOR' && order.status === 'PENDING_PAYMENT' && <Button asChild variant="outline" className="w-full"><Link to={`/payments/simulator/${encodeURIComponent(order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}
+                <dl className="grid gap-2 border-t border-line pt-3">
+                  <div><dt className="text-secondary-text">Hạn bắt đầu thanh toán (15 phút)</dt><dd className="mt-1 text-ink">{formatTimestamp(order.paymentSummary.paymentDueAt)}</dd></div>
+                  <div><dt className="text-secondary-text">Kết thúc thời gian xác minh (thêm đúng 5 phút)</dt><dd className="mt-1 text-ink">{formatTimestamp(order.paymentSummary.verificationEndsAt)}</dd></div>
+                </dl>
+                {order.paymentSummary.attempts.length > 0 && <div className="border-t border-line pt-3">
+                  <h4 className="font-medium text-ink">Lần thử thanh toán</h4>
+                  <ul className="mt-2 grid gap-2 p-0">
+                    {order.paymentSummary.attempts.map((attempt) => <li key={attempt.id} className="list-none text-secondary-text">
+                      <span className="font-medium text-ink">{attemptStatusText(attempt.status)}</span>
+                      <span className="block text-xs">Bắt đầu: {formatTimestamp(attempt.submittedAt ?? attempt.createdAt)}</span>
+                    </li>)}
+                  </ul>
+                </div>}
+                {order.paymentSummary.receipts.length > 0 && <div className="border-t border-line pt-3">
+                  <h4 className="font-medium text-ink">Khoản tiền nhận được</h4>
+                  {order.status === 'CANCELLED' && <p role="status" className="mt-2 rounded-sm border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy — khoản tiền cần ADMIN đối soát hoặc hoàn tiền. Đơn sẽ không được mở lại.</p>}
+                  <ul className="mt-2 grid gap-3 p-0">
+                    {order.paymentSummary.receipts.map((receipt) => <li key={receipt.id} className="list-none border-t border-line pt-2">
+                      <p className="font-medium text-ink">{receipt.amountVnd === null ? 'Chưa xác minh số tiền' : formatVnd(receipt.amountVnd)} · {receipt.claimState === 'RECONCILIATION' ? 'Cần đối soát' : receipt.claimState === 'CLAIMED' ? 'Đã gắn với đơn này' : 'Đang kiểm tra'}</p>
+                      <p className="mt-1 text-xs leading-5 text-secondary-text">Thời điểm tiền nhận: {formatTimestamp(receipt.receivedAt)}</p>
+                      <p className="text-xs leading-5 text-secondary-text">Thông báo đến: {formatTimestamp(receipt.notificationReceivedAt)}</p>
+                      <p className="text-xs leading-5 text-secondary-text">Xác minh hoàn tất: {formatTimestamp(receipt.verifiedAt)}</p>
+                    </li>)}
+                  </ul>
+                </div>}
+              </div>}
+            </section>
+            <section aria-labelledby="order-refund-heading" className="mt-4 border-t border-line pt-4">
+              <h3 id="order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h3>
+              {!order.refundSummary && <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có hồ sơ hoàn tiền.</p>}
+              {order.refundSummary && <div className="mt-3 grid gap-3 text-sm">
+                {order.refundSummary.cases.map((refund) => <div key={refund.id} className="border border-line bg-surface-muted p-3">
+                  <p className="font-medium text-ink">{refundStatusText(refund.status)}</p>
+                  <dl className="mt-2 grid gap-1 text-secondary-text">
+                    <div className="flex justify-between gap-3"><dt>Số tiền cần hoàn</dt><dd className="m-0 text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt>Đã hoàn thực tế</dt><dd className="m-0 text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt>Còn lại</dt><dd className="m-0 text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div>
+                  </dl>
+                </div>)}
+                {order.refundSummary.transfers.length > 0 && <ul className="grid gap-2 p-0">
+                  {order.refundSummary.transfers.map((transfer) => <li key={transfer.id} className="list-none text-xs leading-5 text-secondary-text">
+                    {transfer.amountVnd ? formatVnd(transfer.amountVnd) : 'Chưa có số tiền'} · Chuyển thực tế: {formatTimestamp(transfer.confirmedAt)}
+                  </li>)}
+                </ul>}
+              </div>}
+            </section>
             {canRequestCancel && <Button type="button" variant="destructive" className="mt-5 w-full" onClick={(event) => { cancelTriggerRef.current = event.currentTarget; setCancelDialogOpen(true); }}>Yêu cầu hủy đơn</Button>}
           </aside>
         </div>
+        </>
       )}
       <ConfirmActionDialog
         open={cancelDialogOpen}
         title="Yêu cầu hủy đơn?"
-        description="Đơn chưa thanh toán sẽ được hủy và lượng hàng đang giữ sẽ được giải phóng."
+        description="Bạn có thể yêu cầu hủy khi chưa có xác nhận thanh toán. Lượng hàng đang giữ sẽ được giải phóng."
         subject={<span>{order?.orderCode}</span>}
-        impact="Nếu đơn đã hết hạn hoặc trạng thái thay đổi, hệ thống sẽ cập nhật trạng thái hiện tại thay vì xác nhận hủy nhầm."
+        impact="Tiền vẫn có thể đến sau khi hủy. Đơn sẽ không được mở lại; khoản tiền cần ADMIN đối soát hoặc hoàn. Nếu trạng thái đơn đã thay đổi, hãy tải lại trước khi thử lại."
         confirmLabel="Hủy đơn hàng"
         destructive
         pending={cancelling}

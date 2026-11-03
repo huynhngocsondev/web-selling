@@ -10,6 +10,12 @@ import {
   type DemoResponse,
 } from './api-response.js';
 import { isCartDto, type CartDto } from './cart/cart-state.js';
+import {
+  isCustomerPaymentSummaryDto,
+  isCustomerRefundSummaryDto,
+  type CustomerPaymentSummaryDto,
+  type CustomerRefundSummaryDto,
+} from './orders/payment-dto.js';
 
 export type {
   ApiHealthResponse,
@@ -19,6 +25,7 @@ export type {
   DemoResponse,
 } from './api-response.js';
 export type { CartDto, CartLineDto, CartOwner } from './cart/cart-state.js';
+export type { CustomerPaymentSummaryDto, CustomerRefundSummaryDto } from './orders/payment-dto.js';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 let csrfTokenInMemory: string | null = null;
@@ -80,6 +87,19 @@ export interface CheckoutLocalitiesResponse {
   localities: CheckoutLocalityOption[];
 }
 
+export type CheckoutPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR';
+
+export interface CheckoutPaymentCapability {
+  method: CheckoutPaymentMethod;
+  providerId?: string | null;
+  available: boolean;
+  reasonCode: string | null;
+}
+
+export interface CheckoutPaymentCapabilitiesResponse {
+  methods: CheckoutPaymentCapability[];
+}
+
 export interface CheckoutQuoteLine {
   lineId: string;
   variantId: string;
@@ -95,6 +115,7 @@ export interface CheckoutQuoteLine {
     id: string;
     code: string;
     name: string;
+    demoOnly?: boolean;
     perUnitSurchargeVnd: string;
     quantityCharged: string;
     surchargeTotalVnd: string;
@@ -106,7 +127,7 @@ export interface CheckoutQuoteResponse {
   cartVersion: number;
   lines: CheckoutQuoteLine[];
   shippingAddress: { recipientName: string; phone: string; streetAddress: string };
-  locality: { id: string; sourceLocalityCode: string; name: string; catalogVersionId: string };
+  locality: { id: string; sourceLocalityCode: string; name: string; catalogVersionId: string; demoOnly?: boolean };
   baseFeeVnd: string;
   groupSurchargeVnd: string;
   shippingFeeVnd: string;
@@ -121,6 +142,7 @@ export interface ShippingGroupDto {
   code: string;
   name: string;
   description: string | null;
+  demoOnly?: boolean;
   perUnitSurchargeVnd: string;
   isActive: boolean;
   revision: number;
@@ -139,7 +161,7 @@ export interface AdminShippingLocality {
   sourceLocalityCode: string;
   name: string;
   level: string;
-  rate: { id: string; baseFeeVnd: string; isServed: boolean; revision: number } | null;
+  rate: { id: string; baseFeeVnd: string; isServed: boolean; demoOnly?: boolean; revision: number } | null;
 }
 
 export interface AdminShippingLocalitiesResponse {
@@ -175,7 +197,11 @@ export interface OrderSnapshot {
   status: OrderStatus;
   version: number;
   createdAt: string;
-  paymentExpiresAt: string;
+  deadlinePolicyVersion: '008_V1' | null;
+  simulationProviderId?: 'LOCAL_SIMULATOR' | null;
+  paymentExpiresAt: string | null;
+  paymentDueAt: string | null;
+  verificationEndsAt: string | null;
   subtotalVnd: string;
   shippingFeeVnd: string;
   totalVnd: string;
@@ -202,8 +228,8 @@ export interface OrderSnapshot {
   };
   items: OrderItemSnapshot[];
   statusHistory: Array<{ status: OrderStatus; at: string; actorId: string | null; reason: string | null }>;
-  paymentSummary: null;
-  refundSummary: null;
+  paymentSummary: CustomerPaymentSummaryDto | null;
+  refundSummary: CustomerRefundSummaryDto | null;
   shippingEligible?: boolean;
   completionEligible?: boolean;
 }
@@ -524,6 +550,76 @@ function isCheckoutLocalities(value: unknown): value is CheckoutLocalitiesRespon
     typeof value.catalogVersion.sourceVersion === 'string' && Array.isArray(value.localities) && value.localities.every(isCheckoutLocality);
 }
 
+export type CustomerHandoffStatus = 'HANDOFF_CREATED' | 'FAILED_CONFIRMED' | 'UNKNOWN' | 'REPLAY' | 'NOT_CHARGEABLE' | 'METHOD_MISMATCH';
+
+export interface CustomerOrderPlacementResponse {
+  order: OrderSnapshot;
+  payment: CustomerPaymentSummaryDto;
+  handoffStatus: CustomerHandoffStatus;
+}
+
+export interface AdminPaymentDto {
+  id: string;
+  order: { id: string; orderCode: string; status: OrderStatus; version: number; customerId: string; totalVnd: string; createdAt: string; paymentDueAt: string | null; verificationEndsAt: string | null };
+  customerId: string;
+  method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR';
+  providerId?: string | null;
+  status: string;
+  amountDueVnd: string;
+  verifiedReceivedAmountVnd: string;
+  paymentDueAt: string;
+  verificationEndsAt: string;
+  version: number;
+  attempts: Array<Record<string, unknown>>;
+  receipts: Array<Record<string, unknown>>;
+  reconciliations: Array<Record<string, unknown>>;
+  refunds: Array<Record<string, unknown>>;
+}
+
+export interface AdminPaymentPage {
+  payments: AdminPaymentDto[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface AdminRefundDto {
+  id: string;
+  status: string;
+  reason: string;
+  targetAmountVnd: string;
+  amountRefundedVnd: string;
+  remainingAmountVnd: string;
+  version: number;
+  order: { id: string; orderCode: string; status: OrderStatus; version: number };
+  payment: { id: string; method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR'; providerId?: string | null; status: string };
+  receiptEventIds: string[];
+  transfers: Array<Record<string, unknown>>;
+}
+
+export interface AdminRefundPage {
+  refunds: AdminRefundDto[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+function isCheckoutPaymentCapabilities(value: unknown): value is CheckoutPaymentCapabilitiesResponse {
+  if (!isRecord(value) || !Array.isArray(value.methods) || value.methods.length < 2 || value.methods.length > 3) return false;
+  const methods = value.methods;
+  if (!methods.every((method) => isRecord(method) &&
+      (method.method === 'MOMO' || method.method === 'BANK_TRANSFER' || method.method === 'LOCAL_SIMULATOR') &&
+      (method.providerId === undefined || method.providerId === null || typeof method.providerId === 'string') &&
+      (method.method !== 'LOCAL_SIMULATOR' || method.providerId === 'LOCAL_SIMULATOR') &&
+      typeof method.available === 'boolean' &&
+      (method.reasonCode === null || typeof method.reasonCode === 'string'))) return false;
+  return methods.some((method) => method.method === 'MOMO') && methods.some((method) => method.method === 'BANK_TRANSFER') &&
+    (methods.length === 2 || methods.some((method) => method.method === 'LOCAL_SIMULATOR')) &&
+    methods.every((method) => method.available ? method.reasonCode === null : typeof method.reasonCode === 'string');
+}
+
 function isCheckoutQuoteLine(value: unknown): value is CheckoutQuoteLine {
   if (!isRecord(value) || !isRecord(value.shippingGroup) || !isRecord(value.attributes)) return false;
   const group = value.shippingGroup;
@@ -535,6 +631,7 @@ function isCheckoutQuoteLine(value: unknown): value is CheckoutQuoteLine {
     moneyFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
     typeof value.shippingGroup.id === 'string' && typeof value.shippingGroup.code === 'string' &&
     typeof value.shippingGroup.name === 'string' &&
+    (value.shippingGroup.demoOnly === undefined || typeof value.shippingGroup.demoOnly === 'boolean') &&
     groupMoneyFields.every((field) => typeof group[field] === 'string' && decimalIntegerPattern.test(group[field] as string));
 }
 
@@ -547,6 +644,7 @@ function isCheckoutQuote(value: unknown): value is CheckoutQuoteResponse {
     typeof value.shippingAddress.streetAddress === 'string' && typeof value.locality.id === 'string' &&
     typeof value.locality.sourceLocalityCode === 'string' && typeof value.locality.name === 'string' &&
     typeof value.locality.catalogVersionId === 'string' &&
+    (value.locality.demoOnly === undefined || typeof value.locality.demoOnly === 'boolean') &&
     moneyFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
     typeof value.quoteFingerprint === 'string' && /^[a-f0-9]{64}$/.test(value.quoteFingerprint);
 }
@@ -554,6 +652,14 @@ function isCheckoutQuote(value: unknown): value is CheckoutQuoteResponse {
 export async function getCheckoutLocalities(): Promise<CheckoutLocalitiesResponse> {
   const result = await authRequest<unknown>('/api/checkout/localities');
   if (!isCheckoutLocalities(result)) throw new AuthApiError('Danh sách tỉnh/thành trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return result;
+}
+
+export async function getCheckoutPaymentCapabilities(): Promise<CheckoutPaymentCapabilitiesResponse> {
+  const result = await authRequest<unknown>('/api/checkout/payment-capabilities');
+  if (!isCheckoutPaymentCapabilities(result)) {
+    throw new AuthApiError('Trạng thái phương thức thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
   return result;
 }
 
@@ -864,7 +970,7 @@ function isShippingGroup(value: unknown): value is ShippingGroupDto {
   return isRecord(value) && typeof value.id === 'string' && typeof value.code === 'string' &&
     typeof value.name === 'string' && (value.description === null || typeof value.description === 'string') &&
     typeof value.perUnitSurchargeVnd === 'string' && decimalIntegerPattern.test(value.perUnitSurchargeVnd) &&
-    typeof value.isActive === 'boolean' && Number.isSafeInteger(value.revision);
+    typeof value.isActive === 'boolean' && (value.demoOnly === undefined || typeof value.demoOnly === 'boolean') && Number.isSafeInteger(value.revision);
 }
 
 function isAdminShippingLocality(value: unknown): value is AdminShippingLocality {
@@ -873,7 +979,7 @@ function isAdminShippingLocality(value: unknown): value is AdminShippingLocality
   return typeof value.id === 'string' && typeof value.sourceLocalityCode === 'string' &&
     typeof value.name === 'string' && typeof value.level === 'string' &&
     (rate === null || isRecord(rate) && typeof rate.id === 'string' && typeof rate.baseFeeVnd === 'string' &&
-      decimalIntegerPattern.test(rate.baseFeeVnd) && typeof rate.isServed === 'boolean' && Number.isSafeInteger(rate.revision));
+      decimalIntegerPattern.test(rate.baseFeeVnd) && typeof rate.isServed === 'boolean' && (rate.demoOnly === undefined || typeof rate.demoOnly === 'boolean') && Number.isSafeInteger(rate.revision));
 }
 
 async function shippingAdminMutation<T>(path: string, method: 'POST' | 'PATCH', payload: unknown, validator: (value: unknown) => value is T): Promise<T> {
@@ -938,13 +1044,13 @@ export function saveAdminShippingRate(input: {
   baseFeeVnd: string;
   isServed: boolean;
   expectedRevision?: number;
-}, id?: string): Promise<{ rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; revision: number } }> {
+}, id?: string): Promise<{ rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; demoOnly?: boolean; revision: number } }> {
   const path = id ? `/api/admin/shipping/rates/${encodeURIComponent(id)}` : '/api/admin/shipping/rates';
-  return shippingAdminMutation(path, id ? 'PATCH' : 'POST', input, (value): value is { rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; revision: number } } => {
+  return shippingAdminMutation(path, id ? 'PATCH' : 'POST', input, (value): value is { rate: { id: string; localityId: string; baseFeeVnd: string; isServed: boolean; demoOnly?: boolean; revision: number } } => {
     if (!isRecord(value) || !isRecord(value.rate)) return false;
     return typeof value.rate.id === 'string' && typeof value.rate.localityId === 'string' &&
       typeof value.rate.baseFeeVnd === 'string' && decimalIntegerPattern.test(value.rate.baseFeeVnd) &&
-      typeof value.rate.isServed === 'boolean' && Number.isSafeInteger(value.rate.revision);
+      typeof value.rate.isServed === 'boolean' && (value.rate.demoOnly === undefined || typeof value.rate.demoOnly === 'boolean') && Number.isSafeInteger(value.rate.revision);
   });
 }
 
@@ -963,16 +1069,36 @@ function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
     feeFields.every((field) => typeof group[field] === 'string' && decimalIntegerPattern.test(group[field] as string));
 }
 
-function isOrderSnapshot(value: unknown): value is OrderSnapshot {
+export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   if (!isRecord(value) || !isRecord(value.shippingAddress) || !isRecord(value.shippingRateSnapshot)) return false;
   const shippingAddress = value.shippingAddress;
   const shippingRateSnapshot = value.shippingRateSnapshot;
   const addressFields = ['recipientName', 'phone', 'streetAddress', 'localityId', 'localityCode', 'localityName', 'catalogVersionId'];
   const rateFields = ['localityId', 'localityCode', 'localityName', 'catalogVersionId'];
   const amounts = ['subtotalVnd', 'shippingFeeVnd', 'totalVnd'];
+  const validSimulatorMarker = value.simulationProviderId === undefined || value.simulationProviderId === null || value.simulationProviderId === 'LOCAL_SIMULATOR';
+  const validDeadlinePolicy = value.deadlinePolicyVersion === '008_V1'
+    ? value.paymentExpiresAt === null && typeof value.paymentDueAt === 'string' && typeof value.verificationEndsAt === 'string' &&
+      Number.isFinite(Date.parse(value.paymentDueAt)) && Number.isFinite(Date.parse(value.verificationEndsAt)) &&
+      Date.parse(value.verificationEndsAt) - Date.parse(value.paymentDueAt) === 5 * 60_000
+    : value.deadlinePolicyVersion === null && typeof value.paymentExpiresAt === 'string' &&
+      Number.isFinite(Date.parse(value.paymentExpiresAt)) && value.paymentDueAt === null && value.verificationEndsAt === null;
+  const paymentSummary = value.paymentSummary;
+  const refundSummary = value.refundSummary;
+  const validPayment = paymentSummary === null || isCustomerPaymentSummaryDto(paymentSummary);
+  const validRefund = refundSummary === null || isCustomerRefundSummaryDto(refundSummary);
+  const hasLocalPaymentIdentity = isRecord(paymentSummary) &&
+    (paymentSummary.method === 'LOCAL_SIMULATOR' || paymentSummary.providerId === 'LOCAL_SIMULATOR');
+  const hasLocalOrderIdentity = value.simulationProviderId === 'LOCAL_SIMULATOR';
+  const paymentDeadlinesMatch = paymentSummary === null ||
+    (isCustomerPaymentSummaryDto(paymentSummary) && value.deadlinePolicyVersion === '008_V1' &&
+      paymentSummary.paymentDueAt === value.paymentDueAt && paymentSummary.verificationEndsAt === value.verificationEndsAt);
   return typeof value.id === 'string' && typeof value.orderCode === 'string' &&
     typeof value.status === 'string' && orderStatuses.has(value.status as OrderStatus) &&
-    Number.isSafeInteger(value.version) && typeof value.createdAt === 'string' && typeof value.paymentExpiresAt === 'string' &&
+    Number.isSafeInteger(value.version) && typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt)) &&
+    validDeadlinePolicy && validSimulatorMarker && validPayment && validRefund && paymentDeadlinesMatch &&
+    (hasLocalOrderIdentity === hasLocalPaymentIdentity) &&
+    (!hasLocalOrderIdentity || (isRecord(paymentSummary) && paymentSummary.method === 'LOCAL_SIMULATOR' && paymentSummary.providerId === 'LOCAL_SIMULATOR')) &&
     amounts.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
     addressFields.every((field) => typeof shippingAddress[field] === 'string') &&
     rateFields.every((field) => typeof shippingRateSnapshot[field] === 'string') &&
@@ -980,13 +1106,62 @@ function isOrderSnapshot(value: unknown): value is OrderSnapshot {
     Number.isSafeInteger(shippingRateSnapshot.rateRevision) && Array.isArray(shippingRateSnapshot.groupRevisions) &&
     Array.isArray(shippingRateSnapshot.assignmentRevisions) && Array.isArray(value.items) && value.items.every(isOrderItemSnapshot) &&
     Array.isArray(value.statusHistory) && value.statusHistory.every((entry) => isRecord(entry) && typeof entry.status === 'string' && orderStatuses.has(entry.status as OrderStatus) && typeof entry.at === 'string') &&
-    value.paymentSummary === null && value.refundSummary === null &&
     (value.shippingEligible === undefined || typeof value.shippingEligible === 'boolean') &&
     (value.completionEligible === undefined || typeof value.completionEligible === 'boolean');
 }
 
 function isOrderListResponse(value: unknown): value is OrderListResponse {
   return isRecord(value) && Array.isArray(value.orders) && value.orders.every(isOrderSnapshot) &&
+    Number.isSafeInteger(value.page) && Number.isSafeInteger(value.limit) &&
+    Number.isSafeInteger(value.totalItems) && Number.isSafeInteger(value.totalPages);
+}
+
+const adminPaymentStatuses = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
+const adminPaymentMethods = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
+const adminOrderStatusSet = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
+
+function isAdminPaymentDto(value: unknown): value is AdminPaymentDto {
+  if (!isRecord(value) || !isRecord(value.order) ||
+      typeof value.id !== 'string' || typeof value.customerId !== 'string' ||
+      typeof value.method !== 'string' || !adminPaymentMethods.has(value.method) ||
+      !(value.providerId === undefined || value.providerId === null || typeof value.providerId === 'string') ||
+      (value.method === 'LOCAL_SIMULATOR' && value.providerId !== 'LOCAL_SIMULATOR') ||
+      typeof value.status !== 'string' || !adminPaymentStatuses.has(value.status) ||
+      !['amountDueVnd', 'verifiedReceivedAmountVnd'].every((key) => typeof value[key] === 'string' && decimalIntegerPattern.test(value[key] as string)) ||
+      !Number.isSafeInteger(value.version) || !Array.isArray(value.attempts) || !Array.isArray(value.receipts) ||
+      !Array.isArray(value.reconciliations) || !Array.isArray(value.refunds)) return false;
+  return typeof value.order.id === 'string' && typeof value.order.orderCode === 'string' &&
+    typeof value.order.status === 'string' && adminOrderStatusSet.has(value.order.status as OrderStatus) &&
+    Number.isSafeInteger(value.order.version) && typeof value.order.customerId === 'string' &&
+    typeof value.order.totalVnd === 'string' && decimalIntegerPattern.test(value.order.totalVnd) &&
+    typeof value.order.createdAt === 'string' &&
+    (value.order.paymentDueAt === null || typeof value.order.paymentDueAt === 'string') &&
+    (value.order.verificationEndsAt === null || typeof value.order.verificationEndsAt === 'string') &&
+    typeof value.paymentDueAt === 'string' && typeof value.verificationEndsAt === 'string';
+}
+
+function isAdminPaymentPage(value: unknown): value is AdminPaymentPage {
+  return isRecord(value) && Array.isArray(value.payments) && value.payments.every(isAdminPaymentDto) &&
+    Number.isSafeInteger(value.page) && Number.isSafeInteger(value.limit) &&
+    Number.isSafeInteger(value.totalItems) && Number.isSafeInteger(value.totalPages);
+}
+
+function isAdminRefundDto(value: unknown): value is AdminRefundDto {
+  return isRecord(value) && isRecord(value.order) && isRecord(value.payment) &&
+    typeof value.id === 'string' && typeof value.status === 'string' && typeof value.reason === 'string' &&
+    ['targetAmountVnd', 'amountRefundedVnd', 'remainingAmountVnd'].every((key) => typeof value[key] === 'string' && decimalIntegerPattern.test(value[key] as string)) &&
+    Number.isSafeInteger(value.version) && typeof value.order.id === 'string' && typeof value.order.orderCode === 'string' &&
+    typeof value.order.status === 'string' && adminOrderStatusSet.has(value.order.status as OrderStatus) &&
+    Number.isSafeInteger(value.order.version) && typeof value.payment.id === 'string' &&
+    typeof value.payment.method === 'string' && adminPaymentMethods.has(value.payment.method) &&
+    (value.payment.providerId === undefined || value.payment.providerId === null || typeof value.payment.providerId === 'string') &&
+    (value.payment.method !== 'LOCAL_SIMULATOR' || value.payment.providerId === 'LOCAL_SIMULATOR') &&
+    typeof value.payment.status === 'string' && Array.isArray(value.receiptEventIds) &&
+    value.receiptEventIds.every((id) => typeof id === 'string') && Array.isArray(value.transfers);
+}
+
+function isAdminRefundPage(value: unknown): value is AdminRefundPage {
+  return isRecord(value) && Array.isArray(value.refunds) && value.refunds.every(isAdminRefundDto) &&
     Number.isSafeInteger(value.page) && Number.isSafeInteger(value.limit) &&
     Number.isSafeInteger(value.totalItems) && Number.isSafeInteger(value.totalPages);
 }
@@ -1007,6 +1182,44 @@ export async function getCustomerOrder(orderId: string): Promise<OrderSnapshot> 
   const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}`);
   if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
+}
+
+export type LocalPaymentSimulatorScenario =
+  | 'SUCCESS' | 'FAILURE' | 'PENDING' | 'TIMEOUT_UNKNOWN'
+  | 'DELAYED_CALLBACK' | 'DUPLICATE_CALLBACK' | 'LATE_RECEIPT' | 'QUERY';
+
+export interface LocalPaymentSimulatorActionResponse {
+  status: string;
+  eventId: string | null;
+  duplicate: boolean;
+}
+
+export async function createLocalPaymentSimulatorAction(
+  orderId: string,
+  scenario: LocalPaymentSimulatorScenario,
+): Promise<LocalPaymentSimulatorActionResponse> {
+  const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}/local-simulator/actions`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify({ scenario, idempotencyKey: crypto.randomUUID() }),
+  });
+  if (!isRecord(body) || typeof body.status !== 'string' ||
+      !(body.eventId === null || typeof body.eventId === 'string') || typeof body.duplicate !== 'boolean') {
+    throw new AuthApiError('Kết quả mô phỏng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as LocalPaymentSimulatorActionResponse;
+}
+
+export async function retryCustomerPaymentAttempt(orderId: string): Promise<{ attemptId: string; status: string }> {
+  const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}/payment-attempts`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify({ idempotencyKey: crypto.randomUUID() }),
+  });
+  if (!isRecord(body) || !isRecord(body.attempt) || typeof body.attempt.id !== 'string' || typeof body.attempt.status !== 'string') {
+    throw new AuthApiError('Kết quả thử lại thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return { attemptId: body.attempt.id, status: body.attempt.status };
 }
 
 export async function cancelCustomerOrder(orderId: string, expectedVersion: number): Promise<{ status: 'CANCELLED'; reason: 'CUSTOMER_REQUEST'; idempotent: boolean }> {
@@ -1043,6 +1256,95 @@ export async function updateAdminOrderStatus(orderId: string, expectedVersion: n
   });
   if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Trạng thái đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
+}
+
+export async function createCustomerOrder(input: {
+  expectedCartId: string;
+  expectedCartVersion: number;
+  recipientName: string;
+  phone: string;
+  streetAddress: string;
+  localityId: string;
+  quoteFingerprint: string;
+  method: CheckoutPaymentMethod;
+  idempotencyKey: string;
+}): Promise<CustomerOrderPlacementResponse> {
+  const body = await authRequest<unknown>('/api/orders', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify(input),
+  });
+  if (!isRecord(body) || !isOrderSnapshot(body.order) || !isCustomerPaymentSummaryDto(body.payment) ||
+      !['HANDOFF_CREATED', 'FAILED_CONFIRMED', 'UNKNOWN', 'REPLAY', 'NOT_CHARGEABLE', 'METHOD_MISMATCH'].includes(String(body.handoffStatus))) {
+    throw new AuthApiError('Kết quả đặt hàng/thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as CustomerOrderPlacementResponse;
+}
+
+function adminPaymentQuery(filters: { page?: number; limit?: number; status?: string; method?: string; q?: string; from?: string; to?: string } = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  return query.size ? `?${query.toString()}` : '';
+}
+
+export async function getAdminPayments(filters: Parameters<typeof adminPaymentQuery>[0] = {}): Promise<AdminPaymentPage> {
+  const body = await authRequest<unknown>(`/api/admin/payments${adminPaymentQuery(filters)}`);
+  if (!isAdminPaymentPage(body)) throw new AuthApiError('Danh sách thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getAdminPayment(paymentId: string): Promise<AdminPaymentDto> {
+  const body = await authRequest<unknown>(`/api/admin/payments/${encodeURIComponent(paymentId)}`);
+  if (!isRecord(body) || !isAdminPaymentDto(body.payment)) throw new AuthApiError('Chi tiết thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body.payment;
+}
+
+export async function reconcileAdminPayment(paymentId: string, input: {
+  receiptEventIds: string[];
+  expectedOrderVersion: number;
+  expectedPaymentVersion: number;
+}): Promise<{ status: string; reconciliationId: string; eligibleTotalVnd: string; excludedReceiptEventIds: string[]; surplusVnd: string }> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/admin/payments/${encodeURIComponent(paymentId)}/reconciliations`, {
+    method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input),
+  });
+  if (!isRecord(body) || typeof body.status !== 'string' || typeof body.reconciliationId !== 'string' ||
+      typeof body.eligibleTotalVnd !== 'string' || !decimalIntegerPattern.test(body.eligibleTotalVnd) ||
+      typeof body.surplusVnd !== 'string' || !decimalIntegerPattern.test(body.surplusVnd) ||
+      !Array.isArray(body.excludedReceiptEventIds) || !body.excludedReceiptEventIds.every((id) => typeof id === 'string')) {
+    throw new AuthApiError('Kết quả đối soát trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as { status: string; reconciliationId: string; eligibleTotalVnd: string; excludedReceiptEventIds: string[]; surplusVnd: string };
+}
+
+export async function getAdminRefunds(filters: { page?: number; limit?: number; status?: string; reason?: string; q?: string; from?: string; to?: string } = {}): Promise<AdminRefundPage> {
+  const body = await authRequest<unknown>(`/api/admin/refunds${adminPaymentQuery(filters)}`);
+  if (!isAdminRefundPage(body)) throw new AuthApiError('Danh sách hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getAdminRefund(refundCaseId: string): Promise<AdminRefundDto> {
+  const body = await authRequest<unknown>(`/api/admin/refunds/${encodeURIComponent(refundCaseId)}`);
+  if (!isRecord(body) || !isAdminRefundDto(body.refund)) throw new AuthApiError('Chi tiết hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body.refund;
+}
+
+export async function recordAdminRefundTransfer(refundCaseId: string, input: {
+  amountVnd: string;
+  transferReference: string;
+  idempotencyKey: string;
+  expectedVersion: number;
+}): Promise<{ refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number } }> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/admin/refunds/${encodeURIComponent(refundCaseId)}/events`, {
+    method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input),
+  });
+  if (!isRecord(body) || !isRecord(body.refundCase) || typeof body.refundCase.status !== 'string' ||
+      typeof body.refundCase.refundCaseId !== 'string' || typeof body.refundCase.amountRefundedVnd !== 'string' ||
+      typeof body.refundCase.targetAmountVnd !== 'string' || !Number.isSafeInteger(body.refundCase.version)) {
+    throw new AuthApiError('Kết quả xác nhận hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as { refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number } };
 }
 
 async function inventoryRequest<T>(path: string, validator: (value: unknown) => value is T): Promise<T> {

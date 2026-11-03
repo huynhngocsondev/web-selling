@@ -29,6 +29,14 @@ function statusText(status: OrderStatus): string {
   } satisfies Record<OrderStatus, string>)[status];
 }
 
+function paymentStatusText(status: NonNullable<NonNullable<OrderListResponse['orders'][number]['paymentSummary']>['status']>): string {
+  return ({ UNPAID: 'Chưa thanh toán', PENDING: 'Đang xác minh', PAID: 'Đã xác nhận thanh toán', FAILED: 'Thanh toán thất bại', EXPIRED: 'Hết hạn thanh toán', CANCELLED: 'Đã hủy phương thức thanh toán' } satisfies Record<typeof status, string>)[status];
+}
+
+function refundStatusText(status: NonNullable<OrderListResponse['orders'][number]['refundSummary']>['cases'][number]['status']): string {
+  return ({ PENDING_REVIEW: 'Chờ đối soát/hoàn', PARTIALLY_REFUNDED: 'Đã hoàn một phần', REFUNDED: 'Đã hoàn đủ' } satisfies Record<typeof status, string>)[status];
+}
+
 const validOrderStatuses = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
 
 export default function OrderListPage() {
@@ -101,7 +109,7 @@ export default function OrderListPage() {
               <tbody className="divide-y divide-line">{result.orders.map((order) => <tr key={order.id}>
                 <td className="px-4 py-4 font-semibold text-ink">{order.orderCode}</td>
                 <td className="px-4 py-4 text-secondary-text">{new Date(order.createdAt).toLocaleString('vi-VN')}</td>
-                <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink">{statusText(order.status)}</span></td>
+                 <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink">{statusText(order.status)}</span><span className="mt-1 block text-xs text-secondary-text">{order.paymentSummary ? paymentStatusText(order.paymentSummary.status) : 'Chưa có trạng thái thanh toán'}</span>{order.refundSummary?.cases[0] && <span className="mt-1 block text-xs text-secondary-text">{refundStatusText(order.refundSummary.cases[0].status)}</span>}</td>
                 <td className="px-4 py-4 font-medium text-ink">{formatVnd(order.totalVnd)}</td>
                  <td className="px-4 py-3 text-right"><Button asChild variant="outline" className="min-h-11"><Link to={`/orders/${encodeURIComponent(order.id)}${location.search}`}>Xem đơn hàng</Link></Button></td>
               </tr>)}</tbody>
@@ -111,7 +119,7 @@ export default function OrderListPage() {
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <div className="col-span-2"><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1 break-all font-semibold text-ink">{order.orderCode}</dd></div>
               <div><dt className="text-xs text-secondary-text">Ngày tạo</dt><dd className="mt-1 text-sm text-ink">{new Date(order.createdAt).toLocaleDateString('vi-VN')}</dd></div>
-              <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{statusText(order.status)}</dd></div>
+               <div><dt className="text-xs text-secondary-text">Trạng thái đơn</dt><dd className="mt-1 text-sm text-ink">{statusText(order.status)}</dd><dt className="mt-2 text-xs text-secondary-text">Thanh toán</dt><dd className="mt-1 text-sm text-ink">{order.paymentSummary ? paymentStatusText(order.paymentSummary.status) : 'Chưa có trạng thái thanh toán'}</dd>{order.refundSummary?.cases[0] && <><dt className="mt-2 text-xs text-secondary-text">Hoàn tiền</dt><dd className="mt-1 text-sm text-ink">{refundStatusText(order.refundSummary.cases[0].status)}</dd></>}</div>
               <div className="col-span-2"><dt className="text-xs text-secondary-text">Tổng tiền</dt><dd className="mt-1 font-semibold text-ink">{formatVnd(order.totalVnd)}</dd></div>
             </dl>
              <div className="mt-3 border-t border-line pt-3"><Button asChild variant="outline" className="min-h-11 w-full"><Link to={`/orders/${encodeURIComponent(order.id)}${location.search}`}>Xem đơn hàng</Link></Button></div>

@@ -54,7 +54,8 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
         if (await evaluate(expression)) return;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed') && !message.includes('Object reference chain is too long')) {
+        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed') &&
+            !message.includes('Object reference chain is too long') && !message.includes("Cannot read properties of null (reading 'innerText')")) {
           throw error;
         }
       }
@@ -98,6 +99,7 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
   }
 
   async function pressKey(key, code, windowsVirtualKeyCode) {
+    await command('Page.bringToFront');
     await command('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
     await command('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
   }
