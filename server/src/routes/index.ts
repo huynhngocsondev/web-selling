@@ -11,6 +11,8 @@ import cartRouter from './cart.js';
 import checkoutRouter from './checkout.js';
 import adminShippingRouter from './admin-shipping.js';
 import { adminOrdersRouter, customerOrdersRouter } from './orders.js';
+import adminPaymentsRouter from './admin-payments.js';
+import adminRefundsRouter from './admin-refunds.js';
 
 export const apiRouter = Router();
 
@@ -26,4 +28,6 @@ apiRouter.use('/checkout', checkoutRouter);
 apiRouter.use('/admin/shipping', adminShippingRouter);
 apiRouter.use('/orders', customerOrdersRouter);
 apiRouter.use('/admin/orders', adminOrdersRouter);
+apiRouter.use('/admin/payments', adminPaymentsRouter);
+apiRouter.use('/admin/refunds', adminRefundsRouter);
 apiRouter.use(demoRouter);

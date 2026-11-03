@@ -9,6 +9,8 @@ import { initializeCartReadiness } from './cart/readiness.js';
 import { initializeOrderReadiness } from './orders/readiness.js';
 import { initializeShippingReadiness } from './shipping/readiness.js';
 import { startOrderExpiryWorker, stopOrderExpiryWorker } from './orders/order-expiry-worker.js';
+import { createReceiptSettlementProcessor } from './payments/payment-event-service.js';
+import { startPaymentRecoveryWorker, stopPaymentRecoveryWorker } from './payments/payment-recovery-worker.js';
 import { connectWithRetry } from './database-retry.js';
 
 const app = createApp(config.clientOrigin);
@@ -60,7 +62,12 @@ async function initializeDatabaseBackedServices(): Promise<void> {
         console.warn('Order writes disabled: MongoDB must be a writable rs0 primary.');
       } else {
         console.log('Order readiness ready; transaction-required writes enabled.');
-        startOrderExpiryWorker();
+        if (!shuttingDown) {
+          startOrderExpiryWorker();
+          startPaymentRecoveryWorker({
+            processor: createReceiptSettlementProcessor({ configuredAccountScope: null }),
+          });
+        }
       }
     });
     void initializeShippingReadiness().then((shipping) => {
@@ -107,12 +114,14 @@ function shutdown(): void {
   stopOrderExpiryWorker();
   console.log('Received shutdown signal; closing backend resources.');
 
-  server.close((error) => {
-    void closeSessionStore().then(() => closeDatabaseConnection()).then(() => {
-      if (error) {
-        console.error('Backend HTTP listener did not close cleanly.');
-        process.exitCode = 1;
-      }
+  void stopPaymentRecoveryWorker().then(() => {
+    server.close((error) => {
+      void closeSessionStore().then(() => closeDatabaseConnection()).then(() => {
+        if (error) {
+          console.error('Backend HTTP listener did not close cleanly.');
+          process.exitCode = 1;
+        }
+      });
     });
   });
 }

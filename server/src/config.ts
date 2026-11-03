@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLocalPaymentSimulatorConfiguration } from './payments/local-payment-simulator-configuration.js';
 
 const workspaceDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: resolve(workspaceDirectory, '.env') });
@@ -22,6 +23,8 @@ export interface AppConfig {
   sessionConfigurationReady: boolean;
   initialDatabaseState: InitialDatabaseState;
   guestCartInactivityDays: number;
+  localPaymentSimulatorEnabled: boolean;
+  localPaymentSimulatorMode: 'DISABLED' | 'LOCAL_DEMO' | 'TEST_ONLY';
 }
 
 const DEFAULT_GUEST_CART_INACTIVITY_DAYS = 30;
@@ -108,6 +111,13 @@ function readMongoUri(rawUri: string | undefined): Pick<AppConfig, 'mongoUri' | 
 }
 
 const databaseConfig = readMongoUri(process.env.MONGODB_URI);
+const nodeEnv = process.env.NODE_ENV?.trim() || 'development';
+const localPaymentSimulator = resolveLocalPaymentSimulatorConfiguration({
+  enabledFlag: process.env.LOCAL_PAYMENT_SIMULATOR_ENABLED,
+  nodeEnv,
+  mongoUri: databaseConfig.mongoUri,
+  authTestDatabase: process.env.AUTH_TEST_DATABASE?.trim(),
+});
 const clientOrigin = readClientOrigin(process.env.CLIENT_ORIGIN);
 const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
@@ -117,7 +127,7 @@ const guestCartInactivityDays = readGuestCartInactivityDays(process.env.GUEST_CA
 export const config: AppConfig = {
   port: readPort(process.env.PORT),
   clientOrigin,
-  nodeEnv: process.env.NODE_ENV?.trim() || 'development',
+  nodeEnv,
   sessionSecret,
   sessionStoreEncryptionKey,
   sessionCookieSecure,
@@ -128,5 +138,7 @@ export const config: AppConfig = {
     sessionSecret !== sessionStoreEncryptionKey,
   ),
   guestCartInactivityDays,
+  localPaymentSimulatorEnabled: localPaymentSimulator.enabled,
+  localPaymentSimulatorMode: localPaymentSimulator.mode,
   ...databaseConfig,
 };

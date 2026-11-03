@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
+import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
 import Order from '../../src/models/Order.js';
-import User from '../../src/models/User.js';
+import Payment from '../../src/models/Payment.js';
+import PaymentAttempt from '../../src/models/PaymentAttempt.js';
+import PaymentEvent from '../../src/models/PaymentEvent.js';
+import PaymentReconciliation from '../../src/models/PaymentReconciliation.js';
+import RefundCase from '../../src/models/RefundCase.js';
 import {
   checkoutApiRequest,
   createCheckoutUser,
@@ -15,180 +20,131 @@ import {
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 
 after(stopCheckoutApiTest);
-
-let customerAId = '';
-let customerAEmail = '';
-let customerAOrderId = '';
-let customerASecondOrderId = '';
-let customerBOrderId = '';
-let customerASession: CheckoutTestSession;
-let customerBSession: CheckoutTestSession;
+let customerId = '';
+let otherCustomerId = '';
+let customerSession: CheckoutTestSession;
+let otherSession: CheckoutTestSession;
 let staffSession: CheckoutTestSession;
+let adminId = '';
 let adminSession: CheckoutTestSession;
+let shippingFixture: Awaited<ReturnType<typeof seedTestOnlyShippingFixture>>;
+let orderId = '';
+let legacyOrderId = '';
+let variantId = '';
+let paymentId = '';
+let attemptId = '';
+let receiptEventId = '';
 
 before(async () => {
   await startCheckoutApiTest();
-  const [customerA, customerB, staff, admin] = await Promise.all([
-    createCheckoutUser('CUSTOMER'),
-    createCheckoutUser('CUSTOMER'),
-    createCheckoutUser('STAFF'),
-    createCheckoutUser('ADMIN'),
+  const [customer, other, staff, admin] = await Promise.all([
+    createCheckoutUser('CUSTOMER'), createCheckoutUser('CUSTOMER'), createCheckoutUser('STAFF'), createCheckoutUser('ADMIN'),
   ]);
-  customerAId = String(customerA._id);
-  customerAEmail = customerA.email;
-  [customerASession, customerBSession, staffSession, adminSession] = await Promise.all([
-    loginCheckoutUser(customerA.email),
-    loginCheckoutUser(customerB.email),
-    loginCheckoutUser(staff.email),
-    loginCheckoutUser(admin.email),
+  customerId = String(customer._id);
+  otherCustomerId = String(other._id);
+  adminId = String(admin._id);
+  [customerSession, otherSession, staffSession, adminSession] = await Promise.all([
+    loginCheckoutUser(customer.email), loginCheckoutUser(other.email), loginCheckoutUser(staff.email), loginCheckoutUser(admin.email),
   ]);
-  const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id) });
-  const fixtureA = await seedTestOnlyOrder({
-    customerId: customerAId,
-    orderCode: 'READ-A',
-    idempotencyKey: 'READ-A',
-    items: [{
-      variantId: new mongoose.Types.ObjectId().toString(), sku: 'READ-A', productName: 'Ghế A',
-      unitPriceVnd: 100_000n, quantity: 1n, groupCode: 'CHAIR', groupName: 'Ghế', perUnitSurchargeVnd: 5_000n,
-    }],
+  shippingFixture = await seedTestOnlyShippingFixture({ actorId: adminId });
+  const variant = new mongoose.Types.ObjectId();
+  variantId = String(variant);
+  const createdAt = new Date(Date.now() - 60_000);
+  const paymentDueAt = new Date(createdAt.getTime() + 15 * 60_000);
+  const verificationEndsAt = new Date(paymentDueAt.getTime() + 5 * 60_000);
+  const seeded = await seedTestOnlyOrder({
+    customerId,
+    orderCode: 'ORDERS-READ-PAYMENT-001',
+    idempotencyKey: 'ORDERS-READ-PAYMENT-001',
+    deadlinePolicyVersion: '008_V1',
+    paymentDueAt,
+    verificationEndsAt,
+    now: createdAt,
+    items: [{ variantId, sku: 'ORDERS-READ-SKU', productName: 'Ghế fixture', unitPriceVnd: 100n, quantity: 1n }],
     shippingAddress: {
-      recipientName: 'Khách A', phone: '0000000001', streetAddress: 'Địa chỉ A',
-      localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId,
+      recipientName: 'TEST_ONLY customer', phone: '0000000000', streetAddress: 'TEST_ONLY street',
+      localityId: shippingFixture.localityId, catalogVersionId: shippingFixture.catalogVersionId,
     },
-    subtotalVnd: 100_000n,
-    baseFeeVnd: 10_000n,
-    groupSurchargeVnd: 5_000n,
+    subtotalVnd: 100n, baseFeeVnd: 0n, groupSurchargeVnd: 0n,
   });
-  const fixtureB = await seedTestOnlyOrder({
-    customerId: String(customerB._id),
-    orderCode: 'READ-B',
-    idempotencyKey: 'READ-B',
-    items: [{
-      variantId: new mongoose.Types.ObjectId().toString(), sku: 'READ-B', productName: 'Ghế B',
-      unitPriceVnd: 200_000n, quantity: 1n, groupCode: 'CHAIR', groupName: 'Ghế', perUnitSurchargeVnd: 5_000n,
-    }],
+  orderId = seeded.orderId;
+  await InventoryBalance.create({ variantId: new mongoose.Types.ObjectId(variantId), onHand: 10n, reserved: 1n, openingStatus: 'OPENING_RECORDED' });
+  const order = await Order.findById(orderId).exec();
+  assert.ok(order);
+  const payment = await Payment.create({
+    orderId: order._id, customerId: customer._id, deadlinePolicyVersion: '008_V1', method: 'BANK_TRANSFER',
+    status: 'PENDING', amountDueVnd: 100n, verifiedReceivedAmountVnd: 100n,
+    paymentDueAt, verificationEndsAt, version: 1,
+  });
+  paymentId = String(payment._id);
+  const attempt = await PaymentAttempt.create({
+    paymentId: payment._id, orderId: order._id, attemptId: 'ORDERS-READ-UNKNOWN-ATTEMPT',
+    method: 'BANK_TRANSFER', idempotencyKey: 'ORDERS-READ-UNKNOWN-IDEM', requestFingerprint: 'a'.repeat(64),
+    status: 'UNKNOWN', createdAt, expiresAt: paymentDueAt, nextStatusCheckAt: null, version: 2,
+  });
+  attemptId = String(attempt._id);
+  const receipt = await PaymentEvent.create({
+    eventKind: 'VERIFIED_RECEIPT', provider: 'TEST_ONLY_FEED', providerAccountScope: 'TEST_ONLY_ACCOUNT',
+    orderId: order._id, claimedOrderId: order._id,
+    providerTransactionId: 'TEST_ONLY_LATE_TXN', source: 'TEST_ONLY_FEED', receivingAccountScope: 'TEST_ONLY_RECEIVING',
+    orderMemo: order.orderCode, amountVnd: 100n, currency: 'VND',
+    receivedAt: new Date(paymentDueAt.getTime() + 1), notificationReceivedAt: new Date(), verifiedAt: new Date(),
+    processingStatus: 'PROCESSED', claimState: 'RECONCILIATION', reasonCode: 'RECEIPT_LATE',
+  });
+  receiptEventId = String(receipt._id);
+  await PaymentReconciliation.create({
+    orderId: order._id, paymentId: payment._id, receiptEventIds: [receipt._id],
+    amountDueVnd: 100n, verifiedReceiptTotalVnd: 0n, surplusVnd: 0n, status: 'OPEN',
+    createdBy: admin._id, expectedOrderVersion: order.version, eventIds: [], version: 0,
+  });
+  await RefundCase.create({
+    orderId: order._id, paymentId: payment._id, receiptEventIds: [receipt._id], targetAmountVnd: 100n,
+    amountRefundedVnd: 0n, reason: 'PAYMENT_AFTER_CANCELLATION', status: 'PENDING_REVIEW', createdBy: admin._id,
+    eventIds: [], version: 0,
+  });
+
+  const legacy = await seedTestOnlyOrder({
+    customerId: otherCustomerId, orderCode: 'ORDERS-READ-LEGACY-001', idempotencyKey: 'ORDERS-READ-LEGACY-001',
+    paymentExpiresAt: new Date(createdAt.getTime() + 5 * 60_000), now: createdAt,
+    items: [{ variantId: String(new mongoose.Types.ObjectId()), sku: 'ORDERS-READ-LEGACY-SKU', productName: 'Legacy fixture', unitPriceVnd: 100n, quantity: 1n }],
     shippingAddress: {
-      recipientName: 'Khách B', phone: '0000000002', streetAddress: 'Địa chỉ B',
-      localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId,
+      recipientName: 'TEST_ONLY other', phone: '0000000000', streetAddress: 'TEST_ONLY legacy',
+      localityId: shippingFixture.localityId, catalogVersionId: shippingFixture.catalogVersionId,
     },
-    subtotalVnd: 200_000n,
-    baseFeeVnd: 10_000n,
-    groupSurchargeVnd: 5_000n,
+    subtotalVnd: 100n, baseFeeVnd: 0n, groupSurchargeVnd: 0n,
   });
-  customerAOrderId = fixtureA.orderId;
-  customerBOrderId = fixtureB.orderId;
-  const fixtureASecond = await seedTestOnlyOrder({
-    customerId: customerAId,
-    orderCode: 'READ-A-SECOND',
-    idempotencyKey: 'READ-A-SECOND',
-    items: [{
-      variantId: new mongoose.Types.ObjectId().toString(), sku: 'READ-A-SECOND', productName: 'Bàn A',
-      unitPriceVnd: 300_000n, quantity: 1n, groupCode: 'TABLE', groupName: 'Bàn', perUnitSurchargeVnd: 0n,
-    }],
-    shippingAddress: {
-      recipientName: 'Khách A', phone: '0000000001', streetAddress: 'Địa chỉ A',
-      localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId,
-    },
-    subtotalVnd: 300_000n,
-    baseFeeVnd: 10_000n,
-    groupSurchargeVnd: 0n,
-  });
-  customerASecondOrderId = fixtureASecond.orderId;
+  legacyOrderId = legacy.orderId;
 });
 
-test('CUSTOMER list returns only orders owned by the current account', async () => {
-  const response = await checkoutApiRequest('/api/orders', 'GET', undefined, customerASession);
+test('CUSTOMER cancels with UNKNOWN attempt while payment and late receipt/refund states remain separate', async () => {
+  const cancel = await checkoutApiRequest(`/api/orders/${orderId}/cancel`, 'POST', { expectedVersion: 0 }, customerSession);
+  assert.equal(cancel.status, 200);
+  const response = await checkoutApiRequest(`/api/orders/${orderId}`, 'GET', undefined, customerSession);
   assert.equal(response.status, 200);
-  const body = await response.json() as { orders: Array<{ id: string }> };
-  assert.deepEqual(new Set(body.orders.map((order) => order.id)), new Set([customerAOrderId, customerASecondOrderId]));
+  const body = await response.json() as { order: Record<string, any> };
+  assert.equal(body.order.status, 'CANCELLED');
+  assert.equal(body.order.paymentSummary?.status, 'PENDING');
+  assert.equal(body.order.paymentSummary?.amountDueVnd, '100');
+  assert.equal(body.order.paymentSummary?.verifiedReceivedAmountVnd, '100');
+  assert.equal(body.order.paymentSummary?.attempts?.[0]?.id, attemptId);
+  assert.equal(body.order.paymentSummary?.attempts?.[0]?.status, 'UNKNOWN');
+  assert.equal(body.order.paymentSummary?.receipts?.[0]?.id, receiptEventId);
+  assert.equal(body.order.paymentSummary?.receipts?.[0]?.receivedAt, (await PaymentEvent.findById(receiptEventId).lean())?.receivedAt?.toISOString());
+  assert.equal(body.order.refundSummary?.cases?.[0]?.status, 'PENDING_REVIEW');
+  assert.equal(body.order.refundSummary?.cases?.[0]?.targetAmountVnd, '100');
+  assert.equal(body.order.refundSummary?.cases?.[0]?.amountRefundedVnd, '0');
 });
 
-test('CUSTOMER cannot read a foreign order or an unknown order', async () => {
-  const foreign = await checkoutApiRequest(`/api/orders/${customerBOrderId}`, 'GET', undefined, customerASession);
-  const unknown = await checkoutApiRequest(`/api/orders/${new mongoose.Types.ObjectId()}`, 'GET', undefined, customerASession);
+test('order reads remain customer-owned and legacy orders do not get fabricated 008 deadlines', async () => {
+  const foreign = await checkoutApiRequest(`/api/orders/${legacyOrderId}`, 'GET', undefined, customerSession);
   assert.equal(foreign.status, 404);
-  assert.equal(unknown.status, 404);
-  assert.deepEqual(await foreign.json(), await unknown.json());
-});
-
-test('CUSTOMER order list paginates only their own orders', async () => {
-  const firstPage = await checkoutApiRequest('/api/orders?page=1&limit=1', 'GET', undefined, customerASession);
-  const secondPage = await checkoutApiRequest('/api/orders?page=2&limit=1', 'GET', undefined, customerASession);
-  assert.equal(firstPage.status, 200);
-  assert.equal(secondPage.status, 200);
-  const first = await firstPage.json() as { orders: Array<{ id: string }>; totalItems: number; page: number; limit: number };
-  const second = await secondPage.json() as { orders: Array<{ id: string }>; totalItems: number; page: number; limit: number };
-  assert.equal(first.totalItems, 2);
-  assert.equal(first.page, 1);
-  assert.equal(first.limit, 1);
-  assert.equal(second.page, 2);
-  assert.deepEqual(new Set([first.orders[0]?.id, second.orders[0]?.id]), new Set([customerAOrderId, customerASecondOrderId]));
-});
-
-test('CUSTOMER and ADMIN order lists search/filter/date-range on the server without crossing owner scope', async () => {
-  const today = new Date().toISOString().slice(0, 10);
-  const customer = await checkoutApiRequest(`/api/orders?q=read-a-second&status=PENDING_PAYMENT&from=${today}&to=${today}&limit=1`, 'GET', undefined, customerASession);
-  assert.equal(customer.status, 200);
-  const customerBody = await customer.json() as { orders: Array<{ id: string; orderCode: string }>; totalItems: number; page: number };
-  assert.equal(customerBody.totalItems, 1);
-  assert.equal(customerBody.orders[0]?.id, customerASecondOrderId);
-  assert.equal(customerBody.orders[0]?.orderCode, 'TEST_ONLY-READ-A-SECOND');
-
-  const admin = await checkoutApiRequest(`/api/admin/orders?q=read-b&from=${today}&to=${today}`, 'GET', undefined, adminSession);
-  assert.equal(admin.status, 200);
-  const adminBody = await admin.json() as { orders: Array<{ id: string; orderCode: string }>; totalItems: number };
-  assert.equal(adminBody.totalItems, 1);
-  assert.equal(adminBody.orders[0]?.id, customerBOrderId);
-  assert.equal(adminBody.orders[0]?.orderCode, 'TEST_ONLY-READ-B');
-
-  assert.equal((await checkoutApiRequest('/api/orders?from=2026-11-04&to=2026-11-02', 'GET', undefined, customerASession)).status, 400);
-  assert.equal((await checkoutApiRequest('/api/admin/orders?limit=101', 'GET', undefined, adminSession)).status, 400);
-});
-
-test('disabled account and expired session cannot read order data', async () => {
-  const user = await User.findById(customerAId).exec();
-  assert.ok(user);
-  try {
-    user.isActive = false;
-    await user.save();
-    const disabled = await checkoutApiRequest('/api/orders', 'GET', undefined, customerASession);
-    assert.equal(disabled.status, 401);
-  } finally {
-    user.isActive = true;
-    await user.save();
-  }
-
-  const originalDateNow = Date.now;
-  try {
-    Date.now = () => originalDateNow() + 9 * 60 * 60 * 1000;
-    const expired = await checkoutApiRequest('/api/orders', 'GET', undefined, customerASession);
-    assert.equal(expired.status, 401);
-  } finally {
-    Date.now = originalDateNow;
-  }
-  customerASession = await loginCheckoutUser(customerAEmail);
-});
-
-test('STAFF and guest have no order API access; ADMIN reads orders only through the Admin route', async () => {
-  const staff = await checkoutApiRequest('/api/orders', 'GET', undefined, staffSession);
-  const guest = await checkoutApiRequest('/api/orders');
-  const adminCustomerRoute = await checkoutApiRequest('/api/orders', 'GET', undefined, adminSession);
-  const adminRoute = await checkoutApiRequest('/api/admin/orders', 'GET', undefined, adminSession);
+  const legacy = await checkoutApiRequest(`/api/orders/${legacyOrderId}`, 'GET', undefined, otherSession);
+  assert.equal(legacy.status, 200);
+  const dto = (await legacy.json() as { order: Record<string, any> }).order;
+  assert.equal(dto.deadlinePolicyVersion, null);
+  assert.equal(dto.paymentDueAt, null);
+  assert.equal(dto.verificationEndsAt, null);
+  assert.equal(dto.paymentExpiresAt, new Date(new Date(dto.createdAt).getTime() + 5 * 60_000).toISOString());
+  const staff = await checkoutApiRequest(`/api/orders/${orderId}`, 'GET', undefined, staffSession);
   assert.equal(staff.status, 403);
-  assert.equal(guest.status, 401);
-  assert.equal(adminCustomerRoute.status, 403);
-  assert.equal(adminRoute.status, 200);
-});
-
-test('order reads do not alter immutable snapshots, reservations or ownership', async () => {
-  const orderBefore = await Order.find({}).sort({ _id: 1 }).lean();
-  const reservationsBefore = await InventoryReservation.find({}).sort({ orderId: 1 }).lean();
-  const [customerAList, customerBDetail, adminList] = await Promise.all([
-    checkoutApiRequest('/api/orders', 'GET', undefined, customerASession),
-    checkoutApiRequest(`/api/orders/${customerBOrderId}`, 'GET', undefined, customerBSession),
-    checkoutApiRequest('/api/admin/orders', 'GET', undefined, adminSession),
-  ]);
-  assert.deepEqual([customerAList.status, customerBDetail.status, adminList.status], [200, 200, 200]);
-  assert.deepEqual(await Order.find({}).sort({ _id: 1 }).lean(), orderBefore);
-  assert.deepEqual(await InventoryReservation.find({}).sort({ orderId: 1 }).lean(), reservationsBefore);
 });

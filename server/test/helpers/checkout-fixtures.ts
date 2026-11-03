@@ -102,6 +102,10 @@ export interface TestOnlyOrderInput {
   orderCode: string;
   idempotencyKey: string;
   requestFingerprint?: string;
+  deadlinePolicyVersion?: '008_V1';
+  paymentExpiresAt?: Date;
+  paymentDueAt?: Date;
+  verificationEndsAt?: Date;
   status?: 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
   items: Array<{
     variantId: string;
@@ -138,6 +142,10 @@ export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ or
     try {
       const createdAt = input.now ?? new Date();
       const status = input.status ?? 'PENDING_PAYMENT';
+      if (input.deadlinePolicyVersion === '008_V1' &&
+          (!(input.paymentDueAt instanceof Date) || !(input.verificationEndsAt instanceof Date))) {
+        throw new Error('008_V1 TEST_ONLY order fixture requires both fixed deadline timestamps.');
+      }
       const items = input.items.map((item) => ({
         _id: new Types.ObjectId(),
         variantId: new Types.ObjectId(item.variantId),
@@ -189,7 +197,13 @@ export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ or
         },
         status,
         createdAt,
-        paymentExpiresAt: new Date(createdAt.getTime() + 5 * 60 * 1000),
+        ...(input.deadlinePolicyVersion === '008_V1' ? {
+          deadlinePolicyVersion: input.deadlinePolicyVersion,
+          paymentDueAt: input.paymentDueAt,
+          verificationEndsAt: input.verificationEndsAt,
+        } : {
+          paymentExpiresAt: input.paymentExpiresAt ?? new Date(createdAt.getTime() + 5 * 60 * 1000),
+        }),
         statusHistory: [{ status, at: createdAt, actorId: new Types.ObjectId(input.customerId), reason: TEST_ONLY }],
         version: 0,
       });
@@ -201,7 +215,7 @@ export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ or
           variantId: item.variantId,
           quantity: item.quantity,
           status: input.reservationStatus ?? 'HELD',
-          expiresAt: order.paymentExpiresAt,
+          expiresAt: input.deadlinePolicyVersion === '008_V1' ? input.verificationEndsAt! : order.paymentExpiresAt,
         })), { session, ordered: true });
       });
       return { orderId: String(orderId), orderItemIds: items.map((item) => String(item._id)) };

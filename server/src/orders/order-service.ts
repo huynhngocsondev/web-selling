@@ -1,26 +1,32 @@
 import { createHash, randomBytes } from 'node:crypto';
-import mongoose, { Types } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
 import Cart from '../models/Cart.js';
 import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryMovement from '../models/InventoryMovement.js';
 import InventoryReservation from '../models/InventoryReservation.js';
 import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
+import PaymentAttempt from '../models/PaymentAttempt.js';
 import { createCheckoutQuote } from '../checkout/quote-service.js';
-import { checkoutConflict, checkoutInvalid } from '../checkout/checkout-errors.js';
+import { checkoutConflict, checkoutInvalid, checkoutUnavailable } from '../checkout/checkout-errors.js';
 import type { CheckoutQuoteRequest } from '../checkout/checkout-validation.js';
 import { assertOrderTransactionReady } from './readiness.js';
-import { createPaymentExpiration } from './order-validation.js';
+import { createOrderDeadlinesV1, type OrderStatus } from './order-validation.js';
 import { orderConflict } from './order-errors.js';
 import { acquireCheckoutShippingFences } from '../shipping/shipping-fence.js';
+import type { PaymentMethod, PlacementReadinessResult } from '../payments/payment-capabilities.js';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 
 export interface InternalOrderServiceTestHooks {
   beforeReserveLine?: (input: { index: number; variantId: string }) => void | Promise<void>;
   beforeCartClear?: (input: { cartId: string; version: number }) => void | Promise<void>;
+  afterPaymentSummary?: (input: { orderId: string; paymentId: string }) => void | Promise<void>;
 }
 
 let internalOrderTestHooks: InternalOrderServiceTestHooks = {};
+
+export type PaymentCapabilityRecheck = (session: ClientSession) => Promise<PlacementReadinessResult>;
 
 export function setInternalOrderServiceTestHooks(hooks: InternalOrderServiceTestHooks): () => void {
   const previous = internalOrderTestHooks;
@@ -28,12 +34,16 @@ export function setInternalOrderServiceTestHooks(hooks: InternalOrderServiceTest
   return () => { internalOrderTestHooks = previous; };
 }
 
-interface InternalOrderResult {
+export interface InternalOrderResult {
   id: string;
   orderCode: string;
-  status: 'PENDING_PAYMENT';
+  status: OrderStatus;
   createdAt: Date;
-  paymentExpiresAt: Date;
+  deadlinePolicyVersion?: '008_V1';
+  simulationProviderId?: 'LOCAL_SIMULATOR';
+  paymentExpiresAt?: Date;
+  paymentDueAt?: Date;
+  verificationEndsAt?: Date;
   totalVnd: string;
   itemCount: number;
   idempotent: boolean;
@@ -61,9 +71,16 @@ function serializeResult(order: InstanceType<typeof Order>, idempotent: boolean)
   return {
     id: String(order._id),
     orderCode: order.orderCode,
-    status: 'PENDING_PAYMENT',
+    status: order.status,
     createdAt: order.createdAt,
-    paymentExpiresAt: order.paymentExpiresAt,
+    ...(order.deadlinePolicyVersion === '008_V1' ? {
+      deadlinePolicyVersion: order.deadlinePolicyVersion,
+      ...(order.simulationProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' as const } : {}),
+      ...(order.paymentDueAt ? { paymentDueAt: order.paymentDueAt } : {}),
+      ...(order.verificationEndsAt ? { verificationEndsAt: order.verificationEndsAt } : {}),
+    } : {
+      ...(order.paymentExpiresAt ? { paymentExpiresAt: order.paymentExpiresAt } : {}),
+    }),
     totalVnd: order.totalVnd.toString(),
     itemCount: order.items.length,
     idempotent,
@@ -85,6 +102,7 @@ export async function createInternalOrder(
   quoteRequest: CheckoutQuoteRequest,
   confirmedQuoteFingerprint: string,
   idempotencyKey: string,
+  options: { paymentMethod?: PaymentMethod; paymentProviderId?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
 ): Promise<InternalOrderResult> {
   if (!Types.ObjectId.isValid(customerIdValue)) throw checkoutInvalid('Tài khoản khách hàng không hợp lệ.');
   if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
@@ -92,6 +110,9 @@ export async function createInternalOrder(
   }
   if (typeof confirmedQuoteFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(confirmedQuoteFingerprint)) {
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');
+  }
+  if ((options.paymentMethod === 'LOCAL_SIMULATOR') !== (options.paymentProviderId === 'LOCAL_SIMULATOR')) {
+    throw checkoutInvalid('Phương thức và nguồn thanh toán mô phỏng phải khớp.');
   }
   assertOrderTransactionReady();
 
@@ -102,9 +123,12 @@ export async function createInternalOrder(
 
   // Identifiers and the fixed deadline remain stable if MongoDB retries the transaction callback.
   const orderId = new Types.ObjectId();
+  const paymentId = options.paymentMethod ? new Types.ObjectId() : undefined;
+  const paymentAttemptId = options.paymentMethod ? new Types.ObjectId() : undefined;
+  const attemptId = options.paymentMethod ? `ATT-${randomBytes(16).toString('hex').toUpperCase()}` : undefined;
   const orderCode = `OD-${Date.now().toString(36).toUpperCase()}-${randomBytes(5).toString('hex').toUpperCase()}`;
   const createdAt = new Date();
-  const paymentExpiresAt = createPaymentExpiration(createdAt);
+  const deadlines = createOrderDeadlinesV1(createdAt);
 
   try {
     await mongoose.connection.transaction(async (session) => {
@@ -115,6 +139,12 @@ export async function createInternalOrder(
         });
       }
       await acquireCheckoutShippingFences(currentQuote.revisions.fences, orderId, session);
+      if (options.paymentMethod && options.recheckPaymentCapability) {
+        const capability = await options.recheckPaymentCapability(session);
+        if (capability.status !== 'READY') {
+          throw checkoutUnavailable(capability.code, 'Cấu hình thanh toán đã thay đổi. Giỏ hàng chưa được đặt.');
+        }
+      }
 
       const order = new Order({
         _id: orderId,
@@ -165,7 +195,10 @@ export async function createInternalOrder(
         },
         status: 'PENDING_PAYMENT',
         createdAt,
-        paymentExpiresAt,
+        deadlinePolicyVersion: '008_V1',
+        ...(options.paymentProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' } : {}),
+        paymentDueAt: deadlines.paymentDueAt,
+        verificationEndsAt: deadlines.verificationEndsAt,
         statusHistory: [{ status: 'PENDING_PAYMENT', at: createdAt, actorId: customerId, reason: null }],
         version: 0,
       });
@@ -192,7 +225,7 @@ export async function createInternalOrder(
           variantId: new Types.ObjectId(line.variantId),
           quantity,
           status: 'HELD',
-          expiresAt: paymentExpiresAt,
+          expiresAt: deadlines.verificationEndsAt,
         }], { session, ordered: true });
         await InventoryMovement.create([{
           operationKey: `reserve:${orderId}:${orderItem._id}`,
@@ -208,6 +241,38 @@ export async function createInternalOrder(
           referenceLineId: orderItem._id,
           actorId: customerId,
           reason: null,
+        }], { session, ordered: true });
+      }
+
+      if (options.paymentMethod && paymentId && paymentAttemptId && attemptId) {
+        await Payment.create([{
+          _id: paymentId,
+          orderId,
+          customerId,
+          deadlinePolicyVersion: '008_V1',
+          method: options.paymentMethod,
+          providerId: options.paymentProviderId ?? null,
+          status: 'UNPAID',
+          amountDueVnd: BigInt(currentQuote.totalVnd),
+          verifiedReceivedAmountVnd: 0n,
+          paymentDueAt: deadlines.paymentDueAt,
+          verificationEndsAt: deadlines.verificationEndsAt,
+          version: 0,
+        }], { session, ordered: true });
+        await internalOrderTestHooks.afterPaymentSummary?.({ orderId: String(orderId), paymentId: String(paymentId) });
+        await PaymentAttempt.create([{
+          _id: paymentAttemptId,
+          paymentId,
+          orderId,
+          attemptId,
+          method: options.paymentMethod,
+          providerId: options.paymentProviderId ?? null,
+          idempotencyKey: `initial:${idempotencyKey}`,
+          requestFingerprint: fingerprint,
+          status: 'READY_TO_SUBMIT',
+          createdAt,
+          expiresAt: deadlines.paymentDueAt,
+          version: 0,
         }], { session, ordered: true });
       }
 

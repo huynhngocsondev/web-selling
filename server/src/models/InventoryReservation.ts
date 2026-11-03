@@ -12,7 +12,7 @@ const inventoryReservationSchema = new Schema({
     validate: { validator: (value: unknown) => typeof value === 'bigint' && value > 0n && value <= MAX_INT64, message: 'Số lượng giữ phải là số nguyên dương int64.' },
   },
   status: { type: String, enum: ['HELD', 'ALLOCATED', 'RELEASED', 'CONSUMED'], required: true },
-  expiresAt: { type: Date, required: true },
+  expiresAt: { type: Date, required: true, immutable: true },
 }, { timestamps: true });
 
 inventoryReservationSchema.index(

@@ -71,9 +71,13 @@ test('internal order service creates whole-cart snapshots and reservations witho
 
   assert.equal(result.status, 'PENDING_PAYMENT');
   assert.equal(result.itemCount, 2);
-  assert.equal(result.paymentExpiresAt.getTime() - result.createdAt.getTime(), 5 * 60 * 1000);
+  assert.equal(result.deadlinePolicyVersion, '008_V1');
+  assert.equal(result.paymentDueAt?.getTime() - result.createdAt.getTime(), 15 * 60 * 1000);
+  assert.equal(result.verificationEndsAt?.getTime() - result.paymentDueAt!.getTime(), 5 * 60 * 1000);
+  assert.equal(result.paymentExpiresAt, undefined);
   assert.equal(await Order.countDocuments({ _id: result.id }), 1);
   assert.equal(await InventoryReservation.countDocuments({ orderId: result.id, status: 'HELD' }), 2);
+  assert.equal(await InventoryReservation.countDocuments({ orderId: result.id, expiresAt: result.verificationEndsAt }), 2);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: result.id, kind: 'RESERVATION' }), 2);
   const order = await Order.findById(result.id).exec();
   assert.ok(order);

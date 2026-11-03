@@ -64,6 +64,59 @@ test('expiry batch releases a due unpaid hold once and retry/restart does not re
   });
 });
 
+test('partial-line release failure rolls back every ledger write and a corrected retry releases once', async () => {
+  await withCheckoutTestMongo(async (connection, target) => {
+    try {
+      const actorId = new mongoose.Types.ObjectId().toString();
+      const shipping = await seedTestOnlyShippingFixture({ actorId });
+      const firstVariantId = new mongoose.Types.ObjectId();
+      const secondVariantId = new mongoose.Types.ObjectId();
+      const createdAt = new Date(Date.now() - 10 * 60_000);
+      const fixture = await seedTestOnlyOrder({
+        customerId: new mongoose.Types.ObjectId().toString(),
+        orderCode: 'EXPIRY-ROLLBACK-001',
+        idempotencyKey: 'EXPIRY-ROLLBACK-001',
+        now: createdAt,
+        items: [
+          { variantId: String(firstVariantId), sku: 'EXPIRY-ROLLBACK-1', productName: 'Ghế 1', unitPriceVnd: 100n, quantity: 2n },
+          { variantId: String(secondVariantId), sku: 'EXPIRY-ROLLBACK-2', productName: 'Ghế 2', unitPriceVnd: 100n, quantity: 2n },
+        ],
+        shippingAddress: {
+          recipientName: 'khách fixture', phone: '0000000000', streetAddress: 'địa chỉ fixture',
+          localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId,
+        },
+        subtotalVnd: 400n,
+        baseFeeVnd: 0n,
+        groupSurchargeVnd: 0n,
+      });
+      const now = new Date(createdAt.getTime() + 5 * 60_000);
+      await InventoryBalance.create([
+        { variantId: firstVariantId, onHand: 10n, reserved: 2n, openingStatus: 'OPENING_RECORDED' },
+        { variantId: secondVariantId, onHand: 10n, reserved: 0n, openingStatus: 'OPENING_RECORDED' },
+      ]);
+
+      await assert.rejects(expirePendingOrder(fixture.orderId, now), { status: 409, code: 'INVENTORY_CHANGED' });
+      assert.equal((await Order.findById(fixture.orderId).lean())?.status, 'PENDING_PAYMENT');
+      assert.deepEqual(
+        (await InventoryReservation.find({ orderId: fixture.orderId }).sort({ variantId: 1 }).lean()).map((row) => row.status),
+        ['HELD', 'HELD'],
+      );
+      assert.equal((await InventoryBalance.findOne({ variantId: firstVariantId }).lean())?.reserved, 2);
+      assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), 0);
+
+      await InventoryBalance.updateOne({ variantId: secondVariantId }, { $set: { reserved: 2n } });
+      assert.equal(await expirePendingOrder(fixture.orderId, now), true);
+      assert.equal(await expirePendingOrder(fixture.orderId, now), false);
+      assert.equal((await Order.findById(fixture.orderId).lean())?.status, 'CANCELLED');
+      assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }), 2);
+      assert.equal(await InventoryBalance.countDocuments({ variantId: { $in: [firstVariantId, secondVariantId] }, reserved: 0n }), 2);
+      assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), 2);
+    } finally {
+      try { await dropCheckoutTestDatabase(connection, target); } finally { await mongoose.disconnect(); }
+    }
+  });
+});
+
 test('competing expiry workers commit one cancellation/release; paid-confirmed order is ignored', async () => {
   await withCheckoutTestMongo(async (connection, target) => {
     try {

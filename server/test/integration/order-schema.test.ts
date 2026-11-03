@@ -171,3 +171,60 @@ test('checkout fixtures seed only TEST_ONLY catalogue, order and reservation dat
     }
   });
 });
+
+test('legacy 007 expiry is preserved while 008_V1 order and reservation persist fixed 15+5 deadlines', async () => {
+  await withCheckoutTestMongo(async (connection, target) => {
+    try {
+      const customerId = new mongoose.Types.ObjectId();
+      const actorId = new mongoose.Types.ObjectId();
+      const shipping = await seedTestOnlyShippingFixture({ actorId: String(actorId) });
+      const variantId = new mongoose.Types.ObjectId();
+      const createdAt = new Date('2026-11-02T12:00:00.000Z');
+      const fixtureBase = {
+        customerId: String(customerId),
+        items: [{ variantId: String(variantId), sku: 'POLICY-001', productName: 'Ghế policy fixture', unitPriceVnd: 100n, quantity: 1n }],
+        shippingAddress: {
+          recipientName: 'Khách policy fixture', phone: '0000000000', streetAddress: 'TEST_ONLY',
+          localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId,
+        },
+        subtotalVnd: 100n,
+        baseFeeVnd: 0n,
+        groupSurchargeVnd: 0n,
+        now: createdAt,
+      };
+
+      const legacy = await seedTestOnlyOrder({
+        ...fixtureBase,
+        orderCode: 'POLICY-LEGACY',
+        idempotencyKey: 'POLICY-LEGACY',
+      });
+      const legacyOrder = await Order.findById(legacy.orderId).lean();
+      const legacyReservation = await InventoryReservation.findOne({ orderId: legacy.orderId }).lean();
+      assert.equal(legacyOrder?.deadlinePolicyVersion, undefined);
+      assert.equal(legacyOrder?.paymentExpiresAt.toISOString(), '2026-11-02T12:05:00.000Z');
+      assert.equal(legacyReservation?.expiresAt.toISOString(), '2026-11-02T12:05:00.000Z');
+
+      const paymentDueAt = new Date('2026-11-02T12:15:00.000Z');
+      const verificationEndsAt = new Date('2026-11-02T12:20:00.000Z');
+      const v1Attempt = await seedTestOnlyOrder({
+        ...fixtureBase,
+        orderCode: 'POLICY-V1',
+        idempotencyKey: 'POLICY-V1',
+        deadlinePolicyVersion: '008_V1',
+        paymentDueAt,
+        verificationEndsAt,
+      }).then((value) => ({ value }), (error: unknown) => ({ error }));
+      assert.ok('value' in v1Attempt, '008_V1 order creation must accept its fixed deadline fields without requiring legacy paymentExpiresAt.');
+      const v1 = v1Attempt.value;
+      const v1Order = await Order.findById(v1.orderId).lean();
+      const v1Reservation = await InventoryReservation.findOne({ orderId: v1.orderId }).lean();
+      assert.equal(v1Order?.deadlinePolicyVersion, '008_V1');
+      assert.equal(v1Order?.paymentDueAt.toISOString(), paymentDueAt.toISOString());
+      assert.equal(v1Order?.verificationEndsAt.toISOString(), verificationEndsAt.toISOString());
+      assert.equal(v1Order?.paymentExpiresAt, undefined);
+      assert.equal(v1Reservation?.expiresAt.toISOString(), verificationEndsAt.toISOString());
+    } finally {
+      try { await dropCheckoutTestDatabase(connection, target); } finally { await mongoose.disconnect(); }
+    }
+  });
+});
