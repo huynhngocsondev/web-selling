@@ -18,7 +18,7 @@ Không dùng một cuộc trò chuyện cũ hoặc một bản thiết kế do A
 - Mở và đọc file tham chiếu thực sự; việc thấy tên file không có nghĩa đã đọc nội dung.
 - Đọc code hiện có trước khi sửa. Xác định file, mô hình dữ liệu và luồng bị ảnh hưởng.
 - Phân biệt điều đã được xác nhận, điều suy ra từ code và điều đang đề xuất.
-- Không hỏi lại D-01 đến D-04. Chỉ hỏi khi có thiếu sót làm thay đổi nghiệp vụ, dữ liệu hoặc phạm vi.
+- Không hỏi lại D-01 đến D-06. Chỉ hỏi khi có thiếu sót khác làm thay đổi nghiệp vụ, dữ liệu hoặc phạm vi.
 - Không coi toàn bộ dự án là bị chặn chỉ vì còn một quyết định của tính năng chưa đến lượt làm.
 
 ## Ràng buộc nghiệp vụ cần giữ
@@ -26,9 +26,9 @@ Không dùng một cuộc trò chuyện cũ hoặc một bản thiết kế do A
 - Ba vai trò CUSTOMER, STAFF, ADMIN; kiểm tra quyền tại backend.
 - SKU duy nhất; giá và tồn theo biến thể; giá không âm.
 - Giá chính thức, phí giao hàng và tổng tiền do backend xác định.
-- Cả MoMo và chuyển khoản đều có hạn 5 phút từ lúc tạo đơn.
-- Khách chỉ được yêu cầu hủy khi chưa thanh toán.
-- Xác minh nhận tiền sau khi đơn hết hạn: giữ đơn hủy, đối soát, hoàn tiền thủ công.
+- D-01: cả MoMo và chuyển khoản có `paymentDueAt = createdAt + 15 phút` và `verificationEndsAt = paymentDueAt + 5 phút` chính xác. Grace luôn 5 phút, không cấu hình theo order; lưu cố định hai deadline khi tạo order, không tính lại theo cấu hình mới. Giữ hàng trong grace, không charge/retry/đổi phương thức từ paymentDueAt, và order chưa xác nhận tại/sau verificationEndsAt bị hủy/release giữ đúng một lần.
+- Khách chỉ được yêu cầu hủy khi chưa có settlement PAID commit; attempt PENDING/UNKNOWN không chặn hủy. Nếu hủy thắng, release giữ đúng một lần, giữ order CANCELLED; receipt đến sau vào ADMIN đối soát/hoàn, không reopen/re-reserve.
+- D-02: chỉ xác nhận khi trustworthy paidAt/receivedAt < paymentDueAt và verifiedAt < verificationEndsAt, matching/reconciliation, order/reservation hợp lệ, cập nhật nguyên tử. Tiền đến từ paymentDueAt trở đi hoặc xác minh sau khi order hủy/hết verification window không tự PAID; giữ CANCELLED, đối soát/hoàn thủ công.
 - Không nhầm đơn hủy với chưa từng nhận tiền hoặc đã hoàn tiền.
 - Phí giao hàng theo tỉnh/thành; chưa có mức phí thực tế được cung cấp.
 - Không trừ kho hai lần khi giữ hàng rồi lập phiếu xuất.

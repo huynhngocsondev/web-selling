@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu MongoDB
 
-Cập nhật ngày 28 tháng 10 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. D-01–D-05 được giữ nguyên; D-06 chốt thời điểm order-linked issue/tiêu thụ reservation.
+Cập nhật ngày 2 tháng 11 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. D-01/D-02 đã được chủ dự án cập nhật cùng ngày: payment due 15 phút từ lúc tạo order, verification grace đúng 5 phút. Lưu hai deadline cố định; không cấu hình hoặc tính lại deadline của order đã tạo. D-03–D-06 giữ nguyên; D-06 chốt thời điểm order-linked issue/tiêu thụ reservation.
 
 ## 1. Quy ước và mức độ xác nhận
 
@@ -178,7 +178,7 @@ Bất biến đề xuất: `0 <= reserved <= onHand`; có thể bán = `onHand -
 | `variantId` | ObjectId (`variants`) | Có / — | Biến thể được giữ. |
 | `quantity` | Long | Có / — | Số lượng dương. |
 | `status` | String enum | Có / `HELD` | `HELD`, `ALLOCATED`, `RELEASED`, `CONSUMED`. |
-| `expiresAt` | Date | Có / — | Hạn gốc đơn, không gia hạn khi thử lại. |
+| `expiresAt` | Date | Có / — | Order `008_V1`: `verificationEndsAt`; legacy 007: giữ expiry đã lưu. Worker dispatch theo policy version; không gia hạn reservation cũ. |
 | `releasedAt`, `consumedAt` | Date | Không / không có | Thời điểm giải phóng/tiêu thụ. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
@@ -263,10 +263,11 @@ Source research verifies Prime Minister Decision `19/2025/QĐ-TTg`, effective 20
 | `localityId` | Stable ID / reference | Có / — | Liên kết tới locality trong một phiên bản catalog đã xác minh; không dùng tên tự do. |
 | `baseFeeVnd` | BSON int64 | Có / — | Phí nền số nguyên VND không âm; `0` là miễn phí chỉ khi được cấu hình rõ. |
 | `isServed` | Boolean | Có / phải chọn rõ | ADMIN bật/tắt phục vụ; rate thiếu hoặc false làm checkout unavailable. Không tự chọn trạng thái phục vụ ngầm khi tạo cấu hình. Không xóa cứng rate. |
+| `demoOnly` | Boolean | Có / `false`, immutable | `true` chỉ cho rate mẫu do seed demo tạo; quote/order/admin UI phải thể hiện phí mẫu chưa được duyệt kinh doanh. Không dùng marker để thay đổi công thức phí. |
 | `updatedBy` | ObjectId (`users`) | Có / — | ADMIN thực hiện thay đổi. STAFF/CUSTOMER không sửa. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo/cập nhật | Audit thời gian; thay đổi nào cũng ghi actor/time. |
 
-Một locality có tối đa một base-rate configuration hiện hành (đề xuất unique index theo `localityId`). ADMIN quản lý tại `/admin/shipping` qua shared dialog. Công thức là `totalShippingFee = baseFee(locality) + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`: base fee cộng một lần/order; group surcharge cộng theo từng unit ở từng line, kể cả nhiều line cùng group. Group surcharge dùng chung across localities; chỉ base fee phụ thuộc locality. Không áp dụng subtotal/free-shipping threshold, cap, weight/volume/distance hoặc parcel splitting. Rate update/disable/group update không đổi order snapshot. Actual rate values chưa được cung cấp nhưng ADMIN có thể cấu hình khi có data; locality không có rate hoặc `isServed=false` vẫn unavailable. Rates/groups demo nếu cần được nạp bằng seed riêng có nhãn demo; không hardcode trong logic và không tự seed `furniture_dev`.
+Một locality có tối đa một base-rate configuration hiện hành (đề xuất unique index theo `localityId`). ADMIN quản lý tại `/admin/shipping` qua shared dialog. Công thức là `totalShippingFee = baseFee(locality) + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`: base fee cộng một lần/order; group surcharge cộng theo từng unit ở từng line, kể cả nhiều line cùng group. Group surcharge dùng chung across localities; chỉ base fee phụ thuộc locality. Không áp dụng subtotal/free-shipping threshold, cap, weight/volume/distance hoặc parcel splitting. Rate update/disable/group update không đổi order snapshot. Business rate values vẫn chưa được chủ dự án cung cấp; demo DB hiện có một rate/nhóm mẫu chỉ để kiểm tra local flow, còn `furniture_dev` và production không có thay đổi.
 
 **`shippingGroups` — shared per-unit transport surcharge groups**
 
@@ -276,10 +277,11 @@ Một locality có tối đa một base-rate configuration hiện hành (đề x
 | `name`, `description` | String | Name required; description optional | ADMIN-managed group display details. |
 | `perUnitSurchargeVnd` | BSON int64 | Yes | Non-negative integer VND added per unit assigned to the group; shared across localities. |
 | `isActive` | Boolean | Yes / explicit on create | Inactive groups cannot qualify an SKU for checkout. |
+| `demoOnly` | Boolean | Yes / `false`, immutable | `true` only for a sample fee group created by the guarded demo seed; customer quote/order and Admin shipping screens keep its demo/non-business marker visible. |
 | `createdBy`, `updatedBy` | ObjectId (`users`) | Yes / current ADMIN | Actor audit for configuration edits. |
 | `createdAt`, `updatedAt` | Date | Yes | Creation and last-update time. |
 
-Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SKUs remain editable but cannot be ordered until assigned to an active group. New/edit group and rate actions are ADMIN-only; record actor/time. Do not create fee/group seed records as application constants.
+Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SKUs remain editable but cannot be ordered until assigned to an active group. New/edit group and rate actions are ADMIN-only; record actor/time. Do not create fee/group seed records as application constants. On 2026-11-03 the local `furniture_payment_demo` database was manually seeded with one immutable `demoOnly=true` rate and group; they are sample values, not approved business fees.
 
 ### 3.4 Đơn, thanh toán và hoàn tiền
 
@@ -297,8 +299,11 @@ Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SK
 | `totalVnd` | Long | Có / tính backend | `subtotalVnd + shippingFeeVnd`; không lấy tổng từ frontend. |
 | `status` | String enum | Có / `PENDING_PAYMENT` | `PENDING_PAYMENT`, `CONFIRMED`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED`. |
 | `cancelReason` | String enum | Không / không có | Đề xuất `EXPIRED`, `CUSTOMER_REQUEST`; lý do khác/quyền hủy quản trị cần đặc tả. |
-| `createdAt` | Date | Có / thời điểm tạo | Mốc bắt đầu hạn thanh toán. |
-| `paymentExpiresAt` | Date | Có / `createdAt + 5 phút` | D-01 áp dụng MoMo và chuyển khoản; không đặt lại khi thử thanh toán lại. |
+| `createdAt` | Date | Có / thời điểm tạo | Với order policy 008, là mốc bắt đầu hai deadline. |
+| `deadlinePolicyVersion` | String enum | Không ở legacy; `008_V1` ở order mới | Không có field nghĩa legacy 007; giữ `paymentExpiresAt` cũ. `008_V1` dùng cặp timestamp mới. Không tự backfill policy/deadline vào order cũ. |
+| `paymentExpiresAt` | Date | Legacy 007 only | Giữ nguyên timestamp legacy đã lưu (`createdAt + 5 phút`); không dùng làm payment cutoff hoặc verification end cho `008_V1`. |
+| `paymentDueAt` | Date | Chỉ `008_V1`; `createdAt + 15 phút` | D-01: hạn để tiền thực nhận; immutable, áp dụng MoMo và chuyển khoản. |
+| `verificationEndsAt` | Date | Chỉ `008_V1`; `paymentDueAt + 5 phút` chính xác | D-01: deadline xác minh khoản nhận đúng hạn; tính và lưu khi tạo order, giữ hàng cho tới mốc này, immutable; không phụ thuộc cấu hình thay đổi về sau. |
 | `cancelledAt` | Date | Không / không có | Thời điểm hủy. |
 | `statusHistory` | Array<Object> | Có / trạng thái khởi tạo | Nhúng `{status:String, at:Date, actorId:ObjectId|null, reason:String|null}`. |
 | `idempotencyKey` | String | Có / do client tạo | Chống checkout gửi lặp; unique theo `customerId`. Cách cấp khóa là đề xuất API. |
@@ -313,7 +318,7 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 | `orderId` | ObjectId (`orders`) | Có / — | Duy nhất, một payment document/đơn. |
 | `customerId` | ObjectId (`users`) | Có / — | Người mua, phục vụ kiểm tra quyền. |
 | `method` | String enum | Có / — | `MOMO` hoặc `BANK_TRANSFER`. |
-| `status` | String enum | Có / `UNPAID` | `UNPAID`, `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED` theo yêu cầu. `PAID` là đã xác minh có tiền; đơn vẫn có thể hủy nếu xác minh sau hạn. |
+| `status` | String enum | Có / `UNPAID` | `UNPAID`, `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED` theo yêu cầu. `PAID` chỉ khi receipt đủ điều kiện D-02 được dùng để xác nhận order; receipt muộn được ghi riêng trong paymentEvents/reconciliation và không tự đặt payment thành PAID. |
 | `amountDueVnd` | Long | Có / snapshot order | Số cần trả. |
 | `receivedAmountVnd` | Long | Có / `0` | Tổng tiền thực nhận xác minh; tách khỏi số phải trả. |
 | `receivedAt` | Date | Không / không có | Thời gian từ ngân hàng/cổng nếu có. |
@@ -321,7 +326,7 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 | `verifiedBy` | ObjectId (`users`) | Không / `null` | Người xác minh thủ công. |
 | `provider` | String | Có / — | Namespace nhà cung cấp/nguồn giao dịch chuẩn hóa, ví dụ `MOMO` hoặc mã nguồn sao kê ngân hàng; không chứa bí mật/tài khoản. |
 | `providerTransactionId` | String | Không / không có | Tham chiếu giao dịch thực tế gần nhất trong payment summary, không phải ID callback hay ID mỗi lần bấm xác nhận. Khóa duy nhất chính thức nằm ở `paymentEvents` theo cặp `(provider, providerTransactionId)`. |
-| `attempts` | Array<Object> | Có / `[]` | Nhúng `{_id:ObjectId, method:String, status:String, idempotencyKey:String, providerReference:String|null, createdAt:Date, updatedAt:Date, expiresAt:Date, failureCode:String|null}`. Hạn bằng hạn đơn gốc. `idempotencyKey` ở đây chỉ định danh ổn định một yêu cầu khởi tạo payment; không dùng làm khóa callback/xác nhận tiền và không tạo lần thử mới chỉ vì callback lặp hoặc người dùng bấm xác nhận lại. |
+| `attempts` | Array<Object> | Có / `[]` | Nhúng `{_id:ObjectId, method:String, status:String, idempotencyKey:String, providerReference:String|null, createdAt:Date, updatedAt:Date, expiresAt:Date, failureCode:String|null}`. Charge-attempt deadline là `paymentDueAt`; chỉ query/xác minh sự kiện cũ tiếp tục trong grace đến `verificationEndsAt`. `idempotencyKey` chỉ định danh ổn định một yêu cầu khởi tạo payment; không dùng làm khóa callback/xác nhận tiền và không tạo lần thử mới chỉ vì callback lặp hoặc người dùng bấm xác nhận lại. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 **`paymentEvents`** — một document cho một sự kiện tài chính đã xác minh; làm sổ chống lặp bên ngoài aggregate payment.
@@ -333,7 +338,7 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 | `provider` | String | Có / — | Namespace provider/nguồn sao kê chuẩn hóa. |
 | `providerTransactionId` | String | Có / — | ID thực tế ổn định của khoản thu. Với MoMo lấy từ kết quả đã xác minh theo tài liệu provider; với chuyển khoản dùng tham chiếu giao dịch sao kê có tính duy nhất. Không có ID đáng tin cậy thì chưa tự ghi nhận giao dịch đủ điều kiện; đưa vào đối soát thủ công mà không tạo khóa giả mỗi lần xác nhận. |
 | `eventKind` | String enum | Có / — | Ví dụ `PAYMENT_RECEIVED`; chỉ lưu sự kiện tiền thực nhận đã xác minh trong collection này. |
-| `result` | String enum | Có / — | `VERIFIED_ON_TIME`, `VERIFIED_AFTER_EXPIRY`, hoặc `VERIFIED_AFTER_CANCELLATION`; nhánh dựa trên thời điểm xác minh, không suy ra từ `receivedAt`. |
+| `result` | String enum | Có / — | Đề xuất kết quả tách receipt eligibility khỏi trạng thái order: lưu liệu `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`, order còn hiệu lực hay đã hủy. Không suy ra thời điểm nhận từ `verifiedAt`; mã enum cuối cùng cần phản ánh cả điều kiện D-02 và trạng thái order. |
 | `receivedAmountVnd` | Long | Có / — | Số tiền thực nhận theo bằng chứng giao dịch. |
 | `receivedAt` | Date | Không / không có | Thời điểm nhận tiền thực tế nếu provider/sao kê cung cấp. |
 | `verifiedAt` | Date | Có / thời điểm xác minh | Thời điểm backend/người có quyền xác minh. |
@@ -341,25 +346,24 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 | `source`, `reference` | String | source có; reference không / không có | Kênh nhận và tham chiếu không nhạy cảm. |
 | `createdAt` | Date | Có / thời điểm tạo | Thời điểm lưu sổ sự kiện; immutable. |
 
-Hai phương thức đã chốt nhưng việc đổi phương thức/thử nhiều giao dịch thu tiền trên cùng đơn chưa rõ. Thiết kế hiện tại giả định một phương thức đang hoạt động và cho phép nhiều lần thử trong payment. **Giới hạn quan trọng:** một `payments`/đơn cùng một `refundCases`/payment phù hợp nếu một đơn có tối đa một khoản thu thực tế cần xử lý. Nhiều lần khởi tạo/thử không đồng nghĩa nhiều khoản thu. Nếu có nhiều giao dịch thu độc lập cho một đơn, một `receivedAmountVnd` tổng và một hồ sơ hoàn không đủ truy vết/đối soát từng khoản; cần thiết kế payment transactions và refund cases theo từng giao dịch. Chưa quyết định nghiệp vụ cho phép hay xử lý trường hợp này. Thiếu/thừa/sai nội dung chuyển khoản **[CHƯA ĐỦ]**: lưu thực tế và đối soát, không tự coi là thanh toán đủ.
+**Owner decisions — 2026-11-02, feature 008:** cùng order chỉ retry cùng phương thức, chỉ sau khi thất bại được xác minh dứt điểm; kết quả chưa rõ chặn retry. Chỉ một bank-feed transaction có memo/order reference chính xác và amount chính xác được tự xác nhận; mismatch/multiple receipts cần ADMIN reconciliation, không auto-PAID. ADMIN có thể cộng thủ công các receipt đã xác minh để đạt đúng amount due trong deadline gốc; nếu nhận thừa, order có thể được xác nhận paid và phần dư theo dõi bằng hoàn thủ công một phần. Vì một order có thể có nhiều actual receipts/refund amounts, schema phải truy vết từng giao dịch và phần hoàn thực tế; không mặc định một tổng amount/một refund case per order là đủ. Chi tiết cardinality/ledger được chốt trong plan.
 
 **`refundCases`**
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
-| `paymentId` | ObjectId (`payments`) | Có / — | Payment có tiền nhận cần đối soát; duy nhất để không tạo hồ sơ trùng. |
+| `paymentId` | ObjectId (`payments`) | Có / — | Payment liên quan; cardinality/idempotency phải được xác định theo từng giao dịch thực nhận trong plan vì một order có thể có nhiều receipt cần đối soát. |
 | `orderId` | ObjectId (`orders`) | Có / — | Đơn liên quan, vẫn giữ `CANCELLED`. |
-| `createdSource` | String enum | Có / không có | Phải chỉ rõ `SYSTEM` nếu callback MoMo/luồng hệ thống tạo hồ sơ; `USER` nếu người dùng có quyền tạo thủ công. Không đặt default để tránh gán nhầm nguồn. Đây không phải vai trò mới. |
-| `createdBy` | ObjectId (`users`) | Bắt buộc có điều kiện | Phải có khi `createdSource=USER`; phải là `null` hoặc vắng mặt khi `SYSTEM`. Kiểm tra điều kiện trong backend/validator phù hợp. |
+| `createdBy` | ObjectId (`users`) | Bắt buộc | Người ADMIN chủ động tạo hồ sơ sau khi review khoản thu; callback/feed chỉ ghi nhận receipt/reconciliation work, không tự tạo refund case. |
 | `status` | String enum | Có / `PENDING_REVIEW` | Đề xuất `PENDING_REVIEW`, `REFUNDED`; chỉ REFUNDED sau khi hoàn thật. |
 | `amountReceivedVnd` | Long | Có / — | Số tiền thực nhận cần đối soát. |
-| `amountRefundedVnd` | Long | Có / `0` | Số tiền đã hoàn thật; hoàn một phần chưa chốt. |
+| `amountRefundedVnd` | Long | Có / `0` | Số tiền đã thực sự hoàn; PD-05 cho phép nhiều lần hoàn thủ công để trả phần dư sau khi ADMIN đối soát. Chỉ hoàn tất hồ sơ khi tổng tiền hoàn đạt amount cần hoàn đã được ADMIN xác nhận. |
 | `reason` | String enum | Có / — | `PAYMENT_AFTER_EXPIRY` hoặc `PAYMENT_AFTER_CANCELLATION`; nhánh sau hủy chủ động là đề xuất. |
 | `reference` | String | Không / không có | Tham chiếu đối soát/hoàn. |
 | `receivedAt` | Date | Không / không có | Thời điểm thực nhận nếu biết; được phép thiếu khi callback/xác minh không cung cấp thời gian thực nhận. |
 | `verifiedAt` | Date | Có / thời điểm xác minh | Luôn lưu lúc hồ sơ/tiền được xác minh, kể cả không biết `receivedAt`. |
-| `refundConfirmedBy` | ObjectId (`users`) | Bắt buộc khi `status=REFUNDED` | Người có quyền xác nhận đã hoàn tiền thực tế; hồ sơ do SYSTEM tạo không thể tự đánh dấu đã hoàn. |
-| `resolvedBy` | ObjectId (`users`) | Không / `null` | Người xử lý đối soát; quyền cụ thể chưa chốt, không mặc định cho mọi STAFF. |
+| `refundConfirmedBy` | ObjectId (`users`) | Bắt buộc khi `status=REFUNDED` | ADMIN xác nhận đã hoàn tiền thực tế; callback/feed không thể tự đánh dấu đã hoàn. |
+| `resolvedBy` | ObjectId (`users`) | Không / `null` | ADMIN xử lý đối soát theo owner decision feature 008. |
 | `refundedAt` | Date | Bắt buộc khi `status=REFUNDED` | Thời điểm người có quyền xác nhận đã hoàn thực tế. |
 | `notes` | String | Không / `""` | Ghi chú, không lưu thông tin tài khoản/bằng chứng nhạy cảm trong repo. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
@@ -422,10 +426,10 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 | `userAddresses` | `{userId: 1, isDefault: 1}`; partial unique `{userId: 1}` với filter `{isDefault: true}` | Liệt kê địa chỉ và tối đa một địa chỉ mặc định/người dùng; vẫn cần logic cập nhật nguyên tử. |
 | `shippingRates` | unique `{localityId: 1}`; `{isServed: 1, localityId: 1}` | Tối đa một cấu hình phí hiện hành/locality; service status độc lập với locality catalog. Không xóa cứng; rate update có audit actor/time. |
 | `shippingGroups` | unique `{code: 1}`; `{isActive: 1}` | Group code duy nhất; group inactive vẫn giữ để bảo toàn SKU/order history và không xóa cứng khi đang được tham chiếu. |
-| `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử/hết hạn. |
+| `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; partial `{status: 1, verificationEndsAt: 1}` for `008_V1`; legacy `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử và expiry scan theo policy; không thay expiry deadline legacy bằng hai timestamp mới. |
 | `payments` | unique `{orderId: 1}`; `{status: 1, updatedAt: -1}` | Một aggregate payment/đơn và tìm payment cần xử lý. |
 | `paymentEvents` | unique `{provider: 1, providerTransactionId: 1}`; `{paymentId: 1, verifiedAt: -1}` | Khóa duy nhất giao dịch thực nhận là cặp provider + transaction ID; provider khác nhau có thể dùng cùng chuỗi ID. `eventKey` chỉ là biểu diễn ổn định để log/tra cứu. |
-| `refundCases` | unique `{paymentId: 1}`; `{status: 1, createdAt: 1}` | Một hồ sơ/payment và hàng đợi xử lý. |
+| `refundCases` | TBD sau khi chốt receipt/refund cardinality; `{status: 1, createdAt: 1}` candidate | Không mặc định một case/payment hoặc một case/order khi có nhiều giao dịch thực nhận. |
 
 Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần lưu dấu kiểm toán và tiền có thể về muộn. Tác vụ nền xử lý hết hạn, không xóa document.
 
@@ -437,19 +441,19 @@ Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần l�
 - Chuẩn hóa SKU, mã đơn, mã phiếu, email, mã tỉnh/thành trước unique index.
 - Với feature 002, đổi `isActive` của CUSTOMER/STAFF và tăng `authVersion` trong cùng một atomic update. Session middleware so sánh version với user hiện tại; version mismatch làm session cũ mất hiệu lực, kể cả khi account sau đó được kích hoạt lại. ADMIN target không được đổi status qua operation này.
 - `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
-- Order: backend tính subtotal từ dòng; `totalShippingFeeVnd = baseFeeVnd + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`; `totalVnd = subtotalVnd + totalShippingFeeVnd`; `paymentExpiresAt = createdAt + 5 phút`. Không tin giá, fee, group hoặc tổng từ client.
-- Xác nhận thanh toán kiểm tra lại trạng thái chờ và thời gian backend `< paymentExpiresAt`; tại/sau hạn đi nhánh hết hạn. Hủy, giải phóng giữ, xuất kho cập nhật có điều kiện và chỉ một lần.
+- Order: backend tính subtotal từ dòng; `totalShippingFeeVnd = baseFeeVnd + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`; `totalVnd = subtotalVnd + totalShippingFeeVnd`; `paymentDueAt = createdAt + 15 phút`; `verificationEndsAt = paymentDueAt + 5 phút` chính xác. Tính và persist deadline trong transaction tạo order; không tính lại từ cấu hình mới. Không tin giá, fee, group hoặc tổng từ client.
+- Xác nhận thanh toán yêu cầu trustworthy `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order chưa hủy/còn hiệu lực và reservation hợp lệ trong cùng atomic update. Tại `now >= verificationEndsAt`, order chưa xác nhận hủy và release giữ đúng một lần. Charge attempt/retry không bắt đầu tại/sau paymentDueAt.
 - Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservations, balance, cart CAS và idempotency key; đọc config locality/base-rate/groups theo một phiên bản nhất quán trong lần xác nhận. Nếu config hoặc stock thay đổi giữa quote và commit, abort toàn bộ và yêu cầu quote/confirm lại; không trộn hai config version. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai. Payment handoff thuộc feature kế tiếp, không tạo success giả trong transaction checkout.
 - **Idempotency thanh toán [ĐỀ XUẤT]:** định danh duy nhất của giao dịch tiền thực nhận là cặp `(provider, providerTransactionId)`, đúng với unique index `{provider: 1, providerTransactionId: 1}` ở `paymentEvents`. `providerTransactionId` lấy từ giao dịch thực tế do MoMo hoặc nguồn sao kê cung cấp, không phải ID callback hay lần bấm xác nhận. Hai provider có thể dùng cùng chuỗi ID; một provider không thể ghi nhận cùng ID giao dịch hai lần. `eventKey` chỉ là biểu diễn xác định từ cặp này và loại sự kiện, không phải khóa duy nhất khác. Không tạo UUID mới theo mỗi callback/xác nhận. Với chuyển khoản không có mã giao dịch sao kê đáng tin cậy, không thể bảo đảm dedupe bằng khóa giả; để ở đối soát, không tuyên bố trường hợp này đã được giải quyết.
-- **Cập nhật nguyên tử thanh toán [ĐỀ XUẤT]:** trong một MongoDB transaction, (1) kiểm tra chưa có `paymentEvents` với cùng `(provider, providerTransactionId)`; (2) ghi sự kiện xác minh; (3) cập nhật `payments` với số tiền thực nhận/trạng thái; (4) đọc lại trạng thái và hạn của order, cập nhật order tương ứng (`CONFIRMED`/reservation `ALLOCATED` nếu xác minh hợp lệ trong hạn; `CANCELLED`/release nếu đã hết hạn); (5) nếu cần hủy thì chuyển các reservation `HELD` sang `RELEASED`, giảm `reserved`, ghi từng `inventoryMovement`; (6) nếu là tiền sau hủy/hết hạn thì tạo `refundCases` `PENDING_REVIEW` với khóa unique theo payment. Tất cả commit hoặc rollback cùng nhau. Unique index theo cặp provider + transaction ID xử lý cuộc đua; khi xung đột, đọc sự kiện đã ghi và trả kết quả idempotent, không áp dụng mutation lần nữa. Trạng thái chính xác cho tiền thiếu/thừa vẫn **[CHƯA ĐỦ]**, không tự suy diễn thành thanh toán đủ.
+- **Cập nhật nguyên tử thanh toán [ĐỀ XUẤT]:** trong một MongoDB transaction, kiểm tra unique transaction thật, ghi receipt/event và cập nhật trạng thái payment/order/reservation/expiry theo kết quả xác minh. Chỉ receipt có trustworthy `receivedAt < paymentDueAt` được xét; matching/reconciliation và `verifiedAt < verificationEndsAt` cũng bắt buộc. Receipt hợp lệ có thể được xác minh trong grace. Tiền nhận tại/sau paymentDueAt không tự xác nhận; tại/sau verificationEndsAt order chưa xác nhận bị hủy/release đúng một lần. Callback/feed chỉ ghi receipt và thông tin cần ADMIN reconciliation; chúng MUST NOT tự tạo refund case. ADMIN có thể đối soát thủ công các receipt đủ điều kiện và xác nhận PAID khi tổng đúng hoặc vượt amount due trước verificationEndsAt; receipt nhận muộn không được cộng. Nếu tổng vượt due, ghi nghĩa vụ hoàn phần dư và tiến độ hoàn thực tế; chỉ ADMIN xác nhận từng khoản đã chuyển. Tất cả stock/order/payment-event writes liên quan phải nhất quán và retry trả kết quả idempotent. Mismatch/multiple receipt không auto-PAID.
 - Callback thanh toán, hết hạn, giải phóng reservation, tạo phiếu xuất dùng operation key/reference ổn định, kiểm tra trạng thái và transaction. Callback lặp trả kết quả nhất quán, không thu/giữ/xuất thêm lần nữa.
-- Tiền xác minh sau khi đơn đã hủy: ghi tiền nhận và event; order vẫn `CANCELLED`; không giữ hàng lại; tạo duy nhất refund case `PENDING_REVIEW`. Chỉ đặt `REFUNDED` khi người có quyền xác nhận đã hoàn tiền thật.
-- Các điều kiện ở mức document cần validator/backend bảo đảm: nếu `refundCases.createdSource=USER` thì `createdBy` bắt buộc là user hợp lệ; nếu `SYSTEM` thì `createdBy` null/vắng mặt. Khi `status=REFUNDED`, bắt buộc `refundedAt` và `refundConfirmedBy` là người dùng được phân quyền xác nhận hoàn; callback hoặc tác vụ hệ thống chỉ được tạo/cập nhật hồ sơ chờ xử lý, không tự xác nhận hoàn.
+- Tiền nhận từ paymentDueAt trở đi không tự xác nhận; nếu đến trong grace, order tiếp tục PENDING_PAYMENT và giữ hàng tới verificationEndsAt, nhưng receipt chỉ vào reconciliation/refund, không được cộng vào tổng đủ điều kiện. Tại/sau verificationEndsAt order chưa xác nhận chuyển CANCELLED/release đúng một lần. Tiền xác minh sau verificationEndsAt hoặc sau khi order đã hủy giữ order CANCELLED; không giữ hàng lại. Callback/feed chỉ đưa receipt vào reconciliation; ADMIN tạo hồ sơ hoàn sau khi review. Theo D-02, không đưa order muộn trở lại PAID/CONFIRMED hoặc chỉ hoàn phần dư.
+- Refund-case writes MUST có actor `ADMIN`; callback/feed không tạo refund case hoặc tự xác nhận hoàn. Đối với overpayment đã được ADMIN đối soát trong hạn, có thể ghi partial-refund target là phần dư và các khoản đã thực sự hoàn. Chỉ ghi hoàn tất khi toàn bộ số tiền mục tiêu đã được ADMIN xác nhận; lưu `refundedAt`/`refundConfirmedBy` theo lần hoàn hoặc khi hoàn đủ theo thiết kế được chốt trong plan.
 - Backend kiểm tra quyền CUSTOMER/STAFF/ADMIN trên mọi thao tác; ObjectId không phải cơ chế phân quyền.
 
-#### Callback đến sau hạn trước khi tác vụ nền chạy
+#### Callback đến sau paymentDueAt hoặc verification window trước khi tác vụ nền chạy
 
-Nếu callback đã được xác minh tại hoặc sau `paymentExpiresAt`, nhưng order vẫn hiển thị `PENDING_PAYMENT` vì tác vụ nền chưa chạy, callback handler **không** xác nhận đơn. Trong cùng transaction xử lý event: ghi `paymentEvents` và tiền thực nhận; chuyển order `PENDING_PAYMENT → CANCELLED` với lý do `EXPIRED`; chuyển reservation `HELD → RELEASED` và giảm `reserved` đúng một lần bằng operation key `release:<orderId>:<orderItemId>`; payment phản ánh tiền đã thực nhận; tạo `refundCases` ở `PENDING_REVIEW` (có thể `createdSource=SYSTEM`, `createdBy=null` khi callback hệ thống tạo). Order không được khôi phục và không giữ hàng lại. Nếu order đã `CANCELLED` và reservation đã `RELEASED` trước callback, transaction chỉ ghi nhận tiền/event và tạo hồ sơ, không lặp cập nhật kho. Nếu tác vụ nền/callback cạnh tranh, chỉ một transaction thắng cập nhật có điều kiện; transaction retry đọc trạng thái hiện tại và không giải phóng lần hai. Tác vụ nền chạy sau thấy đơn đã hủy/reservation đã giải phóng thì không thêm biến động.
+Nếu receipt có `receivedAt >= paymentDueAt`, hoặc xác minh hoàn tất tại/sau `verificationEndsAt`, handler **không** xác nhận đơn. Nếu order còn `PENDING_PAYMENT` khi `now >= verificationEndsAt`, trong cùng transaction: ghi receipt/event, chuyển order `PENDING_PAYMENT → CANCELLED` với lý do `EXPIRED`, chuyển reservation `HELD → RELEASED` và giảm `reserved` đúng một lần bằng operation key `release:<orderId>:<orderItemId>`. Callback/feed không tạo refund case. Order không được khôi phục và không giữ hàng lại; receipt được đưa tới hàng đợi ADMIN reconciliation, nơi ADMIN có thể chủ động lập hồ sơ hoàn. Nếu order đã `CANCELLED` và reservation đã `RELEASED` trước callback, transaction chỉ ghi nhận receipt/event, không lặp cập nhật kho. Nếu event/cancel/expiry cạnh tranh, chỉ một transaction thắng state transition; retry đọc trạng thái hiện tại và không release lần hai. Trong grace, receipt nhận đúng hạn có thể được xác minh và xác nhận nếu `verifiedAt < verificationEndsAt`; chưa tới verificationEndsAt thì chưa tự hủy vì qua paymentDueAt.
 
 ## 7. Ví dụ document dữ liệu giả
 
@@ -512,7 +516,9 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
   },
   totalVnd: Long("16150000"), status: "PENDING_PAYMENT",
   createdAt: ISODate("2026-10-13T09:00:00Z"),
-  paymentExpiresAt: ISODate("2026-10-13T09:05:00Z"),
+  deadlinePolicyVersion: "008_V1",
+  paymentDueAt: ISODate("2026-10-13T09:15:00Z"),
+  verificationEndsAt: ISODate("2026-10-13T09:20:00Z"),
   idempotencyKey: "demo-checkout-req-0001",
   statusHistory: [{ status: "PENDING_PAYMENT", at: ISODate("2026-10-13T09:00:00Z"), actorId: ObjectId("670000000000000000000001"), reason: null }],
   updatedAt: ISODate("2026-10-13T09:00:00Z")
@@ -571,7 +577,7 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
   paymentId: ObjectId("670000000000000000000401"),
   orderId: ObjectId("670000000000000000000301"),
   status: "PENDING_REVIEW", amountReceivedVnd: Long("16000000"),
-  createdSource: "SYSTEM", createdBy: null,
+  createdBy: ObjectId("670000000000000000000002"), // ADMIN tạo sau khi review receipt
   amountRefundedVnd: Long("0"), reason: "PAYMENT_AFTER_EXPIRY",
   resolvedBy: null,
   receivedAt: ISODate("2026-10-13T09:03:00Z"),
@@ -587,12 +593,14 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
 |---|---|
 | Mã địa bàn, khu vực phục vụ, mức phí thực tế | **[CHƯA ĐỦ]** Q-01; không mặc định miễn phí. |
 | Guest cart, CUSTOMER cart bền vững, merge khi đăng nhập và role được dùng cart | **[ĐÃ CHỐT]** theo `specs/006-shopping-cart/spec.md`; checkout 007 yêu cầu CUSTOMER đăng nhập và gửi toàn bộ cart theo owner decision 2026-10-27. |
-| MoMo sandbox/production, callback, đổi phương thức và lần thử | **[CHƯA ĐỦ]** Q-03/Q-06; cần đối chiếu tài liệu nhà cung cấp khi tích hợp. |
-| Chuyển khoản thiếu/thừa/sai nội dung, trả lại sau lần thất bại | **[CHƯA ĐỦ]** Q-06; không tự xác nhận đủ tiền. |
-| Ai lập/xác nhận hoàn tiền; ai chỉnh bảng phí | **[CHƯA ĐỦ]** Q-04 và phân quyền; không mặc định mọi STAFF có quyền. |
-| Hoàn một phần, giao thất bại/trả hàng, hủy đơn đã trả tiền | **[CHƯA ĐỦ]** ngoài trường hợp tiền về muộn đã chốt. |
+| Môi trường MoMo, callback/retry | MoMo sandbox trước; chỉ retry cùng phương thức sau khi thất bại được xác minh, kết quả chưa rõ chặn retry. Provider contract/version cần xác minh trong plan research. |
+| Bank-feed matching/ngoại lệ | Exact single transaction + exact order memo + exact amount mới auto-confirm; mismatch/multiple receipts vào ADMIN reconciliation. Nhà cung cấp bank feed chưa được chọn; cần research trước implementation. |
+| Quyền xác nhận/chỉnh sửa payment/refund | Chỉ ADMIN xác nhận bank, tạo/xử lý refund/reconciliation và xác nhận refund thực tế. Không yêu cầu thông tin tài khoản thật trong chat; cấu hình thiếu phải fail-closed. |
+| Model cardinality khi một order có nhiều giao dịch nhận tiền | Chính sách nghiệp vụ là lưu và ADMIN đối soát từng khoản; cấu trúc technical model/event/refund-per-receipt cần xác định trong plan, không mặc định một tổng amount/một refund case/order là đủ. |
+| Hoàn một phần | PD-05 chốt duy nhất việc hoàn thủ công phần dư sau overpayment đã được ADMIN đối soát; các trường hợp partial refund khác chưa được chốt và không mặc định thêm. |
+| Giao thất bại/trả hàng, hủy đơn đã trả tiền | **[CHƯA ĐỦ]** ngoài các trường hợp nhận tiền sau expiry/cancellation đã ghi ở R-08/R-09 và spec 008. |
 | Giá vốn, nhiều kho, chính sách xóa dữ liệu | Chưa nằm trong yêu cầu hiện tại; không mặc định triển khai. |
 
 ### Tóm tắt để trình bày đồ án
 
-Thiết kế tách dữ liệu hiện hành (catalog, tồn, bảng phí) khỏi dữ liệu lịch sử được chụp vào đơn. `onHand` và `reserved` tách hàng thực tế khỏi hàng đang dành; hủy chỉ giải phóng phần giữ, xuất mới giảm tồn thực tế. Thanh toán/hoàn tiền ở collection riêng cho phép biểu diễn đơn hủy nhưng tiền đã nhận và đang chờ hoàn thủ công. Unique index, trạng thái chuyển có điều kiện và transaction phối hợp chống xử lý lặp. Đây là tài liệu thiết kế; chưa có models, database hay kiểm thử MongoDB.
+Thiết kế tách dữ liệu hiện hành (catalog, tồn, bảng phí) khỏi dữ liệu lịch sử được chụp vào đơn. `onHand` và `reserved` tách hàng thực tế khỏi hàng đang dành; hủy chỉ giải phóng phần giữ, xuất mới giảm tồn thực tế. Payment/receipts/reconciliation/refunds được đề xuất thành records riêng để biểu diễn đơn hủy nhưng tiền thực nhận và đang chờ xử lý thủ công. Order/Reservation và checkout services đã có implementation ở 007; Payment/refund models, provider integration và kiểm thử MongoDB dành cho chúng chưa được triển khai. Unique identity, trạng thái có điều kiện và transaction là yêu cầu thiết kế chống xử lý lặp.

@@ -1,15 +1,15 @@
 <!--
 Sync Impact Report
-- Version change: scaffold chưa có phiên bản được phê chuẩn → 1.0.0 (khởi tạo constitution dự án)
+- Version change: 1.1.0 → 1.2.0 (MINOR: confirms fixed 15+5-minute deadlines and CUSTOMER cancellation during PENDING/UNKNOWN attempts before PAID commit)
 - Modified principles:
   - PRINCIPLE_1_NAME → I. Nguồn yêu cầu và minh bạch quyết định
   - PRINCIPLE_2_NAME → II. Backend là nguồn thẩm quyền
-  - PRINCIPLE_3_NAME → III. Nhất quán kho và thanh toán
+  - III. Nhất quán kho và thanh toán → fixed payment/verification deadlines, late-payment reconciliation, and cancellation/verification race rules
   - PRINCIPLE_4_NAME → IV. Triển khai theo tính năng có truy vết
   - PRINCIPLE_5_NAME → V. Kiểm chứng và báo cáo trung thực
-- Added sections: Ràng buộc bổ sung; Quy trình phát triển tính năng
-- Removed sections: Không có
-- Follow-up TODO: Ngày phê chuẩn ban đầu chưa được cung cấp; giữ TODO(RATIFICATION_DATE).
+- Added sections: None
+- Removed sections: None
+- Follow-up TODO: Original ratification date remains unknown; preserve TODO(RATIFICATION_DATE).
 -->
 
 # Hiến chương dự án website bán nội thất
@@ -26,7 +26,7 @@ Backend MUST xác thực quyền cho từng thao tác và tài nguyên; vai trò
 
 ### III. Nhất quán kho và thanh toán
 
-Mọi thay đổi đơn, payment, reservation, tồn kho và lịch sử liên quan MUST có điều kiện trạng thái rõ ràng, chống áp dụng lặp và nhất quán khi có thao tác đồng thời. Phân biệt hàng thực tế với lượng đang giữ; giữ hàng không được trừ tồn thực tế lần nữa khi lập phiếu xuất. Tách trạng thái đơn, trạng thái thanh toán và tiến độ hoàn tiền. Tiền được xác minh sau khi đơn hết hạn không được mở lại đơn hoặc giữ hàng lại: ghi nhận tiền thực nhận, giữ đơn hủy và đưa vào đối soát/hoàn thủ công; chỉ ghi đã hoàn khi người có quyền xác nhận việc hoàn thực tế. Lý do: tránh sai lệch tồn, thu tiền, lịch sử và nghĩa vụ hoàn khi callback hoặc yêu cầu bị gửi lặp hay tranh chấp.
+Mọi thay đổi đơn, payment, reservation, tồn kho và lịch sử liên quan MUST có điều kiện trạng thái rõ ràng, chống áp dụng lặp và nhất quán khi có thao tác đồng thời. Phân biệt hàng thực tế với lượng đang giữ; giữ hàng không được trừ tồn thực tế lần nữa khi lập phiếu xuất. Tách trạng thái đơn, payment attempts/receipts và tiến độ hoàn tiền. Theo D-01, MoMo và chuyển khoản có `paymentDueAt = createdAt + 15 phút` cùng `verificationEndsAt = paymentDueAt + 5 phút` chính xác; grace luôn 5 phút, không cấu hình theo order, và hai deadline được lưu cố định khi tạo order; trong grace vẫn giữ hàng, không khởi tạo charge/retry/đổi phương thức từ paymentDueAt, và đơn chưa được xác nhận tại `now >= verificationEndsAt` bị hủy/giải phóng giữ đúng một lần. Theo D-02, chỉ xác nhận nếu khoản tiền đáng tin cậy có paidAt/receivedAt < paymentDueAt, matching/reconciliation đúng, verifiedAt < verificationEndsAt, Order còn hợp lệ và reservation còn khớp; cập nhật nguyên tử. Tiền thực nhận từ paymentDueAt trở đi hoặc tiền được xác minh sau khi Order hủy/hết verification window MUST được ghi nhận, giữ Order CANCELLED khi đã hết hiệu lực và đưa vào đối soát/hoàn thủ công; không tự mở Order hay giữ hàng lại. Theo D-03, attempt PENDING/UNKNOWN không chặn CUSTOMER hủy trước khi có PAID commit; cancellation/verification cạnh tranh bằng điều kiện trạng thái, hủy thắng thì release một lần và receipt sau đó không reopen/re-reserve. Chỉ ADMIN ghi nhận đã hoàn sau khi tiền thực sự chuyển. Lý do: tránh sai lệch deadline, tồn kho, thu tiền, lịch sử và nghĩa vụ hoàn khi callback/request bị gửi lặp, đến trễ hoặc tranh chấp.
 
 ### IV. Triển khai theo tính năng có truy vết
 
@@ -40,9 +40,9 @@ Mỗi tính năng MUST chạy các kiểm tra phù hợp với thay đổi và c
 
 - Stack đã xác nhận: ReactJS, NodeJS và MongoDB. Lựa chọn framework, ngôn ngữ và phiên bản thư viện còn mở phải được ghi rõ trước khi áp dụng.
 - Các bất biến nghiệp vụ đã chốt:
-  - D-01: MoMo và chuyển khoản đều có hạn thanh toán 5 phút tính từ lúc tạo đơn.
-  - D-02: xác minh tiền sau khi đơn hết hạn thì giữ đơn ở trạng thái hủy, đối soát và hoàn thủ công.
-  - D-03: CUSTOMER chỉ được yêu cầu hủy khi chưa thanh toán.
+  - D-01: Cả MoMo và chuyển khoản có `paymentDueAt = createdAt + 15 phút` và `verificationEndsAt = paymentDueAt + 5 phút` chính xác. Grace luôn 5 phút, không cấu hình theo order; lưu cố định hai deadline khi tạo order, không tính lại theo cấu hình mới. Trong grace vẫn giữ hàng; từ paymentDueAt không bắt đầu charge attempt/retry/đổi phương thức; retry/reload/restart/handoff failure không gia hạn hai mốc. Tại `now >= verificationEndsAt`, đơn chưa được xác nhận phải hủy và held stock giải phóng đúng một lần; Order đã xác nhận hợp lệ không bị expiry worker hủy.
+  - D-02: Chỉ xác nhận Order nếu đang đủ điều kiện, receipt/matching hợp lệ, paidAt/receivedAt đáng tin cậy < paymentDueAt, verifiedAt < verificationEndsAt và reservation hợp lệ, trong cập nhật nguyên tử. Tiền thực nhận từ paymentDueAt trở đi không tự xác nhận và vào đối soát/hoàn thủ công. Tiền được xác minh sau khi Order hủy/hết verification window giữ Order CANCELLED, không reopen/re-reserve và được đối soát/hoàn thủ công.
+  - D-03: CUSTOMER chỉ được yêu cầu hủy khi chưa có settlement PAID commit. Attempt `PENDING`/`UNKNOWN` không chặn hủy; cancellation và verification cạnh tranh có điều kiện. Nếu hủy thắng, release giữ đúng một lần, order giữ CANCELLED; receipt sau đó vào ADMIN đối soát/hoàn, không reopen/re-reserve. Nếu PAID thắng trước, từ chối hủy.
   - D-04: phí giao hàng theo tỉnh/thành; mức phí thực tế chưa được cung cấp, không mặc định bằng 0.
 - Mọi tổng tiền phải do backend tính từ giá chính thức và cấu hình phí. Trong thiết kế dữ liệu, tiền VND dùng số nguyên; giá trị từ frontend không thay thế nguồn chính thức.
 - Kiểm tra số lượng ở backend và bảo đảm checkout không để lại đơn/giữ hàng một phần khi một dòng không hợp lệ hoặc thiếu tồn.
@@ -63,4 +63,4 @@ Hiến chương này là chuẩn quản trị cho các spec và thay đổi kỹ
 
 Phiên bản theo Semantic Versioning: MAJOR khi xóa hoặc thay đổi không tương thích một nguyên tắc; MINOR khi thêm nguyên tắc/section hoặc mở rộng đáng kể nghĩa vụ; PATCH khi chỉ làm rõ, sửa câu chữ hoặc lỗi trình bày. Ngày phê chuẩn đầu tiên được giữ TODO đến khi chủ dự án cung cấp; ngày sửa đổi luôn là ngày cập nhật thực tế.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): ngày phê chuẩn ban đầu chưa được cung cấp | **Last Amended**: 2026-10-13
+**Version**: 1.2.0 | **Ratified**: TODO(RATIFICATION_DATE): ngày phê chuẩn ban đầu chưa được cung cấp | **Last Amended**: 2026-11-02
