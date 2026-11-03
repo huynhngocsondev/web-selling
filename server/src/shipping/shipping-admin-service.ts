@@ -52,6 +52,7 @@ function groupDto(group: InstanceType<typeof ShippingGroup>) {
     description: group.description,
     perUnitSurchargeVnd: String(group.perUnitSurchargeVnd),
     isActive: group.isActive,
+    demoOnly: group.demoOnly,
     revision: group.revision,
     updatedAt: group.updatedAt,
   };
@@ -131,7 +132,7 @@ export async function createShippingGroup(value: unknown, actorId: string) {
   const created = await ShippingGroup.findById(groupId).exec();
   if (!created) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm vừa tạo.');
   return {
-    id: String(created._id), code: created.code, name: created.name, description: created.description,
+    id: String(created._id), code: created.code, name: created.name, description: created.description, demoOnly: created.demoOnly,
     perUnitSurchargeVnd: String(created.perUnitSurchargeVnd), isActive: created.isActive, revision: created.revision,
   };
 }
@@ -159,7 +160,7 @@ export async function updateShippingGroup(groupId: string, value: unknown, actor
   const group = await ShippingGroup.findById(groupId).exec();
   if (!group) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm đã cập nhật.');
   return {
-    id: String(group._id), code: group.code, name: group.name, description: group.description,
+    id: String(group._id), code: group.code, name: group.name, description: group.description, demoOnly: group.demoOnly,
     perUnitSurchargeVnd: String(group.perUnitSurchargeVnd), isActive: group.isActive, revision: group.revision,
   };
 }
@@ -181,7 +182,7 @@ export async function listShippingLocalities() {
       return {
         id: String(locality._id), sourceLocalityCode: locality.sourceLocalityCode, name: locality.name,
         level: locality.level,
-        rate: rate ? { id: String(rate._id), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, revision: rate.revision } : null,
+         rate: rate ? { id: String(rate._id), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision } : null,
       };
     }),
   };
@@ -215,7 +216,7 @@ export async function createShippingRate(value: unknown, actorId: string) {
   });
   const rate = await ShippingRate.findById(rateId).exec();
   if (!rate) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải cấu hình phí vừa tạo.');
-  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, revision: rate.revision };
+  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision };
 }
 
 export async function updateShippingRate(rateId: string, value: unknown, actorId: string) {
@@ -235,5 +236,5 @@ export async function updateShippingRate(rateId: string, value: unknown, actorId
   }, session));
   const rate = await ShippingRate.findById(rateId).exec();
   if (!rate) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải cấu hình phí đã cập nhật.');
-  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, revision: rate.revision };
+  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision };
 }

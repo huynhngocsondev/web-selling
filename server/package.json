@@ -17,6 +17,8 @@
     "test:browser:checkout": "node test/browser/checkout-flow-smoke.mjs",
     "test:browser:checkout:api": "node --import tsx --import ./test/helpers/setup-checkout-env.ts ./test/browser/checkout-live-api-smoke.ts",
     "import:locality-catalogue": "node --import tsx src/cli/import-locality-catalogue.ts",
+    "payment-demo:seed": "node --import tsx src/cli/payment-demo-seed.ts",
+    "payment-demo:bootstrap-admin": "node --import tsx src/cli/payment-demo-bootstrap-admin.ts",
     "test:integration:core": "npm run test:integration:auth && npm run test:integration:catalog",
     "test:integration:auth": "node --import tsx --import ./test/helpers/setup-env.ts --test \"test/integration/auth-session.test.ts\" \"test/integration/auth-register-login.test.ts\" \"test/integration/admin-bootstrap.test.ts\" \"test/integration/admin-accounts.test.ts\"",
     "test:integration:catalog": "node --import tsx --import ./test/helpers/setup-env.ts --import ./test/helpers/setup-inventory-env.ts --test \"test/integration/catalog-categories.test.ts\" \"test/integration/catalog-products.test.ts\" \"test/integration/catalog-public.test.ts\" \"test/integration/catalog-variants.test.ts\"",
