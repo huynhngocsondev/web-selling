@@ -255,19 +255,19 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** ADMIN quản lý order theo quyết định feature 007; STAFF không có order access trong feature này; CUSTOMER chỉ xem đơn của mình.
 - **Layout:** AdminLayout; filter/list và detail timeline. Search code, status, date là một form draft; action buttons nằm sau tất cả field.
-- **Nội dung / hành động:** đơn, snapshot giá/địa chỉ, trạng thái; ADMIN xác nhận SHIPPING tạo/ghi sổ phiếu xuất liên kết toàn đơn và tiêu thụ reservation nguyên tử theo D-06. Trạng thái payment tách riêng; payment integration thuộc feature sau.
+- **Nội dung / hành động:** đơn, snapshot giá/địa chỉ, trạng thái; ADMIN xác nhận SHIPPING tạo/ghi sổ phiếu xuất liên kết toàn đơn và tiêu thụ reservation nguyên tử theo D-06. Chi tiết đặt mã đơn, trạng thái đơn/payment riêng và hành động tiếp theo ở đầu; nhóm sản phẩm, giao hàng, payment/refund summary và timeline tách rõ. Có link tới payment/reconciliation và từng refund case hiện có.
 - **Đi vào / đi tiếp:** dashboard hoặc inventory/payment; chuyển state theo workflow được chốt.
 - **Data/API:** `GET /api/admin/orders`, `GET /api/admin/orders/:orderId`, `PATCH /api/admin/orders/:orderId/status`; `PROCESSING→SHIPPING` gọi transaction D-06.
 - **Loading / empty / error / quyền:** CUSTOMER chỉ xem đơn mình; ADMIN xử lý order; STAFF bị từ chối trong feature 007. ADMIN xác nhận SHIPPING/COMPLETED; lỗi phiếu xuất làm nguyên tử transition rollback; delivery failure sau SHIPPING giữ order ở SHIPPING, không tự đảo tồn.
-- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/admin/orders` và `/admin/orders/:orderId`; status/fulfillment controls chỉ ADMIN. Test fixture là `_test`, production order-create/payment handoff chưa có.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/admin/orders` và `/admin/orders/:orderId`; bảng hiển thị order/payment status riêng và detail nối tới payment/refund workspace. Status/fulfillment controls chỉ ADMIN; D-06 giữ nguyên. Provider handoff thật vẫn gated.
 
 #### 3.21 Xác minh và đối soát thanh toán — `/admin/payments`
 
 - **Mục đích / vai trò:** người được phân quyền xác minh chuyển khoản; MoMo chỉ được đánh dấu khi kết quả được backend xác minh.
 - **Layout:** AdminLayout; hàng đợi và payment/order detail với các trạng thái riêng.
-- **Nội dung / hành động:** method, amount due/received, transaction reference, expiry/verification times; không biến screenshot hoặc lời khách thành PAID.
-- **Đi vào / đi tiếp:** order detail hoặc payment queue; với tiền muộn sang `/admin/refunds` và order vẫn CANCELLED.
-- **Data/API:** R-06 chốt MoMo + bank transfer và manual bank confirmation; `payments/paymentEvents` là đề xuất; endpoint/integration chưa có.
+- **Nội dung / hành động:** queue ưu tiên mã đơn, method, amount due, receipt amount, state và lý do xử lý. Detail tách attempts khỏi receipts, hiển thị thời điểm nhận/thông báo/xác minh, reconciliation total, allocated amount và surplus khi DTO có; không biến screenshot hoặc lời khách thành PAID.
+- **Đi vào / đi tiếp:** order detail hoặc payment queue; link mở order detail và refund cases theo record IDs; với tiền muộn sang `/admin/refunds` và order vẫn CANCELLED. `LOCAL_SIMULATOR` có nhãn demo/no-real-money riêng.
+- **Data/API:** R-06 chốt MoMo + bank transfer. Hiện có ADMIN-only `GET /api/admin/payments`, `GET /api/admin/payments/:paymentId` và `POST /api/admin/payments/:paymentId/reconciliations`; reconciliation route chỉ nhận manual bank-transfer receipts đủ điều kiện. MoMo sandbox/bank-feed provider gates vẫn mở.
 - **Loading / empty / error / quyền — owner decisions feature 008:** chỉ ADMIN có thao tác payment thủ công; MoMo dùng sandbox; một bank-feed transaction chính xác theo order memo và amount mới auto-confirm. ADMIN có thể đối soát/gộp receipt đã xác minh để xác nhận đúng amount due trong hạn; tiền thừa được ghi là khoản cần hoàn một phần thủ công. Thiếu provider/feed config phải báo unavailable rõ.
 - **Trạng thái:** **ADMIN API/WORKSPACE ĐÃ CÓ MỘT PHẦN**: `/admin/payments`, detail, filter/page, reconciliation endpoint và capability gate; `/admin/refunds` list/detail và ghi nhận chuyển hoàn thực tế. Không có bank feed provider/configuration và không nạp receipt thật; reconciliation chỉ xử lý các receipt đã lưu/được xác minh. Provider/sandbox acceptance vẫn bị gate.
 
@@ -275,9 +275,9 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** người được phân công đối soát tiền nhận sau khi order hết hạn và theo dõi hoàn tiền thủ công (R-08/D-02).
 - **Layout:** AdminLayout; danh sách hồ sơ và detail audit trail.
-- **Nội dung / hành động:** hiển thị riêng order `CANCELLED`, khoản thực nhận, hồ sơ pending và xác nhận đã hoàn thật. Không tự mở lại đơn hoặc giữ hàng.
+- **Nội dung / hành động:** list/detail ưu tiên ba số cần hoàn/đã hoàn/còn lại, lý do, order, payment/receipt nguồn và transfer history; form preview số nhập và số dư sau transfer. Hiển thị riêng order `CANCELLED`, khoản nhận ghi nhận và trạng thái đối soát/hoàn. Demo marker giữ nguyên; không ghi nhận tiền mô phỏng như khoản chuyển thật, không mở lại đơn/giữ hàng.
 - **Đi vào / đi tiếp:** payment queue hoặc order; kết thúc khi người có quyền xác nhận hoàn thật.
-- **Data/API:** R-08 chốt kết quả; `refundCases/paymentEvents` là đề xuất trong DATABASE; API chưa có.
+- **Data/API:** Hiện có ADMIN-only `GET /api/admin/refunds`, `GET /api/admin/refunds/:refundCaseId` và `POST /api/admin/refunds/:refundCaseId/events` để ghi nhận refund transfer đã thực sự chuyển; dữ liệu target/transfer lấy từ refund case và payment events.
 - **Loading / empty / error / quyền — owner decision feature 008:** chỉ ADMIN tạo/xử lý hồ sơ đối soát-hoàn và xác nhận refund đã thực sự chuyển. Có thể theo dõi hoàn thủ công phần dư sau overpayment; partial/pending không phải REFUNDED cho tới khi ADMIN xác nhận toàn bộ khoản mục tiêu đã thực sự chuyển. Order CANCELLED không tự mở lại hoặc giữ hàng.
 - **Trạng thái:** **ADMIN REFUND API/WORKSPACE ĐÃ CÓ MỘT PHẦN**: case target, tiến độ partial/full và transfer history được lưu riêng; chỉ ADMIN có mutation, `REFUNDED` yêu cầu đủ tiền thực tế. Không có tự động chuyển tiền hoặc provider payout integration.
 

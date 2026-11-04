@@ -46,6 +46,7 @@ export interface CustomerRefundCaseDto {
   id: string;
   status: 'PENDING_REVIEW' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
   reason: 'PAYMENT_AFTER_EXPIRY' | 'PAYMENT_AFTER_CANCELLATION' | 'PD05_SURPLUS';
+  demoOnly?: boolean;
   targetAmountVnd: string;
   amountRefundedVnd: string;
   remainingAmountVnd: string;
@@ -55,6 +56,7 @@ export interface CustomerRefundCaseDto {
 export interface CustomerRefundTransferDto {
   id: string;
   refundCaseId: string | null;
+  demoOnly?: boolean;
   amountVnd: string | null;
   reference: string | null;
   confirmedAt: string | null;
@@ -130,6 +132,7 @@ export function isCustomerRefundSummaryDto(value: unknown): value is CustomerRef
     if (!isRecord(refund) || typeof refund.id !== 'string' || typeof refund.status !== 'string' ||
         !['PENDING_REVIEW', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(refund.status) ||
         typeof refund.reason !== 'string' || !REFUND_REASONS.has(refund.reason) ||
+        !(refund.demoOnly === undefined || typeof refund.demoOnly === 'boolean') ||
         !isDecimal(refund.targetAmountVnd) || !isDecimal(refund.amountRefundedVnd) ||
         !isDecimal(refund.remainingAmountVnd) || !isNullableTimestamp(refund.refundedAt)) return false;
     const target = BigInt(refund.targetAmountVnd);
@@ -140,6 +143,7 @@ export function isCustomerRefundSummaryDto(value: unknown): value is CustomerRef
     return refunded < target;
   });
   return validCases && value.transfers.every((transfer) => isRecord(transfer) && typeof transfer.id === 'string' &&
+    (transfer.demoOnly === undefined || typeof transfer.demoOnly === 'boolean') &&
     (transfer.refundCaseId === null || typeof transfer.refundCaseId === 'string') &&
     (transfer.amountVnd === null || isDecimal(transfer.amountVnd)) &&
     (transfer.reference === null || typeof transfer.reference === 'string') &&

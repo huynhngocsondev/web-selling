@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 import PaymentEvent from '../models/PaymentEvent.js';
+import Payment from '../models/Payment.js';
 import RefundCase from '../models/RefundCase.js';
 import { orderConflict, orderInvalid, orderNotFound } from '../orders/order-errors.js';
 
@@ -35,6 +36,11 @@ export async function recordRefundTransfer(
     return await mongoose.connection.transaction(async (session) => {
       const refundCase = await RefundCase.findById(input.refundCaseId).session(session).exec();
       if (!refundCase) throw orderNotFound();
+      const payment = await Payment.findById(refundCase.paymentId).session(session).select('method providerId').lean().exec();
+      if (!payment) throw orderNotFound();
+      if (refundCase.demoOnly || payment.method === 'LOCAL_SIMULATOR' || payment.providerId === 'LOCAL_SIMULATOR') {
+        throw orderConflict('REFUND_DEMO_ONLY', 'Hồ sơ thanh toán mô phỏng không được ghi nhận là đã chuyển tiền thật.');
+      }
       const existing = await PaymentEvent.findOne({
         eventKind: 'REFUND_TRANSFER_CONFIRMED',
         refundCaseId: refundCase._id,

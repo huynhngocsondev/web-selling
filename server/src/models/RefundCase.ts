@@ -17,6 +17,7 @@ const refundCaseSchema = new Schema({
   paymentId: { type: Schema.Types.ObjectId, ref: 'Payment', required: true },
   receiptEventIds: { type: [Schema.Types.ObjectId], ref: 'PaymentEvent', required: true, default: [] },
   reconciliationId: { type: Schema.Types.ObjectId, ref: 'PaymentReconciliation', default: null },
+  demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   targetAmountVnd: { type: Schema.Types.BigInt, required: true, validate: positiveInt64 },
   amountRefundedVnd: { type: Schema.Types.BigInt, required: true, default: 0n, validate: nonNegativeInt64 },
   reason: { type: String, enum: REFUND_REASONS, required: true },

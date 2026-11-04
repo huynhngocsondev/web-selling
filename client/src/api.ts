@@ -588,6 +588,7 @@ export interface AdminRefundDto {
   id: string;
   status: string;
   reason: string;
+  demoOnly: boolean;
   targetAmountVnd: string;
   amountRefundedVnd: string;
   remainingAmountVnd: string;

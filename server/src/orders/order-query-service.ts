@@ -114,6 +114,7 @@ async function orderDto(order: any) {
         id: String(refund._id),
         status: refund.status,
         reason: refund.reason,
+        demoOnly: refund.demoOnly === true,
         targetAmountVnd: target.toString(),
         amountRefundedVnd: refunded.toString(),
         remainingAmountVnd: (target - refunded).toString(),
@@ -127,6 +128,7 @@ async function orderDto(order: any) {
       reference: event.bankReference,
       confirmedAt: event.verifiedAt?.toISOString() ?? null,
       actorId: event.actorId ? String(event.actorId) : null,
+      demoOnly: event.demoOnly === true,
     })),
   } : null;
   return {

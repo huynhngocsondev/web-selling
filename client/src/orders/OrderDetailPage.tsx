@@ -35,8 +35,9 @@ function attemptStatusText(status: NonNullable<OrderSnapshot['paymentSummary']>[
   } satisfies Record<typeof status, string>)[status];
 }
 
-function refundStatusText(status: NonNullable<OrderSnapshot['refundSummary']>['cases'][number]['status']): string {
-  return ({ PENDING_REVIEW: 'Đang chờ đối soát', PARTIALLY_REFUNDED: 'Đã hoàn một phần', REFUNDED: 'Đã hoàn đủ' } satisfies Record<typeof status, string>)[status];
+function refundStatusText(status: NonNullable<OrderSnapshot['refundSummary']>['cases'][number]['status'], demoOnly = false): string {
+  const label = ({ PENDING_REVIEW: 'Đang chờ đối soát', PARTIALLY_REFUNDED: 'Đã hoàn một phần', REFUNDED: 'Đã hoàn đủ' } satisfies Record<typeof status, string>)[status];
+  return demoOnly ? `${label} · mô phỏng` : label;
 }
 
 function formatTimestamp(value: string | null): string {
@@ -171,7 +172,7 @@ export default function OrderDetailPage() {
               {!order.refundSummary && <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có hồ sơ hoàn tiền.</p>}
               {order.refundSummary && <div className="mt-3 grid gap-3 text-sm">
                 {order.refundSummary.cases.map((refund) => <div key={refund.id} className="border border-line bg-surface-muted p-3">
-                  <p className="font-medium text-ink">{refundStatusText(refund.status)}</p>
+                  <p className="font-medium text-ink">{refundStatusText(refund.status, refund.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR')}</p>
                   <dl className="mt-2 grid gap-1 text-secondary-text">
                     <div className="flex justify-between gap-3"><dt>Số tiền cần hoàn</dt><dd className="m-0 text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div>
                     <div className="flex justify-between gap-3"><dt>Đã hoàn thực tế</dt><dd className="m-0 text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div>
@@ -180,7 +181,7 @@ export default function OrderDetailPage() {
                 </div>)}
                 {order.refundSummary.transfers.length > 0 && <ul className="grid gap-2 p-0">
                   {order.refundSummary.transfers.map((transfer) => <li key={transfer.id} className="list-none text-xs leading-5 text-secondary-text">
-                    {transfer.amountVnd ? formatVnd(transfer.amountVnd) : 'Chưa có số tiền'} · Chuyển thực tế: {formatTimestamp(transfer.confirmedAt)}
+                    {transfer.amountVnd ? formatVnd(transfer.amountVnd) : 'Chưa có số tiền'} · {transfer.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR' ? `Khoản hoàn mô phỏng, không dùng tiền thật: ${formatTimestamp(transfer.confirmedAt)}` : `Chuyển thực tế: ${formatTimestamp(transfer.confirmedAt)}`}
                   </li>)}
                 </ul>}
               </div>}

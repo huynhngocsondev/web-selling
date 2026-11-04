@@ -28,6 +28,7 @@ function eventDto(event: any) {
     claimState: event.claimState,
     reasonCode: event.reasonCode ?? null,
     actorId: event.actorId ? String(event.actorId) : null,
+    demoOnly: event.demoOnly === true,
   };
 }
 
@@ -97,6 +98,7 @@ async function paymentAdminDto(payment: any) {
     })),
     refunds: refunds.map((refund) => ({
       id: String(refund._id), status: refund.status, reason: refund.reason,
+      demoOnly: refund.demoOnly === true,
       targetAmountVnd: String(refund.targetAmountVnd), amountRefundedVnd: String(refund.amountRefundedVnd),
       remainingAmountVnd: (refund.targetAmountVnd - refund.amountRefundedVnd).toString(),
       receiptEventIds: refund.receiptEventIds.map(String), createdAt: refund.createdAt.toISOString(),
@@ -154,6 +156,7 @@ async function refundAdminDto(refundCase: any) {
     id: String(refundCase._id),
     status: refundCase.status,
     reason: refundCase.reason,
+    demoOnly: refundCase.demoOnly === true,
     targetAmountVnd: targetAmountVnd.toString(),
     amountRefundedVnd: amountRefundedVnd.toString(),
     remainingAmountVnd: (targetAmountVnd - amountRefundedVnd).toString(),

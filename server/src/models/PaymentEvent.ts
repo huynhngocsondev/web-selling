@@ -49,6 +49,7 @@ const paymentEventSchema = new Schema({
   claimedOrderId: { type: Schema.Types.ObjectId, ref: 'Order', default: null },
   reconciliationId: { type: Schema.Types.ObjectId, ref: 'PaymentReconciliation', default: null },
   refundCaseId: { type: Schema.Types.ObjectId, ref: 'RefundCase', default: null },
+  demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   statusBefore: { type: String, default: null },
   statusAfter: { type: String, default: null },
   reasonCode: { type: String, default: null },
