@@ -40,8 +40,9 @@ export function paymentStatusTone(status: string): AdminBadgeTone {
   return 'neutral';
 }
 
-export function refundStatusLabel(status: string): string {
-  return ({ PENDING_REVIEW: 'Chờ xử lý', PARTIALLY_REFUNDED: 'Hoàn một phần', REFUNDED: 'Đã hoàn đủ' } as Record<string, string>)[status] ?? 'Cần kiểm tra';
+export function refundStatusLabel(status: string, demoOnly = false): string {
+  const label = ({ PENDING_REVIEW: 'Chờ xử lý', PARTIALLY_REFUNDED: 'Hoàn một phần', REFUNDED: 'Đã hoàn đủ' } as Record<string, string>)[status] ?? 'Cần kiểm tra';
+  return demoOnly && status !== 'PENDING_REVIEW' ? `${label} (mô phỏng)` : label;
 }
 
 export function refundStatusTone(status: string): AdminBadgeTone {
@@ -51,11 +52,15 @@ export function refundStatusTone(status: string): AdminBadgeTone {
 }
 
 export function paymentMethodLabel(method: string): string {
-  return ({ MOMO: 'MoMo', BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
+  return ({ MOMO: 'MoMo', BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng', ADMIN_DEMO_FIXTURE: 'Thanh toán mô phỏng — dữ liệu mẫu' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
 }
 
 export function isLocalSimulator(method?: string | null, providerId?: string | null): boolean {
   return method === 'LOCAL_SIMULATOR' || providerId === 'LOCAL_SIMULATOR';
+}
+
+export function isDemoFinancialFixture(demoOnly?: boolean, method?: string | null, providerId?: string | null): boolean {
+  return demoOnly === true || method === 'ADMIN_DEMO_FIXTURE' || providerId === 'ADMIN_DEMO_FIXTURE';
 }
 
 export function refundReasonLabel(reason: string): string {

@@ -194,6 +194,7 @@ export interface OrderItemSnapshot {
 export interface OrderSnapshot {
   id: string;
   orderCode: string;
+  demoOnly?: boolean;
   status: OrderStatus;
   version: number;
   createdAt: string;
@@ -560,9 +561,10 @@ export interface CustomerOrderPlacementResponse {
 
 export interface AdminPaymentDto {
   id: string;
-  order: { id: string; orderCode: string; status: OrderStatus; version: number; customerId: string; totalVnd: string; createdAt: string; paymentDueAt: string | null; verificationEndsAt: string | null };
+  demoOnly?: boolean;
+  order: { id: string; orderCode: string; status: OrderStatus; version: number; customerId: string; totalVnd: string; createdAt: string; paymentDueAt: string | null; verificationEndsAt: string | null; demoOnly?: boolean };
   customerId: string;
-  method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR';
+  method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE';
   providerId?: string | null;
   status: string;
   amountDueVnd: string;
@@ -594,7 +596,7 @@ export interface AdminRefundDto {
   remainingAmountVnd: string;
   version: number;
   order: { id: string; orderCode: string; status: OrderStatus; version: number };
-  payment: { id: string; method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR'; providerId?: string | null; status: string };
+  payment: { id: string; method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE'; providerId?: string | null; demoOnly?: boolean; status: string };
   receiptEventIds: string[];
   transfers: Array<Record<string, unknown>>;
 }
@@ -1078,6 +1080,7 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   const rateFields = ['localityId', 'localityCode', 'localityName', 'catalogVersionId'];
   const amounts = ['subtotalVnd', 'shippingFeeVnd', 'totalVnd'];
   const validSimulatorMarker = value.simulationProviderId === undefined || value.simulationProviderId === null || value.simulationProviderId === 'LOCAL_SIMULATOR';
+  const validDemoOnlyMarker = value.demoOnly === undefined || typeof value.demoOnly === 'boolean';
   const validDeadlinePolicy = value.deadlinePolicyVersion === '008_V1'
     ? value.paymentExpiresAt === null && typeof value.paymentDueAt === 'string' && typeof value.verificationEndsAt === 'string' &&
       Number.isFinite(Date.parse(value.paymentDueAt)) && Number.isFinite(Date.parse(value.verificationEndsAt)) &&
@@ -1090,6 +1093,7 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   const validRefund = refundSummary === null || isCustomerRefundSummaryDto(refundSummary);
   const hasLocalPaymentIdentity = isRecord(paymentSummary) &&
     (paymentSummary.method === 'LOCAL_SIMULATOR' || paymentSummary.providerId === 'LOCAL_SIMULATOR');
+  const hasAdminDemoPaymentIdentity = isRecord(paymentSummary) && paymentSummary.method === 'ADMIN_DEMO_FIXTURE';
   const hasLocalOrderIdentity = value.simulationProviderId === 'LOCAL_SIMULATOR';
   const paymentDeadlinesMatch = paymentSummary === null ||
     (isCustomerPaymentSummaryDto(paymentSummary) && value.deadlinePolicyVersion === '008_V1' &&
@@ -1097,9 +1101,10 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   return typeof value.id === 'string' && typeof value.orderCode === 'string' &&
     typeof value.status === 'string' && orderStatuses.has(value.status as OrderStatus) &&
     Number.isSafeInteger(value.version) && typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt)) &&
-    validDeadlinePolicy && validSimulatorMarker && validPayment && validRefund && paymentDeadlinesMatch &&
+    validDeadlinePolicy && validSimulatorMarker && validDemoOnlyMarker && validPayment && validRefund && paymentDeadlinesMatch &&
     (hasLocalOrderIdentity === hasLocalPaymentIdentity) &&
     (!hasLocalOrderIdentity || (isRecord(paymentSummary) && paymentSummary.method === 'LOCAL_SIMULATOR' && paymentSummary.providerId === 'LOCAL_SIMULATOR')) &&
+    (!hasAdminDemoPaymentIdentity || (value.demoOnly === true && isRecord(paymentSummary) && paymentSummary.providerId === 'ADMIN_DEMO_FIXTURE' && paymentSummary.demoOnly === true)) &&
     amounts.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
     addressFields.every((field) => typeof shippingAddress[field] === 'string') &&
     rateFields.every((field) => typeof shippingRateSnapshot[field] === 'string') &&
@@ -1118,21 +1123,25 @@ function isOrderListResponse(value: unknown): value is OrderListResponse {
 }
 
 const adminPaymentStatuses = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const adminPaymentMethods = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
+const adminPaymentMethods = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
 const adminOrderStatusSet = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
 
 function isAdminPaymentDto(value: unknown): value is AdminPaymentDto {
   if (!isRecord(value) || !isRecord(value.order) ||
       typeof value.id !== 'string' || typeof value.customerId !== 'string' ||
       typeof value.method !== 'string' || !adminPaymentMethods.has(value.method) ||
+      !(value.demoOnly === undefined || typeof value.demoOnly === 'boolean') ||
       !(value.providerId === undefined || value.providerId === null || typeof value.providerId === 'string') ||
       (value.method === 'LOCAL_SIMULATOR' && value.providerId !== 'LOCAL_SIMULATOR') ||
+      (value.method === 'ADMIN_DEMO_FIXTURE' && (value.providerId !== 'ADMIN_DEMO_FIXTURE' || value.demoOnly !== true)) ||
       typeof value.status !== 'string' || !adminPaymentStatuses.has(value.status) ||
       !['amountDueVnd', 'verifiedReceivedAmountVnd'].every((key) => typeof value[key] === 'string' && decimalIntegerPattern.test(value[key] as string)) ||
       !Number.isSafeInteger(value.version) || !Array.isArray(value.attempts) || !Array.isArray(value.receipts) ||
       !Array.isArray(value.reconciliations) || !Array.isArray(value.refunds)) return false;
   return typeof value.order.id === 'string' && typeof value.order.orderCode === 'string' &&
     typeof value.order.status === 'string' && adminOrderStatusSet.has(value.order.status as OrderStatus) &&
+    (value.order.demoOnly === undefined || typeof value.order.demoOnly === 'boolean') &&
+    (value.method !== 'ADMIN_DEMO_FIXTURE' || (value.demoOnly === true && value.order.demoOnly === true)) &&
     Number.isSafeInteger(value.order.version) && typeof value.order.customerId === 'string' &&
     typeof value.order.totalVnd === 'string' && decimalIntegerPattern.test(value.order.totalVnd) &&
     typeof value.order.createdAt === 'string' &&
@@ -1150,13 +1159,16 @@ function isAdminPaymentPage(value: unknown): value is AdminPaymentPage {
 function isAdminRefundDto(value: unknown): value is AdminRefundDto {
   return isRecord(value) && isRecord(value.order) && isRecord(value.payment) &&
     typeof value.id === 'string' && typeof value.status === 'string' && typeof value.reason === 'string' &&
+    typeof value.demoOnly === 'boolean' &&
     ['targetAmountVnd', 'amountRefundedVnd', 'remainingAmountVnd'].every((key) => typeof value[key] === 'string' && decimalIntegerPattern.test(value[key] as string)) &&
     Number.isSafeInteger(value.version) && typeof value.order.id === 'string' && typeof value.order.orderCode === 'string' &&
     typeof value.order.status === 'string' && adminOrderStatusSet.has(value.order.status as OrderStatus) &&
     Number.isSafeInteger(value.order.version) && typeof value.payment.id === 'string' &&
     typeof value.payment.method === 'string' && adminPaymentMethods.has(value.payment.method) &&
+    (value.payment.demoOnly === undefined || typeof value.payment.demoOnly === 'boolean') &&
     (value.payment.providerId === undefined || value.payment.providerId === null || typeof value.payment.providerId === 'string') &&
     (value.payment.method !== 'LOCAL_SIMULATOR' || value.payment.providerId === 'LOCAL_SIMULATOR') &&
+    (value.payment.method !== 'ADMIN_DEMO_FIXTURE' || (value.demoOnly && value.payment.providerId === 'ADMIN_DEMO_FIXTURE' && value.payment.demoOnly === true)) &&
     typeof value.payment.status === 'string' && Array.isArray(value.receiptEventIds) &&
     value.receiptEventIds.every((id) => typeof id === 'string') && Array.isArray(value.transfers);
 }

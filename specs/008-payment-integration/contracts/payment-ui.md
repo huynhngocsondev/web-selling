@@ -43,6 +43,7 @@ Current CUSTOMER screens implement order/payment/refund state serialization and 
 - Refund list and detail prioritize **Cần hoàn**, **Đã hoàn**, and **Còn lại**, and display the reason, order, source payment/receipt IDs and each actual transfer with time/reference/recording actor when supplied. “Ghi nhận lần hoàn” previews the entered transfer and resulting remaining amount before confirmation. ADMIN records only actual transfers; an amount over the remaining target is rejected; a partial refund is not shown as complete.
 - For `LOCAL_SIMULATOR`, show the demo/no-real-money marker on order, payment and refund views. Do not present a simulated outcome as a real refund transfer or allow a demo UI action to claim actual money moved.
 - Every write action is ADMIN-only in the backend, CSRF-protected, versioned/idempotent and has clear loading/success/conflict/error feedback. Confirm dialogs identify order/refund and the amount/financial consequence.
+- Admin display-only fixtures use `method/providerId=ADMIN_DEMO_FIXTURE` plus immutable `demoOnly=true`, not the LOCAL_SIMULATOR namespace. Show “Dữ liệu mẫu — mô phỏng” on the order, payment, receipt, refund and transfer representations; skip payment reconciliation, order transition/fulfillment and refund transfer controls. The special full-refund fixture can have no actual transfer confirmation; its simulated state and timestamp fields must not be described as real money movement.
 
 ## Search, filters and pagination for new lists
 

@@ -200,6 +200,9 @@ export async function handoffPaymentAttempt(
   input: HandoffPaymentAttemptInput,
 ): Promise<HandoffPaymentAttemptResult> {
   if (!Number.isFinite(input.now.getTime())) throw new TypeError('Payment handoff requires a valid server timestamp.');
+  if (input.provider.method === 'ADMIN_DEMO_FIXTURE' || input.provider.providerId === 'ADMIN_DEMO_FIXTURE') {
+    return { status: 'NOT_CHARGEABLE' };
+  }
   const current = await input.store.read(input.attemptId);
   if (!current) return { status: 'NOT_CHARGEABLE' };
   if (input.provider.method !== current.method ||
@@ -262,6 +265,9 @@ export async function retryPaymentAttempt(input: {
   if (!/^[a-f\d]{24}$/i.test(input.customerId) || !/^[a-f\d]{24}$/i.test(input.orderId) ||
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(input.idempotencyKey) || !Number.isFinite(input.now.getTime())) {
     throw new TypeError('Invalid payment retry identity or server time.');
+  }
+  if (input.provider.method === 'ADMIN_DEMO_FIXTURE' || input.provider.providerId === 'ADMIN_DEMO_FIXTURE') {
+    return { status: 'NOT_CHARGEABLE' };
   }
   let retry: { status: 'READY' | 'NOT_CHARGEABLE'; attemptId: string | null };
   try {

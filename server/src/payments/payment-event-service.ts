@@ -41,6 +41,7 @@ export function createReceiptSettlementProcessor(input: {
 }): PaymentEventProcessor {
   return async (event) => {
     const now = input.clock?.() ?? new Date();
+    if (event.demoOnly) return { status: 'PROCESSED' };
     if (event.eventKind !== 'VERIFIED_RECEIPT') {
       return { status: 'RETRY', retryAt: new Date(now.getTime() + 60_000) };
     }

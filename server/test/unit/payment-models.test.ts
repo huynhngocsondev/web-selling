@@ -18,7 +18,7 @@ test('Payment requires its order link, immutable method and backend due amount',
   const orderId = requirePath(Payment, 'orderId');
   assert.equal(orderId.isRequired, true);
   const method = requirePath(Payment, 'method');
-  assert.deepEqual(method.enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
+  assert.deepEqual(method.enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
   assert.equal(requirePath(Payment, 'amountDueVnd').instance, 'BigInt');
   assert.equal(requirePath(Payment, 'paymentDueAt').instance, 'Date');
   assert.equal(requirePath(Payment, 'verificationEndsAt').instance, 'Date');
@@ -32,11 +32,26 @@ test('PaymentAttempt status is limited to the approved normalized lifecycle', ()
 });
 
 test('local simulator Payment/Attempt/Order are persistently marked with their separate provider identity', () => {
-  assert.deepEqual(requirePath(Payment, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
-  assert.deepEqual(requirePath(PaymentAttempt, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
+  assert.deepEqual(requirePath(Payment, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
+  assert.deepEqual(requirePath(PaymentAttempt, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
   assert.equal(requirePath(Payment, 'providerId').instance, 'String');
   assert.equal(requirePath(PaymentAttempt, 'providerId').instance, 'String');
+  assert.equal(requirePath(Payment, 'demoOnly').isRequired, true);
+  assert.equal(requirePath(PaymentAttempt, 'demoOnly').isRequired, true);
+  assert.equal(requirePath(Order, 'demoOnly').isRequired, true);
   assert.deepEqual(requirePath(Order, 'simulationProviderId').enumValues, ['LOCAL_SIMULATOR']);
+});
+
+test('a full-refund simulation can be visibly demo-only without fabricating a real ADMIN transfer confirmation', async () => {
+  const fixture = new RefundCase({
+    orderId: new Types.ObjectId(), paymentId: new Types.ObjectId(), receiptEventIds: [],
+    demoOnly: true, targetAmountVnd: 100n, amountRefundedVnd: 100n,
+    reason: 'PAYMENT_AFTER_CANCELLATION', status: 'REFUNDED',
+    createdBy: new Types.ObjectId(), refundConfirmedBy: null, refundedAt: null, eventIds: [], version: 0,
+  });
+  await assert.doesNotReject(fixture.validate());
+  fixture.demoOnly = false;
+  await assert.rejects(fixture.validate());
 });
 
 test('PaymentEvent distinguishes provider identities and stores VND receipt data as BigInt', () => {

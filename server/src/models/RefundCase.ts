@@ -38,7 +38,7 @@ refundCaseSchema.pre('validate', function validateRefundBounds() {
     this.invalidate('amountRefundedVnd', 'Tổng hoàn tiền không được vượt mục tiêu hoàn.');
   }
   if (this.status === 'REFUNDED' &&
-      (this.amountRefundedVnd !== this.targetAmountVnd || !this.refundConfirmedBy || !this.refundedAt)) {
+      (this.amountRefundedVnd !== this.targetAmountVnd || (!this.demoOnly && (!this.refundConfirmedBy || !this.refundedAt)))) {
     this.invalidate('status', 'Chỉ ghi REFUNDED sau khi hoàn đủ và ADMIN xác nhận chuyển tiền thực tế.');
   }
   if (this.status === 'PARTIALLY_REFUNDED' &&

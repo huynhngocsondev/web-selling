@@ -69,6 +69,21 @@ node server/test/browser/payment-route-access-smoke.mjs
 
 Integration commands must receive an explicit `MONGODB_TEST_URI` to a disposable `_test` database. The checkout runner derives per-file `webselling_auth_checkout_*_test` names and checks `rs0`/writable primary before fixture writes or cleanup. Do not run any checkout command with a `furniture_dev` or production URI.
 
+## Admin financial sample data in local dev
+
+The independent `admin-financial-demo:seed` command uses the existing `server/.env` application target but accepts writes only when it resolves to local `furniture_dev` on writable `rs0` with `NODE_ENV=development`. It refuses any other database, remote host, production, and `LOCAL_PAYMENT_SIMULATOR_ENABLED=true`. The `ADMIN_DEMO_FIXTURE` provider/method is a storage-only display identity; it is excluded from checkout capabilities and never invokes provider, simulator, event settlement, notification or bank/MoMo integration.
+
+From the repository root, inspect the plan before writing:
+
+```powershell
+npm run admin-financial-demo:seed --workspace=server -- --dry-run
+npm run admin-financial-demo:seed --workspace=server -- --apply
+```
+
+The seed creates/verifies one sample CUSTOMER account and one discontinued, inventory-free demo SKU. It creates five read-only orders: `DEMO-ADMIN-PENDING-01`, `DEMO-ADMIN-PAID-01`, `DEMO-ADMIN-LATE-PENDING-01`, `DEMO-ADMIN-LATE-PARTIAL-01`, and `DEMO-ADMIN-LATE-FULL-01`. Each is searchable by order code in `/admin/orders`, `/admin/payments` and (for the last three) `/admin/refunds`. Sample amounts are 1,940,000 VND due/received, 1,940,000 VND refund target, 970,000 VND simulated partial amount, and 1,940,000 VND simulated full amount. These figures appear only on records marked `demoOnly`; they are not business prices, shipping rates, receipts or transfers.
+
+Rerunning `--apply` verifies the exact links and statuses without duplicates. Any conflicting/partial fixture aborts without overwriting. The CLI does not create inventory balances, reservations, movements or vouchers and does not write/change shipping rates/groups. Pending sample orders are excluded from expiry; all sample orders are read-only in both UI and backend. Use `--dry-run` again to review state before a deliberate write. This seed is separate from the `furniture_payment_demo` LOCAL_SIMULATOR journey below.
+
 ## Owner-approved local simulator demo
 
 The demo is currently running on separate listeners from the ordinary development app:

@@ -111,6 +111,9 @@ export async function createInternalOrder(
   if (typeof confirmedQuoteFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(confirmedQuoteFingerprint)) {
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');
   }
+  if (options.paymentMethod === 'ADMIN_DEMO_FIXTURE') {
+    throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Dữ liệu thanh toán mẫu không dùng để tạo order hoặc giữ hàng.');
+  }
   if ((options.paymentMethod === 'LOCAL_SIMULATOR') !== (options.paymentProviderId === 'LOCAL_SIMULATOR')) {
     throw checkoutInvalid('Phương thức và nguồn thanh toán mô phỏng phải khớp.');
   }

@@ -35,6 +35,7 @@ export async function transitionAdminOrder(
   await mongoose.connection.transaction(async (session) => {
     const order = await Order.findById(orderId).session(session).exec();
     if (!order) throw orderNotFound();
+    if (order.demoOnly) throw orderConflict('ORDER_DEMO_ONLY', 'Đơn dữ liệu mẫu chỉ dùng để xem, không thể cập nhật trạng thái.');
     const expectedFrom = toStatus === 'PROCESSING' ? 'CONFIRMED' : 'SHIPPING';
     if (order.version !== expectedVersion || order.status !== expectedFrom) {
       throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại trước khi thử lại.');

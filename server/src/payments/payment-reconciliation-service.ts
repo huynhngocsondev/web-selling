@@ -37,6 +37,7 @@ export async function reconcilePaymentReceipts(
     const order = await Order.findById(input.orderId).session(session).exec();
     const payment = await Payment.findOne({ _id: input.paymentId, orderId: input.orderId }).session(session).exec();
     if (!order || !payment) throw orderConflict('PAYMENT_NOT_FOUND', 'Không tìm thấy payment cần đối soát.');
+    if (order.demoOnly || payment.demoOnly) throw orderConflict('PAYMENT_DEMO_ONLY', 'Dữ liệu thanh toán mẫu chỉ dùng để xem, không thể đối soát như giao dịch thật.');
     if (order.version !== input.expectedOrderVersion || payment.version !== input.expectedPaymentVersion) {
       throw orderConflict('RECONCILIATION_VERSION_CONFLICT', 'Payment hoặc đơn hàng đã thay đổi. Hãy tải lại trước khi đối soát.');
     }

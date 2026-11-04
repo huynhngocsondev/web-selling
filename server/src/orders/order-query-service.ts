@@ -73,9 +73,11 @@ async function orderDto(order: any) {
     verifiedAt: event.verifiedAt?.toISOString() ?? null,
     claimState: event.claimState,
     reasonCode: event.reasonCode,
+    demoOnly: event.demoOnly === true,
   }));
   const paymentSummary = payment ? {
     id: String(payment._id),
+    demoOnly: payment.demoOnly === true,
     method: payment.method,
     providerId: payment.providerId ?? null,
     status: payment.status,
@@ -91,6 +93,7 @@ async function orderDto(order: any) {
       method: attempt.method,
       providerId: attempt.providerId ?? null,
       status: attempt.status,
+      demoOnly: attempt.demoOnly === true,
       createdAt: attempt.createdAt.toISOString(),
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
       lastCheckedAt: attempt.lastCheckedAt?.toISOString() ?? null,
@@ -134,6 +137,7 @@ async function orderDto(order: any) {
   return {
     id: String(order._id),
     orderCode: order.orderCode,
+    demoOnly: order.demoOnly === true,
     status: order.status,
     version: order.version,
     createdAt: order.createdAt.toISOString(),

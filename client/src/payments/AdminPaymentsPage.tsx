@@ -15,7 +15,7 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { formatTimestamp, formatVnd, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, receiptReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
+import { formatTimestamp, formatVnd, isDemoFinancialFixture, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, receiptReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
 
 function safeText(value: unknown): string {
   return typeof value === 'string' && value ? value : 'Chưa có thông tin';
@@ -176,7 +176,7 @@ export default function AdminPaymentsPage() {
   const recordedReceipts = detail ? BigInt(receivedAmount(detail)) : 0n;
   const allocatedToOrder = detail ? BigInt(detail.verifiedReceivedAmountVnd) : 0n;
   const unallocatedReceipts = recordedReceipts > allocatedToOrder ? recordedReceipts - allocatedToOrder : 0n;
-  const detailIsLocal = Boolean(detail && isLocalSimulator(detail.method, detail.providerId));
+  const detailIsSample = Boolean(detail && isDemoFinancialFixture(detail.demoOnly, detail.method, detail.providerId));
   const title = paymentId ? `Thanh toán ${detail?.order.orderCode ?? ''}`.trim() : 'Thanh toán và đối soát';
 
   return (
@@ -190,7 +190,7 @@ export default function AdminPaymentsPage() {
       </div>
       {notice && <FormMessage title="Đã cập nhật đối soát" message={notice} variant="success" />}
       {error && <FormMessage title="Chưa tải hoặc cập nhật được thanh toán" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
-      {detailIsLocal && <FormMessage title="Thanh toán mô phỏng — không dùng tiền thật" message="Khoản nhận và phí trong hồ sơ này là dữ liệu demo. Không có giao dịch ngân hàng hoặc tiền thật." variant="info" />}
+      {detailIsSample && <FormMessage title="Dữ liệu mẫu — mô phỏng" message="Các khoản tiền trong hồ sơ này chỉ để kiểm tra giao diện. Không có giao dịch thật và không thể đối soát như tiền ngân hàng." variant="info" />}
       {loading && <LoadingStatus>Đang tải dữ liệu thanh toán…</LoadingStatus>}
 
       {!paymentId && <>
@@ -207,9 +207,10 @@ export default function AdminPaymentsPage() {
             <tbody className="divide-y divide-line">{list.payments.map((item) => {
               const status = paymentRowStatus(item);
               const local = isLocalSimulator(item.method, item.providerId);
+              const sample = isDemoFinancialFixture(item.demoOnly, item.method, item.providerId);
               return <tr key={item.id}>
-                <td className="break-all px-2 py-4"><Link to={`/admin/orders/${encodeURIComponent(item.order.id)}?q=${encodeURIComponent(item.order.orderCode)}`} className="font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{item.order.orderCode}</Link><span className="mt-1 block text-xs text-secondary-text">Đơn: {orderStatusLabel(item.order.status)}</span>{local && <span className="mt-2 block"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</td>
-                <td className="px-2 py-4 text-ink">{paymentMethodLabel(item.method)}{local && <span className="mt-1 block text-xs text-secondary-text">Không dùng tiền thật</span>}</td>
+                <td className="break-all px-2 py-4"><Link to={`/admin/orders/${encodeURIComponent(item.order.id)}?q=${encodeURIComponent(item.order.orderCode)}`} className="font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{item.order.orderCode}</Link><span className="mt-1 block text-xs text-secondary-text">Đơn: {orderStatusLabel(item.order.status)}</span>{sample && <span className="mt-2 block"><AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge></span>}{local && !sample && <span className="mt-2 block"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</td>
+                <td className="px-2 py-4 text-ink">{paymentMethodLabel(item.method)}{sample && <span className="mt-1 block text-xs text-secondary-text">Không phải giao dịch thật</span>}{local && !sample && <span className="mt-1 block text-xs text-secondary-text">Không dùng tiền thật</span>}</td>
                 <td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(item.amountDueVnd)}</td>
                 <td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(receivedAmount(item))}</td>
                 <td className="px-2 py-4"><AdminStatusBadge tone={status.tone}>{status.label}</AdminStatusBadge></td>
@@ -221,11 +222,12 @@ export default function AdminPaymentsPage() {
           <ul className="grid gap-3 p-0 md:hidden">{list.payments.map((item) => {
             const status = paymentRowStatus(item);
             const local = isLocalSimulator(item.method, item.providerId);
+            const sample = isDemoFinancialFixture(item.demoOnly, item.method, item.providerId);
             return <li key={item.id} className="list-none border border-line bg-surface p-4"><dl className="grid gap-3 text-sm">
               <div><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1"><Link to={`/admin/orders/${encodeURIComponent(item.order.id)}?q=${encodeURIComponent(item.order.orderCode)}`} className="break-all font-semibold text-forest underline decoration-line-accent underline-offset-4">{item.order.orderCode}</Link></dd><dd className="mt-1 text-xs text-secondary-text">Đơn: {orderStatusLabel(item.order.status)}</dd></div>
-              <div><dt className="text-xs text-secondary-text">Phương thức</dt><dd className="mt-1 text-ink">{paymentMethodLabel(item.method)}{local && <span className="ml-2"><AdminStatusBadge>Không dùng tiền thật</AdminStatusBadge></span>}</dd></div>
+              <div><dt className="text-xs text-secondary-text">Phương thức</dt><dd className="mt-1 text-ink">{paymentMethodLabel(item.method)}{sample && <span className="ml-2"><AdminStatusBadge>Dữ liệu mẫu</AdminStatusBadge></span>}{local && !sample && <span className="ml-2"><AdminStatusBadge>Không dùng tiền thật</AdminStatusBadge></span>}</dd></div>
               <div className="grid grid-cols-2 gap-3"><div><dt className="text-xs text-secondary-text">Phải thu</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(item.amountDueVnd)}</dd></div><div><dt className="text-xs text-secondary-text">Đã nhận</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(receivedAmount(item))}</dd></div></div>
-              <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><AdminStatusBadge tone={status.tone}>{status.label}</AdminStatusBadge>{local && <span className="ml-2"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</dd></div>
+              <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><AdminStatusBadge tone={status.tone}>{status.label}</AdminStatusBadge>{sample && <span className="ml-2"><AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge></span>}{local && !sample && <span className="ml-2"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</dd></div>
               <div><dt className="text-xs text-secondary-text">Cần xử lý</dt><dd className="mt-1 leading-6 text-ink">{paymentAttentionReason(item) ?? 'Không có việc cần xử lý.'}</dd></div>
             </dl><div className="mt-3 border-t border-line pt-3"><Button asChild variant="outline" className="min-h-11 w-full"><Link to={`/admin/payments/${encodeURIComponent(item.id)}${location.search}`}>Mở thanh toán</Link></Button></div></li>;
           })}</ul>
@@ -237,7 +239,7 @@ export default function AdminPaymentsPage() {
         <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><p className="text-sm text-secondary-text">Đơn hàng</p><Link to={`/admin/orders/${encodeURIComponent(detail.order.id)}?q=${encodeURIComponent(detail.order.orderCode)}`} className="mt-1 inline-flex min-h-11 items-center font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Xem đơn hàng {detail.order.orderCode}</Link><p className="mt-1 text-sm text-secondary-text">Trạng thái đơn: <AdminStatusBadge tone={orderStatusTone(detail.order.status)}>{orderStatusLabel(detail.order.status)}</AdminStatusBadge></p></div>
-            <div><p className="text-sm text-secondary-text">Trạng thái thanh toán</p><div className="mt-1 flex flex-wrap items-center gap-2"><AdminStatusBadge tone={paymentStatusTone(detail.status)}>{paymentStatusLabel(detail.status)}</AdminStatusBadge>{requiresPaymentReconciliation(detail) && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}{detailIsLocal && <AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge>}</div><p className="mt-2 text-sm text-ink">{paymentMethodLabel(detail.method)}</p></div>
+             <div><p className="text-sm text-secondary-text">Trạng thái thanh toán</p><div className="mt-1 flex flex-wrap items-center gap-2"><AdminStatusBadge tone={paymentStatusTone(detail.status)}>{paymentStatusLabel(detail.status)}</AdminStatusBadge>{requiresPaymentReconciliation(detail) && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}{detailIsSample && <AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge>}</div><p className="mt-2 text-sm text-ink">{paymentMethodLabel(detail.method)}</p></div>
           </div>
           <div className="grid gap-3">
             <h2 className="text-base font-semibold text-ink">Tóm tắt thanh toán</h2>
@@ -256,7 +258,7 @@ export default function AdminPaymentsPage() {
         {detail.refunds.length > 0 && <section className="grid gap-3 border border-line bg-surface p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-ink">Hồ sơ hoàn liên quan</h2>
           <ul className="grid gap-3 p-0">{detail.refunds.map((refund) => <li key={String(refund.id)} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-            <div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(String(refund.status))}>{refundStatusLabel(String(refund.status))}</AdminStatusBadge>{(detailIsLocal || refund.demoOnly === true) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}<span className="text-sm tabular-nums text-ink">Còn {formatVnd(String(refund.remainingAmountVnd))}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(String(refund.status))}>{refundStatusLabel(String(refund.status), refund.demoOnly === true)}</AdminStatusBadge>{(detailIsSample || refund.demoOnly === true) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}<span className="text-sm tabular-nums text-ink">Còn {formatVnd(String(refund.remainingAmountVnd))}</span></div>
             <Button asChild variant="outline" className="min-h-11"><Link to={`/admin/refunds/${encodeURIComponent(String(refund.id))}?q=${encodeURIComponent(detail.order.orderCode)}`}>Mở hồ sơ hoàn</Link></Button>
           </li>)}</ul>
         </section>}

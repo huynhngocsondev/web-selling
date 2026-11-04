@@ -15,7 +15,7 @@ export async function expirePendingOrder(orderIdValue: string, now = new Date())
   const orderId = new Types.ObjectId(orderIdValue);
   return mongoose.connection.transaction(async (session) => {
     const order = await Order.findById(orderId).session(session).exec();
-    if (!order || order.status !== 'PENDING_PAYMENT' || !isPaymentExpired(resolveOrderExpiryDeadline(order), now)) return false;
+    if (!order || order.demoOnly || order.status !== 'PENDING_PAYMENT' || !isPaymentExpired(resolveOrderExpiryDeadline(order), now)) return false;
     await releaseHeldReservations(order, null, 'EXPIRED', now, session);
     return true;
   });
@@ -38,6 +38,7 @@ export async function cancelCustomerOrder(
   return mongoose.connection.transaction(async (session) => {
     const order = await Order.findOne({ _id: orderId, customerId }).session(session).exec();
     if (!order) throw orderNotFound();
+    if (order.demoOnly) throw orderConflict('ORDER_DEMO_ONLY', 'Đơn dữ liệu mẫu chỉ dùng để xem, không thể hủy như đơn thật.');
     if (order.status === 'CANCELLED') {
       if (order.cancelReason === 'CUSTOMER_REQUEST') return { status: 'CANCELLED', reason: 'CUSTOMER_REQUEST', idempotent: true };
       return { status: 'CANCELLED', reason: 'EXPIRED', idempotent: true };
@@ -58,6 +59,7 @@ export async function cancelCustomerOrder(
 export async function expireDueOrdersForOwner(ownerId?: string, now = new Date(), batchSize = 100): Promise<number> {
   const filter: Record<string, unknown> = {
     status: 'PENDING_PAYMENT',
+    demoOnly: { $ne: true },
     $or: [
       { deadlinePolicyVersion: '008_V1', verificationEndsAt: { $lte: now } },
       { deadlinePolicyVersion: null, paymentExpiresAt: { $lte: now } },

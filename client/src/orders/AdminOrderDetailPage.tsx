@@ -8,7 +8,7 @@ import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
-import { formatTimestamp, formatVnd, isLocalSimulator, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundReasonLabel, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
+import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundReasonLabel, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
 
 export default function AdminOrderDetailPage() {
   const location = useLocation();
@@ -53,7 +53,8 @@ export default function AdminOrderDetailPage() {
   }
 
   const paymentSummary = order?.paymentSummary;
-  const demoPayment = Boolean(order && (order.simulationProviderId === 'LOCAL_SIMULATOR' || isLocalSimulator(paymentSummary?.method, paymentSummary?.providerId)));
+  const demoPayment = Boolean(order && (order.simulationProviderId === 'LOCAL_SIMULATOR' || isDemoFinancialFixture(order.demoOnly || paymentSummary?.demoOnly, paymentSummary?.method, paymentSummary?.providerId)));
+  const sampleOnlyOrder = order?.demoOnly === true;
   const paymentReceiptTotal = paymentSummary?.receipts.reduce((total, receipt) => {
     if (typeof receipt.amountVnd !== 'string' || !/^(0|[1-9]\d*)$/.test(receipt.amountVnd)) return total;
     return total + BigInt(receipt.amountVnd);
@@ -66,7 +67,7 @@ export default function AdminOrderDetailPage() {
     paymentSummary.reconciliations.some((item) => item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED' || item.status === 'OPEN') ||
     (order?.status === 'CANCELLED' && paymentSummary.receipts.length > 0)
   ));
-  const nextAction = order?.status === 'CONFIRMED'
+  const nextAction = order?.demoOnly ? null : order?.status === 'CONFIRMED'
     ? { status: 'PROCESSING' as const, label: 'Bắt đầu xử lý' }
     : order?.status === 'PROCESSING' && order.shippingEligible
       ? { status: 'SHIPPING' as const, label: 'Xác nhận giao hàng' }
@@ -85,16 +86,16 @@ export default function AdminOrderDetailPage() {
           <span className="text-sm font-medium text-secondary-text">Trạng thái đơn</span><AdminStatusBadge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status)}</AdminStatusBadge>
           <span className="ml-0 text-sm font-medium text-secondary-text sm:ml-3">Thanh toán</span>
           {paymentSummary ? <AdminStatusBadge tone={paymentStatusTone(paymentSummary.status)}>{paymentStatusLabel(paymentSummary.status)}</AdminStatusBadge> : <AdminStatusBadge>Chưa có thông tin</AdminStatusBadge>}
-          {demoPayment && <AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge>}
+          {demoPayment && <AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge>}
         </div>}
         {!loading && nextAction && <div className="flex flex-wrap items-center gap-3">
           <Button type="button" disabled={savingStatus} onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus(nextAction.status); }}>{savingStatus ? 'Đang cập nhật…' : nextAction.label}</Button>
           {order?.status === 'PROCESSING' && nextAction.status === 'SHIPPING' && <p className="m-0 text-sm text-secondary-text">Toàn bộ đơn sẽ được xuất kho trong cùng một giao dịch.</p>}
         </div>}
-        {!loading && order?.status === 'PROCESSING' && !order.shippingEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa thể xác nhận giao hàng: cần trạng thái thanh toán hợp lệ và đủ lượng giữ cho mọi sản phẩm.</p>}
+        {!loading && !sampleOnlyOrder && order?.status === 'PROCESSING' && !order.shippingEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa thể xác nhận giao hàng: cần trạng thái thanh toán hợp lệ và đủ lượng giữ cho mọi sản phẩm.</p>}
         {!loading && order?.status === 'SHIPPING' && !order.completionEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa có phiếu xuất toàn đơn đã ghi sổ để xác nhận giao hoàn tất.</p>}
       </div>
-      {demoPayment && <FormMessage title="Đơn thanh toán mô phỏng — không dùng tiền thật" message="Các khoản tiền và phí của đơn này chỉ phục vụ demo. Không có giao dịch hoặc chuyển tiền thật." variant="info" />}
+      {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn chỉ phục vụ demo; không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
       {error && <FormMessage title="Chưa tải hoặc cập nhật được đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
       {loading && <LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus>}
       {!loading && order && <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -144,7 +145,7 @@ export default function AdminOrderDetailPage() {
           <section className="border-t border-line pt-4" aria-labelledby="admin-order-refund-heading">
             <h2 id="admin-order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h2>
             {!order.refundSummary?.cases.length ? <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có hồ sơ hoàn tiền trong dữ liệu đơn này.</p> : <ul className="mt-3 grid gap-3 p-0">{order.refundSummary.cases.map((refund) => <li key={refund.id} className="list-none border-t border-line pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status)}</AdminStatusBadge>{(demoPayment || refund.demoOnly === true) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refundReasonLabel(refund.reason)}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status, refund.demoOnly === true)}</AdminStatusBadge>{(demoPayment || refund.demoOnly === true) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refundReasonLabel(refund.reason)}</span></div>
               <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 tabular-nums text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 tabular-nums text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn lại</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div></dl>
               <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}?q=${encodeURIComponent(order.orderCode)}`}>Mở hồ sơ hoàn tiền</Link></Button>
             </li>)}</ul>}

@@ -40,6 +40,9 @@ export async function settleVerifiedReceipt(
       }
       const payment = await Payment.findOne({ orderId: order._id }).session(session).exec();
       if (!payment) return markReconciliation(event, order._id, 'PAYMENT_UNAVAILABLE', session);
+      if (order.demoOnly || payment.demoOnly || event.demoOnly) {
+        return { status: 'RECONCILIATION_REQUIRED', orderId: String(order._id), reason: 'DEMO_ONLY_FIXTURE' };
+      }
 
       const hasLocalIdentity = payment.method === 'LOCAL_SIMULATOR' || payment.providerId === 'LOCAL_SIMULATOR' ||
         order.simulationProviderId === 'LOCAL_SIMULATOR' || event.provider === 'LOCAL_SIMULATOR';
@@ -47,6 +50,9 @@ export async function settleVerifiedReceipt(
         order.simulationProviderId === 'LOCAL_SIMULATOR' && event.provider === 'LOCAL_SIMULATOR';
       if (hasLocalIdentity && !hasCoherentLocalIdentity) {
         return markReconciliation(event, order._id, 'SIMULATOR_PROVIDER_ID_MISMATCH', session);
+      }
+      if (payment.method === 'ADMIN_DEMO_FIXTURE') {
+        return { status: 'RECONCILIATION_REQUIRED', orderId: String(order._id), reason: 'DEMO_ONLY_FIXTURE' };
       }
 
       if (event.claimState === 'CLAIMED' && String(event.claimedOrderId) === String(order._id) &&

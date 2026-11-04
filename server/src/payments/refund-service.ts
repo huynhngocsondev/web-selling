@@ -36,9 +36,9 @@ export async function recordRefundTransfer(
     return await mongoose.connection.transaction(async (session) => {
       const refundCase = await RefundCase.findById(input.refundCaseId).session(session).exec();
       if (!refundCase) throw orderNotFound();
-      const payment = await Payment.findById(refundCase.paymentId).session(session).select('method providerId').lean().exec();
+      const payment = await Payment.findById(refundCase.paymentId).session(session).select('method providerId demoOnly').lean().exec();
       if (!payment) throw orderNotFound();
-      if (refundCase.demoOnly || payment.method === 'LOCAL_SIMULATOR' || payment.providerId === 'LOCAL_SIMULATOR') {
+      if (refundCase.demoOnly || payment.demoOnly || payment.method === 'LOCAL_SIMULATOR' || payment.providerId === 'LOCAL_SIMULATOR') {
         throw orderConflict('REFUND_DEMO_ONLY', 'Hồ sơ thanh toán mô phỏng không được ghi nhận là đã chuyển tiền thật.');
       }
       const existing = await PaymentEvent.findOne({

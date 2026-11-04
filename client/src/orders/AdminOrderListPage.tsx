@@ -14,7 +14,7 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { formatTimestamp, formatVnd, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentStatusLabel, paymentStatusTone } from '../payments/admin-financial-utils';
+import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderStatusLabel, orderStatusTone, paymentStatusLabel, paymentStatusTone } from '../payments/admin-financial-utils';
 
 const validOrderStatuses = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
 
@@ -77,7 +77,7 @@ export default function AdminOrderListPage() {
         <div className="hidden overflow-x-auto border-y border-line md:block"><table className="w-full min-w-[58rem] table-fixed border-collapse text-left text-sm">
           <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="w-[21%] px-1.5 py-3 font-medium">Mã đơn</th><th scope="col" className="w-[17%] px-1.5 py-3 font-medium">Người nhận</th><th scope="col" className="w-[12%] px-1.5 py-3 font-medium">Tổng tiền</th><th scope="col" className="w-[13%] px-1.5 py-3 font-medium">Ngày tạo</th><th scope="col" className="w-[13%] px-1.5 py-3 font-medium">Trạng thái đơn</th><th scope="col" className="w-[15%] px-1.5 py-3 font-medium">Trạng thái thanh toán</th><th scope="col" className="w-[9%] px-1.5 py-3 text-right font-medium">Thao tác</th></tr></thead>
           <tbody className="divide-y divide-line">{data.orders.map((order) => <tr key={order.id}>
-            <td className="break-all px-1.5 py-4 font-semibold text-ink">{order.orderCode}{(order.simulationProviderId === 'LOCAL_SIMULATOR' || isLocalSimulator(order.paymentSummary?.method, order.paymentSummary?.providerId)) && <span className="mt-1 block"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</td>
+             <td className="break-all px-1.5 py-4 font-semibold text-ink">{order.orderCode}{isDemoFinancialFixture(order.demoOnly || order.paymentSummary?.demoOnly, order.paymentSummary?.method, order.paymentSummary?.providerId) && <span className="mt-1 block"><AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge></span>}</td>
             <td className="px-1.5 py-4 text-ink">{order.shippingAddress.recipientName}</td>
             <td className="px-1.5 py-4 font-medium tabular-nums text-ink">{formatVnd(order.totalVnd)}</td>
             <td className="px-1.5 py-4 text-xs text-ink">{formatTimestamp(order.createdAt)}</td>
@@ -87,7 +87,7 @@ export default function AdminOrderListPage() {
           </tr>)}</tbody>
         </table></div>
         <ul className="grid gap-3 p-0 md:hidden">{data.orders.map((order) => <li key={order.id} className="list-none border border-line bg-surface p-4"><dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <div className="col-span-2"><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1 break-all font-semibold text-ink">{order.orderCode}</dd>{(order.simulationProviderId === 'LOCAL_SIMULATOR' || isLocalSimulator(order.paymentSummary?.method, order.paymentSummary?.providerId)) && <dd className="mt-2"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></dd>}</div>
+           <div className="col-span-2"><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1 break-all font-semibold text-ink">{order.orderCode}</dd>{isDemoFinancialFixture(order.demoOnly || order.paymentSummary?.demoOnly, order.paymentSummary?.method, order.paymentSummary?.providerId) && <dd className="mt-2"><AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge></dd>}</div>
           <div className="col-span-2"><dt className="text-xs text-secondary-text">Người nhận</dt><dd className="mt-1 text-sm text-ink">{order.shippingAddress.recipientName}</dd></div>
           <div><dt className="text-xs text-secondary-text">Tổng tiền</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(order.totalVnd)}</dd></div>
           <div><dt className="text-xs text-secondary-text">Ngày tạo</dt><dd className="mt-1 text-sm text-ink">{formatTimestamp(order.createdAt)}</dd></div>

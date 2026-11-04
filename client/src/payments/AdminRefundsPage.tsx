@@ -16,7 +16,7 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { formatTimestamp, formatVnd, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
+import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
 
 function safeText(value: unknown): string {
   return typeof value === 'string' && value ? value : 'Chưa có thông tin';
@@ -145,8 +145,8 @@ export default function AdminRefundsPage() {
   }
 
   const title = refundCaseId ? `Hồ sơ hoàn ${detail?.order.orderCode ?? ''}`.trim() : 'Hồ sơ hoàn tiền';
-  const localDemo = Boolean(detail && (detail.demoOnly || isLocalSimulator(detail.payment.method, detail.payment.providerId)));
-  const localDemoForList = (refund: AdminRefundDto) => refund.demoOnly || isLocalSimulator(refund.payment.method, refund.payment.providerId);
+  const localDemo = Boolean(detail && isDemoFinancialFixture(detail.demoOnly || detail.payment.demoOnly, detail.payment.method, detail.payment.providerId));
+  const localDemoForList = (refund: AdminRefundDto) => isDemoFinancialFixture(refund.demoOnly || refund.payment.demoOnly, refund.payment.method, refund.payment.providerId);
   const localDemoForDetail = localDemo;
   const receiptTotal = receiptAmountTotal(sourcePayment);
   const transferAmount = /^[1-9]\d*$/.test(amountVnd) ? BigInt(amountVnd) : null;
@@ -180,14 +180,14 @@ export default function AdminRefundsPage() {
         {!loading && !error && list && list.refunds.length > 0 && <>
           <div className="hidden overflow-x-auto border-y border-line md:block"><table className="w-full min-w-[58rem] table-fixed border-collapse text-left text-sm"><thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="w-[18%] px-2 py-3 font-medium">Đơn / lý do</th><th scope="col" className="w-[14%] px-2 py-3 font-medium">Trạng thái</th><th scope="col" className="w-[12%] px-2 py-3 font-medium">Cần hoàn</th><th scope="col" className="w-[12%] px-2 py-3 font-medium">Đã hoàn</th><th scope="col" className="w-[12%] px-2 py-3 font-medium">Còn lại</th><th scope="col" className="w-[17%] px-2 py-3 font-medium">Phương thức</th><th scope="col" className="w-[15%] px-2 py-3 text-right font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-line">{list.refunds.map((refund) => <tr key={refund.id}>
             <td className="px-2 py-4"><Link to={`/admin/orders/${encodeURIComponent(refund.order.id)}?q=${encodeURIComponent(refund.order.orderCode)}`} className="break-all font-semibold text-forest underline decoration-line-accent underline-offset-4">{refund.order.orderCode}</Link>{refund.order.status === 'CANCELLED' && <span className="mt-2 block"><AdminStatusBadge tone="negative">Đơn đã hủy</AdminStatusBadge></span>}{localDemoForList(refund) && <span className="mt-2 block"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}<span className="mt-2 block text-xs leading-5 text-secondary-text">{refundReasonLabel(refund.reason)}</span></td>
-            <td className="px-2 py-4"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status)}</AdminStatusBadge></td>
+            <td className="px-2 py-4"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status, refund.demoOnly)}</AdminStatusBadge></td>
             <td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(refund.targetAmountVnd)}</td><td className="px-2 py-4 tabular-nums text-ink">{formatVnd(refund.amountRefundedVnd)}</td><td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(refund.remainingAmountVnd)}</td><td className="px-2 py-4 text-ink">{paymentMethodLabel(refund.payment.method)}{localDemoForList(refund) && <span className="mt-1 block text-xs text-secondary-text">Không dùng tiền thật</span>}</td>
             <td className="px-2 py-3 text-right"><Button asChild variant="outline" className="min-h-11 px-2"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}${location.search}`}>Mở hồ sơ</Link></Button></td>
           </tr>)}</tbody></table></div>
           <ul className="grid gap-3 p-0 md:hidden">{list.refunds.map((refund) => <li key={refund.id} className="list-none border border-line bg-surface p-4"><dl className="grid gap-3 text-sm">
             <div><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1"><Link to={`/admin/orders/${encodeURIComponent(refund.order.id)}?q=${encodeURIComponent(refund.order.orderCode)}`} className="break-all font-semibold text-forest underline decoration-line-accent underline-offset-4">{refund.order.orderCode}</Link></dd>{refund.order.status === 'CANCELLED' && <dd className="mt-2"><AdminStatusBadge tone="negative">Đơn đã hủy</AdminStatusBadge></dd>}{localDemoForList(refund) && <dd className="mt-2"><AdminStatusBadge>Thanh toán mô phỏng — không dùng tiền thật</AdminStatusBadge></dd>}</div>
             <div><dt className="text-xs text-secondary-text">Lý do</dt><dd className="mt-1 text-ink">{refundReasonLabel(refund.reason)}</dd></div>
-            <div><dt className="text-xs text-secondary-text">Trạng thái hoàn</dt><dd className="mt-1"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status)}</AdminStatusBadge></dd></div>
+            <div><dt className="text-xs text-secondary-text">Trạng thái hoàn</dt><dd className="mt-1"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status, refund.demoOnly)}</AdminStatusBadge></dd></div>
             <div className="grid grid-cols-3 gap-2"><div><dt className="text-xs text-secondary-text">Cần hoàn</dt><dd className="mt-1 break-words font-medium tabular-nums text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div><div><dt className="text-xs text-secondary-text">Đã hoàn</dt><dd className="mt-1 break-words tabular-nums text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div><div><dt className="text-xs text-secondary-text">Còn lại</dt><dd className="mt-1 break-words font-medium tabular-nums text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div></div>
             <div><dt className="text-xs text-secondary-text">Phương thức</dt><dd className="mt-1 text-ink">{paymentMethodLabel(refund.payment.method)}</dd></div>
           </dl><div className="mt-3 border-t border-line pt-3"><Button asChild variant="outline" className="min-h-11 w-full"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}${location.search}`}>Mở hồ sơ</Link></Button></div></li>)}</ul>
@@ -198,7 +198,7 @@ export default function AdminRefundsPage() {
       {refundCaseId && !loading && detail && <>
         <section className="grid gap-4 border border-line bg-surface p-5 sm:grid-cols-2 sm:p-6">
           <div><p className="text-sm text-secondary-text">Đơn hàng</p><Link to={`/admin/orders/${encodeURIComponent(detail.order.id)}?q=${encodeURIComponent(detail.order.orderCode)}`} className="mt-1 inline-flex min-h-11 items-center font-semibold text-forest underline decoration-line-accent underline-offset-4">Xem đơn hàng {detail.order.orderCode}</Link><div className="mt-2"><AdminStatusBadge tone={orderStatusTone(detail.order.status)}>{orderStatusLabel(detail.order.status)}</AdminStatusBadge></div></div>
-          <div><p className="text-sm text-secondary-text">Trạng thái hoàn</p><div className="mt-2"><AdminStatusBadge tone={refundStatusTone(detail.status)}>{refundStatusLabel(detail.status)}</AdminStatusBadge></div></div>
+          <div><p className="text-sm text-secondary-text">Trạng thái hoàn</p><div className="mt-2"><AdminStatusBadge tone={refundStatusTone(detail.status)}>{refundStatusLabel(detail.status, detail.demoOnly)}</AdminStatusBadge></div></div>
           <div><p className="text-sm text-secondary-text">Lý do</p><p className="mt-1 text-ink">{refundReasonLabel(detail.reason)}</p></div>
           <div><p className="text-sm text-secondary-text">Phương thức nguồn</p><p className="mt-1 text-ink">{paymentMethodLabel(detail.payment.method)}</p>{localDemoForDetail && <div className="mt-2"><AdminStatusBadge>Thanh toán mô phỏng — không dùng tiền thật</AdminStatusBadge></div>}</div>
           <div className="grid gap-3 sm:col-span-2"><h2 className="text-base font-semibold text-ink">Tóm tắt số tiền hoàn</h2><AdminFinancialMetrics label="Tóm tắt số tiền hoàn" items={[
