@@ -60,6 +60,16 @@ test('CUSTOMER, STAFF and guest cannot mutate Admin order status', async () => {
   assert.equal(guest.status, 401);
 });
 
+test('Admin order list and detail routes deny CUSTOMER, STAFF and guest sessions', async () => {
+  const paths = ['/api/admin/orders', `/api/admin/orders/${orderId}`];
+  for (const path of paths) {
+    assert.equal((await checkoutApiRequest(path)).status, 401);
+    assert.equal((await checkoutApiRequest(path, 'GET', undefined, customerSession)).status, 403);
+    assert.equal((await checkoutApiRequest(path, 'GET', undefined, staffSession)).status, 403);
+    assert.equal((await checkoutApiRequest(path, 'GET', undefined, adminSession)).status, 200);
+  }
+});
+
 test('ADMIN stale order version conflicts without changing the current workflow state', async () => {
   const stale = await checkoutApiRequest(`/api/admin/orders/${orderId}/status`, 'PATCH', {
     expectedVersion: 0,

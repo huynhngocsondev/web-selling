@@ -32,6 +32,9 @@ export async function createOrderWithPaymentIntent(
   method: PaymentMethod,
   options: { providerId?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
 ): Promise<OrderPaymentIntentResult> {
+  if (method === 'ADMIN_DEMO_FIXTURE') {
+    throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Dữ liệu thanh toán mẫu không dùng cho đặt hàng hoặc handoff.');
+  }
   if (!options.recheckPaymentCapability && !isGuardedCheckoutTestHarness()) {
     throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Chức năng payment intent chỉ chạy khi phương thức thanh toán đã được xác minh.');
   }

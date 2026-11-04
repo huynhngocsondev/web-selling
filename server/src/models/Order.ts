@@ -79,6 +79,7 @@ const orderSchema = new Schema({
   totalVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
   shippingRateSnapshot: { type: shippingRateSnapshotSchema, required: true },
   status: { type: String, enum: ORDER_STATUSES, required: true, default: 'PENDING_PAYMENT' },
+  demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   createdAt: { type: Date, required: true },
   deadlinePolicyVersion: { type: String, enum: ['008_V1'], required: false, immutable: true },
   simulationProviderId: { type: String, enum: ['LOCAL_SIMULATOR'], default: null, immutable: true },

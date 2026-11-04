@@ -28,6 +28,7 @@ function eventDto(event: any) {
     claimState: event.claimState,
     reasonCode: event.reasonCode ?? null,
     actorId: event.actorId ? String(event.actorId) : null,
+    demoOnly: event.demoOnly === true,
   };
 }
 
@@ -50,9 +51,11 @@ async function paymentAdminDto(payment: any) {
   ]);
   return {
     id: String(payment._id),
+    demoOnly: payment.demoOnly === true,
     order: {
       id: String(order._id),
       orderCode: order.orderCode,
+      demoOnly: order.demoOnly === true,
       status: order.status,
       version: order.version,
       customerId: String(order.customerId),
@@ -78,6 +81,7 @@ async function paymentAdminDto(payment: any) {
       method: attempt.method,
       providerId: attempt.providerId ?? null,
       status: attempt.status,
+      demoOnly: attempt.demoOnly === true,
       providerRequestReference: attempt.providerRequestReference ?? null,
       providerTransactionId: attempt.providerTransactionId ?? null,
       createdAt: attempt.createdAt.toISOString(),
@@ -97,6 +101,7 @@ async function paymentAdminDto(payment: any) {
     })),
     refunds: refunds.map((refund) => ({
       id: String(refund._id), status: refund.status, reason: refund.reason,
+      demoOnly: refund.demoOnly === true,
       targetAmountVnd: String(refund.targetAmountVnd), amountRefundedVnd: String(refund.amountRefundedVnd),
       remainingAmountVnd: (refund.targetAmountVnd - refund.amountRefundedVnd).toString(),
       receiptEventIds: refund.receiptEventIds.map(String), createdAt: refund.createdAt.toISOString(),
@@ -154,6 +159,7 @@ async function refundAdminDto(refundCase: any) {
     id: String(refundCase._id),
     status: refundCase.status,
     reason: refundCase.reason,
+    demoOnly: refundCase.demoOnly === true,
     targetAmountVnd: targetAmountVnd.toString(),
     amountRefundedVnd: amountRefundedVnd.toString(),
     remainingAmountVnd: (targetAmountVnd - amountRefundedVnd).toString(),
@@ -161,7 +167,7 @@ async function refundAdminDto(refundCase: any) {
     createdAt: refundCase.createdAt.toISOString(),
     refundedAt: refundCase.refundedAt?.toISOString() ?? null,
     order: { id: String(order._id), orderCode: order.orderCode, status: order.status, version: order.version },
-    payment: { id: String(payment._id), method: payment.method, providerId: payment.providerId ?? null, status: payment.status },
+    payment: { id: String(payment._id), method: payment.method, providerId: payment.providerId ?? null, demoOnly: payment.demoOnly === true, status: payment.status },
     receiptEventIds: refundCase.receiptEventIds.map(String),
     transfers: transfers.map(eventDto),
   };

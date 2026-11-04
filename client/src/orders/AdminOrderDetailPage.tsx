@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
-import { AuthApiError, getAdminOrder, updateAdminOrderStatus, type OrderSnapshot, type OrderStatus } from '../api';
+import { AuthApiError, getAdminOrder, updateAdminOrderStatus, type OrderSnapshot } from '../api';
+import AdminStatusBadge from '../components/AdminStatusBadge';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
-
-function formatVnd(value: string): string { return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`; }
-function statusText(status: OrderStatus): string { return ({ PENDING_PAYMENT: 'Chờ thanh toán', CONFIRMED: 'Đã xác nhận', PROCESSING: 'Đang chuẩn bị', SHIPPING: 'Đang giao', COMPLETED: 'Đã hoàn tất', CANCELLED: 'Đã hủy' } satisfies Record<OrderStatus, string>)[status]; }
+import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundReasonLabel, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
 
 export default function AdminOrderDetailPage() {
   const location = useLocation();
@@ -28,9 +27,11 @@ export default function AdminOrderDetailPage() {
     try {
       setOrder(await getAdminOrder(orderId));
       if (messageAfterReload) setError(messageAfterReload);
+    } catch (reason) {
+      setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được đơn hàng.');
+    } finally {
+      setLoading(false);
     }
-    catch (reason) { setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được đơn hàng.'); }
-    finally { setLoading(false); }
   }, [orderId]);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -51,43 +52,113 @@ export default function AdminOrderDetailPage() {
     }
   }
 
+  const paymentSummary = order?.paymentSummary;
+  const demoPayment = Boolean(order && (order.simulationProviderId === 'LOCAL_SIMULATOR' || isDemoFinancialFixture(order.demoOnly || paymentSummary?.demoOnly, paymentSummary?.method, paymentSummary?.providerId)));
+  const sampleOnlyOrder = order?.demoOnly === true;
+  const paymentReceiptTotal = paymentSummary?.receipts.reduce((total, receipt) => {
+    if (typeof receipt.amountVnd !== 'string' || !/^(0|[1-9]\d*)$/.test(receipt.amountVnd)) return total;
+    return total + BigInt(receipt.amountVnd);
+  }, 0n);
+  const paymentReceivedAmount = paymentSummary && paymentSummary.receipts.length > 0
+    ? paymentReceiptTotal?.toString() ?? paymentSummary.verifiedReceivedAmountVnd
+    : paymentSummary?.verifiedReceivedAmountVnd;
+  const needsPaymentReview = Boolean(paymentSummary && (
+    paymentSummary.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
+    paymentSummary.reconciliations.some((item) => item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED' || item.status === 'OPEN') ||
+    (order?.status === 'CANCELLED' && paymentSummary.receipts.length > 0)
+  ));
+  const nextAction = order?.demoOnly ? null : order?.status === 'CONFIRMED'
+    ? { status: 'PROCESSING' as const, label: 'Bắt đầu xử lý' }
+    : order?.status === 'PROCESSING' && order.shippingEligible
+      ? { status: 'SHIPPING' as const, label: 'Xác nhận giao hàng' }
+      : order?.status === 'SHIPPING' && order.completionEligible
+        ? { status: 'COMPLETED' as const, label: 'Xác nhận đã giao' }
+        : null;
+
   return (
     <div className="grid gap-6">
-      <div ref={detailHeadingRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <SectionHeading icon={<ReceiptText className="size-4" />} title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'} titleId="admin-order-detail-heading" description="Thông tin đơn và các snapshot tại thời điểm tạo." level="h1" className="mb-0" />
-        <Link to={`/admin/orders${location.search}`} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Quản lý đơn hàng</Link>
-      </div>
-      {error && <FormMessage title="Chưa cập nhật được đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
-      {loading && <LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus>}
-      {!loading && order && (
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="grid min-w-0 gap-6">
-            <section className="border-y border-line" aria-labelledby="admin-order-items-heading">
-              <div className="flex flex-wrap items-center justify-between gap-3 py-4"><h2 id="admin-order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="inline-flex min-h-7 items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink">{statusText(order.status)}</span></div>
-              <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-4"><div className="min-w-0"><p className="font-medium text-ink">{item.productName}</p><p className="mt-1 text-xs text-secondary-text">SKU: {item.sku} · Số lượng: {item.quantity}</p><p className="mt-1 text-sm text-secondary-text">Nhóm vận chuyển: {item.shippingGroup.name}</p></div><p className="m-0 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></li>)}</ul>
-            </section>
-            <section className="border border-line bg-surface p-5 sm:p-6"><h2 className="text-lg font-semibold text-ink">Địa chỉ giao hàng</h2><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Người nhận</dt><dd className="mt-1 text-ink">{order.shippingAddress.recipientName}</dd></div><div><dt className="text-secondary-text">Số liên hệ</dt><dd className="mt-1 text-ink">{order.shippingAddress.phone}</dd></div><div className="sm:col-span-2"><dt className="text-secondary-text">Địa chỉ</dt><dd className="mt-1 text-ink">{order.shippingAddress.streetAddress}, {order.shippingAddress.localityName}</dd></div></dl></section>
-            <section className="border border-line bg-surface p-5 sm:p-6"><h2 className="text-lg font-semibold text-ink">Lịch sử trạng thái</h2><ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p></li>)}</ol></section>
-          </div>
-          <aside className="h-fit border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
-            <h2 className="text-lg font-semibold text-ink">Tóm tắt đơn</h2>
-            <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Giao hàng</dt><dd className="m-0 text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
-            <section className="mt-5 border-t border-line pt-4"><h3 className="font-semibold text-ink">Thanh toán</h3><p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có dữ liệu thanh toán trong feature 007.</p></section>
-            <section className="mt-4 border-t border-line pt-4"><h3 className="font-semibold text-ink">Hoàn tiền</h3><p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có dữ liệu hoàn tiền trong feature 007.</p></section>
-            {order.status === 'CONFIRMED' && <Button type="button" className="mt-5 w-full" onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus('PROCESSING'); }}>Bắt đầu xử lý</Button>}
-            {order.status === 'PROCESSING' && order.shippingEligible && <Button type="button" className="mt-5 w-full" onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus('SHIPPING'); }}>Xác nhận xuất và chuyển sang giao</Button>}
-            {order.status === 'PROCESSING' && !order.shippingEligible && <p role="status" className="mt-5 border border-line bg-surface-muted p-3 text-sm leading-6 text-secondary-text">Chưa thể chuyển sang giao: cần xác nhận thanh toán và đủ lượng giữ cho mọi dòng.</p>}
-        {order.status === 'SHIPPING' && order.completionEligible && <Button type="button" variant="outline" className="mt-5 w-full" onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus('COMPLETED'); }}>Xác nhận đã giao</Button>}
-          </aside>
+      <div ref={detailHeadingRef} tabIndex={-1} className="grid gap-4 border-b border-line pb-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <SectionHeading icon={<ReceiptText className="size-4" />} title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'} titleId="admin-order-detail-heading" description={order ? `Tạo ngày ${formatTimestamp(order.createdAt)}.` : 'Thông tin đơn và các snapshot tại thời điểm tạo.'} level="h1" className="mb-0" />
+          <Link to={`/admin/orders${location.search}`} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Quản lý đơn hàng</Link>
         </div>
-      )}
+        {!loading && order && <div className="flex flex-wrap items-center gap-3" aria-label="Trạng thái đơn và thanh toán">
+          <span className="text-sm font-medium text-secondary-text">Trạng thái đơn</span><AdminStatusBadge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status)}</AdminStatusBadge>
+          <span className="ml-0 text-sm font-medium text-secondary-text sm:ml-3">Thanh toán</span>
+          {paymentSummary ? <AdminStatusBadge tone={paymentStatusTone(paymentSummary.status)}>{paymentStatusLabel(paymentSummary.status)}</AdminStatusBadge> : <AdminStatusBadge>Chưa có thông tin</AdminStatusBadge>}
+          {demoPayment && <AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge>}
+        </div>}
+        {!loading && nextAction && <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" disabled={savingStatus} onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus(nextAction.status); }}>{savingStatus ? 'Đang cập nhật…' : nextAction.label}</Button>
+          {order?.status === 'PROCESSING' && nextAction.status === 'SHIPPING' && <p className="m-0 text-sm text-secondary-text">Toàn bộ đơn sẽ được xuất kho trong cùng một giao dịch.</p>}
+        </div>}
+        {!loading && !sampleOnlyOrder && order?.status === 'PROCESSING' && !order.shippingEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa thể xác nhận giao hàng: cần trạng thái thanh toán hợp lệ và đủ lượng giữ cho mọi sản phẩm.</p>}
+        {!loading && order?.status === 'SHIPPING' && !order.completionEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa có phiếu xuất toàn đơn đã ghi sổ để xác nhận giao hoàn tất.</p>}
+      </div>
+      {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn chỉ phục vụ demo; không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
+      {error && <FormMessage title="Chưa tải hoặc cập nhật được đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
+      {loading && <LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus>}
+      {!loading && order && <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid min-w-0 gap-6">
+          <section className="border-y border-line" aria-labelledby="admin-order-items-heading">
+            <div className="flex items-center justify-between gap-3 py-4"><h2 id="admin-order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="text-sm text-secondary-text">{order.items.length} dòng</span></div>
+            <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+              <div className="min-w-0"><p className="break-words font-medium text-ink">{item.productName}</p><p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p><p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity} · Nhóm vận chuyển: {item.shippingGroup.name}</p></div>
+              <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold tabular-nums text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
+            </li>)}</ul>
+          </section>
+
+          <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="admin-order-shipping-heading">
+            <h2 id="admin-order-shipping-heading" className="text-lg font-semibold text-ink">Thông tin giao hàng</h2>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Người nhận</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.recipientName}</dd></div><div><dt className="text-secondary-text">Số liên hệ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.phone}</dd></div><div className="sm:col-span-2"><dt className="text-secondary-text">Địa chỉ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.streetAddress}, {order.shippingAddress.localityName}</dd></div><div><dt className="text-secondary-text">Mã địa phương</dt><dd className="mt-1 text-ink">{order.shippingAddress.localityCode}</dd></div></dl>
+          </section>
+
+          <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="admin-order-timeline-heading">
+            <h2 id="admin-order-timeline-heading" className="text-lg font-semibold text-ink">Lịch sử đơn hàng</h2>
+            {order.statusHistory.length === 0 ? <p className="mt-3 text-sm text-secondary-text">Chưa có mốc trạng thái được ghi nhận.</p> : <ol className="mt-4 grid gap-0">
+              {order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0">
+                {index < order.statusHistory.length - 1 && <span aria-hidden="true" className="absolute left-[0.53rem] top-3 h-full w-px bg-line-accent" />}
+                <span aria-hidden="true" className="relative mt-1.5 size-[1.125rem] rounded-full border-4 border-surface bg-forest ring-1 ring-line-accent" />
+                <div className="min-w-0"><p className="font-medium text-ink">{orderStatusLabel(entry.status)}</p><p className="mt-1 text-sm tabular-nums text-secondary-text">{formatTimestamp(entry.at)}</p><p className="mt-1 break-all text-xs text-secondary-text">{entry.actorId ? `Người thực hiện · mã tài khoản ${entry.actorId}` : 'Không ghi nhận mã người thực hiện'}</p>{orderHistoryReasonLabel(entry.reason) && <p className="mt-1 text-sm text-secondary-text">{orderHistoryReasonLabel(entry.reason)}</p>}</div>
+              </li>)}
+            </ol>}
+          </section>
+        </div>
+
+        <aside className="grid h-fit gap-5 border border-line bg-surface p-5 sm:p-6 xl:sticky xl:top-6">
+          <section aria-labelledby="admin-order-summary-heading">
+            <h2 id="admin-order-summary-heading" className="text-lg font-semibold text-ink">Tóm tắt đơn</h2>
+            <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phí giao hàng</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold tabular-nums text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
+          </section>
+
+          <section className="border-t border-line pt-4" aria-labelledby="admin-order-payment-heading">
+            <h2 id="admin-order-payment-heading" className="font-semibold text-ink">Tóm tắt thanh toán</h2>
+            {!paymentSummary ? <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có thông tin thanh toán trong dữ liệu đơn này.</p> : <>
+              <dl className="mt-3 grid gap-3 text-sm"><div className="flex items-start justify-between gap-3"><dt className="text-secondary-text">Trạng thái</dt><dd className="m-0 flex flex-wrap justify-end gap-2"><AdminStatusBadge tone={paymentStatusTone(paymentSummary.status)}>{paymentStatusLabel(paymentSummary.status)}</AdminStatusBadge>{needsPaymentReview && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-right text-ink">{paymentMethodLabel(paymentSummary.method)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Khoản nhận đã xác minh</dt><dd className="m-0 text-right font-medium tabular-nums text-ink">{paymentReceivedAmount ? formatVnd(paymentReceivedAmount) : 'Chưa có số tiền'}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã phân bổ cho đơn</dt><dd className="m-0 text-right font-medium tabular-nums text-ink">{formatVnd(paymentSummary.verifiedReceivedAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phải thu</dt><dd className="m-0 text-right font-medium tabular-nums text-ink">{formatVnd(paymentSummary.amountDueVnd)}</dd></div><div><dt className="text-secondary-text">Hạn thanh toán</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.verificationEndsAt)}</dd></div></dl>
+              {paymentReceiptTotal !== undefined && paymentReceiptTotal > BigInt(paymentSummary.verifiedReceivedAmountVnd) && <p className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Khoản nhận chưa phân bổ: {formatVnd((paymentReceiptTotal - BigInt(paymentSummary.verifiedReceivedAmountVnd)).toString())}. Khoản này chưa được cộng vào số đã thanh toán cho đơn.</p>}
+              {order.status === 'CANCELLED' && paymentSummary.receipts.length > 0 && <p role="status" className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Khoản tiền nhận được hiển thị riêng và cần ADMIN đối soát/hoàn; đơn không được mở lại.</p>}
+              {paymentSummary.receipts.length > 0 && <p className="mt-3 text-sm text-secondary-text">Có {paymentSummary.receipts.length} khoản nhận được ghi nhận.</p>}
+              <Button asChild variant="outline" className="mt-4 min-h-11 w-full"><Link to={`/admin/payments/${encodeURIComponent(paymentSummary.id)}?q=${encodeURIComponent(order.orderCode)}`}>Mở thanh toán và đối soát</Link></Button>
+            </>}
+          </section>
+
+          <section className="border-t border-line pt-4" aria-labelledby="admin-order-refund-heading">
+            <h2 id="admin-order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h2>
+            {!order.refundSummary?.cases.length ? <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có hồ sơ hoàn tiền trong dữ liệu đơn này.</p> : <ul className="mt-3 grid gap-3 p-0">{order.refundSummary.cases.map((refund) => <li key={refund.id} className="list-none border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status, refund.demoOnly === true)}</AdminStatusBadge>{(demoPayment || refund.demoOnly === true) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refundReasonLabel(refund.reason)}</span></div>
+              <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 tabular-nums text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 tabular-nums text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn lại</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div></dl>
+              <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}?q=${encodeURIComponent(order.orderCode)}`}>Mở hồ sơ hoàn tiền</Link></Button>
+            </li>)}</ul>}
+          </section>
+        </aside>
+      </div>}
       <ConfirmActionDialog
         open={pendingStatus !== null}
-        title={pendingStatus === 'SHIPPING' ? 'Ghi sổ phiếu xuất?' : pendingStatus === 'COMPLETED' ? 'Xác nhận giao hoàn tất?' : 'Bắt đầu xử lý đơn?'}
+        title={pendingStatus === 'SHIPPING' ? 'Ghi sổ xuất kho và xác nhận giao hàng?' : pendingStatus === 'COMPLETED' ? 'Xác nhận giao hoàn tất?' : 'Bắt đầu xử lý đơn?'}
         description={pendingStatus === 'SHIPPING' ? 'Toàn bộ đơn sẽ được xuất kho trong cùng một giao dịch.' : 'Trạng thái đơn sẽ được cập nhật theo quy trình.'}
         subject={<span>{order?.orderCode}</span>}
-        impact={pendingStatus === 'SHIPPING' ? 'Tồn thực tế và lượng đang giữ sẽ cùng giảm theo từng dòng. Nếu một dòng không hợp lệ, toàn bộ thao tác sẽ bị hủy.' : 'Chỉ xác nhận khi thông tin đơn đã được kiểm tra.'}
-        confirmLabel={pendingStatus === 'SHIPPING' ? 'Ghi sổ và chuyển sang giao' : pendingStatus === 'COMPLETED' ? 'Xác nhận đã giao' : 'Bắt đầu xử lý'}
+        impact={pendingStatus === 'SHIPPING' ? 'Tồn thực tế và lượng đang giữ sẽ cùng giảm theo từng dòng. Nếu một dòng không hợp lệ, toàn bộ thao tác sẽ được hủy.' : 'Chỉ xác nhận khi thông tin đơn đã được kiểm tra.'}
+        confirmLabel={pendingStatus === 'SHIPPING' ? 'Ghi sổ và xác nhận giao hàng' : pendingStatus === 'COMPLETED' ? 'Xác nhận đã giao' : 'Bắt đầu xử lý'}
         pending={savingStatus}
         triggerRef={statusTriggerRef}
         fallbackFocusRef={detailHeadingRef}

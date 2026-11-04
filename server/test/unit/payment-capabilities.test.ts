@@ -104,3 +104,14 @@ test('local simulator capability is separate, default-closed and never claims a 
     publicCheckoutReady: true,
   });
 });
+
+test('ADMIN_DEMO_FIXTURE can never become a checkout or provider capability', () => {
+  const result = resolvePaymentCapability({
+    method: 'ADMIN_DEMO_FIXTURE', providerId: 'ADMIN_DEMO_FIXTURE', providerSelected: true,
+    officialContractVerified: true, configurationVerified: true, environment: 'TEST_MODE', testEvidencePassed: true,
+  });
+  assert.equal(result.status, 'UNAVAILABLE');
+  if (result.status === 'UNAVAILABLE') assert.ok(result.missing.includes('ADMIN_DEMO_FIXTURE_NOT_FOR_CHECKOUT'));
+  assert.equal(paymentCapabilities.getPublicPaymentCapabilitySummaries().some((method) => method.method === 'ADMIN_DEMO_FIXTURE'), false);
+  assert.equal(paymentCapabilities.getConfiguredPaymentProvider('ADMIN_DEMO_FIXTURE'), null);
+});

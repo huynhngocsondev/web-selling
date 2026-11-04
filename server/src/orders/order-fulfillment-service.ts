@@ -68,6 +68,7 @@ export async function fulfillOrderToShipping(
     }
     const order = await Order.findById(orderId).session(session).exec();
     if (!order) throw orderConflict('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
+    if (order.demoOnly) throw orderConflict('ORDER_DEMO_ONLY', 'Đơn dữ liệu mẫu không được xuất kho hoặc xác nhận giao hàng.');
 
     if (order.status === 'SHIPPING') {
       const existingIssue = await InventoryIssue.findOne({ orderId: order._id }).session(session).exec();

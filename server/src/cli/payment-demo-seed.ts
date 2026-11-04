@@ -9,12 +9,19 @@ import Category from '../models/Category.js';
 import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryReceipt from '../models/InventoryReceipt.js';
 import LocalityCatalogVersion from '../models/LocalityCatalogVersion.js';
+import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
+import PaymentAttempt from '../models/PaymentAttempt.js';
+import PaymentEvent from '../models/PaymentEvent.js';
 import Product from '../models/Product.js';
+import RefundCase from '../models/RefundCase.js';
 import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
 import User from '../models/User.js';
 import { registerCustomer } from '../auth/account-service.js';
+import { getCustomerCart, putCustomerCartItem } from '../cart/cart-service.js';
+import { createCheckoutQuote } from '../checkout/quote-service.js';
 import Variant from '../models/Variant.js';
 import { initializeAuthIndexes } from '../auth/readiness.js';
 import { createCategory, createProduct, createVariant } from '../catalog/catalog-service.js';
@@ -25,6 +32,13 @@ import { initializeCartReadiness } from '../cart/readiness.js';
 import { assertOrderTransactionReady, initializeOrderReadiness } from '../orders/readiness.js';
 import { advanceShippingConfigFence } from '../shipping/shipping-fence.js';
 import { initializeShippingReadiness } from '../shipping/readiness.js';
+import { createOrderWithPaymentIntent } from '../payments/payment-intent-service.js';
+import { executeLocalPaymentSimulatorAction } from '../payments/local-payment-simulator-service.js';
+import { getLocalSimulatorCapability, resolvePlacementReadiness } from '../payments/payment-capabilities.js';
+import { MongoPaymentAttemptStore, handoffPaymentAttempt } from '../payments/payment-orchestration-service.js';
+import { getConfiguredPaymentProvider } from '../payments/payment-provider.js';
+import { cancelCustomerOrder } from '../orders/order-expiry-service.js';
+import { transitionAdminOrder } from '../orders/order-admin-service.js';
 import {
   DECISION_19_PROVINCE_CATALOGUE,
   downloadDecision19ProvinceCataloguePdf,
@@ -51,6 +65,8 @@ const OPENING_NOTE = `[payment-demo:${DEMO_SEED_KEY}] Tồn đầu kỳ mẫu de
 const DEMO_DESCRIPTION = 'Dữ liệu mẫu chỉ phục vụ demo thanh toán; sản phẩm, giá và phí này chưa được duyệt kinh doanh.';
 const DEMO_CUSTOMER_EMAIL = 'demo-customer@furniture.local';
 const DEMO_CUSTOMER_NAME = 'Khách demo nội thất';
+const ORDER_FIXTURE_PREFIX = 'payment-demo-admin-ux-v1-';
+const REFUND_DEMO_NOTE = 'Hồ sơ và sổ hoàn mô phỏng; không xác nhận chuyển tiền thật.';
 
 interface DemoCustomerCredentials {
   schemaVersion: 1;
@@ -249,9 +265,9 @@ async function ensureOpeningStock(variantId: Types.ObjectId, adminId: Types.Obje
   }
 
   const refreshed = await InventoryBalance.findOne({ variantId }).exec();
-  if (!refreshed || refreshed.openingStatus !== 'OPENING_RECORDED' || refreshed.onHand !== OPENING_QUANTITY ||
+  if (!refreshed || refreshed.openingStatus !== 'OPENING_RECORDED' || refreshed.onHand > OPENING_QUANTITY ||
       refreshed.reserved < 0n || refreshed.reserved > refreshed.onHand || voucher?.status === 'DRAFT') {
-    throw new Error('Số dư tồn demo sau seed không khớp bộ dữ liệu mẫu.');
+    throw new Error('Số dư tồn demo sau seed không khớp hoặc vượt quá tồn đầu kỳ mẫu.');
   }
 }
 
@@ -269,18 +285,16 @@ async function readDemoCustomerCredentials(): Promise<DemoCustomerCredentials | 
   }
 }
 
-async function ensureDemoCustomer(targetMode: 'LOCAL_DEMO' | 'TEST_ONLY'): Promise<string | null> {
-  if (targetMode !== 'LOCAL_DEMO') return null;
+async function ensureDemoCustomer(targetMode: 'LOCAL_DEMO' | 'TEST_ONLY'): Promise<string> {
   const existing = await User.findOne({ email: DEMO_CUSTOMER_EMAIL }).select('role isActive').lean().exec();
   if (existing) {
     if (existing.role !== 'CUSTOMER' || existing.isActive !== true) {
       throw new Error('Tài khoản demo CUSTOMER đã tồn tại nhưng không ở trạng thái mong đợi; không sửa hoặc đặt lại mật khẩu.');
     }
-    const stored = await readDemoCustomerCredentials();
-    return stored?.email === DEMO_CUSTOMER_EMAIL ? existing.email : null;
+    return DEMO_CUSTOMER_EMAIL;
   }
 
-  const savedCredentials = await readDemoCustomerCredentials();
+  const savedCredentials = targetMode === 'LOCAL_DEMO' ? await readDemoCustomerCredentials() : null;
   const credentials: DemoCustomerCredentials = savedCredentials ?? {
     schemaVersion: 1,
     databaseName: 'furniture_payment_demo',
@@ -289,14 +303,239 @@ async function ensureDemoCustomer(targetMode: 'LOCAL_DEMO' | 'TEST_ONLY'): Promi
     password: randomBytes(32).toString('base64url'),
   };
   if (credentials.email !== DEMO_CUSTOMER_EMAIL) throw new Error('Credentials CUSTOMER demo không khớp tài khoản seed.');
-  if (!savedCredentials) {
+  if (targetMode === 'LOCAL_DEMO' && !savedCredentials) {
     await mkdir(credentialsDirectory, { recursive: true });
     await writeFile(customerCredentialsPath, `${JSON.stringify(credentials, null, 2)}\n`, {
       encoding: 'utf8', mode: 0o600, flag: 'wx',
     });
   }
   await registerCustomer({ email: credentials.email, displayName: credentials.displayName, password: credentials.password });
-  return credentials.email;
+  return DEMO_CUSTOMER_EMAIL;
+}
+
+const orderFixtureDefinitions = [
+  { suffix: 'pending', kind: 'PENDING' as const },
+  { suffix: 'processing', kind: 'PROCESSING' as const },
+  { suffix: 'late-pending-refund', kind: 'LATE_PENDING' as const },
+  { suffix: 'late-partial-refund', kind: 'LATE_PARTIAL' as const },
+  { suffix: 'late-full-refund', kind: 'LATE_FULL' as const },
+];
+
+async function createFixtureOrder(input: {
+  customerId: string;
+  variantId: Types.ObjectId;
+  localityId: Types.ObjectId;
+  idempotencyKey: string;
+  recipientName: string;
+}) {
+  const cartResult = await getCustomerCart(input.customerId);
+  const cart = cartResult.dto;
+  await putCustomerCartItem(input.customerId, {
+    expectedOwner: 'CUSTOMER', expectedCartId: cart.cartId, expectedVersion: cart.version,
+    variantId: String(input.variantId), quantity: '1',
+  });
+  const refreshedCart = await getCustomerCart(input.customerId);
+  const quoteRequest = {
+    expectedCartId: refreshedCart.dto.cartId,
+    expectedCartVersion: refreshedCart.dto.version,
+    recipientName: input.recipientName,
+    phone: '0900000000',
+    streetAddress: 'Địa chỉ mẫu phục vụ demo',
+    localityId: String(input.localityId),
+  };
+  const quote = await createCheckoutQuote(input.customerId, quoteRequest);
+  const readiness = resolvePlacementReadiness(getLocalSimulatorCapability(), { ready: true });
+  const intent = await createOrderWithPaymentIntent(
+    input.customerId,
+    quoteRequest,
+    quote.quoteFingerprint,
+    input.idempotencyKey,
+    'LOCAL_SIMULATOR',
+    { providerId: 'LOCAL_SIMULATOR', recheckPaymentCapability: async () => readiness },
+  );
+  if (intent.status !== 'CREATED') throw new Error(`Đơn demo ${input.idempotencyKey} đã tồn tại nhưng không khôi phục được fixture.`);
+  const provider = getConfiguredPaymentProvider('LOCAL_SIMULATOR');
+  if (!provider) throw new Error('LOCAL_SIMULATOR không sẵn sàng trong process seed đã được guard.');
+  const handoff = await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store: new MongoPaymentAttemptStore(),
+  });
+  if (handoff.status !== 'HANDOFF_CREATED') throw new Error(`Không thể tạo handoff LOCAL_SIMULATOR cho ${input.idempotencyKey}.`);
+  return intent;
+}
+
+async function ensureDemoOrderFixtures(input: {
+  customerId: string;
+  adminId: Types.ObjectId;
+  variantId: Types.ObjectId;
+  localityId: Types.ObjectId;
+}): Promise<void> {
+  for (const [index, definition] of orderFixtureDefinitions.entries()) {
+    const idempotencyKey = `${ORDER_FIXTURE_PREFIX}${definition.suffix}`;
+    let order = await Order.findOne({ customerId: input.customerId, idempotencyKey }).exec();
+    if (!order) {
+      const intent = await createFixtureOrder({
+        customerId: input.customerId,
+        variantId: input.variantId,
+        localityId: input.localityId,
+        idempotencyKey,
+        recipientName: `${DEMO_CUSTOMER_NAME} ${index + 1}`,
+      });
+      order = await Order.findById(intent.order.id).exec();
+    }
+    if (!order || order.simulationProviderId !== 'LOCAL_SIMULATOR' || order.deadlinePolicyVersion !== '008_V1') {
+      throw new Error(`Đơn demo ${idempotencyKey} không khớp fixture LOCAL_SIMULATOR; dừng seed.`);
+    }
+
+    const payment = await Payment.findOne({ orderId: order._id }).exec();
+    let attempt = payment ? await PaymentAttempt.findOne({ paymentId: payment._id }).sort({ createdAt: 1 }).exec() : null;
+    if (!payment || !attempt || payment.method !== 'LOCAL_SIMULATOR' || payment.providerId !== 'LOCAL_SIMULATOR' ||
+        payment.customerId.toString() !== input.customerId || payment.orderId.toString() !== String(order._id) ||
+        attempt.method !== 'LOCAL_SIMULATOR' || attempt.providerId !== 'LOCAL_SIMULATOR' || attempt.orderId.toString() !== String(order._id)) {
+      throw new Error(`Payment/attempt của ${idempotencyKey} không khớp; dừng seed.`);
+    }
+    if (attempt.status === 'READY_TO_SUBMIT' || attempt.status === 'SUBMITTING') {
+      const provider = getConfiguredPaymentProvider('LOCAL_SIMULATOR');
+      if (!provider) throw new Error('LOCAL_SIMULATOR không sẵn sàng trong process seed đã được guard.');
+      const handoff = await handoffPaymentAttempt({ attemptId: attempt.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
+      if (handoff.status !== 'HANDOFF_CREATED' && handoff.status !== 'UNKNOWN' && handoff.status !== 'REPLAY') {
+        throw new Error(`Không thể khôi phục handoff LOCAL_SIMULATOR cho ${idempotencyKey}.`);
+      }
+      attempt = await PaymentAttempt.findById(attempt._id).exec();
+      if (!attempt) throw new Error(`Không tải được attempt LOCAL_SIMULATOR của ${idempotencyKey}.`);
+    }
+
+    if (definition.kind === 'PENDING') {
+      if (order.status !== 'PENDING_PAYMENT' || !['PENDING', 'UNKNOWN'].includes(attempt.status) ||
+          !['PENDING', 'UNPAID'].includes(payment.status)) throw new Error('Order/payment pending demo đã bị thay đổi; dừng seed.');
+      if (attempt.status === 'PENDING' && !(await PaymentEvent.exists({ orderId: order._id, providerEventId: `${idempotencyKey}:PENDING` }))) {
+        await executeLocalPaymentSimulatorAction({ customerId: input.customerId, orderId: String(order._id), body: { scenario: 'PENDING', idempotencyKey }, now: new Date() });
+      }
+      continue;
+    }
+
+    if (definition.kind === 'PROCESSING') {
+      if (order.status === 'PENDING_PAYMENT' && payment.status !== 'PAID') {
+        await executeLocalPaymentSimulatorAction({ customerId: input.customerId, orderId: String(order._id), body: { scenario: 'SUCCESS', idempotencyKey }, now: new Date() });
+      }
+      order = await Order.findById(order._id).exec();
+      if (!order) throw new Error('Không tải được order demo sau receipt thành công.');
+      if (order.status === 'CONFIRMED') await transitionAdminOrder(String(input.adminId), String(order._id), order.version, 'PROCESSING');
+      else if (order.status !== 'PROCESSING') throw new Error('Order thanh toán thành công demo không ở trạng thái PROCESSING mong đợi.');
+      const [settledPayment, settledAttempt] = await Promise.all([
+        Payment.findById(payment._id).lean().exec(),
+        PaymentAttempt.findById(attempt._id).lean().exec(),
+      ]);
+      if (!settledPayment || settledPayment.status !== 'PAID' || settledAttempt?.status !== 'SUCCEEDED_VERIFIED') {
+        throw new Error('Payment/attempt paid demo đã bị thay đổi; dừng seed.');
+      }
+      continue;
+    }
+
+    if (order.status === 'PENDING_PAYMENT') {
+      if (attempt.status === 'PENDING' && !(await PaymentEvent.exists({ orderId: order._id, providerEventId: `${idempotencyKey}:PENDING` }))) {
+        await executeLocalPaymentSimulatorAction({ customerId: input.customerId, orderId: String(order._id), body: { scenario: 'PENDING', idempotencyKey }, now: new Date() });
+      }
+      order = await Order.findById(order._id).exec();
+      if (!order) throw new Error('Không tải được order demo trước khi hủy.');
+      await cancelCustomerOrder(input.customerId, String(order._id), order.version, new Date());
+    }
+    order = await Order.findById(order._id).exec();
+    if (!order || order.status !== 'CANCELLED') throw new Error('Order demo khoản đến muộn phải vẫn ở CANCELLED.');
+    if (payment.status !== 'PENDING' || !['PENDING', 'UNKNOWN'].includes(attempt.status)) {
+      throw new Error('Payment/attempt của order đã hủy demo bị thay đổi; dừng seed.');
+    }
+    if (!(await PaymentEvent.exists({ orderId: order._id, eventKind: 'VERIFIED_RECEIPT' }))) {
+      await executeLocalPaymentSimulatorAction({ customerId: input.customerId, orderId: String(order._id), body: { scenario: 'LATE_RECEIPT', idempotencyKey }, now: new Date() });
+    }
+    const receipt = await PaymentEvent.findOne({ orderId: order._id, eventKind: 'VERIFIED_RECEIPT' }).exec();
+    if (!receipt || receipt.claimState !== 'RECONCILIATION' || receipt.reasonCode !== 'ORDER_TERMINAL') {
+      throw new Error('Receipt đến muộn demo phải nằm trong đối soát ORDER_TERMINAL.');
+    }
+    await ensureDemoRefundFixture({ order, payment, receipt, adminId: input.adminId, kind: definition.kind });
+  }
+}
+
+async function ensureDemoRefundFixture(input: {
+  order: InstanceType<typeof Order>;
+  payment: InstanceType<typeof Payment>;
+  receipt: InstanceType<typeof PaymentEvent>;
+  adminId: Types.ObjectId;
+  kind: 'LATE_PENDING' | 'LATE_PARTIAL' | 'LATE_FULL';
+}): Promise<void> {
+  const target = 25_000n;
+  const refunded = input.kind === 'LATE_PENDING' ? 0n : input.kind === 'LATE_PARTIAL' ? 10_000n : target;
+  const status = input.kind === 'LATE_PENDING' ? 'PENDING_REVIEW' : input.kind === 'LATE_PARTIAL' ? 'PARTIALLY_REFUNDED' : 'REFUNDED';
+  let refundCase = await RefundCase.findOne({ orderId: input.order._id, demoOnly: true }).exec();
+  if (refundCase) {
+    if (refundCase.paymentId.toString() !== input.payment._id.toString() ||
+        refundCase.receiptEventIds.length !== 1 || refundCase.receiptEventIds[0]?.toString() !== input.receipt._id.toString() ||
+        refundCase.targetAmountVnd !== target || refundCase.amountRefundedVnd !== refunded || refundCase.status !== status ||
+        refundCase.notes !== REFUND_DEMO_NOTE) {
+      throw new Error('Hồ sơ hoàn demo đã tồn tại nhưng không khớp fixture; không ghi đè.');
+    }
+    const transferEvents = await PaymentEvent.find({ refundCaseId: refundCase._id, demoOnly: true, eventKind: 'REFUND_TRANSFER_CONFIRMED' }).lean().exec();
+    if (transferEvents.length !== (refunded > 0n ? 1 : 0) ||
+        (refunded > 0n && (!refundCase.eventIds.some((id) => String(id) === String(transferEvents[0]?._id)) ||
+          transferEvents[0]?.provider !== 'LOCAL_SIMULATOR' || transferEvents[0]?.source !== 'LOCAL_SIMULATOR_DEMO_SEED' ||
+          String(transferEvents[0]?.amountVnd) !== refunded.toString() || transferEvents[0]?.idempotencyKey !== `demo-only:${input.kind}`))) {
+      throw new Error('Sổ hoàn demo hiện có không khớp hồ sơ; dừng seed.');
+    }
+    return;
+  }
+  const refundCaseId = new Types.ObjectId();
+  const transferEventId = refunded > 0n ? new Types.ObjectId() : null;
+  const now = new Date();
+  await mongoose.connection.transaction(async (session) => {
+    await RefundCase.create([{
+      _id: refundCaseId,
+      orderId: input.order._id,
+      paymentId: input.payment._id,
+      receiptEventIds: [input.receipt._id],
+      reconciliationId: null,
+      demoOnly: true,
+      targetAmountVnd: target,
+      amountRefundedVnd: refunded,
+      reason: 'PAYMENT_AFTER_CANCELLATION',
+      status,
+      createdBy: input.adminId,
+      resolvedBy: refunded > 0n ? input.adminId : null,
+      refundConfirmedBy: status === 'REFUNDED' ? input.adminId : null,
+      refundedAt: status === 'REFUNDED' ? now : null,
+      eventIds: transferEventId ? [transferEventId] : [],
+      notes: REFUND_DEMO_NOTE,
+      version: refunded > 0n ? 1 : 0,
+    }], { session, ordered: true });
+    if (transferEventId) {
+      await PaymentEvent.create([{
+        _id: transferEventId,
+        eventKind: 'REFUND_TRANSFER_CONFIRMED',
+        provider: 'LOCAL_SIMULATOR',
+        providerAccountScope: 'LOCAL_SIMULATOR',
+        refundCaseId,
+        orderId: input.order._id,
+        paymentId: input.payment._id,
+        source: 'LOCAL_SIMULATOR_DEMO_SEED',
+        bankReference: `DEMO_ONLY:${input.kind}`,
+        amountVnd: refunded,
+        currency: 'VND',
+        observedAt: now,
+        verifiedAt: now,
+        processedAt: now,
+        actorId: input.adminId,
+        processingStatus: 'PROCESSED',
+        attemptCount: 0,
+        claimState: 'UNCLAIMED',
+        reasonCode: 'DEMO_ONLY_NOT_ACTUAL_TRANSFER',
+        idempotencyKey: `demo-only:${input.kind}`,
+        demoOnly: true,
+      }], { session, ordered: true });
+    }
+  });
+  refundCase = await RefundCase.findById(refundCaseId).exec();
+  if (!refundCase) throw new Error('Không thể xác minh hồ sơ hoàn demo vừa tạo.');
 }
 
 async function main(): Promise<void> {
@@ -334,6 +573,11 @@ async function main(): Promise<void> {
     const variantId = await ensureVariant(productId, groupId);
     await ensureOpeningStock(variantId, adminId);
     const demoCustomerEmail = await ensureDemoCustomer(target.mode);
+    const demoCustomerCredentials = target.mode === 'LOCAL_DEMO' ? await readDemoCustomerCredentials() : null;
+    const customer = await User.findOne({ email: demoCustomerEmail, role: 'CUSTOMER', isActive: true }).select('_id').lean().exec();
+    if (!customer) throw new Error('Không tìm thấy CUSTOMER demo sau khi chuẩn bị tài khoản.');
+    await ensureDemoOrderFixtures({ customerId: String(customer._id), adminId, variantId, localityId: locality._id });
+    const fixtures = await Order.countDocuments({ customerId: customer._id, idempotencyKey: new RegExp(`^${ORDER_FIXTURE_PREFIX}`) });
     console.log(JSON.stringify({
       outcome: 'seeded-or-verified',
       database: target.databaseName,
@@ -343,7 +587,9 @@ async function main(): Promise<void> {
       productCode: PRODUCT_CODE,
       sku: SKU,
       demoOnly: true,
-      ...(demoCustomerEmail ? { demoCustomerEmail, customerCredentialsPath: 'server/.demo-seed/payment-demo-customer-credentials.local.json' } : {}),
+      demoCustomerEmail,
+      orderFixtures: fixtures,
+      ...(demoCustomerCredentials ? { customerCredentialsPath: 'server/.demo-seed/payment-demo-customer-credentials.local.json' } : {}),
     }));
   } finally {
     await mongoose.disconnect();

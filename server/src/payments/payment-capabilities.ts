@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 
-export type PaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR';
+export type PaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE';
 export type PaymentEnvironment = 'SANDBOX' | 'TEST_MODE' | 'LIVE' | 'LOCAL_DEMO';
 
 export interface PaymentCapabilityEvidence {
@@ -29,6 +29,12 @@ export type PlacementReadinessResult =
 /** Evidence is server-owned; callers must never populate it from a CUSTOMER request body. */
 export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): PaymentCapabilityResult {
   if (evidence.method === 'LOCAL_SIMULATOR') return resolveLocalSimulatorCapability(false);
+  if (evidence.method === 'ADMIN_DEMO_FIXTURE') {
+    return {
+      status: 'UNAVAILABLE', method: 'ADMIN_DEMO_FIXTURE', code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+      missing: ['ADMIN_DEMO_FIXTURE_NOT_FOR_CHECKOUT'],
+    };
+  }
   const missing: string[] = [];
   const providerId = evidence.providerId?.trim() ?? '';
   if (!evidence.providerSelected || !providerId) missing.push('PROVIDER_UNSELECTED');

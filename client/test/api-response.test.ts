@@ -159,6 +159,28 @@ test('requires coherent local simulator identity on customer payment summaries a
   assert.equal(isCustomerPaymentSummaryDto({ ...summary, attempts: [{ ...summary.attempts[0], providerId: 'MOMO' }] }), false);
 });
 
+test('accepts the separate read-only ADMIN_DEMO_FIXTURE identity but rejects missing demo markers', () => {
+  const summary = {
+    id: 'payment-admin-demo',
+    method: 'ADMIN_DEMO_FIXTURE',
+    providerId: 'ADMIN_DEMO_FIXTURE',
+    demoOnly: true,
+    status: 'PENDING',
+    amountDueVnd: '1940000',
+    verifiedReceivedAmountVnd: '0',
+    deadlinePolicyVersion: '008_V1',
+    paymentDueAt: '2026-11-03T12:15:00.000Z',
+    verificationEndsAt: '2026-11-03T12:20:00.000Z',
+    settlementTiming: null,
+    attempts: [{ id: 'attempt-demo', attemptId: 'demo-attempt', status: 'PENDING', method: 'ADMIN_DEMO_FIXTURE', providerId: 'ADMIN_DEMO_FIXTURE', demoOnly: true, createdAt: timestamp, submittedAt: timestamp, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
+    receipts: [{ id: 'receipt-demo', amountVnd: '1940000', currency: 'VND', receivedAt: '2026-11-03T12:15:00.000Z', notificationReceivedAt: timestamp, verifiedAt: timestamp, claimState: 'RECONCILIATION', reasonCode: 'ORDER_TERMINAL', demoOnly: true }],
+    reconciliations: [],
+  };
+  assert.equal(isCustomerPaymentSummaryDto(summary), true);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, demoOnly: false }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, providerId: 'BANK_TRANSFER' }), false);
+});
+
 test('accepts refund progress as distinct from CANCELLED order status and rejects invalid money/state', () => {
   const refund = {
     cases: [{ id: 'refund-1', status: 'PARTIALLY_REFUNDED', reason: 'PD05_SURPLUS', targetAmountVnd: '25', amountRefundedVnd: '10', remainingAmountVnd: '15', refundedAt: null }],
@@ -167,4 +189,15 @@ test('accepts refund progress as distinct from CANCELLED order status and reject
   assert.equal(isCustomerRefundSummaryDto(refund), true);
   assert.equal(isCustomerRefundSummaryDto({ cases: [{ ...refund.cases[0], status: 'REFUNDED', amountRefundedVnd: '10' }], transfers: [] }), false);
   assert.equal(isCustomerPaymentSummaryDto({ id: 'bad', status: 'PAID' }), false);
+});
+
+test('a demo-only full-refund fixture may omit actual-transfer confirmation while remaining visibly marked', () => {
+  const fixture = {
+    cases: [{ id: 'refund-demo-full', status: 'REFUNDED', reason: 'PAYMENT_AFTER_CANCELLATION', demoOnly: true,
+      targetAmountVnd: '1940000', amountRefundedVnd: '1940000', remainingAmountVnd: '0', refundedAt: null }],
+    transfers: [{ id: 'transfer-demo-full', refundCaseId: 'refund-demo-full', demoOnly: true,
+      amountVnd: '1940000', reference: 'DEMO_ONLY:REFUND', confirmedAt: null, actorId: null }],
+  };
+  assert.equal(isCustomerRefundSummaryDto(fixture), true);
+  assert.equal(isCustomerRefundSummaryDto({ cases: [{ ...fixture.cases[0], demoOnly: false }], transfers: fixture.transfers }), false);
 });

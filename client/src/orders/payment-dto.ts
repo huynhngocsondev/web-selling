@@ -1,11 +1,12 @@
 export type CustomerPaymentStatus = 'UNPAID' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
-export type CustomerPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR';
+export type CustomerPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE';
 export type CustomerAttemptStatus = 'READY_TO_SUBMIT' | 'SUBMITTING' | 'PENDING' | 'UNKNOWN' | 'FAILED_CONFIRMED' | 'SUCCEEDED_VERIFIED' | 'CANCELLED' | 'EXPIRED';
 
 export interface CustomerAttemptDto {
   id: string;
   attemptId: string;
   method: CustomerPaymentMethod;
+  demoOnly?: boolean;
   providerId?: string | null;
   status: CustomerAttemptStatus;
   createdAt: string;
@@ -24,11 +25,13 @@ export interface CustomerReceiptDto {
   verifiedAt: string | null;
   claimState: 'UNCLAIMED' | 'CLAIMED' | 'RECONCILIATION';
   reasonCode: string | null;
+  demoOnly?: boolean;
 }
 
 export interface CustomerPaymentSummaryDto {
   id: string;
   method: CustomerPaymentMethod;
+  demoOnly?: boolean;
   providerId?: string | null;
   status: CustomerPaymentStatus;
   amountDueVnd: string;
@@ -46,6 +49,7 @@ export interface CustomerRefundCaseDto {
   id: string;
   status: 'PENDING_REVIEW' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
   reason: 'PAYMENT_AFTER_EXPIRY' | 'PAYMENT_AFTER_CANCELLATION' | 'PD05_SURPLUS';
+  demoOnly?: boolean;
   targetAmountVnd: string;
   amountRefundedVnd: string;
   remainingAmountVnd: string;
@@ -55,6 +59,7 @@ export interface CustomerRefundCaseDto {
 export interface CustomerRefundTransferDto {
   id: string;
   refundCaseId: string | null;
+  demoOnly?: boolean;
   amountVnd: string | null;
   reference: string | null;
   confirmedAt: string | null;
@@ -68,7 +73,7 @@ export interface CustomerRefundSummaryDto {
 
 const DECIMAL = /^(0|[1-9]\d*)$/;
 const PAYMENT_STATUSES = new Set<CustomerPaymentStatus>(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const METHODS = new Set<CustomerPaymentMethod>(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR']);
+const METHODS = new Set<CustomerPaymentMethod>(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
 const ATTEMPT_STATUSES = new Set<CustomerAttemptStatus>([
   'READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN', 'FAILED_CONFIRMED', 'SUCCEEDED_VERIFIED', 'CANCELLED', 'EXPIRED',
 ]);
@@ -96,7 +101,9 @@ export function isCustomerPaymentSummaryDto(value: unknown): value is CustomerPa
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.method !== 'string' ||
        !METHODS.has(value.method as CustomerPaymentMethod) || typeof value.status !== 'string' ||
        !(value.providerId === undefined || value.providerId === null || typeof value.providerId === 'string') ||
+       !(value.demoOnly === undefined || typeof value.demoOnly === 'boolean') ||
        (value.method === 'LOCAL_SIMULATOR' && value.providerId !== 'LOCAL_SIMULATOR') ||
+       (value.method === 'ADMIN_DEMO_FIXTURE' && (value.providerId !== 'ADMIN_DEMO_FIXTURE' || value.demoOnly !== true)) ||
       !PAYMENT_STATUSES.has(value.status as CustomerPaymentStatus) || !isDecimal(value.amountDueVnd) ||
       !isDecimal(value.verifiedReceivedAmountVnd) || value.deadlinePolicyVersion !== '008_V1' ||
       !isIsoTimestamp(value.paymentDueAt) || !isIsoTimestamp(value.verificationEndsAt) ||
@@ -106,17 +113,20 @@ export function isCustomerPaymentSummaryDto(value: unknown): value is CustomerPa
 
   if (!value.attempts.every((attempt) => isRecord(attempt) && typeof attempt.id === 'string' &&
       typeof attempt.attemptId === 'string' && attempt.method === value.method && typeof attempt.status === 'string' &&
-       ATTEMPT_STATUSES.has(attempt.status as CustomerAttemptStatus) && isIsoTimestamp(attempt.createdAt) &&
-       (attempt.providerId === undefined || attempt.providerId === null || typeof attempt.providerId === 'string') &&
-       (attempt.method !== 'LOCAL_SIMULATOR' || attempt.providerId === 'LOCAL_SIMULATOR') &&
+        ATTEMPT_STATUSES.has(attempt.status as CustomerAttemptStatus) && isIsoTimestamp(attempt.createdAt) &&
+        (attempt.providerId === undefined || attempt.providerId === null || typeof attempt.providerId === 'string') &&
+        (attempt.demoOnly === undefined || typeof attempt.demoOnly === 'boolean') &&
+        (attempt.method !== 'LOCAL_SIMULATOR' || attempt.providerId === 'LOCAL_SIMULATOR') &&
+        (attempt.method !== 'ADMIN_DEMO_FIXTURE' || (attempt.providerId === 'ADMIN_DEMO_FIXTURE' && attempt.demoOnly === true)) &&
       isNullableTimestamp(attempt.submittedAt) && isNullableTimestamp(attempt.lastCheckedAt) &&
       isNullableTimestamp(attempt.resolvedAt) && (attempt.failureCode === null || typeof attempt.failureCode === 'string'))) return false;
 
   if (!value.receipts.every((receipt) => isRecord(receipt) && typeof receipt.id === 'string' &&
       (receipt.amountVnd === null || isDecimal(receipt.amountVnd)) && receipt.currency === 'VND' &&
-      isNullableTimestamp(receipt.receivedAt) && isNullableTimestamp(receipt.notificationReceivedAt) &&
-      isNullableTimestamp(receipt.verifiedAt) && typeof receipt.claimState === 'string' &&
-      CLAIM_STATES.has(receipt.claimState) && (receipt.reasonCode === null || typeof receipt.reasonCode === 'string'))) return false;
+       isNullableTimestamp(receipt.receivedAt) && isNullableTimestamp(receipt.notificationReceivedAt) &&
+       isNullableTimestamp(receipt.verifiedAt) && typeof receipt.claimState === 'string' &&
+       CLAIM_STATES.has(receipt.claimState) && (receipt.reasonCode === null || typeof receipt.reasonCode === 'string') &&
+       (receipt.demoOnly === undefined || typeof receipt.demoOnly === 'boolean'))) return false;
 
   return value.reconciliations.every((reconciliation) => isRecord(reconciliation) &&
     typeof reconciliation.id === 'string' && typeof reconciliation.status === 'string' &&
@@ -130,16 +140,18 @@ export function isCustomerRefundSummaryDto(value: unknown): value is CustomerRef
     if (!isRecord(refund) || typeof refund.id !== 'string' || typeof refund.status !== 'string' ||
         !['PENDING_REVIEW', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(refund.status) ||
         typeof refund.reason !== 'string' || !REFUND_REASONS.has(refund.reason) ||
+        !(refund.demoOnly === undefined || typeof refund.demoOnly === 'boolean') ||
         !isDecimal(refund.targetAmountVnd) || !isDecimal(refund.amountRefundedVnd) ||
         !isDecimal(refund.remainingAmountVnd) || !isNullableTimestamp(refund.refundedAt)) return false;
     const target = BigInt(refund.targetAmountVnd);
     const refunded = BigInt(refund.amountRefundedVnd);
     if (refunded > target || BigInt(refund.remainingAmountVnd) !== target - refunded) return false;
-    if (refund.status === 'REFUNDED') return refunded === target && refund.refundedAt !== null;
+    if (refund.status === 'REFUNDED') return refunded === target && (refund.demoOnly === true || refund.refundedAt !== null);
     if (refund.status === 'PARTIALLY_REFUNDED') return refunded > 0n && refunded < target;
     return refunded < target;
   });
   return validCases && value.transfers.every((transfer) => isRecord(transfer) && typeof transfer.id === 'string' &&
+    (transfer.demoOnly === undefined || typeof transfer.demoOnly === 'boolean') &&
     (transfer.refundCaseId === null || typeof transfer.refundCaseId === 'string') &&
     (transfer.amountVnd === null || isDecimal(transfer.amountVnd)) &&
     (transfer.reference === null || typeof transfer.reference === 'string') &&
