@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 
-export type PaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE';
+export type PaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'VNPAY';
 export type PaymentEnvironment = 'SANDBOX' | 'TEST_MODE' | 'LIVE' | 'LOCAL_DEMO';
 
 export interface PaymentCapabilityEvidence {
@@ -28,6 +28,7 @@ export type PlacementReadinessResult =
 
 /** Evidence is server-owned; callers must never populate it from a CUSTOMER request body. */
 export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): PaymentCapabilityResult {
+  if (evidence.method === 'VNPAY') return { status: 'UNAVAILABLE', method: 'VNPAY', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: ['VNPAY_ADAPTER_UNAVAILABLE'] };
   if (evidence.method === 'LOCAL_SIMULATOR') return resolveLocalSimulatorCapability(false);
   if (evidence.method === 'ADMIN_DEMO_FIXTURE') {
     return {
@@ -102,31 +103,27 @@ export function getLocalSimulatorCapability(): PaymentCapabilityResult {
   return resolveLocalSimulatorCapability(config.localPaymentSimulatorEnabled, mode);
 }
 
+export function getMomoSandboxCapability(): PaymentCapabilityResult {
+  if (config.momoSandbox.status !== 'CONFIGURED') return { status: 'UNAVAILABLE', method: 'MOMO', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: config.momoSandbox.missing };
+  return { status: 'READY', method: 'MOMO', providerId: 'MOMO', environment: 'SANDBOX', scope: 'SANDBOX', publicCheckoutReady: true };
+}
+
 /** No owner-approved bank receiving account is configured in this repository. */
 export function getConfiguredReceivingAccountScope(): string | null {
   return null;
 }
 
 export function getPublicPaymentCapabilitySummaries(): Array<{
-  method: PaymentMethod;
+  method: 'COD' | 'MOMO';
   providerId?: string | null;
   available: boolean;
   reasonCode: string | null;
 }> {
-  const methods: PaymentMethod[] = ['MOMO', 'BANK_TRANSFER'];
-  if (config.localPaymentSimulatorEnabled) methods.push('LOCAL_SIMULATOR');
-  return methods.map((method) => {
-    if (method === 'LOCAL_SIMULATOR') {
-      const result = resolveLocalSimulatorCapability(true, config.localPaymentSimulatorMode === 'TEST_ONLY' ? 'TEST_ONLY' : 'LOCAL_DEMO');
-      return { method, providerId: 'LOCAL_SIMULATOR', available: result.status === 'READY', reasonCode: result.status === 'READY' ? null : result.code };
-    }
-    const result = getUnconfiguredPaymentCapability(method);
-    return {
-      method,
-      available: result.status === 'READY' && result.publicCheckoutReady,
-      reasonCode: result.status === 'READY' && result.publicCheckoutReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE',
-    };
-  });
+  const momo = getMomoSandboxCapability();
+  return [
+    { method: 'COD', available: true, reasonCode: null },
+    { method: 'MOMO', available: momo.status === 'READY', reasonCode: momo.status === 'READY' ? null : momo.code },
+  ];
 }
 
 export function resolvePlacementReadiness(

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as paymentCapabilities from '../../src/payments/payment-capabilities.js';
+import { getConfiguredPaymentProvider } from '../../src/payments/payment-provider.js';
 import {
   resolvePaymentCapability,
   resolvePlacementReadiness,
@@ -113,5 +114,5 @@ test('ADMIN_DEMO_FIXTURE can never become a checkout or provider capability', ()
   assert.equal(result.status, 'UNAVAILABLE');
   if (result.status === 'UNAVAILABLE') assert.ok(result.missing.includes('ADMIN_DEMO_FIXTURE_NOT_FOR_CHECKOUT'));
   assert.equal(paymentCapabilities.getPublicPaymentCapabilitySummaries().some((method) => method.method === 'ADMIN_DEMO_FIXTURE'), false);
-  assert.equal(paymentCapabilities.getConfiguredPaymentProvider('ADMIN_DEMO_FIXTURE'), null);
+  assert.equal(getConfiguredPaymentProvider('ADMIN_DEMO_FIXTURE'), null);
 });

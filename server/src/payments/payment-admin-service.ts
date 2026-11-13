@@ -19,12 +19,16 @@ function eventDto(event: any) {
     providerTransactionId: event.providerTransactionId ?? null,
     receivingAccountScope: event.receivingAccountScope ?? null,
     orderMemo: event.orderMemo ?? null,
-    bankReference: event.bankReference ?? null,
+    bankReference: event.bankReference ?? (event.eventKind === 'PROVIDER_REFUND_CONFIRMED' ? event.providerTransactionId : null) ?? null,
+    refundSuccessEvidence: event.refundSuccessEvidence ?? null,
     amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
     currency: event.currency,
     receivedAt: event.receivedAt?.toISOString() ?? null,
     notificationReceivedAt: event.notificationReceivedAt?.toISOString() ?? null,
     verifiedAt: event.verifiedAt?.toISOString() ?? null,
+    rawProviderPaidAt: event.rawProviderPaidAt ?? null,
+    paidTimeProvenance: event.paidTimeProvenance ?? null,
+    refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
     claimState: event.claimState,
     reasonCode: event.reasonCode ?? null,
     actorId: event.actorId ? String(event.actorId) : null,
@@ -71,8 +75,8 @@ async function paymentAdminDto(payment: any) {
     amountDueVnd: String(payment.amountDueVnd),
     verifiedReceivedAmountVnd: String(payment.verifiedReceivedAmountVnd),
     deadlinePolicyVersion: payment.deadlinePolicyVersion,
-    paymentDueAt: payment.paymentDueAt.toISOString(),
-    verificationEndsAt: payment.verificationEndsAt.toISOString(),
+    paymentDueAt: payment.paymentDueAt?.toISOString() ?? null,
+    verificationEndsAt: payment.verificationEndsAt?.toISOString() ?? null,
     settlementTiming: payment.settlementTiming ?? null,
     version: payment.version,
     attempts: attempts.map((attempt) => ({
@@ -107,7 +111,7 @@ async function paymentAdminDto(payment: any) {
       receiptEventIds: refund.receiptEventIds.map(String), createdAt: refund.createdAt.toISOString(),
       refundedAt: refund.refundedAt?.toISOString() ?? null,
     })),
-    refundTransfers: events.filter((event) => event.eventKind === 'REFUND_TRANSFER_CONFIRMED').map(eventDto),
+    refundTransfers: events.filter((event) => ['REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(event.eventKind)).map(eventDto),
   };
 }
 
@@ -149,7 +153,7 @@ async function refundAdminDto(refundCase: any) {
     Payment.findById(refundCase.paymentId).lean().exec(),
     PaymentEvent.find({
       refundCaseId: refundCase._id,
-      eventKind: 'REFUND_TRANSFER_CONFIRMED',
+      eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'] },
     }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
   ]);
   if (!order || !payment) throw orderNotFound();

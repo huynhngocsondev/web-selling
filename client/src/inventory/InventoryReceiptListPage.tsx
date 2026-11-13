@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 
 const statusLabels: Record<InventoryVoucherStatus, string> = { DRAFT: 'Bản nháp', POSTED: 'Đã ghi sổ', CANCELLED: 'Đã hủy' };
 
@@ -34,6 +34,7 @@ export default function InventoryReceiptListPage() {
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   const page = readPositivePage(searchParams.get('page'));
+  const requestedSize = isAdmin ? readAdminPageSize(searchParams.get('limit')) : undefined;
   const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, status, from, to });
   const [vouchers, setVouchers] = useState<InventoryReceiptVoucher[]>([]);
   const [totalItems, setTotalItems] = useState(0);
@@ -46,7 +47,7 @@ export default function InventoryReceiptListPage() {
     setLoading(true);
     setError('');
     try {
-      const result = await getInventoryReceipts(scope, { q: query || undefined, status: status === 'all' ? undefined : status, from: from || undefined, to: to || undefined, page });
+      const result = await getInventoryReceipts(scope, { q: query || undefined, status: status === 'all' ? undefined : status, from: from || undefined, to: to || undefined, page, limit: requestedSize });
       if (!isCurrent()) return;
       setVouchers(result.items);
       setTotalItems(result.totalItems);
@@ -60,7 +61,7 @@ export default function InventoryReceiptListPage() {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [page, query, from, to, scope, status, setSearchParams]);
+  }, [page, query, from, to, scope, status, requestedSize, setSearchParams]);
 
   useEffect(() => { let current = true; void loadReceipts(() => current); return () => { current = false; }; }, [loadReceipts, reloadKey]);
 
@@ -84,7 +85,7 @@ export default function InventoryReceiptListPage() {
 
   return (
     <section aria-labelledby="inventory-receipts-heading" className="min-w-0">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className={`flex flex-wrap items-start justify-between gap-4${isAdmin ? '' : ' border-b border-border pb-5'}`}>
         <SectionHeading level="h1" icon={<ClipboardList className="size-4" />} titleId="inventory-receipts-heading" title="Phiếu nhập kho" description="Bản nháp chưa thay đổi số dư. Chỉ ghi sổ mới cập nhật tồn kho." className="mb-0" />
         <Link to={`${basePath}/new${location.search}`} className="inline-flex min-h-11 items-center gap-2 border border-forest bg-primary px-3 text-sm font-medium text-primary-foreground underline underline-offset-4 hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus aria-hidden="true" className="size-4" />Tạo phiếu nhập</Link>
       </header>
@@ -106,16 +107,16 @@ export default function InventoryReceiptListPage() {
         <FormField id="receipt-to" label="Ngày nhập đến"><Input id="receipt-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
       </ListSearchForm>
 
-      <div className="mt-5">
-        {loading && <><LoadingStatus>Đang tải phiếu nhập…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải phiếu nhập…</p></>}
-        {!loading && error && <FormMessage title="Chưa tải được phiếu nhập" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && vouchers.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || status !== 'all' || from || to ? 'Không tìm thấy phiếu nhập phù hợp' : 'Chưa có phiếu nhập'}</p><p className="mt-2 text-sm text-secondary-text">Tạo bản nháp để bắt đầu ghi nhận hàng nhập.</p></div>}
-        {!loading && !error && vouchers.length > 0 && (
+      <div className={isAdmin ? 'mt-5 min-w-0 border border-border bg-surface p-4 sm:p-6' : 'mt-5'}>
+        {!isAdmin && loading && <><LoadingStatus>Đang tải phiếu nhập…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải phiếu nhập…</p></>}
+        {!isAdmin && !loading && error && <FormMessage title="Chưa tải được phiếu nhập" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
+        {!isAdmin && !loading && !error && vouchers.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || status !== 'all' || from || to ? 'Không tìm thấy phiếu nhập phù hợp' : 'Chưa có phiếu nhập'}</p><p className="mt-2 text-sm text-secondary-text">Tạo bản nháp để bắt đầu ghi nhận hàng nhập.</p></div>}
+        {(isAdmin || (!loading && !error && vouchers.length > 0)) && (
           <>
-            <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
+            <div className={isAdmin ? 'w-full overflow-x-auto border border-border bg-surface' : 'hidden overflow-x-auto border border-border bg-surface lg:block'}>
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-xs font-semibold text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu / SKU</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3">Ngày nhập</th><th scope="col" className="px-4 py-3 text-right">Số dòng</th><th scope="col" className="px-4 py-3">Thao tác</th></tr></thead>
-                <tbody className="divide-y divide-border">{vouchers.map((voucher) => <tr key={voucher.id}>
+                <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải phiếu nhập…</LoadingStatus></td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được phiếu nhập" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : vouchers.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{query || status !== 'all' || from || to ? 'Không tìm thấy phiếu nhập phù hợp' : 'Chưa có phiếu nhập'}</td></tr> : vouchers.map((voucher) => <tr key={voucher.id}>
                   <th scope="row" className="px-4 py-4 font-semibold text-ink"><span className="block">{voucher.receiptCode}</span><span className="mt-1 block font-normal text-secondary-text">{voucher.lines.map((line) => line.skuSnapshot).join(', ')}</span></th>
                   <td className="px-4 py-4"><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{statusLabels[voucher.status]}</span></td>
                   <td className="px-4 py-4">{dateLabel(voucher.receivedAt)}</td>
@@ -124,16 +125,16 @@ export default function InventoryReceiptListPage() {
                 </tr>)}</tbody>
               </table>
             </div>
-            <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
+            {!isAdmin && <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
               {vouchers.map((voucher) => <li key={voucher.id} className="grid gap-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-ink">{voucher.receiptCode}</p><p className="mt-1 text-sm text-secondary-text">{dateLabel(voucher.receivedAt)}</p></div><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{statusLabels[voucher.status]}</span></div>
                 <dl className="grid gap-2 text-sm"><div><dt className="text-xs text-secondary-text">SKU</dt><dd className="mt-0.5 break-words">{voucher.lines.map((line) => line.skuSnapshot).join(', ')}</dd></div><div><dt className="text-xs text-secondary-text">Số dòng</dt><dd className="mt-0.5">{voucher.lines.length}</dd></div></dl>
                 <Link to={openVoucher(voucher)} className="inline-flex min-h-11 items-center font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Mở phiếu</Link>
               </li>)}
-            </ul>
+            </ul>}
           </>
         )}
-        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="phiếu nhập" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="phiếu nhập" alwaysShowControls={isAdmin} pageSizeOptions={isAdmin ? ADMIN_PAGE_SIZE_OPTIONS : undefined} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

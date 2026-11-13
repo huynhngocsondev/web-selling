@@ -192,13 +192,13 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
           </DialogHeader>
           <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4" aria-busy={saving}>
             {error && <FormMessage title="Chưa lưu được biến thể" message={error} />}
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
               <FormField id="variant-sku" label="SKU"><Input id="variant-sku" required value={sku} disabled={saving} onChange={(event) => setSku(event.target.value)} /></FormField>
               <FormField id="variant-price" label="Giá (VND)"><Input id="variant-price" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={price} disabled={saving} onChange={(event) => setPrice(event.target.value)} aria-describedby="variant-price-help" /><p id="variant-price-help" className="text-xs leading-5 text-secondary-text">Nhập số nguyên không âm; 0 được chấp nhận.</p></FormField>
             </div>
             <FormField id="variant-shipping-group" label="Nhóm vận chuyển">
               <Select value={shippingGroupId || '__unassigned__'} onValueChange={(value) => setShippingGroupId(value === '__unassigned__' ? '' : value)} disabled={saving || shippingGroupsLoading}>
-                <SelectTrigger id="variant-shipping-group" className="w-full"><SelectValue placeholder="Chọn nhóm vận chuyển" /></SelectTrigger>
+                <SelectTrigger id="variant-shipping-group" className="h-12 w-full"><SelectValue placeholder="Chọn nhóm vận chuyển" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__unassigned__">Chưa chọn nhóm vận chuyển</SelectItem>
                   {shippingGroups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}{group.isActive ? '' : ' — Đã tắt'}</SelectItem>)}

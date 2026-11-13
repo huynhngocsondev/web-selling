@@ -12,9 +12,14 @@ import { startOrderExpiryWorker, stopOrderExpiryWorker } from './orders/order-ex
 import { createReceiptSettlementProcessor } from './payments/payment-event-service.js';
 import { startPaymentRecoveryWorker, stopPaymentRecoveryWorker } from './payments/payment-recovery-worker.js';
 import { connectWithRetry } from './database-retry.js';
+import { cleanupExpiredReturnEvidence } from './orders/return-evidence-service.js';
+import { cleanupExpiredProductImages } from './catalog/product-image-service.js';
+import { startMomoRecoveryWorker, stopMomoRecoveryWorker } from './payments/providers/momo-recovery.js';
 
 const app = createApp(config.clientOrigin);
 let shuttingDown = false;
+let evidenceCleanupTimer: NodeJS.Timeout | undefined;
+let productImageCleanupTimer: NodeJS.Timeout | undefined;
 const shutdownController = new AbortController();
 
 async function initializeDatabaseBackedServices(): Promise<void> {
@@ -36,6 +41,12 @@ async function initializeDatabaseBackedServices(): Promise<void> {
       console.error('Catalog unavailable: MongoDB catalog indexes could not be initialized.');
     } else if (!catalog.transactionsSupported) {
       console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
+    }
+    if (catalog.indexesReady && process.env.PRODUCT_IMAGE_UPLOAD_DIR?.trim()) {
+      const cleanup = () => { void cleanupExpiredProductImages().catch(() => console.warn('Product image cleanup unavailable.')); };
+      cleanup();
+      productImageCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000);
+      productImageCleanupTimer.unref();
     }
     void initializeInventoryReadiness().then((inventory) => {
       if (!inventory.indexesReady) {
@@ -63,7 +74,12 @@ async function initializeDatabaseBackedServices(): Promise<void> {
       } else {
         console.log('Order readiness ready; transaction-required writes enabled.');
         if (!shuttingDown) {
+          if (process.env.RETURN_UPLOAD_DIR?.trim()) {
+            const cleanup = () => { void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.')); };
+            cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
+          }
           startOrderExpiryWorker();
+          startMomoRecoveryWorker();
           startPaymentRecoveryWorker({
             processor: createReceiptSettlementProcessor({ configuredAccountScope: null }),
           });
@@ -112,9 +128,11 @@ function shutdown(): void {
   shuttingDown = true;
   shutdownController.abort();
   stopOrderExpiryWorker();
+  if (evidenceCleanupTimer) clearInterval(evidenceCleanupTimer);
+  if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
   console.log('Received shutdown signal; closing backend resources.');
 
-  void stopPaymentRecoveryWorker().then(() => {
+  void Promise.all([stopPaymentRecoveryWorker(), stopMomoRecoveryWorker()]).then(() => {
     server.close((error) => {
       void closeSessionStore().then(() => closeDatabaseConnection()).then(() => {
         if (error) {

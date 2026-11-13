@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { AuthApiError, getCatalogProduct, type CatalogProduct } from '../api';
+import { AuthApiError, catalogImageSrc, getCatalogProduct, type CatalogProduct } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
 import { Button } from '../components/ui/button';
@@ -122,14 +122,14 @@ export default function ProductDetailPage() {
           <article className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-12">
             <section aria-label="Hình ảnh sản phẩm" className="min-w-0">
               <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
-                <CatalogImage src={selectedImage?.url} alt={selectedImage?.altText ?? `Chưa có ảnh cho ${product.name}`} className="aspect-[4/3]" />
+                <CatalogImage src={selectedImage ? catalogImageSrc(selectedImage.url) : undefined} alt={selectedImage?.altText ?? `Chưa có ảnh cho ${product.name}`} className="aspect-[4/3]" />
                 {selectedImage && <BrokenImageFallback alt={selectedImage.altText} className="absolute inset-0 w-full" />}
               </div>
               {product.images.length > 1 && (
                 <div className="mt-4 flex gap-3 overflow-x-auto pb-2" aria-label="Chọn ảnh sản phẩm">
                   {product.images.map((image, index) => (
                     <button key={`${image.url}-${index}`} type="button" aria-label={`Xem ảnh ${index + 1}: ${image.altText}`} title={`Xem ảnh ${index + 1}: ${image.altText}`} aria-pressed={imageIndex === index} onClick={() => setImageIndex(index)} className={`w-24 shrink-0 overflow-hidden border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${imageIndex === index ? 'border-forest' : 'border-transparent'}`}>
-                      <img src={image.url} alt="" className="aspect-square w-full object-cover" />
+                      <img src={catalogImageSrc(image.url)} alt="" className="aspect-square w-full object-cover" />
                     </button>
                   ))}
                 </div>

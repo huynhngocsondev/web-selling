@@ -54,10 +54,14 @@ export async function settleVerifiedReceipt(
       if (payment.method === 'ADMIN_DEMO_FIXTURE') {
         return { status: 'RECONCILIATION_REQUIRED', orderId: String(order._id), reason: 'DEMO_ONLY_FIXTURE' };
       }
-
       if (event.claimState === 'CLAIMED' && String(event.claimedOrderId) === String(order._id) &&
           payment.status === 'PAID' && order.status === 'CONFIRMED') {
         return { status: 'ALREADY_SETTLED', orderId: String(order._id) };
+      }
+      if (payment.method === 'COD') return markReconciliation(event, order._id, 'COD_NOT_ONLINE_PAYMENT', session);
+      if (payment.method === 'VNPAY') return markReconciliation(event, order._id, 'VNPAY_IPN_SETTLEMENT_ONLY', session);
+       if (payment.method === 'MOMO' && (event.provider !== 'MOMO' || event.source !== 'MOMO_IPN' || event.paidTimeProvenance !== 'SERVER_IPN_RECEIVED')) {
+        return markReconciliation(event, order._id, 'MOMO_PROVIDER_EVIDENCE_REQUIRED', session);
       }
       if (event.claimState !== 'UNCLAIMED') {
         return { status: 'RECONCILIATION_REQUIRED', orderId: String(order._id), reason: event.reasonCode ?? 'RECEIPT_ALREADY_CLAIMED' };
@@ -68,7 +72,7 @@ export async function settleVerifiedReceipt(
       }
 
       if (order.deadlinePolicyVersion !== '008_V1' || payment.deadlinePolicyVersion !== '008_V1' ||
-          !order.paymentDueAt || !order.verificationEndsAt ||
+          !order.paymentDueAt || !order.verificationEndsAt || !payment.paymentDueAt || !payment.verificationEndsAt ||
           payment.paymentDueAt.getTime() !== order.paymentDueAt.getTime() ||
           payment.verificationEndsAt.getTime() !== order.verificationEndsAt.getTime() ||
           payment.amountDueVnd !== order.totalVnd) {
@@ -206,9 +210,15 @@ export async function applyEligibleReceiptSettlementInSession(
   input: ApplyReceiptSetInSessionInput,
 ): Promise<ApplyReceiptSetInSessionResult> {
   const { order, payment, receiptEvents, now, session, allowSurplus, adminId, existingReconciliation } = input;
+  const providerTimingPolicyAllowed = payment.method === 'VNPAY'
+    ? receiptEvents.every((event) => event.provider === 'VNPAY' && event.source === 'VNPAY_IPN' && event.paidTimeProvenance === 'SERVER_IPN_RECEIVED')
+    : payment.method === 'MOMO'
+      ? receiptEvents.every((event) => event.provider === 'MOMO' && event.source === 'MOMO_IPN' && event.paidTimeProvenance === 'SERVER_IPN_RECEIVED')
+      : true;
   if (receiptEvents.length === 0 || new Set(receiptEvents.map((event) => String(event._id))).size !== receiptEvents.length ||
       order.status !== 'PENDING_PAYMENT' || payment.orderId.toString() !== order._id.toString() ||
-      now.getTime() >= payment.verificationEndsAt.getTime() || payment.amountDueVnd !== order.totalVnd) {
+      payment.method === 'COD' || !payment.paymentDueAt || !payment.verificationEndsAt ||
+       !providerTimingPolicyAllowed || now.getTime() >= payment.verificationEndsAt.getTime() || payment.amountDueVnd !== order.totalVnd) {
     return { status: 'RECEIPT_SET_INELIGIBLE', totalVnd: 0n, surplusVnd: 0n };
   }
   let totalVnd = 0n;

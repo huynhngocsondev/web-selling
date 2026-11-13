@@ -26,9 +26,9 @@ The current local MongoDB is a standalone deployment, which cannot run the requi
 
 **Performance Goals**: No owner-set latency SLO. Customer page size is 12; query/index design supports confirmed search/filter/sort behavior without inventing a production-scale target.
 
-**Constraints**: Admin-only catalog writes, backend authorization, 2-level category maximum, products assigned to leaf categories, no cycles/self-parent, no child under a category with direct products, no hard-delete categories, category-path visibility without status propagation, unique productCode/product slug/SKU, nonnegative int64 VND (zero valid), approved image URL references with alt/fallback and no upload. No stock fields/values in catalog DTOs. Preserve D-01–D-04.
+**Constraints**: Admin-only catalog writes, backend authorization, 2-level category maximum, products assigned to leaf categories, no cycles/self-parent, no child under a category with direct products, no hard-delete categories, category-path visibility without status propagation, unique productCode/product slug/SKU, nonnegative int64 VND (zero valid), validated local product-image uploads outside Git with public read and legacy HTTP(S) reference compatibility. No stock fields/values in catalog DTOs. Preserve D-01–D-04.
 
-**Scale/Scope**: Single-store catalog. Categories, products, variants, Admin management, public browse/detail, search/filter/sort/pagination and image references only. No cart, checkout, payment, stock, reservations, receipts or issues.
+**Scale/Scope**: Single-store catalog. Categories, products, variants, Admin management, public browse/detail, search/filter/sort/pagination, image references and local product image assets. No cart, checkout, payment, stock, reservations, receipts or issues.
 
 ## Constitution Check
 

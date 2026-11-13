@@ -58,7 +58,18 @@ try {
   await browser.waitFor('document.querySelector("h1")?.innerText === "Tìm món đồ hợp với không gian sống"', 'Storefront home');
   await browser.waitFor('document.body.innerText.includes("Sofa kiểm thử Milano")', 'real home product fixture');
   await browser.waitFor('Array.from(document.querySelectorAll("[role=img]")).some((image) => !image.hidden && image.innerText.includes("Ảnh không tải được"))', 'honest fallback for the non-image test fixture');
-  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("img")).some((image) => image.id === "storefront-hero-image" && image.getAttribute("src") === "/interior-room.svg")'), true, 'Home must feature the project-owned interior illustration.');
+  assert.equal(await browser.evaluate('document.querySelectorAll("#storefront-hero-image img[data-hero-slide]").length === 3 && document.querySelector("#storefront-hero-image img[data-hero-slide=\\"0\\"]")?.getAttribute("src") === "/home-dining-room.webp" && document.querySelector("#storefront-hero-image img[data-hero-slide=\\"0\\"]")?.dataset.active === "true"'), true, 'Home must show the first owner-supplied interior photo in a three-image carousel.');
+  assert.equal(await browser.evaluate('document.querySelectorAll("#storefront-hero-image button").length === 3 && Array.from(document.querySelectorAll("#storefront-hero-image button")).every((button, index) => button.getAttribute("aria-label") === `Hiển thị ảnh ${index + 1}`)'), true, 'The carousel must expose exactly one selection button per image, with no arrows.');
+  assert.equal(await browser.evaluate(`(() => {
+    const active = document.querySelector('#storefront-hero-image .hero-slide-indicator[data-active="true"]');
+    const inactive = document.querySelector('#storefront-hero-image .hero-slide-indicator[data-active="false"]');
+    const progress = document.querySelector('#storefront-hero-image .hero-slide-progress');
+    const button = active?.parentElement;
+    return active?.getBoundingClientRect().width > inactive?.getBoundingClientRect().width &&
+      getComputedStyle(progress).animationDuration === '5s' &&
+      getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)';
+  })()`), true, 'Only the active indicator must expand and fill over five seconds on a transparent control surface.');
+  await browser.waitFor('document.querySelector("#storefront-hero-image img[data-hero-slide=\\"1\\"]")?.dataset.active === "true"', 'hero advances to the second photo after five seconds');
   assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("a")).some((link) => link.innerText.trim() === "Khám phá sản phẩm" && new URL(link.href).pathname === "/products")'), true);
   assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("nav")).find((nav) => nav.getAttribute("aria-label") === "Danh mục sản phẩm")?.querySelector("details summary")?.innerText.trim() === "Danh mục"'), true, 'Desktop category navigation must use a dedicated menu trigger.');
   const menuHierarchy = JSON.parse(await browser.evaluate(`JSON.stringify(Array.from(document.querySelectorAll('nav[aria-label="Danh mục sản phẩm"] details > div > ul > li')).map((item) => ({

@@ -7,6 +7,13 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   displayName: string;
+  defaultShippingAddress?: {
+    recipientName: string;
+    phone: string;
+    streetAddress: string;
+    localityId: string;
+    wardCode?: string;
+  };
   role: UserRole;
   isActive: boolean;
   isInitialAdmin: boolean;
@@ -32,6 +39,14 @@ const safeSerialization = {
   },
 };
 
+const defaultShippingAddressSchema = new Schema({
+  recipientName: { type: String, required: true, trim: true, maxlength: 100 },
+  phone: { type: String, required: true, trim: true, maxlength: 40 },
+  streetAddress: { type: String, required: true, trim: true, maxlength: 300 },
+  localityId: { type: String, required: true, match: /^[a-f\d]{24}$/i },
+  wardCode: { type: String, required: false, match: /^\d{5}$/ },
+}, { _id: false });
+
 const userSchema = new Schema<UserRecord>(
   {
     email: {
@@ -53,6 +68,10 @@ const userSchema = new Schema<UserRecord>(
       minlength: 1,
       maxlength: 100,
       match: /^[^\u0000-\u001F\u007F]+$/,
+    },
+    defaultShippingAddress: {
+      type: defaultShippingAddressSchema,
+      required: false,
     },
     role: {
       type: String,

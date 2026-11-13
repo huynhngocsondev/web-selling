@@ -163,8 +163,11 @@ async function verifyCatalogRecords(): Promise<{ customerId: Types.ObjectId; cat
       variant.sku !== SKU || String(variant.priceVnd) !== SAMPLE_UNIT_PRICE.toString() || variant.isActive !== true || variant.shippingGroupId)) {
     throw new Error('SKU mẫu hiện có không khớp; không sửa record.');
   }
-  const balance = await InventoryBalance.findOne({ variantId }).select('_id').lean().exec();
-  if (balance) throw new Error('SKU mẫu đã có số dư kho; seed từ chối thay đổi hoặc gắn lại tồn kho.');
+  const balance = await InventoryBalance.findOne({ variantId }).select('onHand reserved openingStatus').lean().exec();
+  if (balance && (balance.openingStatus !== 'OPENING_PENDING' || String(balance.onHand) !== '0' || String(balance.reserved) !== '0' ||
+      await InventoryMovement.exists({ variantId }))) {
+    throw new Error('SKU mẫu đã có số dư hoặc lịch sử kho; seed từ chối thay đổi hoặc gắn lại tồn kho.');
+  }
   return { customerId, categoryId, productId, variantId };
 }
 

@@ -7,6 +7,7 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import PaymentReconciliation from '../models/PaymentReconciliation.js';
 import RefundCase from '../models/RefundCase.js';
+import CustomerReturnRequest, { ACTIVE_RETURN_REQUEST_STATUSES } from '../models/CustomerReturnRequest.js';
 import { ORDER_STATUSES, type OrderStatus } from './order-validation.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
 import { expireDueOrdersForOwner, expirePendingOrder } from './order-expiry-service.js';
@@ -84,8 +85,8 @@ async function orderDto(order: any) {
     amountDueVnd: String(payment.amountDueVnd),
     verifiedReceivedAmountVnd: String(payment.verifiedReceivedAmountVnd),
     deadlinePolicyVersion: payment.deadlinePolicyVersion,
-    paymentDueAt: payment.paymentDueAt.toISOString(),
-    verificationEndsAt: payment.verificationEndsAt.toISOString(),
+    paymentDueAt: payment.paymentDueAt?.toISOString() ?? null,
+    verificationEndsAt: payment.verificationEndsAt?.toISOString() ?? null,
     settlementTiming: payment.settlementTiming ?? null,
     attempts: paymentAttempts.map((attempt) => ({
       id: String(attempt._id),
@@ -141,7 +142,9 @@ async function orderDto(order: any) {
     status: order.status,
     version: order.version,
     createdAt: order.createdAt.toISOString(),
-    deadlinePolicyVersion: isV1DeadlinePolicy ? '008_V1' : null,
+    deliveredAt: order.deliveredAt?.toISOString() ?? null,
+    deliveryFailure: order.deliveryFailureAction ? { reason: order.deliveryFailureAction.reason, actorId: String(order.deliveryFailureAction.actorId), at: order.deliveryFailureAction.at.toISOString() } : null,
+    deadlinePolicyVersion: isV1DeadlinePolicy ? '008_V1' : order.deadlinePolicyVersion === 'COD_V1' ? 'COD_V1' : null,
     simulationProviderId: order.simulationProviderId ?? null,
     paymentExpiresAt: isV1DeadlinePolicy ? null : order.paymentExpiresAt?.toISOString() ?? null,
     paymentDueAt: isV1DeadlinePolicy ? order.paymentDueAt.toISOString() : null,
@@ -153,6 +156,8 @@ async function orderDto(order: any) {
       recipientName: order.shippingAddress.recipientName,
       phone: order.shippingAddress.phone,
       streetAddress: order.shippingAddress.streetAddress,
+      ...(order.shippingAddress.wardCode ? { wardCode: order.shippingAddress.wardCode } : {}),
+      ...(order.shippingAddress.wardName ? { wardName: order.shippingAddress.wardName } : {}),
       localityId: String(order.shippingAddress.localityId),
       localityCode: order.shippingAddress.localityCode,
       localityName: order.shippingAddress.localityName,
@@ -208,8 +213,9 @@ function hasPaymentConfirmedProcessingHistory(order: any): boolean {
 
 async function adminOrderDto(order: any) {
   const reservations = await InventoryReservation.find({ orderId: order._id }).exec();
+  const paidCancellationPending = Boolean(await CustomerReturnRequest.exists({ orderId: order._id, type: 'CANCEL_PAID_BEFORE_SHIPPING', status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }));
   const reservationsByLine = new Map(reservations.map((reservation) => [String(reservation.orderItemId), reservation]));
-  const shippingEligible = order.status === 'PROCESSING' && hasPaymentConfirmedProcessingHistory(order) &&
+  const shippingEligible = !paidCancellationPending && order.status === 'PROCESSING' && hasPaymentConfirmedProcessingHistory(order) &&
     reservations.length === order.items.length && order.items.every((item: any) => {
       const reservation = reservationsByLine.get(String(item._id));
       return reservation?.status === 'ALLOCATED' && String(reservation.variantId) === String(item.variantId) &&
@@ -219,7 +225,7 @@ async function adminOrderDto(order: any) {
     ? await InventoryIssue.exists({ orderId: order._id, status: 'POSTED' }).exec()
     : null;
   const dto = await orderDto(order);
-  return { ...dto, shippingEligible, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
+  return { ...dto, shippingEligible, paidCancellationPending, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
 }
 
 async function listOrders(ownerId: string | undefined, query: OrderListQuery, admin = false) {

@@ -1,8 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource/be-vietnam-pro/vietnamese-400.css";
-@import "@fontsource/be-vietnam-pro/vietnamese-500.css";
-@import "@fontsource/be-vietnam-pro/vietnamese-600.css";
-@import "@fontsource/be-vietnam-pro/vietnamese-700.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -63,10 +59,27 @@
   --radius-pill: 9999px;
   --shadow-popover-value: 0 12px 32px rgb(36 51 46 / 14%);
   --text-shadow-on-art: 0 1px 6px rgb(20 39 32 / 60%);
+
+  /* Shared type roles use the established Admin typography. */
+  --type-font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  --type-text-size: 0.875rem;
+  --type-text-line: 1.5;
+  --type-title-size: 1.5rem;
+  --type-title-line: 2rem;
+  --type-heading-weight: 700;
+  --type-section-size: 1.25rem;
+  --type-section-line: 1.75rem;
+  --type-dialog-title-size: 1.125rem;
+  --type-dialog-title-line: 1.5rem;
+  --type-dialog-weight: 600;
+  --type-control-weight: 500;
+  --type-meta-size: 0.75rem;
+  --type-meta-line: 1rem;
+  --type-input-mobile-size: 1rem;
 }
 
 @theme inline {
-  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--type-font-family);
   --font-heading: var(--font-sans);
   --color-background: var(--background);
   --color-foreground: var(--foreground);

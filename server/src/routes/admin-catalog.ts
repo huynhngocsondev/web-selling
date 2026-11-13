@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { requireAuth, requireRole } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import {
@@ -13,9 +14,36 @@ import {
   updateVariant,
 } from '../catalog/catalog-service.js';
 import { invalidCatalogInput, sendCatalogError } from '../catalog/errors.js';
+import { discardUnattachedProductImage, uploadProductImage } from '../catalog/product-image-service.js';
 
 const adminCatalogRouter = Router();
 adminCatalogRouter.use(requireAuth, requireRole('ADMIN'));
+const parseImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 1 } }).single('file');
+
+adminCatalogRouter.post('/images', requireCsrf, (request, response) => {
+  parseImage(request, response, async (error) => {
+    if (error) {
+      response.status(error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+        .json({ error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Ảnh phải là JPEG, PNG hoặc WebP, tối đa 5 MiB.' } });
+      return;
+    }
+    try {
+      if (!request.file) { response.status(400).json({ error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Hãy chọn một ảnh.' } }); return; }
+      response.status(201).json(await uploadProductImage(request.file.buffer, request.file.mimetype));
+    } catch (failure) { sendCatalogError(response, failure); }
+  });
+});
+
+adminCatalogRouter.delete('/images/:imageId', requireCsrf, async (request, response) => {
+  try {
+    const imageId = request.params.imageId;
+    if (typeof imageId !== 'string') throw invalidCatalogInput('Ảnh sản phẩm không hợp lệ.');
+    await discardUnattachedProductImage(imageId);
+    response.status(204).end();
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
 
 adminCatalogRouter.get('/categories', async (_request, response) => {
   try {

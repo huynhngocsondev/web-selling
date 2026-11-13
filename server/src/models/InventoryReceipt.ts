@@ -10,10 +10,14 @@ const receiptLineSchema = new Schema({
   },
   note: { type: String, trim: true, default: '' },
   countSource: { type: String, trim: true, default: '' },
+  returnOrderItemId: { type: Schema.Types.ObjectId, default: null, immutable: true },
 });
 
 const inventoryReceiptSchema = new Schema({
   receiptCode: { type: String, required: true, trim: true },
+  returnRequestId: { type: Schema.Types.ObjectId, ref: 'CustomerReturnRequest', default: null, immutable: true },
+  deliveryReturnBatchId: { type: Schema.Types.ObjectId, ref: 'FailedDeliveryReturn', default: null, immutable: true },
+  returnFingerprint: { type: String, default: null, immutable: true },
   kind: { type: String, enum: ['RECEIPT', 'OPENING_BALANCE'], required: true, default: 'RECEIPT' },
   status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
   receivedAt: { type: Date, required: true, default: Date.now },
@@ -28,6 +32,8 @@ const inventoryReceiptSchema = new Schema({
 }, { timestamps: true });
 
 inventoryReceiptSchema.index({ receiptCode: 1 }, { unique: true, name: 'uniq_inventory_receipt_code' });
+inventoryReceiptSchema.index({ returnRequestId: 1 }, { unique: true, name: 'uniq_inventory_return_request', partialFilterExpression: { returnRequestId: { $type: 'objectId' } } });
+inventoryReceiptSchema.index({ deliveryReturnBatchId: 1 }, { unique: true, name: 'uniq_failed_delivery_receipt', partialFilterExpression: { deliveryReturnBatchId: { $type: 'objectId' } } });
 inventoryReceiptSchema.index({ status: 1, receivedAt: -1 }, { name: 'inventory_receipt_status_date' });
 inventoryReceiptSchema.index({ createdBy: 1, status: 1, updatedAt: -1 }, { name: 'inventory_receipt_owner_status' });
 

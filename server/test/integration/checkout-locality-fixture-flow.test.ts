@@ -73,6 +73,7 @@ function quoteRequest(): CheckoutQuoteRequest {
     phone: '0000000000',
     streetAddress: 'TEST_ONLY locality-flow street',
     localityId,
+    wardCode: '00004',
   };
 }
 
@@ -131,7 +132,7 @@ test('TEST_ONLY locality → Admin rate → quote → internal order preserves D
   const orderResult = await createInternalOrder(customerId, input, quote.quoteFingerprint, 'test-locality-flow-key-001');
   const order = await Order.findById(orderResult.id).exec();
   assert.ok(order);
-  assert.equal(order.shippingAddress.localityCode, 'TEST_ONLY-LOCALITY');
+  assert.equal(order.shippingAddress.localityCode, '01');
   assert.equal(order.shippingRateSnapshot.baseFeeVnd, 125_000n);
   assert.equal(order.shippingRateSnapshot.rateRevision, rateBefore.revision + 1);
   assert.deepEqual(order.shippingRateSnapshot.groupRevisions, [{ groupId, revision: 0 }]);

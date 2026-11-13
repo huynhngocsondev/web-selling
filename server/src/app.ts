@@ -8,6 +8,9 @@ export function createApp(clientOrigin: string) {
   app.disable('x-powered-by');
 
   app.use((request, response, next) => {
+    if (request.method === 'POST' && request.path === '/api/payments/momo/ipn') {
+      response.locals.momoIpnReceivedAt = new Date();
+    }
     const origin = request.get('origin');
 
     if (origin === clientOrigin) {

@@ -37,6 +37,8 @@ const shippingAddressSchema = new Schema({
   recipientName: { type: String, required: true, trim: true },
   phone: { type: String, required: true, trim: true },
   streetAddress: { type: String, required: true, trim: true },
+  wardCode: { type: String, required: false, match: /^\d{5}$/ },
+  wardName: { type: String, required: false, trim: true, maxlength: 100 },
   localityId: { type: Schema.Types.ObjectId, required: true },
   localityCode: { type: String, required: true },
   localityName: { type: String, required: true },
@@ -63,6 +65,12 @@ const statusHistorySchema = new Schema({
   reason: { type: String, default: null },
 }, { _id: false });
 
+const deliveryFailureActionSchema = new Schema({
+  key: { type: String, required: true }, fingerprint: { type: String, required: true },
+  reason: { type: String, required: true, maxlength: 2000 }, actorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  at: { type: Date, required: true },
+}, { _id: false });
+
 const orderSchema = new Schema({
   orderCode: { type: String, required: true, trim: true },
   customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -81,12 +89,12 @@ const orderSchema = new Schema({
   status: { type: String, enum: ORDER_STATUSES, required: true, default: 'PENDING_PAYMENT' },
   demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   createdAt: { type: Date, required: true },
-  deadlinePolicyVersion: { type: String, enum: ['008_V1'], required: false, immutable: true },
+  deadlinePolicyVersion: { type: String, enum: ['008_V1', 'COD_V1'], required: false, immutable: true },
   simulationProviderId: { type: String, enum: ['LOCAL_SIMULATOR'], default: null, immutable: true },
   paymentExpiresAt: {
     type: Date,
     required: function requireLegacyExpiry(this: { deadlinePolicyVersion?: string }) {
-      return this.deadlinePolicyVersion !== '008_V1';
+      return this.deadlinePolicyVersion !== '008_V1' && this.deadlinePolicyVersion !== 'COD_V1';
     },
   },
   paymentDueAt: {
@@ -105,6 +113,8 @@ const orderSchema = new Schema({
   },
   cancelReason: { type: String, default: null },
   cancelledAt: { type: Date, default: null },
+  deliveryFailureAction: { type: deliveryFailureActionSchema, default: null },
+  deliveredAt: { type: Date, default: null },
   statusHistory: { type: [statusHistorySchema], required: true, default: [] },
   version: { type: Number, required: true, default: 0, min: 0, validate: Number.isSafeInteger },
 }, { timestamps: true, versionKey: false });
@@ -134,6 +144,12 @@ orderSchema.pre('validate', function validateOrderInvariants() {
     if (this.paymentExpiresAt != null) {
       this.invalidate('paymentExpiresAt', 'Order 008_V1 không dùng deadline legacy paymentExpiresAt.');
     }
+  } else if (this.deadlinePolicyVersion === 'COD_V1') {
+    if (this.paymentExpiresAt != null || this.paymentDueAt != null || this.verificationEndsAt != null) {
+      this.invalidate('deadlinePolicyVersion', 'Đơn COD không có hạn thanh toán online.');
+    }
+    if (this.status === 'PENDING_PAYMENT') this.invalidate('status', 'Đơn COD được xác nhận khi đặt.');
+    if (this.simulationProviderId != null) this.invalidate('simulationProviderId', 'Đơn COD không dùng nhà cung cấp mô phỏng.');
   } else if (!this.createdAt || !this.paymentExpiresAt ||
       this.paymentExpiresAt.getTime() !== this.createdAt.getTime() + LEGACY_PAYMENT_WINDOW_MS) {
     this.invalidate('paymentExpiresAt', 'Hạn legacy 007 phải giữ đúng giá trị năm phút đã lưu.');

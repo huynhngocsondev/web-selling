@@ -37,12 +37,16 @@
     "express-rate-limit": "^8.7.1",
     "express-session": "^1.19.0",
     "mongoose": "^9.11.2",
-    "pdfjs-dist": "^6.4.299"
+    "multer": "^2.5.0",
+    "pdfjs-dist": "^6.4.299",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/express-session": "^1.18.2",
+    "@types/multer": "^2.0.0",
     "@types/node": "^24.19.2",
+    "axe-core": "^4.14.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.2"
   }

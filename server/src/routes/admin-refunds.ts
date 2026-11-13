@@ -42,6 +42,7 @@ adminRefundsRouter.post('/:refundCaseId/events', requireCsrf, async (request, re
       adminId: String(request.authUser!._id),
       amountVnd: parseOrderAmount(input.amountVnd),
       transferReference: input.transferReference,
+      successEvidence: input.successEvidence,
       idempotencyKey: input.idempotencyKey,
       expectedVersion: input.expectedVersion,
       now: new Date(),

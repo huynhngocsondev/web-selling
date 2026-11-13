@@ -27,7 +27,7 @@ Copy is Vietnamese. Reuse `docs/UI_GUIDELINES.md`, `client/src/styles/tokens.css
 
 ## AuthLayout
 
-- Only `/login` and `/register`; preserve the existing art/form split, brand and form width, Be Vietnam Pro, field labels, error/status semantics and reduced-motion behavior.
+- Only `/login` and `/register`; preserve the existing art/form split, brand and form width, field labels, error/status semantics and reduced-motion behavior. Owner-approved site-wide typography uses the existing Admin system-font stack and type roles described in `docs/UI_GUIDELINES.md`.
 - Desktop: existing approximately 52% art / 48% form split, form max-width 440px. Mobile: form first, art hidden or short decorative crop below; no side-by-side narrow form.
 - Guest route links are real `/login` and `/register` links, and a visible link returns to `/`. Authenticated CUSTOMER/STAFF are replaced to their role landing; authenticated ADMIN is replaced to `/admin` before AuthLayout/form render. The auth form behavior, error copy and registration-not-login behavior remain as feature 002.
 

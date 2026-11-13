@@ -28,6 +28,7 @@ import { inventoryWriteUnavailable } from '../inventory/readiness.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import { advanceShippingConfigFence } from '../shipping/shipping-fence.js';
 import { clampPage, diacriticInsensitiveRegex } from '../search-query.js';
+import { attachProductImageAssets, productImageAssetId } from './product-image-service.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
@@ -271,6 +272,7 @@ async function requireTransactionalWrite(): Promise<void> {
 
 function normalizeImageUrls(images: ImageInput[]): ImageInput[] {
   return images.map((image) => {
+    if (productImageAssetId(image.url)) return { url: image.url, altText: image.altText };
     let parsed: URL;
     try { parsed = new URL(image.url); } catch { throw invalidCatalogInput('URL ảnh không hợp lệ.'); }
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) throw invalidCatalogInput('URL ảnh phải dùng HTTP(S).');
@@ -493,6 +495,8 @@ export async function updateCategory(categoryIdValue: string, value: unknown) {
 
 export async function listAdminProducts(query: Record<string, unknown>) {
   const requestedPage = readPage(query.page);
+  if (query.limit !== undefined && (typeof query.limit !== 'string' || !['10', '20', '50'].includes(query.limit))) throw invalidCatalogInput('Số dòng mỗi trang không hợp lệ.');
+  const pageSize = query.limit === undefined ? PAGE_SIZE : Number(query.limit);
   const filters: Record<string, unknown>[] = [];
   if (query.businessStatus !== undefined) {
     if (query.businessStatus !== 'ACTIVE' && query.businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái sản phẩm không hợp lệ.');
@@ -518,16 +522,16 @@ export async function listAdminProducts(query: Record<string, unknown>) {
   }
   const filter = filters.length ? { $and: filters } : {};
   const totalItems = await Product.countDocuments(filter).exec();
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
+  const page = clampPage(requestedPage, totalItems, pageSize);
   const products = await Product.find(filter)
     .sort({ name: 1, _id: 1 })
-    .skip((page - 1) * PAGE_SIZE)
-    .limit(PAGE_SIZE)
+    .skip((page - 1) * pageSize)
+    .limit(pageSize)
     .lean<ProductRecord[]>()
     .exec();
   const variants = await queryVariantsForProducts(products.map((product) => product._id));
   const items = products.map((product) => productDto(product, variants.get(String(product._id)) ?? [], true));
-  return { items, page, pageSize: PAGE_SIZE, totalItems, totalPages: Math.ceil(totalItems / PAGE_SIZE) };
+  return { items, page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) };
 }
 
 export async function getAdminProduct(productIdValue: string) {
@@ -547,6 +551,7 @@ export async function createProduct(value: unknown) {
   await mongoose.connection.transaction(async (session) => {
     const category = await Category.findById(categoryId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
     assertCategoryCanReceiveProduct(category);
+    await attachProductImageAssets(input.images?.map((image) => image.url) ?? [], session);
     assertConcurrentGuard(await Category.updateOne(
       { _id: categoryId, childCount: 0 },
       { $inc: { directProductCount: 1 } },
@@ -572,7 +577,9 @@ export async function updateProduct(productIdValue: string, value: unknown) {
   if (!existingProduct) throw catalogNotFound();
   const targetCategoryId = input.categoryId === undefined ? null : requireObjectId(input.categoryId, 'Danh mục');
   const categoryChanged = targetCategoryId !== null && !targetCategoryId.equals(existingProduct.categoryId);
-  if (categoryChanged) await requireTransactionalWrite();
+  const normalizedImages = input.images === undefined ? undefined : normalizeImageUrls(readImages(input.images));
+  const hasLocalImages = normalizedImages?.some((image) => productImageAssetId(image.url) !== null) ?? false;
+  if (categoryChanged || hasLocalImages) await requireTransactionalWrite();
   let updated: ProductRecord | undefined;
 
   const apply = async (session?: ClientSession) => {
@@ -586,7 +593,10 @@ export async function updateProduct(productIdValue: string, value: unknown) {
       if (input.businessStatus !== 'ACTIVE' && input.businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
       product.businessStatus = input.businessStatus;
     }
-    if (input.images !== undefined) product.set('images', normalizeImageUrls(readImages(input.images)));
+    if (normalizedImages !== undefined) {
+      if (session) await attachProductImageAssets(normalizedImages.map((image) => image.url), session);
+      product.set('images', normalizedImages);
+    }
 
     if (session && categoryChanged && targetCategoryId) {
       const targetId = targetCategoryId;
@@ -611,7 +621,7 @@ export async function updateProduct(productIdValue: string, value: unknown) {
     updated = product.toObject() as ProductRecord;
   };
 
-  if (categoryChanged) await mongoose.connection.transaction((session) => apply(session));
+  if (categoryChanged || hasLocalImages) await mongoose.connection.transaction((session) => apply(session));
   else await apply();
   if (!updated) throw catalogUnavailable();
   const variants = await queryVariantsForProducts([updated._id]);

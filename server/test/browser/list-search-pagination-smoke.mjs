@@ -7,12 +7,14 @@ const apiPort = Number(process.env.LIST_API_PORT || 3002);
 const apiUrl = process.env.LIST_API_URL || `http://localhost:${apiPort}`;
 const pageSize = 12;
 let writes = 0;
+let legacyProductPagination = false;
 const searchRequests = [];
 const listRequests = [];
 const baseDate = '2026-11-02T10:00:00.000Z';
 const id = (number) => number.toString(16).padStart(24, '0');
 const categories = [
   { id: id(800), name: 'Phòng ngủ', parentId: null, isActive: true, canReceiveChild: true, children: [{ id: id(801), name: 'Giường ngủ', parentId: id(800), isActive: true, children: [] }] },
+  ...Array.from({ length: 15 }, (_, index) => ({ id: id(820 + index), name: `Danh mục TEST_ONLY ${index + 1}`, parentId: null, isActive: true, canReceiveChild: true, children: [] })),
 ];
 const products = Array.from({ length: 23 }, (_, index) => {
   const needle = index === 22;
@@ -78,6 +80,7 @@ function normalized(value) {
 }
 
 function paginated(items, url, size = 12) {
+  size = Number(url.searchParams.get('limit') || size);
   const totalItems = items.length;
   const totalPages = Math.ceil(totalItems / size);
   const requestedPage = Number(url.searchParams.get('page') || 1);
@@ -94,7 +97,7 @@ function orderRow(index) {
   const status = ['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED'][index % 6];
   return {
     id: id(12000 + index), orderCode: index === 22 ? 'NEEDLE-ORDER' : `ORD-TEST-${index + 1}`, status, version: 1,
-    createdAt: baseDate, paymentExpiresAt: baseDate, subtotalVnd: '10000', shippingFeeVnd: '0', totalVnd: '10000',
+    createdAt: baseDate, deadlinePolicyVersion: null, simulationProviderId: null, paymentExpiresAt: baseDate, paymentDueAt: null, verificationEndsAt: null, subtotalVnd: '10000', shippingFeeVnd: '0', totalVnd: '10000',
     shippingAddress: { recipientName: 'TEST_ONLY Customer', phone: '0000000000', streetAddress: 'TEST_ONLY', localityId: id(13000), localityCode: '01', localityName: 'TEST_ONLY', catalogVersionId: id(14000) },
     shippingRateSnapshot: { localityId: id(13000), localityCode: '01', localityName: 'TEST_ONLY', catalogVersionId: id(14000), baseFeeVnd: '0', groupSurchargeVnd: '0', totalShippingFeeVnd: '0', rateRevision: 0, groupRevisions: [], assignmentRevisions: [] },
     items: [], statusHistory: [{ status, at: baseDate, actorId: null, reason: null }], paymentSummary: null, refundSummary: null,
@@ -129,6 +132,7 @@ const apiStub = createServer(async (request, response) => {
   if (url.pathname === '/api/admin/catalog/categories') { response.writeHead(200); response.end(JSON.stringify({ categories })); return; }
   if (url.pathname === '/api/catalog/categories') { response.writeHead(200); response.end(JSON.stringify({ categories })); return; }
   if (url.pathname === '/api/admin/catalog/products') {
+    if (legacyProductPagination) url.searchParams.delete('limit');
     let rows = products;
     if (url.searchParams.has('businessStatus')) rows = rows.filter((item) => item.businessStatus === url.searchParams.get('businessStatus'));
     if (url.searchParams.has('categoryId')) rows = rows.filter((item) => item.categoryId === url.searchParams.get('categoryId'));
@@ -147,7 +151,7 @@ const apiStub = createServer(async (request, response) => {
     let rows = accounts;
     if (url.searchParams.has('role')) rows = rows.filter((item) => item.role === url.searchParams.get('role'));
     if (url.searchParams.has('isActive')) rows = rows.filter((item) => item.isActive === (url.searchParams.get('isActive') === 'true'));
-    const page = filterText(rows, url, 'q', (item) => `${item.displayName} ${item.email}`, 20);
+    const page = filterText(rows, url, 'q', (item) => `${item.displayName} ${item.email}`, Number(url.searchParams.get('limit') || 20));
     response.writeHead(200); response.end(JSON.stringify({ accounts: page.items, page: page.page, limit: page.pageSize, totalItems: page.totalItems, totalPages: page.totalPages })); return;
   }
   if (url.pathname === '/api/admin/inventory/balances') {
@@ -161,6 +165,10 @@ const apiStub = createServer(async (request, response) => {
   if (url.pathname === '/api/admin/inventory/issues') { response.writeHead(200); response.end(JSON.stringify(filterText(issues, url, 'q', (item) => `${item.issueCode} ${item.lines.map((line) => line.skuSnapshot).join(' ')}`, 12))); return; }
   if (url.pathname === '/api/admin/inventory/movements') { response.writeHead(200); response.end(JSON.stringify(filterText(movements, url, 'sku', (item) => item.sku, 12))); return; }
   if (url.pathname === '/api/admin/inventory/adjustments') { response.writeHead(200); response.end(JSON.stringify(filterText(adjustments, url, 'q', (item) => `${item.adjustmentCode} ${item.lines.map((line) => line.skuSnapshot).join(' ')}`, 12))); return; }
+  if (/^\/api\/admin\/orders\/[a-f0-9]{24}$/.test(url.pathname)) {
+    const order = orders.find((entry) => url.pathname.endsWith(entry.id));
+    response.writeHead(order ? 200 : 404); response.end(JSON.stringify(order ? { order } : { error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn.' } })); return;
+  }
   if (url.pathname === '/api/admin/orders' || url.pathname === '/api/orders') {
     let rows = orders;
     if (url.searchParams.has('status')) rows = rows.filter((item) => item.status === url.searchParams.get('status'));
@@ -174,7 +182,7 @@ const apiStub = createServer(async (request, response) => {
   response.writeHead(404); response.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'TEST_ONLY endpoint not found.' } }));
 });
 await new Promise((resolve, reject) => { apiStub.once('error', reject); apiStub.listen(apiPort, resolve); });
-const browser = await connectCatalogChrome(applicationUrl, `${applicationUrl}/admin/catalog/products`);
+const browser = await connectCatalogChrome(applicationUrl);
 
 async function setRole(role) {
   await browser.command('Network.deleteCookies', { name: 'auth.sid', url: apiUrl });
@@ -232,6 +240,11 @@ try {
   await setRole('ADMIN');
   const categoryDesktop = await inspect('/admin/catalog/categories', 'Danh mục');
   assert.ok(categoryDesktop.scrollWidth <= categoryDesktop.width);
+  await browser.waitFor('document.querySelectorAll("tbody tr").length === 10', 'category first page');
+  await browser.clickText('button', 'Trang sau');
+  await browser.waitFor('new URLSearchParams(location.search).get("page") === "2" && document.querySelectorAll("tbody tr").length === 7', 'category second page');
+  await browser.clickText('button', 'Trang trước');
+  await browser.waitFor('new URLSearchParams(location.search).get("page") === "1" && document.querySelectorAll("tbody tr").length === 10', 'category first page restored');
   const categoryRequestsBeforeDraft = listRequests.length;
   const categoryRowsBeforeDraft = await browser.evaluate('document.querySelectorAll("tbody tr").length');
   await browser.setField('Tìm theo tên danh mục', 'not-a-category');
@@ -268,6 +281,7 @@ try {
   ]) {
     console.log(`Checking ${route}`);
     const desktop = await inspect(route, heading);
+    await browser.waitFor('document.querySelectorAll("tbody tr").length > 2', `${route} initial table rows`);
     assert.ok(desktop.scrollWidth <= desktop.width, `${route} desktop overflow`);
     const searchCountBefore = searchRequests.length;
     const listCountBeforeDraft = listRequests.length;
@@ -304,7 +318,8 @@ try {
     }[route];
     if (route === '/admin/accounts') {
       await browser.clickText('button', 'Trang sau');
-      await browser.waitFor('new URLSearchParams(location.search).get("page") === "2" && document.querySelectorAll("tbody tr").length === 3', 'accounts pagination uses applied filters while draft is pending');
+      await browser.waitFor('new URLSearchParams(location.search).get("page") === "2" && document.querySelectorAll("tbody tr").length === 10', 'accounts pagination uses applied filters while draft is pending');
+      await waitForListRequest(endpointForRoute, listRequests.filter((item) => item.path === endpointForRoute && item.params.page !== '2').length + 1, 'accounts second page request');
       const pagedRequest = [...listRequests].reverse().find((item) => item.path === endpointForRoute);
       assert.equal(pagedRequest?.params.page, '2');
       assert.equal(pagedRequest?.params.q, undefined);
@@ -327,9 +342,9 @@ try {
     await browser.waitFor(`new URLSearchParams(location.search).get(${JSON.stringify(queryKey)}) === "needle"`, `${route} applied query URL`);
     await waitForListRequest(endpointForRoute, endpointCountBeforeSubmit + 1, `${route} list request`);
     if (route === '/admin/inventory/opening') {
-      await browser.waitFor('document.querySelectorAll("section[aria-labelledby=opening-pending-heading] li").length === 1', `${route} applied result count`);
+      await browser.waitFor('document.querySelectorAll("section[aria-labelledby=opening-pending-heading] tbody tr").length === 1', `${route} applied result count`);
     } else if (route === '/admin/inventory/adjustments') {
-      await browser.waitFor('document.querySelectorAll("section[aria-labelledby=adjustments-list-heading] > ul > li").length === 1', `${route} applied result count`);
+      await browser.waitFor('document.querySelectorAll("section[aria-labelledby=adjustments-list-heading] tbody tr").length === 1', `${route} applied result count`);
     } else {
       await browser.waitFor('document.querySelectorAll("tbody tr").length === 1', `${route} applied result count`);
     }
@@ -355,20 +370,20 @@ try {
       assert.equal(listRequests.filter((item) => item.path === endpointForRoute).length, beforeInputClear, 'Clearing the search input does not request the API.');
       await browser.evaluate('(() => { history.pushState({}, "", location.pathname); dispatchEvent(new PopStateEvent("popstate")); })()');
       await browser.waitFor('new URLSearchParams(location.search).get("q") === null && document.getElementById("admin-product-search")?.value === ""', 'product history entry resets all form drafts from its URL');
-      await browser.waitFor('document.querySelectorAll("tbody tr").length === 12', 'product history entry loads default applied filters');
+      await browser.waitFor('document.querySelectorAll("tbody tr").length === 10', 'product history entry loads default applied filters');
       await browser.evaluate('history.back()');
       await browser.waitFor('new URLSearchParams(location.search).get("q") === "needle" && document.getElementById("admin-product-search")?.value === "needle"', 'product Back restores applied query and draft');
       await browser.waitFor('new URLSearchParams(location.search).get("categoryId") !== null && document.querySelectorAll("tbody tr").length === 1', 'product Back restores applied filters and list');
       await browser.evaluate('history.forward()');
       await browser.waitFor('new URLSearchParams(location.search).get("q") === null && document.getElementById("admin-product-search")?.value === ""', 'product Forward resets the draft to the URL');
-      await browser.waitFor('document.querySelectorAll("tbody tr").length === 12', 'product Forward restores the default applied list');
+      await browser.waitFor('document.querySelectorAll("tbody tr").length === 10', 'product Forward restores the default applied list');
       await browser.evaluate('history.back()');
       await browser.waitFor('new URLSearchParams(location.search).get("q") === "needle" && document.querySelectorAll("tbody tr").length === 1', 'product Back restores the filtered list before clear');
       const beforeClear = listRequests.filter((item) => item.path === endpointForRoute).length;
       await browser.clickText('button', 'Xóa bộ lọc');
       await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("categoryId") === null && new URLSearchParams(location.search).get("businessStatus") === null && new URLSearchParams(location.search).get("variantActive") === null', 'clear resets all product filter URL fields');
       await waitForListRequest(endpointForRoute, beforeClear + 1, 'clear product filter request');
-      await browser.waitFor('document.querySelectorAll("tbody tr").length === 12', 'clear restores the first page of products');
+      await browser.waitFor('document.querySelectorAll("tbody tr").length === 10', 'clear restores the first page of products');
       assert.equal(listRequests.filter((item) => item.path === endpointForRoute).length, beforeClear + 1, 'Clear submits one default product query.');
     } else if (route === '/admin/accounts') {
       assert.equal(await browser.evaluate('new URLSearchParams(location.search).get("role")'), 'STAFF');
@@ -377,7 +392,7 @@ try {
       assert.equal(appliedRequest?.params.isActive, 'true');
       const beforeClear = listRequests.filter((item) => item.path === endpointForRoute).length;
       await browser.clickText('button', 'Xóa bộ lọc');
-      await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("role") === null && new URLSearchParams(location.search).get("isActive") === null && document.querySelectorAll("tbody tr").length === 20', 'clear resets account filters and returns to first page');
+      await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("role") === null && new URLSearchParams(location.search).get("isActive") === null && document.querySelectorAll("tbody tr").length === 10', 'clear resets account filters and returns to first page');
       assert.equal(listRequests.filter((item) => item.path === endpointForRoute).length, beforeClear + 1, 'Clear applies one default account query.');
       assert.equal(await browser.evaluate('document.getElementById("accounts-search")?.value'), '', 'Clear resets account text draft.');
       assert.equal(await browser.evaluate('document.getElementById("filter-role")?.innerText.includes("Tất cả")'), true, 'Clear resets role draft.');
@@ -397,14 +412,64 @@ try {
       assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("button")).filter((button) => button.innerText.trim() === "Xóa bộ lọc").length'), 1, 'The applied filter form is the only clear action when orders are empty.');
       const beforeClear = listRequests.filter((item) => item.path === endpointForRoute).length;
       await browser.clickText('button', 'Xóa bộ lọc');
-      await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("status") === null && document.querySelectorAll("tbody tr").length === 20', 'clear Admin order filters and return to page one');
+      await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("status") === null && document.querySelectorAll("tbody tr").length === 10', 'clear Admin order filters and return to page one');
       assert.equal(listRequests.filter((item) => item.path === endpointForRoute).length, beforeClear + 1, 'Admin order clear issues one reset request.');
     }
     const mobile = await inspect(`${route}?${queryKey}=needle`, heading, 360);
     assert.equal(mobile.width, 360);
     assert.ok(mobile.scrollWidth <= 360, `${route} mobile overflow`);
+    const mobileTable = await browser.evaluate(`(() => { const table = document.querySelector('main table'); const container = table?.parentElement; return { visible: !!table && table.getBoundingClientRect().width > 0, scrollable: !!container && container.scrollWidth > container.clientWidth, overflow: container ? getComputedStyle(container).overflowX : '' }; })()`);
+    assert.ok(mobileTable.visible && mobileTable.scrollable && /auto|scroll/.test(mobileTable.overflow), `${route} must show a horizontally scrollable table on mobile: ${JSON.stringify(mobileTable)}`);
     assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control?.value`), 'needle', `${route} loads the applied search into its draft from the URL`);
   }
+
+  await setRole('ADMIN');
+  await inspect('/admin/orders?q=ORD-TEST', 'Quản lý đơn hàng');
+  await browser.waitFor('document.querySelectorAll("tbody tr").length === 10', 'filtered order first page');
+  assert.equal(await browser.evaluate('getComputedStyle(document.querySelector("main table").parentElement.parentElement).backgroundColor'), 'rgb(255, 255, 255)', 'Order table and footer have a visible surface.');
+  await browser.clickText('button', 'Trang sau');
+  await browser.waitFor('new URLSearchParams(location.search).get("page") === "2" && document.querySelectorAll("tbody tr").length === 10 && document.querySelector("tbody")?.innerText.includes("ORD-TEST-11")', 'filtered order second page');
+  await browser.evaluate("Array.from(document.querySelectorAll('tbody a')).find(a => a.getAttribute('href')?.startsWith('/admin/orders/')).click()");
+  await browser.waitFor('location.pathname.startsWith("/admin/orders/") && document.querySelector("main h1")?.innerText.includes("ORD-TEST-") && Array.from(document.querySelectorAll("main a")).some(a => a.innerText.trim() === "Quản lý đơn hàng")', 'order detail from filtered page');
+  await browser.clickText('a', 'Quản lý đơn hàng');
+  await browser.waitFor('location.pathname === "/admin/orders" && new URLSearchParams(location.search).get("q") === "ORD-TEST" && new URLSearchParams(location.search).get("page") === "2" && document.querySelectorAll("tbody tr").length === 10', 'return to filtered order second page');
+  await chooseOption('list-page-size-don-hang-quan-tri', '20');
+  await browser.waitFor('new URLSearchParams(location.search).get("limit") === "20" && new URLSearchParams(location.search).get("q") === "ORD-TEST" && !new URLSearchParams(location.search).has("page") && document.querySelectorAll("tbody tr").length === 20', 'order page size preserves filter and resets page');
+  assert.ok(listRequests.some((item) => item.path === '/api/admin/orders' && item.params.q === 'ORD-TEST' && item.params.limit === '20'));
+
+  for (const [route, heading, selectId, queryKey, endpoint] of [
+    ['/admin/catalog/categories', 'Danh mục', 'list-page-size-danh-muc', 'limit', null],
+    ['/admin/catalog/products', 'Sản phẩm', 'list-page-size-san-pham', 'limit', '/api/admin/catalog/products'],
+    ['/admin/inventory', 'Quản lý kho', 'list-page-size-so-du-kho', 'limit', '/api/admin/inventory/balances'],
+    ['/admin/inventory/receipts', 'Phiếu nhập kho', 'list-page-size-phieu-nhap', 'limit', '/api/admin/inventory/receipts'],
+    ['/admin/inventory/issues', 'Phiếu xuất kho', 'list-page-size-phieu-xuat', 'limit', '/api/admin/inventory/issues'],
+    ['/admin/inventory/movements', 'Lịch sử kho', 'list-page-size-lich-su-kho', 'limit', '/api/admin/inventory/movements'],
+    ['/admin/inventory/adjustments', 'Điều chỉnh và đảo phiếu', 'list-page-size-phieu-dieu-chinh', 'limit', '/api/admin/inventory/adjustments'],
+    ['/admin/inventory/opening', 'Ghi tồn đầu kỳ', 'list-page-size-sku-cho-ton-dau-ky', 'pendingSize', '/api/admin/inventory/balances'],
+  ]) {
+    await inspect(route, heading);
+    await browser.waitFor(`document.getElementById(${JSON.stringify(selectId)})?.innerText.trim() === '10'`, `${route} default page size`);
+    const requestStart = listRequests.length;
+    await chooseOption(selectId, '20');
+    await browser.waitFor(`new URLSearchParams(location.search).get(${JSON.stringify(queryKey)}) === '20'`, `${route} changed page size`);
+    if (endpoint) {
+      for (let attempt = 0; attempt < 100 && !listRequests.slice(requestStart).some((item) => item.path === endpoint && item.params.limit === '20'); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.ok(listRequests.slice(requestStart).some((item) => item.path === endpoint && item.params.limit === '20'), `${route} sends limit to API`);
+    }
+    if (route === '/admin/inventory/opening') {
+      assert.equal(await browser.evaluate('document.getElementById("list-page-size-phieu-ton-dau-ky")?.innerText.trim()'), '10', 'Opening list sizes are independent.');
+      await chooseOption('list-page-size-phieu-ton-dau-ky', '20');
+      await browser.waitFor('new URLSearchParams(location.search).get("pendingSize") === "20" && new URLSearchParams(location.search).get("draftSize") === "20"', 'independent opening list sizes');
+      for (let attempt = 0; attempt < 100 && !listRequests.slice(requestStart).some((item) => item.path === '/api/admin/inventory/opening-balances' && item.params.limit === '20'); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.ok(listRequests.slice(requestStart).some((item) => item.path === '/api/admin/inventory/opening-balances' && item.params.limit === '20'));
+    }
+  }
+
+  legacyProductPagination = true;
+  await inspect('/admin/catalog/products', 'Sản phẩm');
+  await browser.waitFor('document.querySelectorAll("tbody tr").length === 12 && document.getElementById("list-page-size-san-pham")?.innerText.trim() === "12"', 'legacy API page size remains visible');
+  assert.ok((await browser.evaluate('document.body.innerText')).includes('Hiển thị 1–12 trên 23 kết quả'));
+  legacyProductPagination = false;
 
   await setRole('ADMIN');
   await inspect('/admin/catalog/products', 'Sản phẩm');
@@ -477,7 +542,9 @@ try {
   assert.equal(await browser.evaluate('new URLSearchParams(location.search).get("q")'), 'needle');
   assert.equal(await browser.evaluate('new URLSearchParams(location.search).get("sort")'), 'price', 'Submitting search preserves the separately applied sort.');
   const storefrontRequestsBeforeClear = listRequests.filter((item) => item.path === '/api/catalog/products').length;
-  await browser.clickText('button', 'Xóa bộ lọc');
+  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("button")).some((button) => button.innerText.trim() === "Xóa bộ lọc")'), false, 'Storefront header has no redundant reset button.');
+  await browser.setField('Tìm theo tên, mã sản phẩm hoặc SKU', '  ');
+  await submitSearch('Tìm theo tên, mã sản phẩm hoặc SKU', true);
   await browser.waitFor('new URLSearchParams(location.search).get("q") === null && new URLSearchParams(location.search).get("sort") === null && new URLSearchParams(location.search).get("direction") === null && new URLSearchParams(location.search).get("categoryId") === null', 'public catalog clear resets all applied filters');
   await waitForListRequest('/api/catalog/products', storefrontRequestsBeforeClear + 1, 'clear public catalog filters');
   await browser.waitFor('Array.from(document.querySelectorAll("input[type=search]"))[0]?.value === ""', 'public catalog clear resets header search draft');

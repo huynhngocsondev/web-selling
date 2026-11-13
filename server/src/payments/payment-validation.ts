@@ -1,9 +1,8 @@
 import { checkoutInvalid } from '../checkout/checkout-errors.js';
 import { parseCheckoutQuoteRequest, type CheckoutQuoteRequest } from '../checkout/checkout-validation.js';
-import type { PaymentMethod } from './payment-capabilities.js';
 
 const PLACEMENT_KEYS = new Set([
-  'expectedCartId', 'expectedCartVersion', 'recipientName', 'phone', 'streetAddress', 'localityId',
+  'expectedCartId', 'expectedCartVersion', 'recipientName', 'phone', 'streetAddress', 'localityId', 'wardCode',
   'quoteFingerprint', 'method', 'idempotencyKey',
 ]);
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
@@ -11,7 +10,7 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 export interface OrderPlacementRequest {
   quoteRequest: CheckoutQuoteRequest;
   quoteFingerprint: string;
-  method: PaymentMethod;
+  method: 'COD' | 'MOMO';
   idempotencyKey: string;
 }
 
@@ -30,11 +29,12 @@ export function parseOrderPlacementRequest(value: unknown): OrderPlacementReques
     phone: input.phone,
     streetAddress: input.streetAddress,
     localityId: input.localityId,
+    wardCode: input.wardCode,
   });
   if (typeof input.quoteFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.quoteFingerprint)) {
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');
   }
-  if (input.method !== 'MOMO' && input.method !== 'BANK_TRANSFER' && input.method !== 'LOCAL_SIMULATOR') {
+  if (input.method !== 'COD' && input.method !== 'MOMO') {
     throw checkoutInvalid('Phương thức thanh toán không hợp lệ.');
   }
   if (typeof input.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(input.idempotencyKey)) {
@@ -89,14 +89,16 @@ export function parseAdminReconciliationRequest(value: unknown): {
 export function parseAdminRefundTransferRequest(value: unknown): {
   amountVnd: string;
   transferReference: string;
+  successEvidence?: string;
   idempotencyKey: string;
   expectedVersion: number;
 } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw checkoutInvalid('Thông tin xác nhận hoàn tiền không hợp lệ.');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some((key) => !['amountVnd', 'transferReference', 'idempotencyKey', 'expectedVersion'].includes(key)) ||
+  if (Object.keys(input).some((key) => !['amountVnd', 'transferReference', 'successEvidence', 'idempotencyKey', 'expectedVersion'].includes(key)) ||
       typeof input.amountVnd !== 'string' || !/^[1-9]\d*$/.test(input.amountVnd) ||
       typeof input.transferReference !== 'string' || !input.transferReference.trim() || input.transferReference.length > 120 ||
+      (input.successEvidence !== undefined && (typeof input.successEvidence !== 'string' || input.successEvidence.trim().length > 2000)) ||
       typeof input.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(input.idempotencyKey) ||
       typeof input.expectedVersion !== 'number' || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
     throw checkoutInvalid('Số tiền, mã chuyển khoản hoặc phiên bản hồ sơ không hợp lệ.');
@@ -104,6 +106,7 @@ export function parseAdminRefundTransferRequest(value: unknown): {
   return {
     amountVnd: input.amountVnd,
     transferReference: input.transferReference.trim(),
+    ...(typeof input.successEvidence === 'string' ? { successEvidence: input.successEvidence.trim() } : {}),
     idempotencyKey: input.idempotencyKey,
     expectedVersion: input.expectedVersion,
   };

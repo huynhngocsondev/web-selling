@@ -4,6 +4,8 @@ import InventoryIssue from '../models/InventoryIssue.js';
 import InventoryMovement from '../models/InventoryMovement.js';
 import InventoryReservation from '../models/InventoryReservation.js';
 import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
+import CustomerReturnRequest, { ACTIVE_RETURN_REQUEST_STATUSES } from '../models/CustomerReturnRequest.js';
 import User from '../models/User.js';
 import { orderConflict, orderInvalid } from './order-errors.js';
 import { assertOrderTransactionReady } from './readiness.js';
@@ -34,7 +36,7 @@ function hasTrustedConfirmationHistory(order: InstanceType<typeof Order>): boole
   return confirmedIndex >= 0 && order.statusHistory.slice(confirmedIndex + 1).some((entry) => entry.status === 'PROCESSING');
 }
 
-function assertMatchingPostedIssue(order: InstanceType<typeof Order>, issue: InstanceType<typeof InventoryIssue> | null): asserts issue is InstanceType<typeof InventoryIssue> {
+export function assertMatchingPostedIssue(order: InstanceType<typeof Order>, issue: InstanceType<typeof InventoryIssue> | null): asserts issue is InstanceType<typeof InventoryIssue> {
   if (!issue || issue.status !== 'POSTED' || String(issue.orderId) !== String(order._id) || issue.lines.length !== order.items.length) {
     throw orderConflict('ORDER_STATE_CHANGED', 'Đơn SHIPPING chưa có đúng một phiếu xuất đã ghi sổ.');
   }
@@ -80,6 +82,18 @@ export async function fulfillOrderToShipping(
     }
     if (order.status !== 'PROCESSING' || !hasTrustedConfirmationHistory(order)) {
       throw orderConflict('ORDER_STATE_CHANGED', 'Chỉ đơn PROCESSING đã được xác nhận thanh toán mới đủ điều kiện xuất.');
+    }
+    if (await CustomerReturnRequest.exists({ orderId, type: 'CANCEL_PAID_BEFORE_SHIPPING', status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }).session(session)) {
+      throw orderConflict('RETURN_REQUEST_ACTIVE', 'Đơn đang có yêu cầu hủy chờ xử lý.');
+    }
+    if (order.deadlinePolicyVersion === 'COD_V1') {
+      const payment = await Payment.findOne({ orderId, method: 'COD', status: 'UNPAID', verifiedReceivedAmountVnd: 0n }).session(session).lean().exec();
+      if (!payment) throw orderConflict('ORDER_STATE_CHANGED', 'Thanh toán COD không còn hợp lệ để giao hàng.');
+    } else {
+      const payment = await Payment.findOne({ orderId }).session(session).lean().exec();
+      if (payment && ['MOMO', 'VNPAY'].includes(payment.method) && (payment.providerId !== payment.method || payment.status !== 'PAID' || String(payment.amountDueVnd) !== String(order.totalVnd) || String(payment.verifiedReceivedAmountVnd) !== String(order.totalVnd))) {
+        throw orderConflict('ORDER_STATE_CHANGED', 'Thanh toán trực tuyến không còn hợp lệ để giao hàng.');
+      }
     }
 
     const reservations = await InventoryReservation.find({ orderId: order._id }).session(session).exec();

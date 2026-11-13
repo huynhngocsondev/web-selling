@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ChevronDown } from 'lucide-react';
 import { AuthApiError, getCatalogCategories, getCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProductSummary } from '../api';
 import { CatalogEmpty, CatalogError, CatalogLoading } from './CatalogStates';
 import ProductCard from './ProductCard';
 import ListPagination from '../components/ListPagination';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { Button } from '../components/ui/button';
 
 export default function CustomerCatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -12,14 +14,41 @@ export default function CustomerCatalogPage() {
   const [pageData, setPageData] = useState<CatalogPage<CatalogProductSummary> | null>(null);
   const query = searchParams.get('q') ?? '';
   const categoryId = searchParams.get('categoryId') ?? '';
-  const sortValue = searchParams.get('sort') ?? 'name';
-  const sort = sortValue === 'price' ? 'price' : 'name';
+  const sort = 'price';
   const directionValue = searchParams.get('direction') ?? 'asc';
   const direction = directionValue === 'desc' ? 'desc' : 'asc';
   const page = readPositivePage(searchParams.get('page'));
+  const [draftDirection, setDraftDirection] = useState(direction);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [openCategories, setOpenCategories] = useState<Set<string>>(() => new Set());
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(Boolean(categoryId));
+  const lastAutoOpened = useRef('');
+
+  useEffect(() => {
+    const parent = categories.find((category) => category.children.length > 0 &&
+      (category.id === categoryId || category.children.some((child) => child.id === categoryId)));
+    const selection = parent ? `${categoryId}:${parent.id}` : '';
+    if (parent && selection !== lastAutoOpened.current) {
+      setOpenCategories((current) => new Set(current).add(parent.id));
+      setMobileCategoriesOpen(true);
+    }
+    lastAutoOpened.current = selection;
+  }, [categories, categoryId]);
+
+  useEffect(() => {
+    setDraftDirection(direction);
+  }, [direction]);
+
+  function toggleCategory(id: string) {
+    setOpenCategories((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   useEffect(() => {
     let current = true;
@@ -57,21 +86,27 @@ export default function CustomerCatalogPage() {
 
         <div className="mt-8 grid gap-7 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
           <aside aria-label="Danh mục sản phẩm" className="self-start border-b border-line pb-5 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-7">
-            <div className="flex items-baseline justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-ink">Danh mục</h2>
+              <Button type="button" variant="outline" className="gap-2 lg:hidden" aria-expanded={mobileCategoriesOpen} aria-controls="catalog-category-tree" onClick={() => setMobileCategoriesOpen((open) => !open)}>
+                {mobileCategoriesOpen ? 'Thu gọn' : 'Xem danh mục'}<ChevronDown aria-hidden="true" className={`size-4 motion-safe:transition-transform ${mobileCategoriesOpen ? 'rotate-180' : ''}`} />
+              </Button>
             </div>
-            <nav aria-label="Cây danh mục sản phẩm" className="mt-2">
+            <nav id="catalog-category-tree" aria-label="Cây danh mục sản phẩm" className={`mt-2 ${mobileCategoriesOpen ? '' : 'hidden lg:block'}`}>
               <ul className="grid gap-1">
                 {categories.map((category) => (
                   <li key={category.id}>
-                    <Link to={categoryTarget(category.id)} aria-current={categoryId === category.id ? 'page' : undefined} className={`flex min-h-11 items-center rounded-sm px-3 text-sm font-semibold underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === category.id ? 'bg-surface-muted text-forest' : 'text-ink hover:text-forest hover:decoration-forest'}`}>
-                      {category.name}
-                    </Link>
+                    <div className="flex items-center gap-1">
+                      <Link to={categoryTarget(category.id)} aria-current={categoryId === category.id ? 'page' : undefined} className={`flex min-h-11 min-w-0 flex-1 items-center rounded-sm px-3 text-sm font-semibold no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === category.id ? 'bg-secondary text-forest' : 'text-ink hover:bg-surface-muted hover:text-forest'}`}>
+                        {category.name}
+                      </Link>
+                      {category.children.length > 0 && <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11 shrink-0 border-transparent bg-transparent text-forest hover:border-transparent hover:bg-surface-muted aria-expanded:border-transparent aria-expanded:bg-transparent" aria-expanded={openCategories.has(category.id)} aria-controls={`catalog-category-${category.id}`} aria-label={`${openCategories.has(category.id) ? 'Thu gọn' : 'Mở rộng'} ${category.name}`} title={`${openCategories.has(category.id) ? 'Thu gọn' : 'Mở rộng'} ${category.name}`} onClick={() => toggleCategory(category.id)}><ChevronDown aria-hidden="true" className={`size-4 motion-safe:transition-transform ${openCategories.has(category.id) ? 'rotate-180' : ''}`} /></Button>}
+                    </div>
                     {category.children.length > 0 && (
-                      <ul className="ml-4 grid gap-1 border-l border-line-accent py-1 pl-2">
+                      <ul id={`catalog-category-${category.id}`} hidden={!openCategories.has(category.id)} className="ml-4 space-y-1 border-l border-line-accent py-1 pl-2">
                         {category.children.map((child) => (
                           <li key={child.id}>
-                            <Link to={categoryTarget(child.id)} aria-current={categoryId === child.id ? 'page' : undefined} className={`flex min-h-10 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-secondary-text hover:text-forest hover:decoration-forest'}`}>
+                            <Link to={categoryTarget(child.id)} aria-current={categoryId === child.id ? 'page' : undefined} className={`flex min-h-10 items-center rounded-sm px-3 text-sm no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-secondary font-semibold text-forest' : 'text-secondary-text hover:bg-surface-muted hover:text-forest'}`}>
                               {child.name}
                             </Link>
                           </li>
@@ -86,20 +121,19 @@ export default function CustomerCatalogPage() {
 
           <div className="min-w-0">
             <div className="mt-5 flex flex-wrap items-end gap-3 border-b border-border pb-4">
-              <div>
-                <label htmlFor="catalog-sort" className="mb-2 block text-sm font-medium">Sắp xếp theo</label>
-                <select id="catalog-sort" value={sort} onChange={(event) => patchListQuery(setSearchParams, { sort: event.target.value === 'name' ? undefined : event.target.value })} className="min-h-11 rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  <option value="name">Tên sản phẩm</option>
-                  <option value="price">Giá khởi điểm</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="catalog-direction" className="mb-2 block text-sm font-medium">Thứ tự</label>
-                <select id="catalog-direction" value={direction} onChange={(event) => patchListQuery(setSearchParams, { direction: event.target.value === 'asc' ? undefined : event.target.value })} className="min-h-11 rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  <option value="asc">Tăng dần</option>
-                  <option value="desc">Giảm dần</option>
-                </select>
-              </div>
+              <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+                event.preventDefault();
+                patchListQuery(setSearchParams, { sort, direction: draftDirection });
+              }}>
+                <div>
+                  <label htmlFor="catalog-direction" className="mb-2 block text-sm font-medium">Sắp xếp theo giá</label>
+                  <select id="catalog-direction" value={draftDirection} onChange={(event) => setDraftDirection(event.target.value === 'desc' ? 'desc' : 'asc')} className="min-h-11 rounded-md border border-input bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    <option value="asc">Giá thấp đến cao</option>
+                    <option value="desc">Giá cao đến thấp</option>
+                  </select>
+                </div>
+                <Button type="submit">Áp dụng</Button>
+              </form>
               {pageData && <p className="ml-auto pb-2 text-sm text-secondary-text" aria-live="polite">{pageData.totalItems} sản phẩm</p>}
             </div>
 
@@ -107,8 +141,8 @@ export default function CustomerCatalogPage() {
               <div className="mt-6"><CatalogEmpty>Không tìm thấy sản phẩm phù hợp. Thử đổi từ khóa hoặc danh mục.</CatalogEmpty></div>
             ) : (
               <>
-                <ul className="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-                  {pageData.items.map((product) => <ProductCard key={product.id} product={product} />)}
+                <ul className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 xl:grid-cols-3">
+                  {pageData.items.map((product) => <ProductCard key={product.id} product={product} presentation="catalog" />)}
                 </ul>
                 <div className="mt-10">
                   <ListPagination page={pageData.page} pageSize={pageData.pageSize} totalItems={pageData.totalItems} label="sản phẩm công khai" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Button } from '../components/ui/button';
 import QuantityStepper from '../components/QuantityStepper';
 import FormMessage from '../components/FormMessage';
-import type { CartLineDto } from '../api';
+import { catalogImageSrc, type CartLineDto } from '../api';
 import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
 
 function formatVnd(value: string | null): string {
@@ -78,7 +78,7 @@ export default function CartLine({
         <div className="min-w-0">
           <div className="flex min-w-0 items-start gap-3">
             <div className="relative size-20 shrink-0 overflow-hidden border border-line bg-surface-muted">
-              <CatalogImage src={item.image?.url} alt={item.image?.altText ?? `Chưa có ảnh cho ${item.productName}`} className="size-full object-cover" />
+              <CatalogImage src={item.image ? catalogImageSrc(item.image.url) : undefined} alt={item.image?.altText ?? `Chưa có ảnh cho ${item.productName}`} className="size-full object-cover" />
               {item.image && <BrokenImageFallback alt={item.image.altText} className="absolute inset-0 size-full" />}
             </div>
             <div className="min-w-0">

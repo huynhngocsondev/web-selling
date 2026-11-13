@@ -6,7 +6,7 @@ This contract implements `spec.md`. Public endpoints return only data allowed by
 
 - JSON errors use `{ "error": { "code": "...", "message": "..." } }`.
 - VND money is a decimal string to preserve int64 precision; `"0"` is valid.
-- Images are ordered `{url, altText}` references to approved assets; no upload/binary file body is accepted.
+- Images are ordered `{url, altText}` references to legacy HTTP(S) assets or locally uploaded product assets.
 - Admin-only errors: `401` unauthenticated, `403` insufficient role/CSRF, `400` invalid fields/query, `404` missing or not-publicly-visible resource, `409` unique/tree/concurrency conflict, `503` required catalog indexes/transaction topology unavailable.
 - A write error/transaction abort never returns a success-shaped DTO.
 
@@ -98,18 +98,25 @@ Example child create:
 
 ### Products
 
-- `GET /api/admin/catalog/products` supports `q` (product name/productCode/variant SKU, case- and Vietnamese-diacritic-insensitive), `categoryId`, `businessStatus=ACTIVE|DISCONTINUED`, variant active-status filter and `page` (12/page). Parent category selection includes descendant products. Filtering/counting and fetching the requested stable page are server-side; an out-of-range page clamps after filtering.
+- `GET /api/admin/catalog/products` supports `q` (product name/productCode/variant SKU, case- and Vietnamese-diacritic-insensitive), `categoryId`, `businessStatus=ACTIVE|DISCONTINUED`, variant active-status filter, `page`, and optional `limit=10|20|50` (default 12 when omitted). Invalid limits return 400. Parent category selection includes descendant products. Filtering/counting and fetching the requested stable page are server-side; an out-of-range page clamps after filtering.
 - `POST /api/admin/catalog/products` requires a leaf `categoryId`; fields include `name`, unique `productCode`, unique `slug`, description, business status and image references.
 - `GET /api/admin/catalog/products/{productId}` returns Admin-safe details independent of storefront visibility.
 - `PATCH /api/admin/catalog/products/{productId}` updates product fields or moves it to a leaf. Reassignment participates in the category/product transaction and counter updates.
 - Duplicate productCode/slug returns `409`; the old product and all category counters remain unchanged.
+
+### Product image files
+
+- `POST /api/admin/catalog/images` requires active `ADMIN` and CSRF; accepts one multipart `file`, JPEG/PNG/WebP only, maximum 5 MiB. The server decodes and normalizes image bytes before saving them under `PRODUCT_IMAGE_UPLOAD_DIR`, an existing absolute directory outside the repository. Invalid/mismatched content returns `400`, oversized input returns `413`, and an unavailable directory returns `503`.
+- The response is `{url, contentType, sizeBytes}` where `url` is `/api/catalog/images/{assetId}`; storage paths/keys are never returned.
+- `GET /api/catalog/images/{assetId}` is public only after the asset is attached to a saved product; it returns the verified image with `nosniff` and immutable caching headers.
+- `DELETE /api/admin/catalog/images/{assetId}` requires active `ADMIN` and CSRF, and only removes an unattached upload. Product image references are attached atomically with product writes. Unattached files are cleaned after 24 hours, including uploads abandoned by a closed browser.
 
 ### Variants and images
 
 - `POST /api/admin/catalog/products/{productId}/variants` creates a variant.
 - `PATCH /api/admin/catalog/variants/{variantId}` updates SKU, attributes, nonnegative VND price (zero accepted) or `isActive`; it does not change inventory.
 - Duplicate SKU returns `409` even under concurrent requests; the unique index is authoritative.
-- Product image references are added/reordered/removed within product updates. Every image URL has alt text. Removing a reference does not delete the source file; there is no upload/storage route.
+- Product image references are added/reordered/removed within product updates. Every reference has alt text. New images use the file upload route above; legacy HTTP(S) references remain valid. Removing a reference does not delete its source file.
 
 ## Atomicity and transaction boundaries
 

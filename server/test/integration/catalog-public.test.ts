@@ -8,6 +8,7 @@ import {
   createVariant,
   getPublicProduct,
   listPublicProducts,
+  listAdminProducts,
   updateCategory,
 } from '../../src/catalog/catalog-service.js';
 import { catalogApiRequest, startCatalogApiTest, stopCatalogApiTest } from '../helpers/catalog-api.js';
@@ -34,6 +35,15 @@ test('public catalog enforces inherited visibility, search, paging, price and st
       name: `Ghế thử ${index}`, productCode: `TEST-${index}`, slug: `ghe-thu-${index}`, categoryId: leaf.id,
     });
   }
+
+  const adminFirst = await listAdminProducts({ limit: '10' });
+  const adminSecond = await listAdminProducts({ limit: '10', page: '2' });
+  assert.equal(adminFirst.items.length, 10);
+  assert.equal(adminFirst.pageSize, 10);
+  assert.equal(adminSecond.items.length, 4);
+  assert.equal(adminSecond.totalItems, 14);
+  assert.equal((await listAdminProducts({})).pageSize, 12);
+  await assert.rejects(() => listAdminProducts({ limit: '999' }));
 
   const categoryResponse = await catalogApiRequest('/api/catalog/categories');
   assert.equal(categoryResponse.status, 200);

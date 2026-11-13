@@ -30,7 +30,7 @@ export async function createOrderWithPaymentIntent(
   confirmedQuoteFingerprint: string,
   idempotencyKey: string,
   method: PaymentMethod,
-  options: { providerId?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
+  options: { providerId?: string | null; paymentClientIp?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
 ): Promise<OrderPaymentIntentResult> {
   if (method === 'ADMIN_DEMO_FIXTURE') {
     throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Dữ liệu thanh toán mẫu không dùng cho đặt hàng hoặc handoff.');
@@ -41,6 +41,7 @@ export async function createOrderWithPaymentIntent(
   const order = await createInternalOrder(customerIdValue, quoteRequest, confirmedQuoteFingerprint, idempotencyKey, {
     paymentMethod: method,
     paymentProviderId: options.providerId ?? (method === 'LOCAL_SIMULATOR' ? 'LOCAL_SIMULATOR' : null),
+    paymentClientIp: options.paymentClientIp,
     recheckPaymentCapability: options.recheckPaymentCapability,
   });
   const payment = await Payment.findOne({ orderId: new Types.ObjectId(order.id) }).exec();

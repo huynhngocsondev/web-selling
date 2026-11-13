@@ -8,6 +8,7 @@ export interface CheckoutQuoteRequest {
   phone: string;
   streetAddress: string;
   localityId: string;
+  wardCode?: string;
 }
 
 const allowedKeys = new Set([
@@ -17,6 +18,7 @@ const allowedKeys = new Set([
   'phone',
   'streetAddress',
   'localityId',
+  'wardCode',
 ]);
 
 function readText(value: unknown, field: string, maxLength: number): string {
@@ -46,6 +48,9 @@ export function parseCheckoutQuoteRequest(value: unknown): CheckoutQuoteRequest 
   if (typeof input.localityId !== 'string' || !Types.ObjectId.isValid(input.localityId)) {
     throw checkoutInvalid('Hãy chọn tỉnh/thành từ danh sách được cung cấp.');
   }
+  if (typeof input.wardCode !== 'string' || !/^\d{5}$/u.test(input.wardCode)) {
+    throw checkoutInvalid('Hãy chọn phường/xã từ danh sách được cung cấp.');
+  }
   return {
     expectedCartId: new Types.ObjectId(input.expectedCartId).toHexString(),
     expectedCartVersion: input.expectedCartVersion,
@@ -53,5 +58,6 @@ export function parseCheckoutQuoteRequest(value: unknown): CheckoutQuoteRequest 
     phone: readText(input.phone, 'Số liên hệ', 40),
     streetAddress: readText(input.streetAddress, 'Địa chỉ', 300),
     localityId: new Types.ObjectId(input.localityId).toHexString(),
+    wardCode: input.wardCode,
   };
 }

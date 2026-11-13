@@ -52,7 +52,7 @@ export function refundStatusTone(status: string): AdminBadgeTone {
 }
 
 export function paymentMethodLabel(method: string): string {
-  return ({ MOMO: 'MoMo', BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng', ADMIN_DEMO_FIXTURE: 'Thanh toán mô phỏng — dữ liệu mẫu' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
+  return ({ MOMO: 'MoMo Sandbox', BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng', ADMIN_DEMO_FIXTURE: 'Thanh toán mô phỏng — dữ liệu mẫu', COD: 'Tiền mặt khi nhận hàng', VNPAY: 'VNPAY (lịch sử)' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
 }
 
 export function isLocalSimulator(method?: string | null, providerId?: string | null): boolean {
@@ -68,6 +68,7 @@ export function refundReasonLabel(reason: string): string {
     PAYMENT_AFTER_EXPIRY: 'Tiền đến sau hạn thanh toán',
     PAYMENT_AFTER_CANCELLATION: 'Tiền đến sau khi đơn đã hủy',
     PD05_SURPLUS: 'Hoàn phần tiền thanh toán dư',
+    VNPAY_CANCELLED_UNVERIFIED_TIME: 'Đơn đã hủy — khoản VNPAY chưa xác minh thời điểm',
   } as Record<string, string>)[reason] ?? 'Lý do chưa có trong dữ liệu';
 }
 
@@ -85,6 +86,9 @@ export function receiptReasonLabel(reason: unknown): string {
     VERIFICATION_LATE: 'Khoản nhận được xác minh sau thời hạn.',
     RECEIPT_ALREADY_CLAIMED: 'Khoản nhận đã được gắn với hồ sơ khác.',
     SIMULATOR_EVENT_IDENTITY_MISMATCH: 'Kết quả mô phỏng không khớp giao dịch mô phỏng này.',
+    VNPAY_PAID_TIME_UNVERIFIED: 'VNPAY báo khoản nhận; thời điểm thanh toán chưa có nguồn đáng tin, cần đối soát.',
+    VNPAY_AMOUNT_MISMATCH: 'Số tiền VNPAY báo không khớp đơn, cần đối soát.',
+    VNPAY_MANUAL_REFUND_REQUIRED: 'Khoản VNPAY đã được gắn với hồ sơ hoàn thủ công.',
   } as Record<string, string>)[reason] ?? 'Khoản nhận đang chờ ADMIN kiểm tra.';
 }
 
@@ -96,5 +100,8 @@ export function orderHistoryReasonLabel(reason: string | null): string | null {
     EXPIRED: 'Đơn hết thời hạn thanh toán.',
     ADMIN_PAYMENT_RECONCILIATION: 'ADMIN đã xác nhận qua đối soát.',
     PAYMENT_SETTLED: 'Thanh toán đã được xác minh.',
+    COD_COLLECTED: 'Đã giao thành công và xác nhận thu đủ tiền.',
+    DELIVERY_FAILED: 'Giao hàng không thành công.',
+    PAID_CANCEL_APPROVED: 'Yêu cầu hủy đơn đã thanh toán được duyệt.',
   } as Record<string, string>)[reason] ?? null;
 }

@@ -12,7 +12,7 @@ import ListSearchForm from '../components/ListSearchForm';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import ListPagination from '../components/ListPagination';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 
 interface BalanceFilters {
   q: string;
@@ -47,6 +47,7 @@ export default function InventoryBalancePage() {
     variantActive: activeValue === 'all' ? undefined : activeValue === 'true',
   };
   const page = readPositivePage(searchParams.get('page'));
+  const pageSize = isAdmin ? readAdminPageSize(searchParams.get('limit')) : 12;
   const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, openingStatus: openingValue, variantActive: activeValue });
   const [items, setItems] = useState<InventoryBalanceItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
@@ -58,7 +59,7 @@ export default function InventoryBalancePage() {
     setLoading(true);
     setError('');
     try {
-      const query = { ...filters, page };
+      const query = { ...filters, page, limit: isAdmin ? pageSize : undefined };
       const result = isAdmin ? await getAdminInventoryBalances(query) : await getStaffInventoryBalances(query);
       if (!isCurrent()) return;
       setItems(result.items);
@@ -72,7 +73,7 @@ export default function InventoryBalancePage() {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [filters.q, filters.openingStatus, filters.variantActive, isAdmin, page, setSearchParams]);
+  }, [filters.q, filters.openingStatus, filters.variantActive, isAdmin, page, pageSize, setSearchParams]);
 
   useEffect(() => {
     let current = true;
@@ -96,7 +97,7 @@ export default function InventoryBalancePage() {
 
   return (
     <section aria-labelledby="inventory-balance-heading" className="min-w-0">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className={`flex flex-wrap items-start justify-between gap-4${isAdmin ? '' : ' border-b border-border pb-5'}`}>
         <div>
           <SectionHeading level="h1" icon={<Boxes className="size-4" />} titleId="inventory-balance-heading" title="Quản lý kho" description="Tìm SKU và đối chiếu tồn thực tế, lượng giữ, lượng có thể bán." className="mb-0" />
         </div>
@@ -134,13 +135,13 @@ export default function InventoryBalancePage() {
         </div>
       </ListSearchForm>
 
-      <div className="mt-5">
-        {loading && <><LoadingStatus>Đang tải số dư kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải số dư kho…</p></>}
-        {!loading && error && <FormMessage title="Chưa tải được số dư kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || openingValue !== 'all' || activeValue !== 'all' ? 'Không tìm thấy SKU phù hợp' : 'Chưa có SKU trong danh sách kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Kiểm tra từ khóa hoặc bộ lọc rồi thử lại.</p></div>}
-        {!loading && !error && items.length > 0 && (
+      <div className={isAdmin ? 'mt-5 min-w-0 border border-border bg-surface p-4 sm:p-6' : 'mt-5'}>
+        {!isAdmin && loading && <><LoadingStatus>Đang tải số dư kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải số dư kho…</p></>}
+        {!isAdmin && !loading && error && <FormMessage title="Chưa tải được số dư kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
+        {!isAdmin && !loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{query || openingValue !== 'all' || activeValue !== 'all' ? 'Không tìm thấy SKU phù hợp' : 'Chưa có SKU trong danh sách kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Kiểm tra từ khóa hoặc bộ lọc rồi thử lại.</p></div>}
+        {(isAdmin || (!loading && !error && items.length > 0)) && (
           <>
-            <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
+            <div className={isAdmin ? 'w-full overflow-x-auto border border-border bg-surface' : 'hidden overflow-x-auto border border-border bg-surface lg:block'}>
               <table className="w-full min-w-[58rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-xs font-semibold text-secondary-text">
                   <tr>
@@ -153,7 +154,7 @@ export default function InventoryBalancePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {items.map((item) => (
+                  {loading ? <tr><td colSpan={6} className="p-4"><LoadingStatus>Đang tải số dư kho…</LoadingStatus></td></tr> : error ? <tr><td colSpan={6} className="p-4"><FormMessage title="Chưa tải được số dư kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : items.length === 0 ? <tr><td colSpan={6} className="p-4 text-secondary-text">Không tìm thấy SKU phù hợp.</td></tr> : items.map((item) => (
                     <tr key={item.variantId}>
                       <th scope="row" className="px-4 py-4 font-medium text-ink"><span className="block">{item.sku}</span><span className="mt-1 block font-normal text-secondary-text">{item.productName} · {attributesText(item.attributes)}</span></th>
                       <td className="px-4 py-4"><OpeningStatus item={item} /></td>
@@ -166,7 +167,7 @@ export default function InventoryBalancePage() {
                 </tbody>
               </table>
             </div>
-            <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
+            {!isAdmin && <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
               {items.map((item) => (
                 <li key={item.variantId} className="grid gap-3 p-4">
                   <div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {attributesText(item.attributes)}</p></div>
@@ -179,10 +180,10 @@ export default function InventoryBalancePage() {
                   {isAdmin && item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}&pendingQ=${encodeURIComponent(item.sku)}`} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}
                 </li>
               ))}
-            </ul>
+            </ul>}
           </>
         )}
-        {!loading && !error && <ListPagination page={page} pageSize={12} totalItems={totalItems} label="số dư kho" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="số dư kho" alwaysShowControls={isAdmin} pageSizeOptions={isAdmin ? ADMIN_PAGE_SIZE_OPTIONS : undefined} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

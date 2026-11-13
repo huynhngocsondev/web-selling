@@ -1,5 +1,13 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
+**Phạm vi mới theo chỉ dẫn chủ dự án 2026-11-13:** checkout mới dùng COD + MoMo Sandbox `captureWallet`, thay VNPAY. Giữ VNPAY history và khả năng tra cứu/đối soát/hoàn thủ công; không tạo VNPAY checkout mới. COD không deadline online, chỉ PAID cùng giao thành công/thu đủ. MoMo IPN được backend xác minh, browser Return URL chỉ đọc trạng thái. MoMo và COD refund mới do ADMIN chuyển ngoài ứng dụng rồi ghi nhận bằng transaction reference/evidence; không gọi API refund MoMo. Hủy/return MoMo tiếp tục dùng request/approval workflow hiện có. Owner decision VNPAY-specific D-02 2026-11-12 chỉ còn liên quan các giao dịch VNPAY đã lưu, không áp timestamp exception lên MoMo. Tham chiếu hiện hành: `specs/008-payment-integration/spec.md`, `plan.md`, `tasks.md` và `docs/STATUS.md`.
+
+**Quyết định chủ dự án — 2026-11-06, địa chỉ giao hàng mặc định:** CUSTOMER được lưu địa chỉ giao hàng đã nhập tại checkout để lần sau tự điền; khách sửa địa chỉ của đơn hiện tại bình thường và chỉ ghi đè địa chỉ mặc định khi chủ động chọn lưu. Chỉ cập nhật địa chỉ sau khi tạo đơn thành công; lỗi lưu riêng không được báo nhầm là lỗi đặt đơn. Order luôn giữ snapshot địa chỉ ban đầu, không lưu dữ liệu này vào Web Storage.
+
+**Bổ sung quyết định — 2026-11-06:** CUSTOMER được xem, thêm và sửa một địa chỉ mặc định trên `/account`. Biểu mẫu có email chỉ đọc từ hồ sơ, tên người nhận, số điện thoại, tỉnh/thành, phường/xã và địa chỉ cụ thể. Checkout quote yêu cầu mã phường/xã hợp lệ thuộc tỉnh/thành đã chọn; order snapshot giữ cả mã và tên phường/xã. Dữ liệu ward đến từ bản cộng đồng MIT `thanglequoc/vietnamese-provinces-database` release `v5.2.0` do chủ dự án cung cấp, không được mô tả là nguồn chính thức. Danh mục tỉnh/thành/phí hiện hành của dự án không bị thay thế.
+
+**Quyết định chủ dự án — 2026-11-06, đổi mật khẩu:** CUSTOMER và STAFF được đổi mật khẩu của chính mình trong dialog tại `/account`, sau khi nhập đúng mật khẩu hiện tại và xác nhận mật khẩu mới. Backend lưu Argon2id hash, tăng `authVersion` nguyên tử để thu hồi các phiên khác, đồng thời duy trì phiên hiện tại. Không bao gồm email, quên hoặc khôi phục mật khẩu.
+
 Tài liệu này diễn đạt lại TLCN_NghiepVu.docx và các quyết định D-01 đến D-06 trong PROJECT.md để AI có thể triển khai từng tính năng. Các yêu cầu bổ sung do chủ dự án chốt có ưu tiên hơn phần tương ứng trong tài liệu gốc.
 
 ## R-01 Người dùng và phân quyền
@@ -16,6 +24,8 @@ Việc ẩn nút trên giao diện không thay thế kiểm tra quyền ở back
 
 **Owner decision — 2026-11-02, feature 008:** chỉ ADMIN được xác nhận chuyển khoản, tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. STAFF không có các quyền payment/refund này.
 
+**Cập nhật phạm vi — 2026-11-13:** manual refund mới áp dụng COD và MoMo; ADMIN chuyển ngoài ứng dụng, ghi nhận bằng mã giao dịch + bằng chứng sau khi chuyển thành công. Không gọi API refund MoMo. VNPAY refund attempt/event cũ được giữ nguyên và tra cứu/đối soát/hoàn thủ công; UNKNOWN/PENDING/SUBMITTING cũ giữ hạn mức, không force-release/override.
+
 ## R-02 Sản phẩm và biến thể
 
 Nguồn: mục 2.
@@ -29,6 +39,10 @@ Nguồn: mục 2.
 - Sản phẩm ngừng kinh doanh không được đặt mua mới.
 - Biến thể không hoạt động không được thêm mới vào giỏ.
 - Không cho đặt vượt số lượng có thể bán.
+
+**Quyết định chủ dự án — 2026-11-06:** ADMIN thêm ảnh sản phẩm bằng cách chọn file, không nhập URL mới. Backend xác thực ảnh và phân quyền; ảnh được lưu ngoài Git, hiển thị công khai cho storefront. Ảnh URL cũ vẫn được giữ để tương thích dữ liệu hiện có.
+
+**Dữ liệu catalog demo — 2026-11-06:** theo xác nhận của chủ dự án về quyền sử dụng, 18 sản phẩm demo hiện có trong `furniture_dev` dùng ảnh tham khảo nguồn Nhà Xinh, đã được lưu ngoài repository và phục vụ qua API cục bộ. Ứng dụng không hotlink ảnh ở runtime. Ảnh có thể không khớp chính xác với mẫu hàng theo tên; không mở rộng R-02 thành yêu cầu dùng nguồn ảnh này cho production.
 
 Ví dụ gốc: Sofa Milano có biến thể Vải - Xám, SKU SOF-MIL-VAI-XAM, giá 8.000.000 VND và tồn 10; biến thể Da - Đen, SKU SOF-MIL-DA-DEN, giá 11.000.000 VND và tồn 5. Đây là dữ liệu minh họa, không phải danh mục bắt buộc.
 
@@ -102,6 +116,10 @@ Chuyển khoản ngân hàng: hiển thị tài khoản nhận, đúng số ti�
 
 **Owner decisions — 2026-11-02, feature 008:** MoMo dùng sandbox trước; production không thuộc feature 008. Chuyển khoản dùng một bank feed đáng tin cậy. Chỉ một giao dịch có memo/mã đơn khớp chính xác và số tiền đúng amount due mới được tự xác nhận; thiếu/thừa tiền, sai/thiếu nội dung hoặc nhiều khoản thu cho cùng order không tự PAID mà chuyển ADMIN đối soát. Nhà cung cấp feed cụ thể được lựa chọn/kiểm chứng trong research plan; không yêu cầu thông tin tài khoản hay secret trong chat.
 
+**Cập nhật owner directive — 2026-11-13:** lựa chọn checkout mới là COD + MoMo Sandbox `captureWallet`; VNPAY không còn là phương thức checkout mới. MoMo create/IPN đều backend-verified; kiểm chữ ký, partnerCode, order/attempt/request binding, amount, transaction/result. Browser Return URL status-only. Timeout/restart phải cùng attempt/idempotency và không gây charge/order trùng; query có requestId riêng, orderId giữ nguyên payment/order, query chỉ phục vụ recovery/display. Owner decision cùng ngày: MoMo chỉ tự PAID nếu server nhận valid signed+matching IPN trước `paymentDueAt` và hoàn tất verification trước `verificationEndsAt`; server ingress `receivedAt` là cutoff source, provider `responseTime` chỉ audit. IPN muộn vào đối soát, Return/query không settlement. MoMo/COD refunds manual-only: ADMIN chuyển bên ngoài rồi ghi transaction reference/evidence; không gọi MoMo refund API. VNPAY lịch sử và manual lookup/reconciliation/refund giữ nguyên.
+
+**Owner decision 2026-11-12 — VNPAY Sandbox history only:** server-stamped IPN `receivedAt`, không dùng `vnp_PayDate`/Return URL, strict cutoffs. Chỉ áp dụng các VNPAY transactions lịch sử đã khởi tạo; không mở checkout VNPAY mới và không áp ngoại lệ này cho MoMo.
+
 Chỉ được retry cùng phương thức trên cùng order; không đổi phương thức. Chỉ cho tạo charge retry sau khi thất bại trước đó được xác minh dứt điểm. Timeout/kết quả chưa rõ tiếp tục chờ xác minh và chặn charge retry; deadline D-01 không thay đổi.
 
 **Owner decision — 2026-11-02, 008-PD-05:** ADMIN may manually aggregate separate verified receipts only when each has trustworthy `paidAt`/`receivedAt < paymentDueAt`; the total may be confirmed before `verificationEndsAt`. At exact amount due, ADMIN may confirm PAID; above due, ADMIN may confirm the order paid and track a manual refund for the surplus. Do not count money received at/after `paymentDueAt` toward order confirmation. A short total remains unpaid until sufficient eligible receipts or expiry. This does not change PD-03 auto-match or D-01/D-02.
@@ -118,7 +136,7 @@ Nguồn: mục 5.5; quyết định D-01.
 - `verificationEndsAt = paymentDueAt + 5 phút` chính xác là hạn xác minh kết quả thanh toán đúng hạn. Grace luôn 5 phút, không phải cấu hình theo order; lưu deadline cố định lúc tạo order và không tính lại từ cấu hình thay đổi sau đó. Giữ hàng trong toàn bộ khoảng này.
 - Từ `paymentDueAt` trở đi không bắt đầu charge attempt/retry hoặc đổi phương thức; chỉ truy vấn/nhận callback/feed và đối soát. Kết quả chưa rõ trước hạn không được coi là thất bại để retry.
 - Khi tạo đơn, giữ số lượng tương ứng cho đúng SKU và đặt đơn ở PENDING_PAYMENT.
-- Chỉ xác nhận nếu tiền thực nhận đáng tin cậy có `paidAt`/`receivedAt < paymentDueAt`, xác minh kết thúc tại `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order còn hợp lệ/chưa hủy, reservation còn đúng và cập nhật nguyên tử. Tiền nhận trước paymentDueAt có thể được xác minh trong grace.
+- Với MoMo mới: chỉ valid signed+matching IPN được server nhận trước `paymentDueAt` và verified trước `verificationEndsAt` mới tự PAID; `receivedAt` là thời điểm request vào server trước parse/session, không dùng provider `responseTime`, Return URL hoặc status query làm evidence settlement. IPN tại/sau cutoff vào đối soát. Query requestId tách khỏi create requestId, orderId giữ nguyên payment/order identity; query chỉ recovery/display. Với online legacy/bank receipt giữ policy timestamp theo record. **Ngoại lệ VNPAY sandbox history theo owner decision 2026-11-12:** signed IPN server `receivedAt` strict trước paymentDueAt và verify strict trước verificationEndsAt; không dùng `vnp_PayDate`. Mọi cập nhật order/payment/reservation atomic; late/cancelled không reopen.
 - Tại `now >= verificationEndsAt`, order chưa xác nhận chuyển CANCELLED, payment chưa thu được đủ hợp lệ chuyển trạng thái hết hạn phù hợp, và reservation được giải phóng đúng một lần.
 - Đóng trình duyệt không làm thay đổi thời hạn hoặc dừng xử lý hết hạn.
 - Retry, reload, restart hoặc lỗi handoff không gia hạn `paymentDueAt` hay `verificationEndsAt`.
@@ -131,7 +149,7 @@ Tại đúng `paymentDueAt`, tiền không còn đủ điều kiện xác nhận
 
 Nguồn: quyết định D-02.
 
-- Nếu verification window đã kết thúc hoặc order đã bị hủy, giữ order ở CANCELLED. Receipt nhận từ paymentDueAt trở đi nhưng trước verificationEndsAt không được dùng để xác nhận; tiếp tục chờ tới deadline xác minh rồi hủy nếu chưa có khoản đủ điều kiện.
+- Nếu verification window đã kết thúc hoặc order đã bị hủy, giữ order ở CANCELLED. Với MoMo, valid IPN server nhận tại/sau paymentDueAt không được xác nhận dù provider `responseTime` nói thời điểm khác; trước verificationEndsAt order tiếp tục chờ theo D-01, tới hết window chưa PAID thì expire/release một lần. Với VNPAY history áp dụng server receive time theo owner decision; không dùng `vnp_PayDate` ghi đè.
 - Ghi nhận đúng thực tế đã nhận tiền và liên kết với đơn, giao dịch tương ứng.
 - Tiền nhận từ `paymentDueAt` trở đi không tự xác nhận order; đưa vào đối soát và hoàn thủ công. Nếu receipt đến trong grace, order vẫn chờ tới `verificationEndsAt` trong khi giữ hàng.
 - Tiền nhận trước `paymentDueAt` nhưng được xác minh tại/sau `verificationEndsAt`, hoặc sau khi order đã hủy, cũng không tự xác nhận.

@@ -1,64 +1,41 @@
-# Provider Event and Receipt Contract — feature 008
+# VNPAY legacy event contract — history compatibility
 
-**Status**: Provider-neutral normalized contract plus the owner-approved LOCAL_SIMULATOR namespace. Concrete MoMo wire format is blocked by G-MOMO-01. Concrete bank-feed format/provider is not selected (G-BANK-01). Never claim simulator or mock payloads are provider evidence.
+VNPAY is retired for new checkout on 2026-11-13. The following PAY/IPN/query/refund notes are historical compatibility/research only; they do not authorize new VNPAY PAY/checkout or provider refund submission. New checkout is MoMo Sandbox `captureWallet`; see `momo-provider.md`. Preserve VNPAY history, admin lookup, reconciliation and manual refund behavior.
 
-## Normalized inbound event
+Tài liệu chính thức kiểm tra 2026-11-05: [PAY/IPN](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html), [querydr/refund](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html). Chưa có sandbox evidence; legacy events giữ tương thích.
 
-After provider-specific authentication and parsing, adapters produce an internal event with:
+## PAY và IPN
 
-| Field | Rule |
-|---|---|
-| `provider` | Approved provider/source namespace; MoMo sandbox environment is explicit and isolated from production. |
-| `providerAccountScope` | Non-secret configured merchant/bank-account namespace needed to scope transaction IDs. Exact source field/mapping is verified with the selected provider. |
-| `providerEventId` | Stable source delivery/event ID when available; deduplicates retries/replays of the same notification. If unavailable, do not create a fresh random identity on each delivery. |
-| `providerTransactionId` | Stable ID of the actual money movement, distinct from callback/request/attempt ID. Unique source scope must be confirmed before selecting final index. |
-| `orderReference` | Provider-verified order reference/memo. Preserve raw content minimally for ADMIN review; do not treat provider-parsed code and original memo as interchangeable until provider semantics are verified. |
-| `receivingAccountScope` | Identifies the configured account/virtual account receiving the funds; must match the configured project payment destination. |
-| `amountVnd`, `currency` | Exact positive integer VND receipt; reject unsupported currency, non-integer, invalid sign and int64 overflow. |
-| `receivedAt` | Normalized actual money receipt time only when the selected provider's official contract verifies the source field (for example, provider `paidAt` or bank transaction time), timezone, precision and provenance. Preserve the original field name/value alongside the normalized instant. D-02 requires trustworthy normalized `receivedAt < paymentDueAt`; missing/untrusted time cannot qualify for Order settlement. Never substitute notification arrival or verification time. |
-| `notificationReceivedAt`, `verifiedAt` | Separate server times for event arrival and completed verification. D-02 requires `verifiedAt < verificationEndsAt`; neither server time can substitute for `receivedAt` or backdate money. |
-| `eventKind`, `result` | Normalized type/result from verified provider data; only verified actual money events become receipt events in the ledger. A failed attempt is not a receipt. |
-| `authResult`, `signatureKeyVersion` | Verification result and key version/identifier (never secret/key material). Invalid signature does not become trusted receipt. |
+- PAY 2.1.0 sandbox: URL GET với `vnp_TmnCode`, `vnp_TxnRef` unique, `vnp_Amount=VND×100`, `vnp_CreateDate`, `vnp_ExpireDate`, currency, locale, merchant return URL, IP và HMAC-SHA512 theo tài liệu. Snapshot/backend quyết định amount; không log secret.
+- Handoff và URL sandbox đã nối theo cấu hình explicit, default-off; merchant/secret fixture chỉ chứng minh hợp đồng nội bộ, không chứng minh đăng ký IPN hay giao dịch VNPAY thật. `VNPAY_SERVER_IP` là IP server dùng cho querydr; callback URL phải HTTPS, không khẳng định endpoint đã public/đăng ký chỉ vì cấu hình hợp lệ.
+- IPN GET server-to-server qua HTTPS: trước mọi side effect xác thực HMAC, configured merchant, attempt reference, VND/amount, transaction ID và **cả** `vnp_ResponseCode=00` và `vnp_TransactionStatus=00`. Invalid/duplicate/unknown/order mismatch trả RspCode/Message theo official contract; capture event durable trước ack thành công, dedup và recovery theo attempt/transaction identity.
+- Owner decision 2026-11-12 cho VNPAY sandbox thay nguồn time: `receivedAt` là server timestamp lúc IPN được nhận; `verifiedAt` là server timestamp sau khi signature/binding/amount/status được xác minh. `vnp_PayDate` tùy chọn, audit-only; không được dùng cho cutoff hoặc PAID. Chỉ `receivedAt < paymentDueAt` và `verifiedAt < verificationEndsAt` (cả hai strict) cùng order/reservation/payment eligible mới auto-PAID.
+- ReturnURL browser chỉ là status-view; không ghi PAID. Failed xác định được retry cùng method trước hạn; pending/unknown query đúng attempt, không tạo charge mới. Callback sau hủy/hết hạn hoặc tiền nhận muộn được lưu/đối soát, không reopen.
 
-The system stores the original event only to the extent needed for audit/replay; secrets, full signature headers and unnecessary payer account data are not logged. A content fingerprint can detect exact replay but is not a substitute for a stable transaction ID.
+## Query/refund
 
-## Ingestion and duplicate handling
+- `querydr`/`refund` POST JSON endpoint sandbox theo official contract, HMAC-SHA512 chuỗi trường đúng thứ tự, stable request IDs, request outside transaction. `vnp_TransactionDate` là merchant create date GMT+7, không thay paidAt.
+- Refund provider API là lịch sử/không còn dùng cho khoản hoàn mới theo owner decision 2026-11-12. Các response terminal đã nhận trước quyết định vẫn chỉ được xử lý qua verifier có signature/binding; attempt mơ hồ giữ amount hold, không retry hoặc override. Refund COD/VNPAY mới chuyển ngoài ứng dụng rồi ADMIN ghi nhận evidence.
+- Sandbox test thật là gate riêng; fixture/mocked signatures không đóng gate và không gọi tiền thật.
 
-1. Authenticate the source according to the selected provider's current official contract (MoMo signing/query contract or bank-feed HMAC/API credential plus account identity). Do not use IP allowlisting as the sole proof of money.
-2. Parse and normalize amounts/times while preserving original provider identifiers and time semantics.
-3. Persist an inbound notification/inbox event idempotently. Reject/review an event without enough stable identity for safe automatic processing.
-4. Persist each verified actual receipt once under a provider/account/transaction identity whose uniqueness scope has been proven. Callback/feed delivery ID and actual transaction ID are separate identities.
-5. Acknowledgment is returned only after durable event capture, using the provider-specific response contract. Business processing may be retried from the durable inbox without losing the receipt.
-6. Processing order is not trusted. A late/replayed event is evaluated against current Order/payment/receipt claims and the fixed deadline; it cannot reapply a prior state transition.
+## Kết quả đối chiếu 2026-11-12
 
-## Receipt ownership and use constraints
+Official querydr request dùng TxnRef/TransactionDate thanh toán gốc; chưa xác nhận cách chỉ định một refund RequestId hay phân biệt nhiều partial refunds cùng số tiền. Do đó querydr success/type 01 không phải bằng chứng hoàn. Verifier nội bộ lịch sử yêu cầu signed response/OrderInfo/amount/type/merchant/TxnRef correlation; chỉ terminal result hợp lệ được cập nhật. Chưa có query/callback adapter để khôi phục response đã mất. Sau owner decision manual-only, mọi attempt lịch sử UNKNOWN/PENDING vẫn giữ hạn mức và ADMIN không có force-release; refund mới không gửi tới provider.
 
-- A verified receipt is immutable financial evidence and can be claimed by at most one order. An ADMIN reconciliation may aggregate several distinct verified receipt IDs to one order under PD-05, but a receipt ID can appear in only one settled reconciliation/claim.
-- The normalized event is never a direct instruction to mark an arbitrary Order PAID. The backend resolves the order from trusted reference/account rules and rechecks `amountDueVnd`, `verifiedAt`, order version/status, method and reservation state.
-- Auto bank confirmation is permitted only for the PD-03 single-receipt exact match. Aggregation, wrong/missing memo, short payment, overpayment, multiple receipts, unknown account or ambiguous order is ADMIN-only reconciliation.
-- For PD-05 on-time reconciliation, Admin-selected receipt IDs are read from stored verified records; only receipts with trustworthy `receivedAt < paymentDueAt` count. The server sums them in BigInt and ADMIN must decide before `verificationEndsAt`. Equal-to-due may confirm PAID; surplus may confirm PAID plus a refund target for exactly the excess. Underpayment remains pending through the window; receipts received at/after paymentDueAt are excluded.
-- If receipt `receivedAt >= paymentDueAt` arrives while `now < verificationEndsAt` and Order is still pending, capture/queue it for ADMIN review but leave Order `PENDING_PAYMENT` and its hold intact until verificationEndsAt or a winning CUSTOMER cancellation; this receipt does not itself cancel or settle. At/after `verificationEndsAt` without PAID, or if Order is already CANCELLED, capture the receipt, keep Order `CANCELLED`, do not allocate/re-reserve, and route for ADMIN late-money reconciliation/refund per D-02/R-09.
-- A refund event is a separate manually-confirmed outgoing money movement, not an inbound receipt and not a provider callback success. Store only after ADMIN attests the actual transfer; actual amounts sum no higher than the target.
+## Adapter SDK `vnpay@2.5.2` — 2026-11-12
 
-## LOCAL_SIMULATOR events — local demo/test only
+- Package `VNPay.buildPaymentUrl` nhận `vnp_Amount` bằng VND và tự nhân ×100. Adapter truyền `Number(amountVnd)` sau int64/maximum check, không encode trước; test xác nhận wire amount là đúng total ×100 và SDK verify URL đưa amount về lại VND.
+- `VNPay.verifyIpnCall` kiểm tra HMAC và `isVerified`; package `isSuccess` chỉ xét `vnp_ResponseCode`, nên server tiếp tục tự yêu cầu `vnp_TransactionStatus=00`, merchant, TxnRef, exact amount, transaction ID và attempt/payment/order matching. Secret nằm trong server config; SDK logging disabled. Return URL vẫn là status-only.
+- Package verification không xác minh `vnp_PayDate`, và policy sandbox không còn dùng field này. Đơn IPN đủ điều kiện được settle theo server receive/verify timestamps; legacy source policies không đổi.
+- Source/docs reviewed: npm `2.5.2`, MIT, registry gitHead `2e60174af834e06a9eabfedfbf0ec7b95db82b11`; official library docs `https://vnpay.js.org/` (create-payment-url, installation, verify-ipn-call, best-practices). Runtime tested on Node 24. SDK `verifyIpnCall.isSuccess` treats response code success as success; endpoint additionally requires transaction status `00` and all project binding/amount checks.
+- SDK verifier is paired with the existing constant-time local HMAC check because inspected package implementation compares digest strings directly; both must accept before event handling.
 
-- Local simulator records use `provider = LOCAL_SIMULATOR`, `providerAccountScope = LOCAL_SIMULATOR` and `source = LOCAL_SIMULATOR`; Order/Payment/Attempt carry the matching persistent simulator marker.
-- Only the protected simulator action service can create these events after session, ownership, CSRF, environment and database checks. There is no public arbitrary status/PAID callback.
-- The simulator creates only `PROVIDER_STATUS` and `VERIFIED_RECEIPT` events, then reuses event recovery, settlement and reconciliation code. The simulator transport cannot write PAID/CONFIRMED or inventory state directly.
-- Repeated callbacks reuse the same local event/transaction identity. A simulated delayed callback preserves distinct synthetic `receivedAt` and `notificationReceivedAt`; a simulated late receipt uses the cutoff and remains reconciliation-only. These timestamps are clearly labelled simulated and are not real provider evidence.
-- Timeout marks the same local attempt UNKNOWN. Query is deterministic over the stored simulator scenario for that same attempt and cannot create a new order/attempt or call MoMo/bank.
-- Local receipts cannot settle MOMO/BANK_TRANSFER Payments, and local simulator Payments cannot consume MOMO/bank events. No external notification or refund payout is supported.
+## Owner decision D-02 VNPAY sandbox — 2026-11-12
 
-## Provider-specific verification checklist (gate, not frozen fields)
+- For verified VNPAY sandbox IPN only, server captures `receivedAt` on endpoint receipt and `verifiedAt` after signature/binding verification; do not use `vnp_PayDate` or browser Return URL for deadline eligibility. `receivedAt < paymentDueAt` and `verifiedAt < verificationEndsAt` are strict. Require authenticated merchant/attempt/order, exact amount, transaction identity, both success fields, PENDING_PAYMENT order, eligible payment and matching HELD reservations. A single transaction commits Payment PAID, Order CONFIRMED, Reservation ALLOCATED, PaymentAttempt SUCCEEDED_VERIFIED and event CLAIMED.
+- Exact/later paymentDueAt is reconciliation only while existing grace is active; at/after verificationEndsAt expiry/cancel/release stays one-time per D-01. Cancelled/terminal order never reopens. Query recovery cannot fabricate the IPN receive timestamp; only authenticated IPN is the settlement source under this owner decision. Legacy provider policies and refunds are unchanged.
+- If a successful authenticated querydr receipt was stored before its IPN arrives, a later matching IPN may promote that exact transaction evidence and use its own server-receivedAt; event/transaction uniqueness and CAS still ensure one settlement. Querydr alone cannot PAID.
 
-Before enabling an adapter, its official contract must define and be captured in a provider-specific appendix:
+## Refund owner decision — 2026-11-12
 
-- authoritative success/failure/pending states and status-query behavior;
-- signature/checksum canonicalization, key rotation, callback source verification and replay/freshness rules;
-- stable transaction ID and account/tenant uniqueness scope; mapping across webhook and reconciliation API;
-- event order/retry schedule, acknowledgement deadline and behavior after timeout;
-- amount/currency/timezone semantics and receiving-account identification;
-- authoritative actual-payment timestamp field, meaning, timezone, precision and provenance; map to normalized `receivedAt` only if official documentation proves it represents when money was received;
-- sandbox/test mode isolation and differences from Live/production.
-
-For MoMo, G-MOMO-01 remains open until official sandbox documentation is accessible. For the bank feed, G-BANK-01 remains open until the owner selects the provider/eligible account plan and exact identifiers/fees/onboarding are verified. No sample/test payload or LOCAL_SIMULATOR record is evidence of a real receipt.
+- VNPAY Sandbox is payment-only. No new `vnp_Command=refund` is sent by application; COD/VNPAY transfers occur externally and ADMIN records success with transaction reference plus evidence. Historical `RefundAttempt` and `PaymentEvent` records remain readable. SUBMITTING/PENDING/UNKNOWN holds capacity and blocks manual duplication until the old result is verified; no force-release or status override. Refund-send flag is removed/disabled; the payment SDK checkout capability is unchanged.

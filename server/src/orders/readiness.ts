@@ -8,6 +8,11 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import PaymentReconciliation from '../models/PaymentReconciliation.js';
 import RefundCase from '../models/RefundCase.js';
+import RefundAttempt from '../models/RefundAttempt.js';
+import CustomerReturnRequest from '../models/CustomerReturnRequest.js';
+import ReturnEvidence from '../models/ReturnEvidence.js';
+import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
+import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
 import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
@@ -46,6 +51,11 @@ async function initialize(): Promise<OrderReadiness> {
       PaymentEvent.init(),
       PaymentReconciliation.init(),
       RefundCase.init(),
+      RefundAttempt.init(),
+      CustomerReturnRequest.init(),
+      ReturnEvidence.init(),
+      ReturnRefundObligation.init(),
+      FailedDeliveryReturn.init(),
       ShippingRate.init(),
       ShippingGroup.init(),
       LocalityCatalogVersion.init(),

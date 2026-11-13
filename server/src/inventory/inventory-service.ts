@@ -28,6 +28,7 @@ interface BalanceQuery {
   openingStatus?: unknown;
   variantActive?: unknown;
   page?: unknown;
+  limit?: unknown;
 }
 
 interface MovementQuery {
@@ -36,6 +37,7 @@ interface MovementQuery {
   from?: unknown;
   to?: unknown;
   page?: unknown;
+  limit?: unknown;
 }
 
 function requireInventoryIndexes(): void {
@@ -52,6 +54,12 @@ function readPage(value: unknown): number {
   const page = Number(value);
   if (!Number.isSafeInteger(page) || page > MAX_PAGE) throw inventoryInvalid('Trang được yêu cầu quá lớn.');
   return page;
+}
+
+function readLimit(value: unknown): number {
+  if (value === undefined) return PAGE_SIZE;
+  if (typeof value !== 'string' || !['10', '20', '50'].includes(value)) throw inventoryInvalid('Số dòng mỗi trang không hợp lệ.');
+  return Number(value);
 }
 
 function readDraftVersion(value: unknown): number {
@@ -87,8 +95,8 @@ function readMovementKind(value: unknown): string | undefined {
   return String(value);
 }
 
-function pageResult<T>(items: T[], totalItems: number, page: number) {
-  return { items, page, pageSize: PAGE_SIZE, totalItems, totalPages: Math.ceil(totalItems / PAGE_SIZE) };
+function pageResult<T>(items: T[], totalItems: number, page: number, pageSize: number) {
+  return { items, page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) };
 }
 
 function normalizeAttributes(value: Map<string, string> | Record<string, string>): Record<string, string> {
@@ -98,6 +106,7 @@ function normalizeAttributes(value: Map<string, string> | Record<string, string>
 export async function listInventoryBalances(query: BalanceQuery) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filters: Record<string, unknown>[] = [];
   const openingStatus = readOpeningStatus(query.openingStatus);
   const variantActive = readVariantActive(query.variantActive);
@@ -116,8 +125,8 @@ export async function listInventoryBalances(query: BalanceQuery) {
 
   const filter = filters.length ? { $and: filters } : {};
   const totalItems = await Variant.countDocuments(filter);
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
-  const variants = await Variant.find(filter).sort({ sku: 1, _id: 1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
+  const page = clampPage(requestedPage, totalItems, pageSize);
+  const variants = await Variant.find(filter).sort({ sku: 1, _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
   const variantIds = variants.map((variant) => variant._id);
   const products = await Product.find({ _id: { $in: variants.map((variant) => variant.productId) } }).exec();
   const balances = await InventoryBalance.find({ variantId: { $in: variantIds } }).exec();
@@ -143,12 +152,13 @@ export async function listInventoryBalances(query: BalanceQuery) {
     };
   });
 
-  return pageResult(items, totalItems, page);
+  return pageResult(items, totalItems, page, pageSize);
 }
 
 export async function listInventoryMovements(query: MovementQuery) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filters: Record<string, unknown>[] = [];
   const skuSearch = readSearch(query.sku, 'SKU');
   if (skuSearch) {
@@ -168,11 +178,11 @@ export async function listInventoryMovements(query: MovementQuery) {
 
   const filter = filters.length ? { $and: filters } : {};
   const totalItems = await InventoryMovement.countDocuments(filter);
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
+  const page = clampPage(requestedPage, totalItems, pageSize);
   const movements = await InventoryMovement.find(filter)
     .sort({ createdAt: -1, _id: -1 })
-    .skip((page - 1) * PAGE_SIZE)
-    .limit(PAGE_SIZE)
+    .skip((page - 1) * pageSize)
+    .limit(pageSize)
     .exec();
   const [variants, actors] = await Promise.all([
     Variant.find({ _id: { $in: movements.map((movement) => movement.variantId) } }).select('sku').exec(),
@@ -196,7 +206,7 @@ export async function listInventoryMovements(query: MovementQuery) {
     createdAt: movement.createdAt.toISOString(),
     reason: movement.reason,
   }));
-  return pageResult(items, totalItems, page);
+  return pageResult(items, totalItems, page, pageSize);
 }
 
 function assertActor(actor: InventoryActor): void {
@@ -316,6 +326,7 @@ function readReceiptLines(value: unknown) {
 export async function listReceipts(query: Record<string, unknown>, actor: InventoryActor) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined && query.status !== '') {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái phiếu nhập không hợp lệ.');
@@ -341,10 +352,10 @@ export async function listReceipts(query: Record<string, unknown>, actor: Invent
   const receivedAt = parseDateRange(query.from, query.to, inventoryInvalid);
   if (receivedAt) filter.receivedAt = receivedAt;
   const totalItems = await InventoryReceipt.countDocuments({ kind: 'RECEIPT', ...filter });
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
+  const page = clampPage(requestedPage, totalItems, pageSize);
   const vouchers = await InventoryReceipt.find({ kind: 'RECEIPT', ...filter })
-    .sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
-  return pageResult(vouchers.map(receiptVoucherDto), totalItems, page);
+    .sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
+  return pageResult(vouchers.map(receiptVoucherDto), totalItems, page, pageSize);
 }
 
 export async function getReceipt(voucherIdValue: string, actor: InventoryActor) {
@@ -545,6 +556,7 @@ function readIssueLines(value: unknown) {
 export async function listIssues(query: Record<string, unknown>, actor: InventoryActor) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
   const clauses: Record<string, unknown>[] = [];
   if (query.status !== undefined && query.status !== '') {
@@ -566,9 +578,9 @@ export async function listIssues(query: Record<string, unknown>, actor: Inventor
   if (issuedAt) filter.issuedAt = issuedAt;
   if (clauses.length) filter.$and = clauses;
   const totalItems = await InventoryIssue.countDocuments(filter);
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
-  const issues = await InventoryIssue.find(filter).sort({ issuedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
-  return pageResult(issues.map(issueVoucherDto), totalItems, page);
+  const page = clampPage(requestedPage, totalItems, pageSize);
+  const issues = await InventoryIssue.find(filter).sort({ issuedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
+  return pageResult(issues.map(issueVoucherDto), totalItems, page, pageSize);
 }
 
 export async function getIssue(issueIdValue: string, actor: InventoryActor) {
@@ -853,6 +865,7 @@ async function validateReversalDraft(input: {
 export async function listAdjustments(query: Record<string, unknown> = {}) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined && query.status !== '') {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái điều chỉnh không hợp lệ.');
@@ -871,9 +884,9 @@ export async function listAdjustments(query: Record<string, unknown> = {}) {
   const createdAt = parseDateRange(query.from, query.to, inventoryInvalid);
   if (createdAt) filter.createdAt = createdAt;
   const totalItems = await InventoryAdjustment.countDocuments(filter);
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
-  const adjustments = await InventoryAdjustment.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
-  return pageResult(adjustments.map(adjustmentDto), totalItems, page);
+  const page = clampPage(requestedPage, totalItems, pageSize);
+  const adjustments = await InventoryAdjustment.find(filter).sort({ updatedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
+  return pageResult(adjustments.map(adjustmentDto), totalItems, page, pageSize);
 }
 
 export async function getAdjustment(adjustmentIdValue: string) {
@@ -1074,6 +1087,7 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
 export async function listOpeningBalances(query: Record<string, unknown> = {}) {
   requireInventoryIndexes();
   const requestedPage = readPage(query.page);
+  const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = { kind: 'OPENING_BALANCE' };
   if (query.status !== undefined) {
     if (!['DRAFT', 'POSTED', 'CANCELLED'].includes(String(query.status))) throw inventoryInvalid('Trạng thái phiếu không hợp lệ.');
@@ -1084,9 +1098,9 @@ export async function listOpeningBalances(query: Record<string, unknown> = {}) {
   const receivedAt = parseDateRange(query.from, query.to, inventoryInvalid);
   if (receivedAt) filter.receivedAt = receivedAt;
   const totalItems = await InventoryReceipt.countDocuments(filter);
-  const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
-  const vouchers = await InventoryReceipt.find(filter).sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).exec();
-  return pageResult(vouchers.map(openingVoucherDto), totalItems, page);
+  const page = clampPage(requestedPage, totalItems, pageSize);
+  const vouchers = await InventoryReceipt.find(filter).sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
+  return pageResult(vouchers.map(openingVoucherDto), totalItems, page, pageSize);
 }
 
 export async function getOpeningBalance(voucherIdValue: string) {

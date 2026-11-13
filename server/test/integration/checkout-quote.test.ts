@@ -82,7 +82,7 @@ before(async () => {
   testCatalogVersion = version.toObject();
   const locality = await AdministrativeLocality.create({
     catalogVersionId: version._id,
-    sourceLocalityCode: 'TEST_ONLY-01',
+    sourceLocalityCode: '01',
     name: 'TEST_ONLY locality',
     level: 'TEST_ONLY',
   });
@@ -112,6 +112,7 @@ const quotePayload = () => ({
   phone: '0000000000',
   streetAddress: 'TEST_ONLY street',
   localityId: testLocalityId,
+  wardCode: '00004',
 });
 
 test('guest receives 401 when requesting a quote', async () => {
@@ -137,6 +138,40 @@ test('without a current catalogue, CUSTOMER locality selector is unavailable', a
   await LocalityCatalogVersion.create(testCatalogVersion);
 });
 
+test('ward catalogue is available only to CUSTOMER and rejects unknown provinces', async () => {
+  const guest = await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET');
+  assert.equal(guest.status, 401);
+
+  const response = await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, customerSession);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = await response.json() as { provinceCode: string; wards: Array<{ code: string; name: string }> };
+  assert.equal(body.provinceCode, '01');
+  assert.ok(body.wards.some((ward) => ward.code === '00004' && ward.name === 'Phường Ba Đình'));
+
+  const unknownProvince = await checkoutApiRequest('/api/checkout/wards?provinceCode=99', 'GET', undefined, customerSession);
+  assert.equal(unknownProvince.status, 400);
+  const invalidProvince = await checkoutApiRequest('/api/checkout/wards?provinceCode=010', 'GET', undefined, customerSession);
+  assert.equal(invalidProvince.status, 400);
+
+  assert.equal((await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, staffSession)).status, 403);
+  assert.equal((await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, adminSession)).status, 403);
+});
+
+test('checkout quote requires a ward that belongs to the selected province', async () => {
+  const missingWard = await checkoutApiRequest('/api/checkout/quote', 'POST', {
+    ...quotePayload(),
+    wardCode: undefined,
+  }, customerSession);
+  assert.equal(missingWard.status, 400);
+
+  const wrongProvinceWard = await checkoutApiRequest('/api/checkout/quote', 'POST', {
+    ...quotePayload(),
+    wardCode: '01273',
+  }, customerSession);
+  assert.equal(wrongProvinceWard.status, 400);
+});
+
 test('CUSTOMER quote uses current full cart, price, availability and D-05 fee breakdown', async () => {
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
   assert.equal(response.status, 200);
@@ -151,6 +186,7 @@ test('CUSTOMER quote uses current full cart, price, availability and D-05 fee br
     subtotalVnd: string;
     totalVnd: string;
     quoteFingerprint: string;
+    shippingAddress: { wardCode: string; wardName: string };
   };
   assert.equal(body.cartId, customerCartId);
   assert.equal(body.cartVersion, customerCartVersion);
@@ -164,6 +200,8 @@ test('CUSTOMER quote uses current full cart, price, availability and D-05 fee br
   assert.equal(body.shippingFeeVnd, '110000');
   assert.equal(body.subtotalVnd, '25000000');
   assert.equal(body.totalVnd, '25110000');
+  assert.equal(body.shippingAddress.wardCode, '00004');
+  assert.equal(body.shippingAddress.wardName, 'Phường Ba Đình');
   assert.match(body.quoteFingerprint, /^[a-f0-9]{64}$/);
 });
 

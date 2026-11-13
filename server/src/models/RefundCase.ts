@@ -2,7 +2,7 @@ import { model, Schema } from 'mongoose';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 const REFUND_STATUSES = ['PENDING_REVIEW', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const;
-const REFUND_REASONS = ['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS'] as const;
+const REFUND_REASONS = ['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS', 'VNPAY_CANCELLED_UNVERIFIED_TIME'] as const;
 
 function nonNegativeInt64(value: unknown): boolean {
   return typeof value === 'bigint' && value >= 0n && value <= MAX_INT64;
@@ -23,6 +23,8 @@ const refundCaseSchema = new Schema({
   reason: { type: String, enum: REFUND_REASONS, required: true },
   status: { type: String, enum: REFUND_STATUSES, required: true, default: 'PENDING_REVIEW' },
   reference: { type: String, default: null },
+  sourceIdempotencyKey: { type: String, default: undefined },
+  sourceFingerprint: { type: String, default: null },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   refundConfirmedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -49,6 +51,7 @@ refundCaseSchema.pre('validate', function validateRefundBounds() {
 
 refundCaseSchema.index({ status: 1, createdAt: 1 }, { name: 'refund_case_queue' });
 refundCaseSchema.index({ orderId: 1, createdAt: -1 }, { name: 'refund_case_order' });
+refundCaseSchema.index({ paymentId: 1, sourceIdempotencyKey: 1 }, { unique: true, name: 'uniq_refund_source_idempotency', partialFilterExpression: { sourceIdempotencyKey: { $type: 'string' } } });
 
 const RefundCase = model('RefundCase', refundCaseSchema);
 export default RefundCase;

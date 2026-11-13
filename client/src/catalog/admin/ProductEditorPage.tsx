@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, ImagePlus, Trash2, X } from 'lucide-react';
-import { AuthApiError, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, type CatalogCategory, type CatalogProduct } from '../../api';
+import { AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, uploadAdminProductImage, type CatalogCategory, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import FormField from '../../components/FormField';
 import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
@@ -10,7 +10,7 @@ import useUnsavedNavigationGuard from '../../routes/useUnsavedNavigationGuard';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
-import { CatalogLoading } from '../CatalogStates';
+import { BrokenImageFallback, CatalogImage, CatalogLoading } from '../CatalogStates';
 import VariantEditor from './VariantEditor';
 
 function flatten(categories: CatalogCategory[], depth = 0): Array<CatalogCategory & { depth: number }> {
@@ -40,7 +40,7 @@ export default function ProductEditorPage() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageAlt, setImageAlt] = useState('');
   const [reload, setReload] = useState(0);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
@@ -50,11 +50,13 @@ export default function ProductEditorPage() {
   const [variantDialogDirty, setVariantDialogDirty] = useState(false);
   const imageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const imageSectionRef = useRef<HTMLElement | null>(null);
-  const imageInitialValuesRef = useRef(JSON.stringify(['', '']));
+  const imageInitialValuesRef = useRef<{ file: File | null; altText: string }>({ file: null, altText: '' });
+  const pendingImageFilesRef = useRef(new Map<string, File>());
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const initialProductSnapshotRef = useRef(productFormSnapshot(emptyProduct));
   const leaves = useMemo(() => flatten(categories).filter((category) => category.depth === 1 || category.children.length === 0), [categories]);
-  const isProductDirty = productFormSnapshot(product) !== initialProductSnapshotRef.current || (imageDialogOpen && JSON.stringify([imageUrl, imageAlt]) !== imageInitialValuesRef.current) || variantDialogDirty;
+  const isProductDirty = productFormSnapshot(product) !== initialProductSnapshotRef.current ||
+    (imageDialogOpen && (imageFile !== imageInitialValuesRef.current.file || imageAlt !== imageInitialValuesRef.current.altText)) || variantDialogDirty;
   const navigationGuard = useUnsavedNavigationGuard(isProductDirty);
 
   const load = useCallback(async () => {
@@ -74,6 +76,9 @@ export default function ProductEditorPage() {
   }, [isNew, productId, reload]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => () => {
+    for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
+  }, []);
 
   const update = <K extends keyof CatalogProduct>(key: K, value: CatalogProduct[K]) => setProduct((current) => ({ ...current, [key]: value }));
 
@@ -81,7 +86,19 @@ export default function ProductEditorPage() {
     event.preventDefault();
     if (saving) return;
     setSaving(true); setError(''); setMessage('');
+    const uploadedUrls: string[] = [];
     try {
+      const images = [];
+      for (const image of product.images) {
+        const file = pendingImageFilesRef.current.get(image.url);
+        if (!file) {
+          images.push(image);
+          continue;
+        }
+        const uploaded = await uploadAdminProductImage(file);
+        uploadedUrls.push(uploaded.url);
+        images.push({ url: uploaded.url, altText: image.altText });
+      }
       const saved = await saveAdminProduct({
         name: product.name,
         productCode: product.productCode,
@@ -89,16 +106,21 @@ export default function ProductEditorPage() {
         categoryId: product.categoryId,
         description: product.description,
         businessStatus: product.businessStatus,
-        images: product.images,
+        images,
       }, isNew ? undefined : productId);
+      uploadedUrls.length = 0;
+      for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
+      pendingImageFilesRef.current.clear();
       initialProductSnapshotRef.current = productFormSnapshot(saved);
       setProduct(saved);
       setMessage('Đã lưu thông tin sản phẩm.');
       if (isNew) navigate(`/admin/catalog/products/${saved.id}${location.search}`, { replace: true });
     } catch (reason) {
+      const cleanupResults = await Promise.allSettled(uploadedUrls.map(discardUnattachedAdminProductImage));
+      const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
       if (reason instanceof AuthApiError && reason.status === 409) {
-        setError('Mã sản phẩm hoặc slug đã được sử dụng. Sửa thông tin này rồi thử lại.');
-      } else setError(reason instanceof Error ? reason.message : 'Chưa lưu được sản phẩm.');
+        setError(`Mã sản phẩm hoặc slug đã được sử dụng. Sửa thông tin này rồi thử lại.${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra trạng thái ảnh.' : ''}`);
+      } else setError(`${reason instanceof Error ? reason.message : 'Chưa lưu được sản phẩm.'}${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra trạng thái ảnh.' : ''}`);
     } finally {
       setSaving(false);
     }
@@ -106,44 +128,78 @@ export default function ProductEditorPage() {
 
   const saveImageReference = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!imageUrl.trim() || !imageAlt.trim()) {
-      setImageError('Nhập URL và mô tả ảnh trước khi thêm.');
+    if ((!imageFile && editingImageIndex === null) || !imageAlt.trim()) {
+      setImageError('Chọn tệp ảnh và nhập mô tả ảnh trước khi thêm.');
       return;
     }
-    const nextImage = { url: imageUrl.trim(), altText: imageAlt.trim() };
+    const previousUrl = editingImageIndex === null ? null : product.images[editingImageIndex]?.url;
+    let url = previousUrl ?? '';
+    if (imageFile) {
+      if (previousUrl && pendingImageFilesRef.current.has(previousUrl)) {
+        pendingImageFilesRef.current.delete(previousUrl);
+        URL.revokeObjectURL(previousUrl);
+      }
+      url = URL.createObjectURL(imageFile);
+      pendingImageFilesRef.current.set(url, imageFile);
+    }
+    const nextImage = { url, altText: imageAlt.trim() };
     update('images', editingImageIndex === null
       ? [...product.images, nextImage]
       : product.images.map((image, index) => index === editingImageIndex ? nextImage : image));
-    setImageUrl(''); setImageAlt(''); setEditingImageIndex(null);
-    imageInitialValuesRef.current = JSON.stringify(['', '']);
+    setImageFile(null); setImageAlt(''); setEditingImageIndex(null);
+    imageInitialValuesRef.current = { file: null, altText: '' };
     setImageError(''); setConfirmImageDiscard(false); setImageDialogOpen(false);
   };
 
+  function imageDialogDirty() {
+    return imageFile !== imageInitialValuesRef.current.file || imageAlt !== imageInitialValuesRef.current.altText;
+  }
+
   function requestImageDialogClose() {
     if (saving) return;
-    if (JSON.stringify([imageUrl, imageAlt]) !== imageInitialValuesRef.current) { setConfirmImageDiscard(true); return; }
+    if (imageDialogDirty()) { setConfirmImageDiscard(true); return; }
     setImageDialogOpen(false);
   }
 
   function discardImageDraft() {
-    setImageUrl(''); setImageAlt(''); setEditingImageIndex(null); setImageError(''); setConfirmImageDiscard(false); setImageDialogOpen(false);
-    imageInitialValuesRef.current = JSON.stringify(['', '']);
+    setImageFile(null); setImageAlt(''); setEditingImageIndex(null); setImageError(''); setConfirmImageDiscard(false); setImageDialogOpen(false);
+    imageInitialValuesRef.current = { file: null, altText: '' };
   }
 
   function openAddImage(trigger: HTMLButtonElement) {
     imageTriggerRef.current = trigger;
-    setImageUrl(''); setImageAlt(''); setEditingImageIndex(null);
-    imageInitialValuesRef.current = JSON.stringify(['', '']);
+    setImageFile(null); setImageAlt(''); setEditingImageIndex(null);
+    imageInitialValuesRef.current = { file: null, altText: '' };
     setImageError(''); setConfirmImageDiscard(false); setImageDialogOpen(true);
   }
 
   function openEditImage(index: number, trigger: HTMLButtonElement) {
     imageTriggerRef.current = trigger;
     setEditingImageIndex(index);
-    setImageUrl(product.images[index]?.url ?? '');
+    setImageFile(null);
     setImageAlt(product.images[index]?.altText ?? '');
-    imageInitialValuesRef.current = JSON.stringify([product.images[index]?.url ?? '', product.images[index]?.altText ?? '']);
+    imageInitialValuesRef.current = { file: null, altText: product.images[index]?.altText ?? '' };
     setImageError(''); setConfirmImageDiscard(false); setImageDialogOpen(true);
+  }
+
+  function removeImage(index: number) {
+    const image = product.images[index];
+    if (image && pendingImageFilesRef.current.has(image.url)) {
+      pendingImageFilesRef.current.delete(image.url);
+      URL.revokeObjectURL(image.url);
+    }
+    update('images', product.images.filter((_, imageIndex) => imageIndex !== index));
+  }
+
+  function selectImageFile(file: File | undefined) {
+    if (!file) { setImageFile(null); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setImageFile(null);
+      setImageError('Chọn ảnh JPEG, PNG hoặc WebP có kích thước tối đa 5 MiB.');
+      return;
+    }
+    setImageFile(file);
+    setImageError('');
   }
 
   function restoreImageFocus() {
@@ -176,23 +232,29 @@ export default function ProductEditorPage() {
         <form onSubmit={(event) => void submit(event)} className="grid gap-5" aria-busy={saving}>
           <fieldset className="grid gap-5 border-b border-line pb-5">
             <legend className="px-1 text-lg font-semibold text-ink">Thông tin sản phẩm</legend>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid items-start gap-5 sm:grid-cols-2">
               <FormField id="product-name" label="Tên sản phẩm"><Input id="product-name" required value={product.name} disabled={saving} onChange={(event) => update('name', event.target.value)} /></FormField>
               <FormField id="product-code" label="Mã sản phẩm"><Input id="product-code" required value={product.productCode} disabled={saving} onChange={(event) => update('productCode', event.target.value)} /></FormField>
               <FormField id="product-slug" label="Slug"><Input id="product-slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={product.slug} disabled={saving} onChange={(event) => update('slug', event.target.value.toLowerCase())} aria-describedby="product-slug-help" /><p id="product-slug-help" className="text-xs text-secondary-text">Dùng chữ thường, số và dấu gạch ngang.</p></FormField>
-              <FormField id="product-category" label="Danh mục lá"><select id="product-category" required value={product.categoryId} disabled={saving} onChange={(event) => update('categoryId', event.target.value)} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="">Chọn danh mục</option>{leaves.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></FormField>
-              <FormField id="product-status" label="Trạng thái kinh doanh"><select id="product-status" value={product.businessStatus} disabled={saving} onChange={(event) => update('businessStatus', event.target.value as CatalogProduct['businessStatus'])} className="min-h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="ACTIVE">Đang kinh doanh</option><option value="DISCONTINUED">Ngừng kinh doanh</option></select></FormField>
+              <FormField id="product-category" label="Danh mục lá"><select id="product-category" required value={product.categoryId} disabled={saving} onChange={(event) => update('categoryId', event.target.value)} className="h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="">Chọn danh mục</option>{leaves.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></FormField>
+              <FormField id="product-status" label="Trạng thái kinh doanh"><select id="product-status" value={product.businessStatus} disabled={saving} onChange={(event) => update('businessStatus', event.target.value as CatalogProduct['businessStatus'])} className="h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="ACTIVE">Đang kinh doanh</option><option value="DISCONTINUED">Ngừng kinh doanh</option></select></FormField>
             </div>
             <FormField id="product-description" label="Mô tả"><textarea id="product-description" rows={5} value={product.description} disabled={saving} onChange={(event) => update('description', event.target.value)} className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></FormField>
           </fieldset>
 
           <section ref={imageSectionRef} tabIndex={-1} className="border-t border-line pt-5" aria-labelledby="product-images-heading">
             <h2 id="product-images-heading" className="text-lg font-semibold">Ảnh sản phẩm</h2>
-            <p className="mt-1 text-sm text-secondary-text">Thêm URL tới asset đã được duyệt và mô tả thay thế. Gỡ ảnh chỉ gỡ tham chiếu, không xóa tệp nguồn.</p>
+            <p className="mt-1 text-sm text-secondary-text">Chọn ảnh từ thiết bị (JPEG, PNG hoặc WebP, tối đa 5 MiB) rồi thêm mô tả. Ảnh chỉ được tải lên khi lưu sản phẩm.</p>
             <ul className="mt-4 divide-y divide-line border-y border-line">
               {product.images.map((image, index) => <li key={`${image.url}-${index}`} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <dl className="grid min-w-0 gap-2 text-sm"><div><dt className="text-xs font-medium text-secondary-text">URL ảnh {index + 1}</dt><dd className="mt-1 break-all text-ink">{image.url}</dd></div><div><dt className="text-xs font-medium text-secondary-text">Mô tả ảnh</dt><dd className="mt-1 break-words text-ink">{image.altText}</dd></div></dl>
-                <div role="group" aria-label={`Thao tác ảnh ${index + 1}`} className="flex flex-wrap items-end gap-2"><Button type="button" size="sm" variant="outline" onClick={(event) => openEditImage(index, event.currentTarget)} aria-label={`Sửa tham chiếu ảnh ${index + 1}`} title={`Sửa tham chiếu ảnh ${index + 1}`} className="min-h-11">Sửa ảnh</Button><Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => moveImage(index, -1)} aria-label={`Chuyển ảnh ${index + 1} lên trước`} title={`Chuyển ảnh ${index + 1} lên trước`} className="min-h-11"><ArrowUp aria-hidden="true" />Lên</Button><Button type="button" size="sm" variant="outline" disabled={index === product.images.length - 1} onClick={() => moveImage(index, 1)} aria-label={`Chuyển ảnh ${index + 1} xuống sau`} title={`Chuyển ảnh ${index + 1} xuống sau`} className="min-h-11"><ArrowDown aria-hidden="true" />Xuống</Button><Button type="button" size="sm" variant="outline" onClick={() => update('images', product.images.filter((_, imageIndex) => imageIndex !== index))} aria-label={`Gỡ tham chiếu ảnh ${index + 1}`} title={`Gỡ tham chiếu ảnh ${index + 1}`} className="min-h-11"><Trash2 aria-hidden="true" />Gỡ</Button></div>
+                <div className="flex min-w-0 gap-3">
+                  <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded border border-border bg-surface-muted">
+                    <CatalogImage src={catalogImageSrc(image.url)} alt={image.altText} className="h-20 w-24 object-cover" />
+                    <BrokenImageFallback alt={image.altText} className="absolute inset-0 w-full" />
+                  </div>
+                  <dl className="grid min-w-0 gap-2 text-sm"><div><dt className="text-xs font-medium text-secondary-text">Tệp ảnh {index + 1}</dt><dd className="mt-1 break-all text-ink">{pendingImageFilesRef.current.get(image.url)?.name ?? image.url.split('/').pop()}</dd></div><div><dt className="text-xs font-medium text-secondary-text">Mô tả ảnh</dt><dd className="mt-1 break-words text-ink">{image.altText}</dd></div></dl>
+                </div>
+                <div role="group" aria-label={`Thao tác ảnh ${index + 1}`} className="flex flex-wrap items-end gap-2"><Button type="button" size="sm" variant="outline" onClick={(event) => openEditImage(index, event.currentTarget)} aria-label={`Sửa ảnh ${index + 1}`} title={`Sửa ảnh ${index + 1}`} className="min-h-11">Sửa ảnh</Button><Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => moveImage(index, -1)} aria-label={`Chuyển ảnh ${index + 1} lên trước`} title={`Chuyển ảnh ${index + 1} lên trước`} className="min-h-11"><ArrowUp aria-hidden="true" />Lên</Button><Button type="button" size="sm" variant="outline" disabled={index === product.images.length - 1} onClick={() => moveImage(index, 1)} aria-label={`Chuyển ảnh ${index + 1} xuống sau`} title={`Chuyển ảnh ${index + 1} xuống sau`} className="min-h-11"><ArrowDown aria-hidden="true" />Xuống</Button><Button type="button" size="sm" variant="outline" onClick={() => removeImage(index)} aria-label={`Gỡ ảnh ${index + 1}`} title={`Gỡ ảnh ${index + 1}`} className="min-h-11"><Trash2 aria-hidden="true" />Gỡ</Button></div>
               </li>)}
             </ul>
             <Button type="button" variant="outline" onClick={(event) => openAddImage(event.currentTarget)} disabled={saving} className="mt-4 min-h-11"><ImagePlus aria-hidden="true" />Thêm ảnh</Button>
@@ -205,12 +267,12 @@ export default function ProductEditorPage() {
           <DialogContent className="w-[min(32rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreImageFocus(); }}>
             <DialogHeader className="relative gap-2 pr-12">
               <DialogTitle>{editingImageIndex === null ? 'Thêm ảnh sản phẩm' : `Sửa tham chiếu ảnh ${editingImageIndex + 1}`}</DialogTitle>
-              <DialogDescription>Nhập URL asset đã được duyệt cùng mô tả thay thế. Tệp nguồn không bị tải lên hoặc xóa.</DialogDescription>
+              <DialogDescription>Chọn ảnh từ thiết bị và nhập mô tả thay thế. Ảnh chỉ tải lên khi bạn lưu sản phẩm.</DialogDescription>
               <Button type="button" variant="outline" size="icon" aria-label="Đóng hộp thoại" title="Đóng" disabled={saving} onClick={requestImageDialogClose} className="absolute right-0 top-0"><X aria-hidden="true" /></Button>
             </DialogHeader>
             <form className="grid gap-4" onSubmit={saveImageReference} aria-busy={saving}>
               {imageError && <FormMessage title={editingImageIndex === null ? 'Chưa thêm được ảnh' : 'Chưa lưu được ảnh'} message={imageError} />}
-              <FormField id="new-image-url" label="URL ảnh"><Input id="new-image-url" type="url" required value={imageUrl} disabled={saving} onChange={(event) => { setImageUrl(event.target.value); setImageError(''); }} /></FormField>
+              <FormField id="new-image-file" label={editingImageIndex === null ? 'Tệp ảnh' : 'Thay bằng tệp ảnh (không bắt buộc)'}><Input id="new-image-file" type="file" accept="image/jpeg,image/png,image/webp" required={editingImageIndex === null} disabled={saving} onChange={(event) => selectImageFile(event.currentTarget.files?.[0])} aria-describedby="new-image-file-help" /><p id="new-image-file-help" className="text-xs text-secondary-text">JPEG, PNG hoặc WebP; tối đa 5 MiB.</p>{imageFile && <p className="text-sm text-secondary-text">Đã chọn: {imageFile.name}</p>}</FormField>
               <FormField id="new-image-alt" label="Mô tả ảnh"><Input id="new-image-alt" required value={imageAlt} disabled={saving} onChange={(event) => { setImageAlt(event.target.value); setImageError(''); }} /></FormField>
               {confirmImageDiscard && <DiscardChangesPrompt onContinue={() => setConfirmImageDiscard(false)} onDiscard={discardImageDraft} />}
               <DialogFooter className="border-t border-line pt-4">

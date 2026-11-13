@@ -10,18 +10,32 @@ This contract records the feature API boundary. Quote, order-read/cancel, Admin 
 - All VND and quantity JSON values are decimal strings representing exact integers. `number` is not used for currency or int64 quantities.
 - API errors distinguish invalid payload, unauthenticated, forbidden, not found, stale cart/quote/order state, unavailable inventory/catalogue, idempotency conflict and infrastructure/transaction unavailable. Conflict responses may include a safe current quote for the authenticated owner, never another account's order/cart.
 
+## CUSTOMER default shipping address
+
+### `GET /api/auth/customer/default-shipping-address`
+
+Authenticated CUSTOMER only. Returns `Cache-Control: no-store` and `{ "address": null }` when none has been saved, otherwise the address fields `recipientName`, `phone`, `streetAddress`, stable `localityId`, and `wardCode` when present. `wardCode` may be absent only on legacy saved addresses. STAFF, ADMIN and guests are forbidden. The account-default field is excluded from account DTOs; order creation separately snapshots the address selected for that order rather than retaining a live reference to this account field.
+
+### `PUT /api/auth/customer/default-shipping-address`
+
+Authenticated CUSTOMER only; same-origin and CSRF checks are required. Accepts exactly `recipientName`, `phone`, `streetAddress`, `localityId`, and a five-digit `wardCode`. The backend trims and validates bounded text and verifies the ward belongs to the selected current province locality before storing it on the authenticated user's account. The account page may save the address directly; checkout only calls this after successful order placement when the CUSTOMER explicitly opted in. Failure to save from checkout must not undo or misreport an already-created order.
+
+### `GET /api/checkout/wards?provinceCode=:code`
+
+Authenticated CUSTOMER only; returns `{ "provinceCode": "01", "wards": [{ "code": "00004", "name": "Phường Ba Đình" }] }` with `Cache-Control: no-store`. The two-digit province code must exist in the pinned community ward catalogue; missing/unknown codes are rejected. STAFF, ADMIN and guests are forbidden. Province display names/IDs and shipping availability remain sourced from the active application locality catalogue.
+
 ## Checkout quote — no order or hold
 
 ### `POST /api/checkout/quote`
 
-Requires authenticated CUSTOMER, same-origin/CSRF checks and an active customer cart. Payload contains expected cart ID/version and recipient/contact/address/locality selection. It does not contain unit prices, stock, group surcharge, shipping fee, order total, user ID or role. The backend resolves the cart and selected locality by verified source identity.
+Requires authenticated CUSTOMER, same-origin/CSRF checks and an active customer cart. Payload contains expected cart ID/version, recipient/contact/address/locality selection and a five-digit `wardCode`. The backend resolves the cart and selected locality by verified source identity and verifies the ward belongs to its province code. It does not contain unit prices, stock, group surcharge, shipping fee, order total, user ID or role.
 
 Response is a `no-store` quote with:
 
 - the expected cart ID/version and line IDs/variant IDs, quantities and current sellable state;
 - server product/SKU/attribute snapshots and current unit/line prices;
 - per line: assigned active group display code/name, per-unit surcharge, charged quantity and line surcharge;
-- locality display/version, base fee exactly once, group surcharge total, total shipping fee, merchandise subtotal and total payable;
+- locality and ward display/version, base fee exactly once, group surcharge total, total shipping fee, merchandise subtotal and total payable;
 - quote fingerprint/revision tuple for cart, variant price, locality catalogue/rate, group and assignment revisions.
 
 The quote route never creates an order, payment, reservation, inventory movement, checkout record or cart mutation. Missing/unverified locality catalogue, missing/unserved base rate, unassigned/inactive group, unavailable catalog, unknown inventory or insufficient availability returns a field/line-aware conflict/unavailable response and no partial quote treated as orderable.
@@ -32,7 +46,7 @@ If data changes after a quote was displayed, return the latest complete quote an
 
 There is **no** `POST /api/orders` customer-create endpoint in 007 and no endpoint/button to mark payment `PAID`. The internal order-creation application service accepts only a validated customer/cart context, current complete quote fingerprint and idempotency key, and is reserved for the later payment-handoff orchestration. Do not register/expose that write route until a real provider/bank handoff exists. Integration tests may call the service directly with isolated `_test` fixtures; this is not a user-facing payment simulation.
 
-The internal service uses one MongoDB transaction to revalidate cart/config/catalog/price/stock, acquire per-scope configuration fences, compare quote revisions, write order and immutable snapshots, create reservations, increment `reserved` conditionally, write reservation movement rows, and CAS-clear the full cart. Any stale quote/cart or invalid line aborts the complete operation. Stable order ID/code and request fingerprint are generated before transaction callback retries.
+The internal service uses one MongoDB transaction to revalidate cart/config/catalog/price/stock, acquire per-scope configuration fences, compare quote revisions, write order and immutable snapshots (including ward code/name), create reservations, increment `reserved` conditionally, write reservation movement rows, and CAS-clear the full cart. Any stale quote/cart or invalid line aborts the complete operation. Stable order ID/code and request fingerprint are generated before transaction callback retries.
 
 ## CUSTOMER order reads and cancellation
 

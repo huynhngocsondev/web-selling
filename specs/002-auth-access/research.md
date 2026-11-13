@@ -81,9 +81,11 @@
 
 ## 5. STAFF provisioning and policy boundary
 
-**Confirmed owner choice**: bootstrap one-time first ADMIN; only ADMIN can issue STAFF; public registration remains CUSTOMER. ADMIN nhập initial password và chuyển riêng cho STAFF ngoài ứng dụng. Không gửi email tự động, không email verification, password change, forgotten password hoặc reset password.
+**Confirmed owner choice at the time**: bootstrap one-time first ADMIN; only ADMIN can issue STAFF; public registration remains CUSTOMER. ADMIN nhập initial password và chuyển riêng cho STAFF ngoài ứng dụng. Không gửi email tự động, không email verification, password change, forgotten password hoặc reset password.
 
-**Technical proposal**: ADMIN submits email/displayName/initial password via protected UI/API; server normalizes, hashes, assigns role STAFF and returns only safe account DTO. Forced password change is not added because no change-password flow is in scope.
+**Technical proposal at the time**: ADMIN submits email/displayName/initial password via protected UI/API; server normalizes, hashes, assigns role STAFF and returns only safe account DTO. Forced password change was not added because no change-password flow was in scope.
+
+**Scope update — 2026-11-06**: the owner later approved self-service password change for CUSTOMER/STAFF in an account dialog, verifying current password and preserving the presenting session while `authVersion` revokes other sessions. The earlier exclusion above is historical and is superseded only for password change; email, forgot-password and reset-password remain out of scope.
 
 **Confirmed handoff boundary**: password communication is outside the app. The organization must use a separate channel; the chosen operational channel is not a software requirement in this feature.
 

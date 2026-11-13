@@ -12,6 +12,7 @@ import ShippingRate from '../models/ShippingRate.js';
 import Variant from '../models/Variant.js';
 import { isCategoryPathActive, type CategoryNode } from '../catalog/category-tree.js';
 import { getOrderReadiness } from '../orders/readiness.js';
+import { findCommuneWard } from '../shipping/commune-ward-catalog.js';
 import { calculateShippingQuote, CheckoutQuoteError } from './quote-calculation.js';
 import { checkoutConflict, checkoutInvalid, checkoutUnavailable } from './checkout-errors.js';
 import type { CheckoutQuoteRequest } from './checkout-validation.js';
@@ -178,6 +179,12 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
     if (!locality) {
       throw checkoutUnavailable('SHIPPING_CONFIGURATION_UNAVAILABLE', 'Tỉnh/thành đã chọn không có trong danh sách đang sử dụng.');
     }
+    const ward = input.wardCode
+      ? findCommuneWard(locality.sourceLocalityCode, input.wardCode)
+      : null;
+    if (input.wardCode && !ward) {
+      throw checkoutInvalid('Phường/xã không thuộc tỉnh/thành đã chọn.');
+    }
     const rate = await ShippingRate.findOne({ localityId: locality._id }).session(session).exec() as unknown as {
       baseFeeVnd: bigint;
       isServed: boolean;
@@ -276,6 +283,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
       phone: input.phone,
       streetAddress: input.streetAddress,
       localityId: String(locality._id),
+      wardCode: input.wardCode ?? null,
       revisions,
       lines: responseLines,
       baseFeeVnd: calculation.baseFeeVnd.toString(),
@@ -294,6 +302,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
         recipientName: input.recipientName,
         phone: input.phone,
         streetAddress: input.streetAddress,
+        ...(ward ? { wardCode: ward.code, wardName: ward.name } : {}),
       },
       locality: {
         id: String(locality._id),

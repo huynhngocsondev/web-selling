@@ -18,7 +18,7 @@ test('Payment requires its order link, immutable method and backend due amount',
   const orderId = requirePath(Payment, 'orderId');
   assert.equal(orderId.isRequired, true);
   const method = requirePath(Payment, 'method');
-  assert.deepEqual(method.enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
+  assert.deepEqual(method.enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
   assert.equal(requirePath(Payment, 'amountDueVnd').instance, 'BigInt');
   assert.equal(requirePath(Payment, 'paymentDueAt').instance, 'Date');
   assert.equal(requirePath(Payment, 'verificationEndsAt').instance, 'Date');
@@ -32,8 +32,8 @@ test('PaymentAttempt status is limited to the approved normalized lifecycle', ()
 });
 
 test('local simulator Payment/Attempt/Order are persistently marked with their separate provider identity', () => {
-  assert.deepEqual(requirePath(Payment, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
-  assert.deepEqual(requirePath(PaymentAttempt, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
+  assert.deepEqual(requirePath(Payment, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
+  assert.deepEqual(requirePath(PaymentAttempt, 'method').enumValues, ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'VNPAY']);
   assert.equal(requirePath(Payment, 'providerId').instance, 'String');
   assert.equal(requirePath(PaymentAttempt, 'providerId').instance, 'String');
   assert.equal(requirePath(Payment, 'demoOnly').isRequired, true);
@@ -57,7 +57,7 @@ test('a full-refund simulation can be visibly demo-only without fabricating a re
 test('PaymentEvent distinguishes provider identities and stores VND receipt data as BigInt', () => {
   assert.deepEqual(requirePath(PaymentEvent, 'eventKind').enumValues, [
     'PROVIDER_STATUS', 'ATTEMPT_STATUS_TRANSITION', 'PAYMENT_STATUS_TRANSITION', 'VERIFIED_RECEIPT',
-    'ADMIN_RECONCILIATION', 'REFUND_TRANSFER_CONFIRMED', 'REJECTED_DELIVERY',
+    'ADMIN_RECONCILIATION', 'REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED', 'REJECTED_DELIVERY',
   ]);
   assert.equal(requirePath(PaymentEvent, 'providerTransactionId').instance, 'String');
   assert.equal(requirePath(PaymentEvent, 'providerAccountScope').instance, 'String');
@@ -84,7 +84,7 @@ test('RefundCase records a bounded target, cumulative paid amount and actual tra
 
 test('payment models reject invalid enum values and negative or overflowing VND', () => {
   const paymentError = new Payment({
-    orderId: new Types.ObjectId(), customerId: new Types.ObjectId(), method: 'COD', status: 'REFUNDED',
+    orderId: new Types.ObjectId(), customerId: new Types.ObjectId(), method: 'INVALID', status: 'REFUNDED',
     amountDueVnd: -1n, paymentDueAt: new Date(), verificationEndsAt: new Date(),
   }).validateSync();
   assert.ok(paymentError?.errors.method);

@@ -5,7 +5,7 @@ import InventoryReservation from '../models/InventoryReservation.js';
 import Order from '../models/Order.js';
 import { orderConflict } from './order-errors.js';
 
-export type ReservationReleaseReason = 'CUSTOMER_REQUEST' | 'EXPIRED';
+export type ReservationReleaseReason = 'CUSTOMER_REQUEST' | 'EXPIRED' | 'PAID_CANCEL_APPROVED';
 
 /** Caller owns the transaction/session; every line and the terminal Order transition commit together. */
 export async function releaseHeldReservations(
@@ -14,9 +14,10 @@ export async function releaseHeldReservations(
   reason: ReservationReleaseReason,
   now: Date,
   session: ClientSession,
+  reservationStatus: 'HELD' | 'ALLOCATED' = 'HELD',
 ): Promise<void> {
   const reservations = await InventoryReservation.find({ orderId: order._id }).session(session).exec();
-  if (reservations.length !== order.items.length || reservations.some((reservation) => reservation.status !== 'HELD')) {
+  if (reservations.length !== order.items.length || reservations.some((reservation) => reservation.status !== reservationStatus)) {
     throw orderConflict('ORDER_STATE_CHANGED', 'Không thể giải phóng toàn bộ lượng hàng đang giữ cho đơn này.');
   }
   const reservationByItem = new Map(reservations.map((reservation) => [String(reservation.orderItemId), reservation]));
@@ -58,7 +59,7 @@ export async function releaseHeldReservations(
 
   const statusResult = await Order.updateOne({
     _id: order._id,
-    status: 'PENDING_PAYMENT',
+    status: order.status,
     version: order.version,
   }, {
     $set: {

@@ -115,6 +115,33 @@ test('ADMIN group creation and revision update advance the quote fence in the sa
   assert.equal(await ShippingConfigFence.findById(`shipping-group:${created.id}`).then((fence) => fence?.revision), 2);
 });
 
+test('ADMIN can update a legacy shipping group missing the demoOnly field', async () => {
+  const [legacyGroup] = await ShippingGroup.create([{
+    code: '12',
+    name: '23',
+    description: 'heloo',
+    perUnitSurchargeVnd: 20_000n,
+    isActive: true,
+    revision: 0,
+    createdBy: adminId,
+    updatedBy: adminId,
+  }]);
+  await ShippingGroup.collection.updateOne({ _id: legacyGroup!._id }, { $unset: { demoOnly: '' } });
+
+  const response = await checkoutApiRequest(`/api/admin/shipping/groups/${legacyGroup!._id}`, 'PATCH', {
+    expectedRevision: 0,
+    name: '23 updated',
+    description: 'heloo',
+    perUnitSurchargeVnd: '25000',
+    isActive: true,
+  }, adminSession);
+  assert.equal(response.status, 200);
+  const updated = (await response.json() as { group: { name: string; demoOnly: boolean; revision: number } }).group;
+  assert.equal(updated.name, '23 updated');
+  assert.equal(updated.demoOnly, false);
+  assert.equal(updated.revision, 1);
+});
+
 test('Admin shipping group search/filter/pagination is bounded and clamps a stale page', async () => {
   const response = await checkoutApiRequest('/api/admin/shipping/groups?q=test-only&isActive=false&page=999&limit=10', 'GET', undefined, adminSession);
   assert.equal(response.status, 200);

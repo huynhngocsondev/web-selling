@@ -61,9 +61,9 @@ export async function seedTestOnlyShippingFixture(input: {
     await AdministrativeLocality.create([{
       _id: localityId,
       catalogVersionId,
-      sourceLocalityCode: input.localityCode ?? `${TEST_ONLY}-LOCALITY`,
+      sourceLocalityCode: input.localityCode ?? '01',
       name: `${TEST_ONLY} locality fixture`,
-      level: TEST_ONLY,
+      level: 'PROVINCE',
     }], { session });
     await ShippingRate.create([{
       _id: shippingRateId,

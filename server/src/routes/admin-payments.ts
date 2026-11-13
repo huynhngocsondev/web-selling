@@ -8,6 +8,7 @@ import PaymentEvent from '../models/PaymentEvent.js';
 import { parseAdminReconciliationRequest } from '../payments/payment-validation.js';
 import { reconcilePaymentReceipts } from '../payments/payment-reconciliation-service.js';
 import { getAdminPayment, listAdminPayments } from '../payments/payment-admin-service.js';
+import { createVnpayExceptionRefund } from '../payments/vnpay-exception-refund-service.js';
 
 const adminPaymentsRouter = Router();
 adminPaymentsRouter.use((_request, response, next) => {
@@ -66,6 +67,13 @@ adminPaymentsRouter.post('/:paymentId/reconciliations', requireCsrf, async (requ
   } catch (error) {
     sendCheckoutError(response, error);
   }
+});
+
+adminPaymentsRouter.post('/:paymentId/vnpay-exception-refunds', requireCsrf, async (request, response) => {
+  try {
+    const paymentId = request.params.paymentId; if (typeof paymentId !== 'string') throw orderNotFound();
+    response.status(200).json(await createVnpayExceptionRefund(String(request.authUser!._id), paymentId, request.body));
+  } catch (error) { sendCheckoutError(response, error); }
 });
 
 export default adminPaymentsRouter;

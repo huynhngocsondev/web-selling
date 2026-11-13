@@ -38,7 +38,9 @@ import AdminOrderListPage from './orders/AdminOrderListPage';
 import AdminOrderDetailPage from './orders/AdminOrderDetailPage';
 import AdminPaymentsPage from './payments/AdminPaymentsPage';
 import AdminRefundsPage from './payments/AdminRefundsPage';
+import AdminReturnsPage from './payments/AdminReturnsPage';
 import LocalPaymentSimulatorPage from './payments/LocalPaymentSimulatorPage';
+import MomoReturnPage from './payments/MomoReturnPage';
 
 function NotFoundPage() {
   return (
@@ -71,6 +73,7 @@ export default function App() {
               <Route path="orders" element={<OrderListPage />} />
               <Route path="orders/:orderId" element={<OrderDetailPage />} />
               <Route path="payments/simulator/:orderId" element={<LocalPaymentSimulatorPage />} />
+              <Route path="payments/momo/return" element={<MomoReturnPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>
@@ -109,6 +112,8 @@ export default function App() {
               <Route path="payments" element={<AdminPaymentsPage />} />
               <Route path="payments/:paymentId" element={<AdminPaymentsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
+              <Route path="refunds/returns" element={<AdminReturnsPage />} />
+              <Route path="refunds/returns/:returnId" element={<AdminReturnsPage />} />
               <Route path="refunds/:refundCaseId" element={<AdminRefundsPage />} />
               <Route path="inventory" element={<InventoryBalancePage />} />
               <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />

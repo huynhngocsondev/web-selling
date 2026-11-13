@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { ClipboardList } from 'lucide-react';
+import { ArrowLeft, ClipboardList } from 'lucide-react';
 import { AuthApiError, getCustomerOrders, type OrderListResponse, type OrderStatus } from '../api';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
@@ -87,6 +87,10 @@ export default function OrderListPage() {
   return (
     <div className="mx-auto w-full max-w-screen-xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
       <SectionHeading icon={<ClipboardList className="size-4" />} title="Đơn hàng của tôi" titleId="orders-heading" description="Xem lại các đơn hàng đã được ghi nhận." level="h1" />
+      <Link to="/account" className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Quay lại tài khoản
+      </Link>
       <ListSearchForm id="customer-order-search" label="Tìm theo mã đơn" value={filterDraft.q} maxLength={80} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã đơn" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && !from && !to} className="mb-5 border-y border-line bg-surface py-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-4">
         <FormField id="customer-order-status" label="Trạng thái đơn"><Select value={filterDraft.status} onValueChange={(status) => setFilterDraft((current) => ({ ...current, status }))}><SelectTrigger id="customer-order-status" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="PENDING_PAYMENT">Chờ thanh toán</SelectItem><SelectItem value="CONFIRMED">Đã xác nhận</SelectItem><SelectItem value="PROCESSING">Đang chuẩn bị</SelectItem><SelectItem value="SHIPPING">Đang giao</SelectItem><SelectItem value="COMPLETED">Đã hoàn tất</SelectItem><SelectItem value="CANCELLED">Đã hủy</SelectItem></SelectContent></Select></FormField>
         <FormField id="customer-order-from" label="Tạo từ ngày"><Input id="customer-order-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>

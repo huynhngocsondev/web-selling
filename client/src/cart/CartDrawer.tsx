@@ -5,6 +5,7 @@ import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet';
 import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
+import { catalogImageSrc } from '../api';
 import { useCart } from './CartProvider';
 
 function formatVnd(value: string): string {
@@ -65,7 +66,7 @@ export default function CartDrawer() {
                 return (
                   <li key={item.variantId} className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.75rem] gap-3 py-4">
                     <div className="relative size-[4.5rem] overflow-hidden border border-line bg-surface-muted">
-                      <CatalogImage src={item.image?.url} alt={item.image?.altText ?? `Chưa có ảnh cho ${item.productName}`} className="size-full object-cover" />
+                      <CatalogImage src={item.image ? catalogImageSrc(item.image.url) : undefined} alt={item.image?.altText ?? `Chưa có ảnh cho ${item.productName}`} className="size-full object-cover" />
                       {item.image && <BrokenImageFallback alt={item.image.altText} className="absolute inset-0 size-full" />}
                     </div>
                     <div className="min-w-0">

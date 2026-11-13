@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
+import PaymentEvent from '../models/PaymentEvent.js';
 import { orderConflict } from '../orders/order-errors.js';
 
 export type OrchestratedAttemptStatus =
@@ -46,7 +47,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       Payment.findById(attempt.paymentId).lean().exec(),
       Order.findById(attempt.orderId).lean().exec(),
     ]);
-    if (!payment || !order) return null;
+    if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
     return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
   }
 
@@ -63,7 +64,10 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         Payment.findById(attempt.paymentId).session(session).exec(),
         Order.findById(attempt.orderId).session(session).exec(),
       ]);
-      if (!payment || !order || order.status !== 'PENDING_PAYMENT' ||
+      if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) {
+        return { status: 'UNAVAILABLE', attempt: null };
+      }
+      if (order.status !== 'PENDING_PAYMENT' ||
           order.deadlinePolicyVersion !== '008_V1' || now.getTime() >= payment.paymentDueAt.getTime() ||
           payment.method !== attempt.method || (payment.providerId ?? null) !== (attempt.providerId ?? null) ||
           !['UNPAID', 'FAILED'].includes(payment.status)) {
@@ -109,7 +113,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         Payment.findById(attempt.paymentId).session(session).exec(),
         Order.findById(attempt.orderId).session(session).exec(),
       ]);
-      if (!payment || !order) return null;
+      if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
       const recovered = await PaymentAttempt.findOneAndUpdate({
         _id: attempt._id,
         status: 'SUBMITTING',
@@ -119,12 +123,12 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
           status: 'UNKNOWN',
           failureCode: 'HANDOFF_UNKNOWN_AFTER_RESTART',
           resultSource: 'RECOVERY',
-          nextStatusCheckAt: null,
+          nextStatusCheckAt: attempt.method === 'MOMO' ? new Date(now.getTime() + 60_000) : null,
         },
         $inc: { version: 1 },
       }, { returnDocument: 'after', runValidators: true }).session(session).exec();
-      if (recovered) {
-        await Payment.updateOne({ _id: payment._id, version: payment.version }, {
+      if (recovered && order.status === 'PENDING_PAYMENT' && ['UNPAID', 'PENDING', 'FAILED'].includes(payment.status)) {
+        await Payment.updateOne({ _id: payment._id, version: payment.version, status: payment.status }, {
           $set: { status: 'PENDING' }, $inc: { version: 1 },
         }, { session, runValidators: true }).exec();
       }
@@ -145,9 +149,11 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         Payment.findById(attempt.paymentId).session(session).exec(),
         Order.findById(attempt.orderId).session(session).exec(),
       ]);
-      if (!payment || !order) return null;
+      if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
 
-      const result = normalizeHandoffResult(rawResult);
+      const normalized = normalizeHandoffResult(rawResult);
+      const result: PaymentProviderSubmissionResult = attempt.method === 'MOMO' && normalized.status === 'PENDING' && !isMomoSandboxUrl(normalized.redirectUrl)
+        ? { status: 'UNKNOWN' } : normalized;
       const status = result.status === 'PENDING' ? 'PENDING' : result.status;
       const set: Record<string, unknown> = {
         status,
@@ -156,18 +162,21 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         failureCode: result.status === 'FAILED_CONFIRMED' ? result.failureCode :
           result.status === 'UNKNOWN' ? 'HANDOFF_RESULT_UNKNOWN' : null,
         resultSource: 'PROVIDER_HANDOFF',
-        nextStatusCheckAt: null,
+        nextStatusCheckAt: attempt.method === 'MOMO' && (result.status === 'PENDING' || result.status === 'UNKNOWN') ? new Date(now.getTime() + 60_000) : null,
         ...(result.status === 'FAILED_CONFIRMED' ? { resolvedAt: now } : {}),
+        ...(attempt.method === 'MOMO' && result.status === 'PENDING' ? { providerRedirectUrl: result.redirectUrl } : {}),
       };
       const savedAttempt = await PaymentAttempt.findOneAndUpdate({
         _id: attempt._id, status: 'SUBMITTING', version: expectedVersion,
       }, { $set: set, $inc: { version: 1 } }, { returnDocument: 'after', runValidators: true }).session(session).exec();
       if (!savedAttempt) return this.readInSession(attemptId, session);
-      const paymentStatus = result.status === 'FAILED_CONFIRMED' ? 'FAILED' : 'PENDING';
-      const paymentUpdate = await Payment.updateOne({ _id: payment._id, version: payment.version }, {
-        $set: { status: paymentStatus }, $inc: { version: 1 },
-      }, { session, runValidators: true }).exec();
-      if (paymentUpdate.modifiedCount !== 1) throw orderConflict('PAYMENT_STATE_CHANGED', 'Không lưu được kết quả handoff payment một lần.');
+      if (order.status === 'PENDING_PAYMENT' && ['UNPAID', 'PENDING', 'FAILED'].includes(payment.status)) {
+        const paymentStatus = result.status === 'FAILED_CONFIRMED' ? 'FAILED' : 'PENDING';
+        const paymentUpdate = await Payment.updateOne({ _id: payment._id, version: payment.version, status: payment.status }, {
+          $set: { status: paymentStatus }, $inc: { version: 1 },
+        }, { session, runValidators: true }).exec();
+        if (paymentUpdate.modifiedCount !== 1) throw orderConflict('PAYMENT_STATE_CHANGED', 'Không lưu được kết quả handoff payment một lần.');
+      }
       return snapshot(savedAttempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
     });
   }
@@ -179,7 +188,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       Payment.findById(attempt.paymentId).session(session).exec(),
       Order.findById(attempt.orderId).session(session).exec(),
     ]);
-    if (!payment || !order) return null;
+    if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
     return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
   }
 }
@@ -260,6 +269,7 @@ export async function retryPaymentAttempt(input: {
   idempotencyKey: string;
   now: Date;
   provider: PaymentProvider;
+  clientIp?: string | null;
   store?: PaymentAttemptStore;
 }): Promise<HandoffPaymentAttemptResult> {
   if (!/^[a-f\d]{24}$/i.test(input.customerId) || !/^[a-f\d]{24}$/i.test(input.orderId) ||
@@ -275,7 +285,7 @@ export async function retryPaymentAttempt(input: {
       const order = await Order.findOne({ _id: input.orderId, customerId: input.customerId }).session(session).exec();
       if (!order) return { status: 'NOT_CHARGEABLE' as const, attemptId: null };
       const payment = await Payment.findOne({ orderId: order._id }).session(session).exec();
-      if (!payment || payment.method !== input.provider.method || order.status !== 'PENDING_PAYMENT' ||
+      if (!payment || payment.method === 'COD' || !payment.paymentDueAt || payment.method !== input.provider.method || order.status !== 'PENDING_PAYMENT' ||
           order.deadlinePolicyVersion !== '008_V1' || input.now.getTime() >= payment.paymentDueAt.getTime()) {
         return { status: 'NOT_CHARGEABLE' as const, attemptId: null };
       }
@@ -283,6 +293,7 @@ export async function retryPaymentAttempt(input: {
       const existing = await PaymentAttempt.findOne({ paymentId: payment._id, idempotencyKey }).session(session).exec();
       if (existing) return { status: 'READY' as const, attemptId: existing.attemptId };
       if (payment.status !== 'FAILED') return { status: 'NOT_CHARGEABLE' as const, attemptId: null };
+       if (await PaymentEvent.exists({ paymentId: payment._id, $or: [{ eventKind: 'VERIFIED_RECEIPT' }, { claimState: 'RECONCILIATION' }] }).session(session)) return { status: 'NOT_CHARGEABLE' as const, attemptId: null };
       const unresolved = await PaymentAttempt.exists({
         paymentId: payment._id,
         status: { $in: ['READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN'] },
@@ -372,10 +383,19 @@ function snapshot(
 
 function normalizeHandoffResult(result: PaymentProviderSubmissionResult): PaymentProviderSubmissionResult {
   if (result.status === 'PENDING' && typeof result.providerRequestReference === 'string' && result.providerRequestReference.trim()) {
-    return { status: 'PENDING', providerRequestReference: result.providerRequestReference.trim() };
+    return { status: 'PENDING', providerRequestReference: result.providerRequestReference.trim(), ...(result.redirectUrl ? { redirectUrl: result.redirectUrl } : {}) };
   }
   if (result.status === 'FAILED_CONFIRMED' && typeof result.failureCode === 'string' && result.failureCode.trim()) {
     return { status: 'FAILED_CONFIRMED', failureCode: result.failureCode.trim().slice(0, 100) };
   }
+  if (result.status === 'UNKNOWN' && typeof result.providerRequestReference === 'string' && result.providerRequestReference.trim()) {
+    return { status: 'UNKNOWN', providerRequestReference: result.providerRequestReference.trim() };
+  }
   return { status: 'UNKNOWN' };
+}
+
+export function isMomoSandboxUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'test-payment.momo.vn' && !url.username && !url.password && !url.hash; }
+  catch { return false; }
 }

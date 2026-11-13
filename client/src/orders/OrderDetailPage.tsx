@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
-import { AuthApiError, cancelCustomerOrder, getCustomerOrder, type OrderSnapshot, type OrderStatus } from '../api';
+import { AuthApiError, cancelCustomerOrder, getCustomerOrder, getCustomerPaymentLink, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
+import OrderProgress from './OrderProgress';
+import ReturnRequestsPanel from './ReturnRequestsPanel';
 
 function formatVnd(value: string): string {
   return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
@@ -53,6 +55,8 @@ export default function OrderDetailPage() {
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState('');
+  const [paymentLink, setPaymentLink] = useState<string | null>(null); const [paymentBusy, setPaymentBusy] = useState(false);
+  const [now, setNow] = useState(Date.now()); const retryKey = useRef<string | null>(null);
   const cancelTriggerRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -70,11 +74,33 @@ export default function OrderDetailPage() {
   }, [orderId]);
 
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { if (order?.paymentSummary?.method !== 'MOMO') { setPaymentLink(null); return; } let alive = true;
+    void getCustomerPaymentLink(order.id).then((url) => { if (alive) setPaymentLink(url); }).catch(() => { if (alive) setPaymentLink(null); });
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => { alive = false; window.clearInterval(timer); }; }, [order]);
+
+  async function retryMomo() {
+    if (!order || paymentBusy) return; setPaymentBusy(true); setError(''); retryKey.current ??= `momo-retry-${crypto.randomUUID()}`;
+    try { await retryCustomerPaymentAttempt(order.id, retryKey.current); retryKey.current = null; await reload(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa thử lại được thanh toán.'); }
+    finally { setPaymentBusy(false); }
+  }
+  async function openMomo() {
+    if (!order || paymentBusy) return; setPaymentBusy(true); setError('');
+    try {
+      const url = await getCustomerPaymentLink(order.id);
+      if (!url) { await reload('Liên kết thanh toán không còn khả dụng. Đã tải trạng thái mới nhất.'); return; }
+      window.location.assign(url);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa mở được thanh toán.'); }
+    finally { setPaymentBusy(false); }
+  }
 
   const cancelDeadline = order?.deadlinePolicyVersion === '008_V1'
     ? order.verificationEndsAt
     : order?.paymentExpiresAt;
-  const canRequestCancel = Boolean(order && order.status === 'PENDING_PAYMENT' && cancelDeadline && Date.now() < Date.parse(cancelDeadline));
+  const canRequestCancel = Boolean(order && (order.deadlinePolicyVersion === 'COD_V1'
+    ? ['CONFIRMED', 'PROCESSING'].includes(order.status) && order.paymentSummary?.status === 'UNPAID'
+    : order.status === 'PENDING_PAYMENT' && cancelDeadline && Date.now() < Date.parse(cancelDeadline)));
 
   async function confirmCancel() {
     if (!order || cancelling) return;
@@ -108,6 +134,7 @@ export default function OrderDetailPage() {
       {!loading && order && (
         <>
          {(order.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR') && <FormMessage title={order.demoOnly ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={order.demoOnly ? 'Đơn này chỉ dùng để kiểm tra giao diện. Không có giao dịch, giao hàng hoặc chuyển hoàn thật.' : 'Đơn này thuộc môi trường demo. Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt.'} variant="info" className="mb-5" />}
+        <div className="mb-6"><OrderProgress order={order} headingId="customer-order-progress-heading" /></div>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="grid min-w-0 gap-6">
             <section aria-labelledby="order-items-heading" className="border-y border-line">
@@ -117,13 +144,14 @@ export default function OrderDetailPage() {
                 <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
               </li>)}</ul>
             </section>
+            {!order.demoOnly && <ReturnRequestsPanel order={order} onOrderChanged={reload} />}
             <section aria-labelledby="order-address-heading" className="border border-line bg-surface p-5 sm:p-6">
               <h2 id="order-address-heading" className="text-lg font-semibold text-ink">Địa chỉ giao hàng</h2>
-              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Người nhận</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.recipientName}</dd></div><div><dt className="text-secondary-text">Số liên hệ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.phone}</dd></div><div className="sm:col-span-2"><dt className="text-secondary-text">Địa chỉ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.streetAddress}, {order.shippingAddress.localityName}</dd></div><div><dt className="text-secondary-text">Mã địa phương</dt><dd className="mt-1 text-ink">{order.shippingAddress.localityCode}</dd></div><div><dt className="text-secondary-text">Phiên bản danh sách</dt><dd className="mt-1 text-ink">{order.shippingAddress.catalogVersionId}</dd></div></dl>
+              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Người nhận</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.recipientName}</dd></div><div><dt className="text-secondary-text">Số liên hệ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.phone}</dd></div><div className="sm:col-span-2"><dt className="text-secondary-text">Địa chỉ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.streetAddress}, {order.shippingAddress.wardName ? `${order.shippingAddress.wardName}, ` : ''}{order.shippingAddress.localityName}</dd></div><div><dt className="text-secondary-text">Mã địa phương</dt><dd className="mt-1 text-ink">{order.shippingAddress.localityCode}</dd></div><div><dt className="text-secondary-text">Phiên bản danh sách</dt><dd className="mt-1 text-ink">{order.shippingAddress.catalogVersionId}</dd></div></dl>
             </section>
             <section aria-labelledby="order-timeline-heading" className="border border-line bg-surface p-5 sm:p-6">
               <h2 id="order-timeline-heading" className="text-lg font-semibold text-ink">Lịch sử đơn hàng</h2>
-              <ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p>{entry.reason && <p className="mt-1 text-sm text-secondary-text">{entry.reason}</p>}</li>)}</ol>
+              <ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p>{entry.reason && <p className="mt-1 text-sm text-secondary-text">{entry.reason === 'COD_COLLECTED' ? 'Đã giao thành công và xác nhận thu đủ tiền.' : entry.reason === 'DELIVERY_FAILED' ? 'Giao hàng không thành công.' : entry.reason === 'PAID_CANCEL_APPROVED' ? 'Yêu cầu hủy đã được duyệt; theo dõi hoàn tiền riêng.' : entry.reason}</p>}</li>)}</ol>
             </section>
           </div>
           <aside className="h-fit border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
@@ -135,15 +163,19 @@ export default function OrderDetailPage() {
               {order.paymentSummary && <div className="mt-3 grid gap-4 text-sm">
                 <dl className="grid gap-2">
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Trạng thái thanh toán</dt><dd className="m-0 font-medium text-ink">{paymentStatusText(order.paymentSummary.status)}</dd></div>
-                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'ADMIN_DEMO_FIXTURE' ? 'Mô phỏng — dữ liệu mẫu' : order.paymentSummary.method === 'MOMO' ? 'MoMo' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'COD' ? 'Tiền mặt khi nhận hàng' : order.paymentSummary.method === 'VNPAY' ? 'VNPAY (lịch sử)' : order.paymentSummary.method === 'ADMIN_DEMO_FIXTURE' ? 'Mô phỏng — dữ liệu mẫu' : order.paymentSummary.method === 'MOMO' ? 'MoMo Sandbox' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Số tiền cần thanh toán</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.paymentSummary.amountDueVnd)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền đã xác minh</dt><dd className="m-0 text-ink">{formatVnd(order.paymentSummary.verifiedReceivedAmountVnd)}</dd></div>
                 </dl>
                  {order.simulationProviderId === 'LOCAL_SIMULATOR' && order.status === 'PENDING_PAYMENT' && !order.demoOnly && <Button asChild variant="outline" className="w-full"><Link to={`/payments/simulator/${encodeURIComponent(order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}
-                <dl className="grid gap-2 border-t border-line pt-3">
+                  {order.paymentSummary.method === 'MOMO' && order.status === 'PENDING_PAYMENT' && order.paymentDueAt && now < Date.parse(order.paymentDueAt) && <>
+                    {paymentLink && <Button type="button" className="w-full" disabled={paymentBusy} onClick={() => void openMomo()}>Mở MoMo Sandbox</Button>}
+                    {order.paymentSummary.status === 'FAILED' && order.paymentSummary.attempts.at(-1)?.status === 'FAILED_CONFIRMED' && <Button type="button" disabled={paymentBusy} onClick={() => void retryMomo()}>{paymentBusy ? 'Đang xử lý…' : 'Thử lại MoMo Sandbox'}</Button>}
+                 </>}
+                {order.paymentSummary.deadlinePolicyVersion === '008_V1' && <dl className="grid gap-2 border-t border-line pt-3">
                   <div><dt className="text-secondary-text">Hạn bắt đầu thanh toán (15 phút)</dt><dd className="mt-1 text-ink">{formatTimestamp(order.paymentSummary.paymentDueAt)}</dd></div>
                   <div><dt className="text-secondary-text">Kết thúc thời gian xác minh (thêm đúng 5 phút)</dt><dd className="mt-1 text-ink">{formatTimestamp(order.paymentSummary.verificationEndsAt)}</dd></div>
-                </dl>
+                </dl>}
                 {order.paymentSummary.attempts.length > 0 && <div className="border-t border-line pt-3">
                   <h4 className="font-medium text-ink">Lần thử thanh toán</h4>
                   <ul className="mt-2 grid gap-2 p-0">

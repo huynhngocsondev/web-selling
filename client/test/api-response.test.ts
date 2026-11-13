@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isCustomerPaymentSummaryDto, isCustomerRefundSummaryDto } from '../src/orders/payment-dto.ts';
+
 import {
   decodeApiResponse,
   isApiHealthResponse,
   isDatabaseReadinessResponse,
   isDemoResponse,
 } from '../src/api-response.ts';
+
+test('COD payment summary accepts no online deadlines and rejects mixed policies', () => {
+  const cod = { id: 'cod-payment', method: 'COD', providerId: null, status: 'UNPAID', amountDueVnd: '1000',
+    verifiedReceivedAmountVnd: '0', deadlinePolicyVersion: 'COD_V1', paymentDueAt: null, verificationEndsAt: null,
+    settlementTiming: null, attempts: [], receipts: [], reconciliations: [] };
+  assert.equal(isCustomerPaymentSummaryDto(cod), true);
+  assert.equal(isCustomerPaymentSummaryDto({ ...cod, paymentDueAt: '2026-11-05T10:00:00.000Z' }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...cod, method: 'BANK_TRANSFER' }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...cod, providerId: 'LOCAL_SIMULATOR' }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...cod, attempts: [{}] }), false);
+});
 
 const timestamp = '2026-10-13T12:00:00.000Z';
 

@@ -33,12 +33,12 @@ export function resolveLocalPaymentSimulatorConfiguration(
   try { databaseName = decodeURIComponent(uri.pathname.replace(/^\//u, '')); }
   catch { throw new Error('Local payment simulator database name is invalid.'); }
 
-  if (input.nodeEnv === 'development' && databaseName === 'furniture_payment_demo') {
+  if (input.nodeEnv === 'development' && ['furniture_payment_demo', 'furniture_dev'].includes(databaseName)) {
     return { enabled: true, mode: 'LOCAL_DEMO' };
   }
   if (input.nodeEnv === 'test' && /^webselling_auth_checkout_[a-z0-9_-]+_test$/u.test(databaseName) &&
       input.authTestDatabase === databaseName) {
     return { enabled: true, mode: 'TEST_ONLY' };
   }
-  throw new Error('Local payment simulator may use only furniture_payment_demo or its exact guarded checkout _test database.');
+  throw new Error('Local payment simulator may use only local furniture_dev, furniture_payment_demo or its exact guarded checkout _test database.');
 }

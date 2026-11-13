@@ -43,11 +43,13 @@ export default function AdminShippingPage() {
   const [localityData, setLocalityData] = useState<AdminShippingLocalitiesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState('');
+  const [listError, setListError] = useState('');
   const [editingGroup, setEditingGroup] = useState<ShippingGroupDto | null>(null);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [editingLocality, setEditingLocality] = useState<AdminShippingLocality | null>(null);
   const [rateDialogOpen, setRateDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [groupSaveError, setGroupSaveError] = useState('');
   const [success, setSuccess] = useState('');
 
   const localityQuery = searchParams.get('localityQ') ?? '';
@@ -94,6 +96,7 @@ export default function AdminShippingPage() {
     const requestId = ++reloadRequestRef.current;
     setLoading(true);
     setPageError('');
+    setListError('');
     try {
       const [nextGroupPage, nextLocalities] = await Promise.all([
         getAdminShippingGroupsPage({
@@ -110,7 +113,7 @@ export default function AdminShippingPage() {
       if (nextGroupPage.page !== groupPage) patchListQuery(setSearchParams, { groupPage: nextGroupPage.page }, null);
       setLocalityData(nextLocalities);
     } catch (error) {
-      if (requestId === reloadRequestRef.current) setPageError(errorText(error));
+      if (requestId === reloadRequestRef.current) setListError(errorText(error));
     } finally {
       if (requestId === reloadRequestRef.current) setLoading(false);
     }
@@ -119,12 +122,14 @@ export default function AdminShippingPage() {
 
   function openCreateGroup() {
     setEditingGroup(null);
+    setGroupSaveError('');
     setGroupDialogOpen(true);
     setSuccess('');
   }
 
   function openEditGroup(group: ShippingGroupDto) {
     setEditingGroup(group);
+    setGroupSaveError('');
     setGroupDialogOpen(true);
     setSuccess('');
   }
@@ -170,6 +175,7 @@ export default function AdminShippingPage() {
   async function saveGroup(draft: GroupDraft) {
     if (busy) return;
     setBusy(true);
+    setGroupSaveError('');
     setPageError('');
     try {
       await saveAdminShippingGroup({
@@ -182,7 +188,7 @@ export default function AdminShippingPage() {
       setSuccess(editingGroup ? 'Đã cập nhật nhóm vận chuyển.' : 'Đã thêm nhóm vận chuyển.');
       await reload();
     } catch (error) {
-      setPageError(errorText(error));
+      setGroupSaveError(errorText(error));
     } finally {
       setBusy(false);
     }
@@ -230,33 +236,22 @@ export default function AdminShippingPage() {
               <p className="mt-1 text-sm leading-6 text-secondary-text">Phí nền được tính một lần cho mỗi đơn hàng.</p>
             </div>
           </div>
-          {loading && <p role="status" aria-live="polite" className="text-sm text-secondary-text">Đang tải khu vực…</p>}
         </div>
-        {!loading && localityData && !localityData.available && (
-          <FormMessage title="Danh sách tỉnh/thành chưa sẵn sàng" message="Cần danh sách địa phương chính thức trước khi cấu hình nơi giao hàng. Hiện chưa thể bật khu vực giao." />
-        )}
-        {!loading && localityData?.available && localityData.localities.length === 0 && (
-          <p className="border-y border-line py-5 text-sm text-secondary-text">Chưa có tỉnh/thành trong danh sách hiện hành.</p>
-        )}
         {!loading && localityData?.available && localityData.localities.length > 0 && (
           <ListSearchForm id="shipping-locality-search" label="Tìm tỉnh/thành hoặc mã" value={localityDraft.q} onChange={(q) => setLocalityDraft((current) => ({ ...current, q }))} placeholder="Nhập tên hoặc mã" onSubmit={applyLocalityFilters} onClear={clearLocalityFilters} clearDisabled={!localityDraft.q && localityDraft.service === 'all' && localityDraft.rate === 'all' && !localityQuery && localityService === 'all' && localityRate === 'all' && !searchParams.has('localityPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
             <FormField id="shipping-locality-service-filter" label="Trạng thái phục vụ"><Select value={localityDraft.service} onValueChange={(service) => setLocalityDraft((current) => ({ ...current, service }))}><SelectTrigger id="shipping-locality-service-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="served">Đang phục vụ</SelectItem><SelectItem value="not-served">Chưa phục vụ</SelectItem></SelectContent></Select></FormField>
             <FormField id="shipping-locality-rate-filter" label="Phí nền"><Select value={localityDraft.rate} onValueChange={(rate) => setLocalityDraft((current) => ({ ...current, rate }))}><SelectTrigger id="shipping-locality-rate-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="configured">Đã cấu hình</SelectItem><SelectItem value="unconfigured">Chưa cấu hình</SelectItem></SelectContent></Select></FormField>
           </ListSearchForm>
         )}
-        {!loading && localityData?.available && localityData.localities.length > 0 && (
-          <>
-            {visibleLocalities.length === 0 && <p className="border-y border-line py-5 text-sm text-secondary-text">Không tìm thấy tỉnh/thành phù hợp với bộ lọc.</p>}
-            {visibleLocalities.length > 0 && <>
-            <div className="hidden overflow-x-auto border-y border-line md:block">
+            <div className="w-full overflow-x-auto border-y border-line">
               <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">Tỉnh/thành</th><th className="px-4 py-3 font-medium">Mã danh mục</th><th className="px-4 py-3 font-medium">Phí nền</th><th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
                 <tbody className="divide-y divide-line">
-                  {pageLocalities.map((locality) => (
+                  {loading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải khu vực…</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được khu vực" message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} /></td></tr> : !localityData?.available ? <tr><td colSpan={5} className="p-4"><FormMessage title="Danh sách tỉnh/thành chưa sẵn sàng" message="Cần danh sách địa phương chính thức trước khi cấu hình nơi giao hàng." /></td></tr> : pageLocalities.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy tỉnh/thành phù hợp với bộ lọc.</td></tr> : pageLocalities.map((locality) => (
                     <tr key={locality.id}>
                       <td className="px-4 py-4 font-medium text-ink">{locality.name}</td>
                       <td className="px-4 py-4 text-secondary-text">{locality.sourceLocalityCode}</td>
-                       <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}{locality.rate?.demoOnly && <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-surface-muted px-2 text-xs font-medium text-secondary-text">Mẫu demo</span>}</td>
+                       <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}</td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${locality.rate?.isServed ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</span></td>
                       <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditRate(locality)} className="min-h-11"><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button></td>
                     </tr>
@@ -264,23 +259,7 @@ export default function AdminShippingPage() {
                 </tbody>
               </table>
             </div>
-            <ul className="grid gap-3 p-0 md:hidden">
-              {pageLocalities.map((locality) => (
-                <li key={locality.id} className="list-none border border-line bg-surface p-4">
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                    <div className="col-span-2"><dt className="text-xs text-secondary-text">Tỉnh/thành</dt><dd className="mt-1 break-words font-medium text-ink">{locality.name}</dd></div>
-                    <div><dt className="text-xs text-secondary-text">Mã danh mục</dt><dd className="mt-1 break-all text-sm text-ink">{locality.sourceLocalityCode}</dd></div>
-                    <div><dt className="text-xs text-secondary-text">Phí nền</dt><dd className="mt-1 text-sm text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}{locality.rate?.demoOnly && <span className="mt-1 block text-xs text-secondary-text">Mức phí mẫu demo, chưa được duyệt kinh doanh</span>}</dd></div>
-                    <div className="col-span-2"><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</dd></div>
-                  </dl>
-                  <div className="mt-3 border-t border-line pt-3"><Button type="button" variant="outline" onClick={() => openEditRate(locality)} className="min-h-11 w-full"><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button></div>
-                </li>
-              ))}
-            </ul>
-            </>}
-            <ListPagination page={Math.min(localityPage, localityTotalPages)} pageSize={localityPageSize} totalItems={visibleLocalities.length} label="khu vực giao hàng" pageSizeOptions={[10, 20, 50]} onPageSizeChange={(size) => patchListQuery(setSearchParams, { localitySize: size }, 'localityPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { localityPage: nextPage }, null)} />
-          </>
-        )}
+            {!loading && !listError && localityData?.available && <ListPagination page={Math.min(localityPage, localityTotalPages)} pageSize={localityPageSize} totalItems={visibleLocalities.length} label="khu vực giao hàng" alwaysShowControls pageSizeOptions={[10, 20, 50]} onPageSizeChange={(size) => patchListQuery(setSearchParams, { localitySize: size }, 'localityPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { localityPage: nextPage }, null)} />}
       </section>
 
       <section aria-labelledby="shipping-groups-heading" className="grid gap-4 border border-line bg-surface p-4 sm:p-6">
@@ -291,42 +270,30 @@ export default function AdminShippingPage() {
         <ListSearchForm id="shipping-group-search" label="Tìm mã hoặc tên nhóm" value={groupDraft.q} onChange={(q) => setGroupDraft((current) => ({ ...current, q }))} placeholder="Nhập mã hoặc tên" onSubmit={applyGroupFilters} onClear={clearGroupFilters} clearDisabled={!groupDraft.q && groupDraft.active === 'all' && !groupQuery && groupActive === 'all' && !searchParams.has('groupPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)]">
           <FormField id="shipping-group-active-filter" label="Trạng thái nhóm"><Select value={groupDraft.active} onValueChange={(active) => setGroupDraft((current) => ({ ...current, active }))}><SelectTrigger id="shipping-group-active-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="active">Đang hoạt động</SelectItem><SelectItem value="inactive">Ngừng hoạt động</SelectItem></SelectContent></Select></FormField>
         </ListSearchForm>
-        {loading && <p role="status" aria-live="polite" className="text-sm text-secondary-text">Đang tải nhóm vận chuyển…</p>}
-        {!loading && groupTotalItems === 0 && !groupQuery && groupActive === 'all' && <p className="border-y border-line py-5 text-sm text-secondary-text">Chưa có nhóm vận chuyển. Bạn có thể thêm nhóm cho các SKU đủ điều kiện.</p>}
-        {!loading && groupTotalItems === 0 && (groupQuery || groupActive !== 'all') && <p className="border-y border-line py-5 text-sm text-secondary-text">Không tìm thấy nhóm vận chuyển phù hợp.</p>}
-        {!loading && groups.length > 0 && (
-          <>
-            <div className="hidden overflow-x-auto border-y border-line md:block">
+            <div className="w-full overflow-x-auto border-y border-line">
               <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">Mã nhóm</th><th className="px-4 py-3 font-medium">Tên nhóm</th><th className="px-4 py-3 font-medium">Phụ phí/đơn vị</th><th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
-                <tbody className="divide-y divide-line">{pageGroups.map((group) => <tr key={group.id}>
-                  <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}{group.demoOnly && <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-surface-muted px-2 text-xs font-medium text-secondary-text">Mẫu demo</span>}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
+                <tbody className="divide-y divide-line">{loading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải nhóm vận chuyển…</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được nhóm vận chuyển" message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} /></td></tr> : pageGroups.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy nhóm vận chuyển phù hợp.</td></tr> : pageGroups.map((group) => <tr key={group.id}>
+                  <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
                   <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${group.isActive ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</span></td>
                   <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditGroup(group)} className="min-h-11"><Pencil aria-hidden="true" />Sửa</Button></td>
                 </tr>)}</tbody>
               </table>
             </div>
-            <ul className="grid gap-3 p-0 md:hidden">{pageGroups.map((group) => <li key={group.id} className="list-none border border-line bg-surface p-4">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <div><dt className="text-xs text-secondary-text">Mã nhóm</dt><dd className="mt-1 break-all text-sm text-ink">{group.code}</dd></div><div><dt className="text-xs text-secondary-text">Tên nhóm</dt><dd className="mt-1 break-words text-sm font-medium text-ink">{group.name}</dd></div>
-                <div><dt className="text-xs text-secondary-text">Phụ phí/đơn vị</dt><dd className="mt-1 text-sm text-ink">{formatVnd(group.perUnitSurchargeVnd)}{group.demoOnly && <span className="mt-1 block text-xs text-secondary-text">Mẫu demo, chưa phải mức phí kinh doanh được duyệt</span>}</dd></div><div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1 text-sm text-ink">{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</dd></div>
-              </dl><div className="mt-3 border-t border-line pt-3"><Button type="button" variant="outline" onClick={() => openEditGroup(group)} className="min-h-11 w-full"><Pencil aria-hidden="true" />Sửa</Button></div>
-            </li>)}</ul>
-          </>
-        )}
-        {!loading && <ListPagination page={Math.min(groupPage, groupTotalPages)} pageSize={groupPageSize} totalItems={groupTotalItems} label="nhóm vận chuyển" pageSizeOptions={groupTotalItems > 10 ? [10, 20, 50] : undefined} onPageSizeChange={(size) => patchListQuery(setSearchParams, { groupSize: size }, 'groupPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { groupPage: nextPage }, null)} showOnlyWhenMultiplePages={groupTotalItems <= 10} />}
+        {!loading && !listError && <ListPagination page={Math.min(groupPage, groupTotalPages)} pageSize={groupPageSize} totalItems={groupTotalItems} label="nhóm vận chuyển" alwaysShowControls pageSizeOptions={groupTotalItems > 10 ? [10, 20, 50] : undefined} onPageSizeChange={(size) => patchListQuery(setSearchParams, { groupSize: size }, 'groupPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { groupPage: nextPage }, null)} />}
       </section>
 
-      <ShippingGroupDialog open={groupDialogOpen} group={editingGroup} busy={busy} onOpenChange={setGroupDialogOpen} onSave={saveGroup} />
+      <ShippingGroupDialog open={groupDialogOpen} group={editingGroup} busy={busy} error={groupSaveError} onOpenChange={setGroupDialogOpen} onSave={saveGroup} />
       <ShippingRateDialog open={rateDialogOpen} locality={editingLocality} busy={busy} onOpenChange={setRateDialogOpen} onSave={saveRate} />
     </div>
   );
 }
 
-function ShippingGroupDialog({ open, group, busy, onOpenChange, onSave }: {
+function ShippingGroupDialog({ open, group, busy, error, onOpenChange, onSave }: {
   open: boolean;
   group: ShippingGroupDto | null;
   busy: boolean;
+  error: string;
   onOpenChange: (open: boolean) => void;
   onSave: (draft: GroupDraft) => Promise<void>;
 }) {
@@ -366,6 +333,7 @@ function ShippingGroupDialog({ open, group, busy, onOpenChange, onSave }: {
       <DialogContent className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onInteractOutside={(event) => { if (busy) event.preventDefault(); }}>
         <DialogHeader><DialogTitle>{group ? 'Sửa nhóm vận chuyển' : 'Thêm nhóm vận chuyển'}</DialogTitle><DialogDescription>Mỗi nhóm xác định phụ phí cho từng sản phẩm trong đơn.</DialogDescription></DialogHeader>
         <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void onSave(draft); }} className="grid gap-4">
+          {error && <FormMessage title="Chưa lưu được nhóm vận chuyển" message={error} />}
           {discardPrompt && <DiscardChangesPrompt onContinue={() => setDiscardPrompt(false)} onDiscard={closeDiscarded} />}
           <FormField id="shipping-group-code" label="Mã nhóm"><Input id="shipping-group-code" required maxLength={80} value={draft.code} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, code: event.target.value }))} /></FormField>
           <FormField id="shipping-group-name" label="Tên nhóm"><Input id="shipping-group-name" required maxLength={120} value={draft.name} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></FormField>

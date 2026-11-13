@@ -77,7 +77,7 @@
 - [X] T026 [US2] Add active-ADMIN category endpoints in `server/src/routes/admin-catalog.ts` for full hidden tree reads and create/update/reparent/status mutations; apply CSRF to writes.
 - [X] T027 [US2] Add active-ADMIN product list/detail/create/update endpoints in `server/src/routes/admin-catalog.ts` with category/status filters and 12-item pagination.
 - [X] T028 [US2] Build ADMIN category tree management in `client/src/catalog/admin/CategoryManagementPage.tsx` with keyboard operation, depth/parent guards, own-status messaging, and conflict refresh/retry.
-- [X] T029 [US2] Build ADMIN product list/editor and approved image-reference add/reorder/remove controls in `client/src/catalog/admin/ProductManagementPage.tsx` and `client/src/catalog/admin/ProductEditorPage.tsx`; no file upload or source-file deletion.
+- [X] T029 [US2] Build ADMIN product list/editor and image add/reorder/remove controls in `client/src/catalog/admin/ProductManagementPage.tsx` and `client/src/catalog/admin/ProductEditorPage.tsx`; image file upload is covered by the 2026-11-06 follow-up.
 - [X] T030 [US2] Add role-aware ADMIN routes and navigation in `client/src/App.tsx`; retain backend authorization as authority and show Vietnamese forbidden/error states.
 
 **Checkpoint**: US2 preserves category/product invariants under concurrency and rejects every non-ADMIN write at the backend.
@@ -145,8 +145,10 @@
 
 ## Implementation Strategy
 
-Implement setup/foundation first, then deliver US1, US2 and US3 in order with each story's tests. Use only an isolated `_test` database. Preserve current MongoDB service/data; transaction verification waits for an isolated replica-set test topology. Do not implement cart, checkout, payment, stock, reservation, receipt, issue or image upload.
+Implement setup/foundation first, then deliver US1, US2 and US3 in order with each story's tests. Use only an isolated `_test` database. Preserve current MongoDB service/data; transaction verification waits for an isolated replica-set test topology. Do not implement cart, checkout, payment, stock, reservation, receipt or issue.
 
 ## Phase 7: Convergence Follow-up
+
+- [X] T054 (owner decision 2026-11-06) Replace product-image URL entry with validated local file upload, ADMIN-only upload, public serving after product attachment, orphan cleanup and storefront/cart/checkout URL resolution.
 
 - [X] T041 Expose public catalog and ADMIN category/product entry links on the existing account screen in `client/src/App.tsx` per the account-screen navigation contract (partial).

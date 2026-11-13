@@ -28,11 +28,22 @@ Category slug/URL uniqueness is not an owner-confirmed requirement. Use stable I
 | `categoryId` | ObjectId reference to Category | required | Exactly one leaf category. A product cannot reference a root with children. |
 | `name` | String | required | Product display name; trim/validate. |
 | `description` | String | optional | Product description; treat as text, not trusted markup. |
-| `images` | Array of `{url, altText}` | `[]` | **[Technical proposal]** Ordered external asset references. URL must point to owner-approved media; alt text is required. Remove reference only; do not delete source file. No binary upload/storage in this feature. |
+| `images` | Array of `{url, altText}` | `[]` | Ordered references to legacy HTTP(S) assets or locally stored product images; alt text is required. Removing a reference does not delete the source file. New uploads use the separate `productImageAssets` metadata collection and filesystem configured outside Git. |
 | `businessStatus` | enum-like string | `ACTIVE` | Own product status (`ACTIVE`/`DISCONTINUED` are representation values); discontinued products are omitted from lists but may appear on direct detail with unavailable status if category path is active. |
 | `createdAt`, `updatedAt` | UTC Date | timestamps | Document timestamps. |
 
 ProductCode and slug uniqueness use separate unique indexes. Product category moves and create operations update category guard counters in the same transaction.
+
+## 2.1 Product image asset (`productImageAssets`)
+
+| Field | Type | Constraints | Meaning |
+|---|---|---|---|
+| `storageKey` | String | Unique random key; never returned to clients | File name under the configured upload directory. |
+| `storageState` | Enum | `WRITING`, `READY`, `ATTACHED`, `DELETING` | Controls publication, transactional product attachment and orphan cleanup. |
+| `contentType` | Enum | JPEG, PNG or WebP | Determined from decoded image content, not the filename. |
+| `sizeBytes` | Number | Positive safe integer, at most 5 MiB | Size of normalized stored image bytes. |
+
+The public image URL contains only the asset ObjectId. Upload authorization is ADMIN-only; public reads return normalized image bytes. Unattached uploads older than 24 hours are cleaned up, and attached source files are not removed when a product reference is deleted.
 
 ## 3. Variant (`variants`)
 

@@ -1,5 +1,5 @@
 export type CustomerPaymentStatus = 'UNPAID' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
-export type CustomerPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE';
+export type CustomerPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY';
 export type CustomerAttemptStatus = 'READY_TO_SUBMIT' | 'SUBMITTING' | 'PENDING' | 'UNKNOWN' | 'FAILED_CONFIRMED' | 'SUCCEEDED_VERIFIED' | 'CANCELLED' | 'EXPIRED';
 
 export interface CustomerAttemptDto {
@@ -36,9 +36,9 @@ export interface CustomerPaymentSummaryDto {
   status: CustomerPaymentStatus;
   amountDueVnd: string;
   verifiedReceivedAmountVnd: string;
-  deadlinePolicyVersion: '008_V1';
-  paymentDueAt: string;
-  verificationEndsAt: string;
+  deadlinePolicyVersion: '008_V1' | 'COD_V1';
+  paymentDueAt: string | null;
+  verificationEndsAt: string | null;
   settlementTiming: 'ON_TIME' | 'LATE' | null;
   attempts: CustomerAttemptDto[];
   receipts: CustomerReceiptDto[];
@@ -48,7 +48,7 @@ export interface CustomerPaymentSummaryDto {
 export interface CustomerRefundCaseDto {
   id: string;
   status: 'PENDING_REVIEW' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
-  reason: 'PAYMENT_AFTER_EXPIRY' | 'PAYMENT_AFTER_CANCELLATION' | 'PD05_SURPLUS';
+  reason: 'PAYMENT_AFTER_EXPIRY' | 'PAYMENT_AFTER_CANCELLATION' | 'PD05_SURPLUS' | 'VNPAY_CANCELLED_UNVERIFIED_TIME';
   demoOnly?: boolean;
   targetAmountVnd: string;
   amountRefundedVnd: string;
@@ -73,13 +73,13 @@ export interface CustomerRefundSummaryDto {
 
 const DECIMAL = /^(0|[1-9]\d*)$/;
 const PAYMENT_STATUSES = new Set<CustomerPaymentStatus>(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const METHODS = new Set<CustomerPaymentMethod>(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
+const METHODS = new Set<CustomerPaymentMethod>(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 const ATTEMPT_STATUSES = new Set<CustomerAttemptStatus>([
   'READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN', 'FAILED_CONFIRMED', 'SUCCEEDED_VERIFIED', 'CANCELLED', 'EXPIRED',
 ]);
 const CLAIM_STATES = new Set(['UNCLAIMED', 'CLAIMED', 'RECONCILIATION']);
 const RECONCILIATION_STATUSES = new Set(['OPEN', 'CONFIRMED_PAID', 'LATE_REFUND_REQUIRED', 'SURPLUS_REFUND_REQUIRED', 'CLOSED_NO_MATCH']);
-const REFUND_REASONS = new Set(['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS']);
+const REFUND_REASONS = new Set(['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS', 'VNPAY_CANCELLED_UNVERIFIED_TIME']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -105,9 +105,12 @@ export function isCustomerPaymentSummaryDto(value: unknown): value is CustomerPa
        (value.method === 'LOCAL_SIMULATOR' && value.providerId !== 'LOCAL_SIMULATOR') ||
        (value.method === 'ADMIN_DEMO_FIXTURE' && (value.providerId !== 'ADMIN_DEMO_FIXTURE' || value.demoOnly !== true)) ||
       !PAYMENT_STATUSES.has(value.status as CustomerPaymentStatus) || !isDecimal(value.amountDueVnd) ||
-      !isDecimal(value.verifiedReceivedAmountVnd) || value.deadlinePolicyVersion !== '008_V1' ||
-      !isIsoTimestamp(value.paymentDueAt) || !isIsoTimestamp(value.verificationEndsAt) ||
-      new Date(value.verificationEndsAt).getTime() - new Date(value.paymentDueAt).getTime() !== 5 * 60_000 ||
+      !isDecimal(value.verifiedReceivedAmountVnd) ||
+      !(value.deadlinePolicyVersion === 'COD_V1'
+        ? value.method === 'COD' && (value.providerId === undefined || value.providerId === null) && value.paymentDueAt === null && value.verificationEndsAt === null && Array.isArray(value.attempts) && value.attempts.length === 0
+        : value.deadlinePolicyVersion === '008_V1' && value.method !== 'COD' &&
+          isIsoTimestamp(value.paymentDueAt) && isIsoTimestamp(value.verificationEndsAt) &&
+          new Date(value.verificationEndsAt).getTime() - new Date(value.paymentDueAt).getTime() === 5 * 60_000) ||
       !(value.settlementTiming === null || value.settlementTiming === 'ON_TIME' || value.settlementTiming === 'LATE') ||
       !Array.isArray(value.attempts) || !Array.isArray(value.receipts) || !Array.isArray(value.reconciliations)) return false;
 

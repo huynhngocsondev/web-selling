@@ -1,12 +1,13 @@
 # Quickstart validation: Catalog, products and SKU variants
 
-This guide is for validation after implementation. No catalog application code or catalog tests have been run as part of planning.
+This guide covers validation and local setup for the implemented catalog feature. See `docs/STATUS.md` for checks actually run.
 
 ## Prerequisites
 
 - Node.js 24, npm workspaces, PowerShell and the existing React/Express/Mongoose workspaces.
 - MongoDB service `MongoDB` is a one-node dev replica set `rs0` at `127.0.0.1:27017`, using existing `D:\MongoDB\data` and database `furniture_dev`. Never use this dev database for test fixtures or destructive test cleanup.
 - Catalog integration/concurrency tests use a separate replica-set test process and database ending `_test`; don't use a test database/process as the dev environment.
+- Admin image uploads require `PRODUCT_IMAGE_UPLOAD_DIR` to point to an existing absolute directory outside the repository. Create it and configure the same directory for the API process; `.env.example` lists the variable. Tests use an isolated temporary directory.
 - `mongosh` is not currently in PATH. Install MongoDB Shell from the [official guide](https://www.mongodb.com/docs/mongodb-shell/install/) before initializing a test set.
 - Use an isolated MongoDB data directory and `_test` database. Never run catalog fixtures against the development database.
 
@@ -65,12 +66,12 @@ Check ports before starting. If ports 3000/5173 are used by an existing app, lea
 5. Verify public category parent selection returns eligible descendant products; child selection is exact. Public product list excludes discontinued and rejects/no status filter; direct discontinued detail is unavailable only if its category path is active; inactive variants are returned disabled. Admin status filters never appear in public contracts.
 6. Test concurrent duplicate productCode, product slug and SKU writes; unique indexes must reject all duplicates without leaving documents/counters partially updated.
 7. Verify VND int64 bounds, zero price, JSON decimal strings, minimum eligible/displayed variant price, “Từ …” when prices differ, and price sort using the same minimum.
-8. Verify Admin image URL/alt updates and ordering; broken URL shows neutral fallback; removing an image reference never deletes its source. No upload endpoint/control exists.
+8. Verify Admin file image selection (JPEG/PNG/WebP, at most 5 MiB), alt text and ordering. The image is uploaded only when saving the product, is public only after attachment, and removing its reference does not delete the source file. Confirm invalid content is rejected and an unattached upload is cleaned after 24 hours.
 9. Check all public/Admin DTOs contain no stock data; status/readiness errors do not report transaction writes as successful on standalone MongoDB.
 
 ## Browser validation after implementation
 
-At 1280×800 and 360×800, run customer browse → parent/child category → search/filter/page → product detail → active/inactive variant selector; run Admin category tree, product/variant creation and edit, image references, status toggles, and error/conflict flows. Verify keyboard/focus, accessible labels, live states, reduced motion, approved image alt/fallback and no horizontal overflow. Include screen-reader testing if assistive technology is available; report it as unverified if it is not run.
+At 1280×800 and 360×800, run customer browse → parent/child category → search/filter/page → product detail → active/inactive variant selector; run Admin category tree, product/variant creation and edit, image file selection/upload, status toggles, and error/conflict flows. Verify keyboard/focus, accessible labels, live states, reduced motion, approved image alt/fallback and no horizontal overflow. Include screen-reader testing if assistive technology is available; report it as unverified if it is not run.
 
 ## Validation commands after implementation
 

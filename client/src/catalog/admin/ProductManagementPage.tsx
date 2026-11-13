@@ -8,7 +8,9 @@ import ListSearchForm from '../../components/ListSearchForm';
 import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
 import ListPagination from '../../components/ListPagination';
 import useListFilterDraft from '../../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../../lib/list-query';
+import SectionHeading from '../../components/SectionHeading';
+import { adminProducts } from '../../layouts/admin-navigation';
 
 function flatten(categories: CatalogCategory[], depth = 0, parentName = ''): Array<CatalogCategory & { depth: number; parentName: string }> {
   return categories.flatMap((category) => [
@@ -35,6 +37,7 @@ export default function ProductManagementPage() {
   const variantActiveValue = searchParams.get('variantActive') ?? 'all';
   const variantActive = variantActiveValue === 'true' || variantActiveValue === 'false' ? variantActiveValue : '';
   const page = readPositivePage(searchParams.get('page'));
+  const pageSize = readAdminPageSize(searchParams.get('limit'));
   const [filterDraft, setFilterDraft] = useListFilterDraft({
     q: query,
     categoryId,
@@ -57,6 +60,7 @@ export default function ProductManagementPage() {
           businessStatus: businessStatus ? businessStatus as 'ACTIVE' | 'DISCONTINUED' : undefined,
           variantActive: variantActive ? variantActive === 'true' : undefined,
           page,
+          limit: pageSize,
         }),
       ]).then(([nextCategories, nextData]) => {
         if (!current) return;
@@ -67,7 +71,7 @@ export default function ProductManagementPage() {
         if (current) { setData(null); setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được danh sách sản phẩm.'); }
       }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [query, categoryId, businessStatus, variantActive, page, reload, setSearchParams]);
+  }, [query, categoryId, businessStatus, variantActive, page, pageSize, reload, setSearchParams]);
 
   const clearFilters = () => {
     setFilterDraft({ q: '', categoryId: '', businessStatus: '', variantActive: '' });
@@ -89,14 +93,13 @@ export default function ProductManagementPage() {
 
   return (
       <div className="mx-auto max-w-screen-2xl">
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
-          <div><h1 className="text-3xl font-semibold tracking-tight text-ink">Sản phẩm</h1><p className="mt-2 text-sm text-secondary-text">Tìm và chỉnh sửa sản phẩm cùng các biến thể SKU.</p></div>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+          <SectionHeading level="h1" icon={<adminProducts.icon className="size-4" />} title="Sản phẩm" description="Tìm và chỉnh sửa sản phẩm cùng các biến thể SKU." className="mb-0" />
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)} className="min-h-11"><RefreshCw aria-hidden="true" />Tải lại</Button>
             <Button asChild className="min-h-11"><Link to={`/admin/catalog/products/new${location.search}`}><Plus aria-hidden="true" />Tạo sản phẩm</Link></Button>
           </div>
         </div>
-        {error && <div className="mt-5"><FormMessage title="Chưa tải được danh sách" message={error} /></div>}
 
         <section aria-labelledby="admin-product-filters-heading" className="mt-6 border border-border bg-surface p-4 sm:p-5">
           <h2 id="admin-product-filters-heading" className="text-base font-semibold text-ink">Bộ lọc sản phẩm</h2>
@@ -127,33 +130,11 @@ export default function ProductManagementPage() {
             <h2 id="admin-products-list-heading" className="text-base font-semibold text-ink">Danh sách sản phẩm</h2>
               {data && <p className="m-0 text-sm text-secondary-text" aria-live="polite">{data.totalItems} sản phẩm</p>}
           </div>
-          {loading ? <CatalogLoading /> : !data?.items.length ? <div className="mt-5"><CatalogEmpty>Chưa có sản phẩm phù hợp với bộ lọc.</CatalogEmpty></div> : (
-            <>
-              <ul className="mt-5 grid gap-3 lg:hidden">
-                {data.items.map((product) => {
-                  const category = flatten(categories).find((item) => item.id === product.categoryId);
-                  return <li key={product.id} className="min-w-0 border border-border bg-surface p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0"><p className="mb-1 text-xs text-secondary-text">Tên sản phẩm</p><p className="break-words font-semibold text-ink">{product.name}</p><p className="mt-1 text-xs text-secondary-text">Mã: {product.productCode}</p></div>
-                      <div className="shrink-0"><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${product.businessStatus === 'ACTIVE' ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span></div>
-                    </div>
-                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-3 text-sm">
-                      <div><dt className="text-xs text-secondary-text">Danh mục</dt><dd className="mt-1 break-words text-ink">{category?.name ?? 'Danh mục không xác định'}</dd></div>
-                      <div><dt className="text-xs text-secondary-text">Giá thấp nhất</dt><dd className="mt-1 text-ink">{priceLabel(product)}</dd></div>
-                      <div><dt className="text-xs text-secondary-text">Biến thể SKU</dt><dd className="mt-1 text-ink">{product.variants.length}</dd></div>
-                    </dl>
-                    <div className="mt-3 border-t border-line pt-3">
-                      <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
-                       <Button asChild size="sm" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products/${product.id}${location.search}`}><Pencil aria-hidden="true" />Sửa sản phẩm</Link></Button>
-                    </div>
-                  </li>;
-                })}
-              </ul>
-              <div className="mt-5 hidden overflow-x-auto border-y border-border lg:block">
-                <table className="w-full border-collapse text-left text-sm">
+              <div className="mt-5 w-full overflow-x-auto">
+                <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
                   <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="w-[34%] px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="w-[20%] px-4 py-3 font-medium">Danh mục</th><th scope="col" className="w-[17%] px-4 py-3 font-medium">Giá thấp nhất</th><th scope="col" className="w-[17%] px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="w-[12%] px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
                   <tbody className="divide-y divide-border">
-                    {data.items.map((product) => {
+                    {loading ? <tr><td colSpan={5} className="p-4"><CatalogLoading /></td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được danh sách" message={error} action={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>Thử lại</Button>} /></td></tr> : !data?.items.length ? <tr><td colSpan={5} className="p-4"><CatalogEmpty>Chưa có sản phẩm phù hợp với bộ lọc.</CatalogEmpty></td></tr> : data.items.map((product) => {
                       const category = flatten(categories).find((item) => item.id === product.categoryId);
                       return <tr key={product.id}>
                         <td className="px-4 py-4"><span className="block break-words font-semibold text-ink">{product.name}</span><span className="mt-1 block text-xs text-secondary-text">{product.productCode} · {product.variants.length} biến thể SKU</span></td>
@@ -166,10 +147,7 @@ export default function ProductManagementPage() {
                   </tbody>
                 </table>
               </div>
-               <ListPagination page={data.page} pageSize={data.pageSize} totalItems={data.totalItems} label="sản phẩm" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />
-            </>
-          )}
-          {!loading && !error && data && data.items.length === 0 && <div className="mt-5"><ListPagination page={data.page} pageSize={data.pageSize} totalItems={data.totalItems} label="sản phẩm" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} /></div>}
+               {!loading && !error && data && <ListPagination page={data.page} pageSize={data.pageSize} totalItems={data.totalItems} label="sản phẩm" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
         </section>
       </div>
   );

@@ -107,7 +107,7 @@ At 1280×800 and 360×800, validate:
 6. **Session/history**: expire or invalidate a test session while on `/account` and Admin routes, use reload and Back/Forward, verify user/protected data is cleared, public catalog API remains available, and no redirect loop or protected-content flash occurs. After ADMIN logout success, Back cannot show Admin data and direct `/admin` requires login; on logout failure, retry without false success. Use existing test clock/session fixtures, not an eight-hour wait.
 7. **Auth service error**: make `/api/auth/me` unavailable temporarily; verify public catalog remains usable, protected content stays hidden, and a retryable service error does not silently treat the account as signed out or loop redirects.
 8. **Keyboard and responsive navigation**: at 1280×800 and 360×800, use keyboard only to open/close Storefront and Admin menus, traverse links, verify accessible name and expanded state, active route, visible focus, Escape, focus return, and focus trap while modal; also verify no horizontal overflow and reduced-motion behavior.
-9. **Dashboard scope**: inspect all dashboard content and navigation; only functioning catalog/account shortcuts and guidance appear. No aggregate metric appears, even if real data exists; no nonfunctional future CTA appears.
+9. **Dashboard scope**: inspect all dashboard content and navigation; eight shortcuts follow the current sidebar: categories, products, inventory, shipping, orders, payments, refunds and accounts. No aggregate metric appears, even if real data exists; no nonfunctional future CTA appears. The additional shortcuts target routes implemented after feature 004.
 
 ## Existing regression smoke
 
@@ -128,4 +128,4 @@ All regression API/database writes used the named isolated `_test` database and 
 - Backend authorization remains decisive; visual hiding or client route guards do not secure endpoints.
 - A production static-host rewrite is not configured by this feature; direct/reload validation is for the current Vite SPA environment unless a hosting target is later selected.
 - Screen-reader hardware/software and reduced-motion preferences were not browser-tested in this run; keyboard/focus and responsive checks were run in headless Chrome at the listed viewports.
-- The permitted hero artwork is the existing project SVG `client/public/interior-room.svg`; no licensed interior/product photographs were supplied. Do not substitute remote reference-site images. Product images may appear only through ADMIN-managed asset URLs already returned by the catalog API.
+- The current hero uses the three owner-supplied local photos at `client/public/home-dining-room.webp`, `home-living-room.webp`, and `home-bedroom.webp`. Do not substitute remote reference-site images. Product images may appear only through ADMIN-managed asset URLs already returned by the catalog API.

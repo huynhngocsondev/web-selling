@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
 import { orderConflict, orderNotFound } from './order-errors.js';
 import { releaseHeldReservations } from './order-reservation-release.js';
 import { isPaymentExpired, resolveOrderExpiryDeadline } from './order-validation.js';
@@ -41,10 +42,18 @@ export async function cancelCustomerOrder(
     if (order.demoOnly) throw orderConflict('ORDER_DEMO_ONLY', 'Đơn dữ liệu mẫu chỉ dùng để xem, không thể hủy như đơn thật.');
     if (order.status === 'CANCELLED') {
       if (order.cancelReason === 'CUSTOMER_REQUEST') return { status: 'CANCELLED', reason: 'CUSTOMER_REQUEST', idempotent: true };
-      return { status: 'CANCELLED', reason: 'EXPIRED', idempotent: true };
+      if (order.cancelReason === 'EXPIRED') return { status: 'CANCELLED', reason: 'EXPIRED', idempotent: true };
+      throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã được hủy. Vui lòng xem trạng thái thanh toán và lịch sử xử lý.');
     }
     if (expectedVersion !== undefined && order.version !== expectedVersion) {
       throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại trước khi thử lại.');
+    }
+    if (order.deadlinePolicyVersion === 'COD_V1' && (order.status === 'CONFIRMED' || order.status === 'PROCESSING')) {
+      const payment = await Payment.updateOne({ orderId, customerId, method: 'COD', status: 'UNPAID', verifiedReceivedAmountVnd: 0n },
+        { $set: { status: 'CANCELLED', updatedAt: now }, $inc: { version: 1 } }, { session }).exec();
+      if (payment.modifiedCount !== 1) throw orderConflict('ORDER_STATE_CHANGED', 'Không thể hủy đơn đã thu tiền hoặc đã thay đổi.');
+      await releaseHeldReservations(order, customerId, 'CUSTOMER_REQUEST', now, session, 'ALLOCATED');
+      return { status: 'CANCELLED', reason: 'CUSTOMER_REQUEST', idempotent: false };
     }
     if (order.status !== 'PENDING_PAYMENT') {
       throw orderConflict('ORDER_STATE_CHANGED', 'Chỉ có thể yêu cầu hủy đơn chưa thanh toán.');

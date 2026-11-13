@@ -53,3 +53,9 @@ Ngày lập: 2026-10-23. **Chưa có dữ liệu nào được ghi vào `furnitu
 - Product API lưu URL HTTP(S) tới asset Vite local `http://localhost:5173/demo-furniture/<product-slug>.svg` và alt text nêu rõ đây là minh họa demo. Fallback hiện có vẫn dùng được nếu file thiếu.
 - Rerun seed chỉ cập nhật `images` cho demo product còn nguyên signature cũ và `images=[]`; nếu record có thay đổi tay khác, giữ nguyên và báo skip. Ghi qua `updateProduct`, không sửa model/schema hoặc sản phẩm ngoài marker bundle.
 - URL local phù hợp với môi trường demo hiện chạy trên máy này; trước deployment phải thay host bằng nơi phục vụ asset được chủ dự án duyệt.
+
+## Ảnh tham khảo catalog demo — 2026-11-06
+
+- Theo xác nhận của chủ dự án về quyền sử dụng ảnh Nhà Xinh, 17 ảnh tham khảo duy nhất đã được tải một lần và lưu ngoài repository trong `C:\Users\Acer\AppData\Local\Webselling\ProductImages`; 18 sản phẩm demo trong `furniture_dev` tham chiếu ảnh qua API cục bộ. Ảnh có thể không khớp chính xác tên/mẫu sản phẩm; đây là trạng thái dữ liệu demo, không phải nguồn ảnh production đã chốt.
+- `PRODUCT_IMAGE_UPLOAD_DIR` trong `server/.env` trỏ tới thư mục này. Runtime không hotlink hoặc phụ thuộc máy chủ Nhà Xinh. Backup tham chiếu trước chuyển đổi và ảnh gốc trước thay đổi được lưu ngoài repo theo `docs/STATUS.md`.
+- Seed không chạy trong lần cập nhật ảnh. Khi signature hiện tại khác baseline, logic seed bảo toàn sản phẩm đã sửa tay và ghi skip; không dùng `--apply` để triển khai thay ảnh. File SVG cũ được giữ nguyên.

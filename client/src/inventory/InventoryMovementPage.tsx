@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 
 const kindLabels: Record<InventoryMovementKind, string> = {
   OPENING_BALANCE: 'Tồn đầu kỳ',
@@ -40,6 +40,7 @@ export default function InventoryMovementPage() {
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   const page = readPositivePage(searchParams.get('page'));
+  const requestedSize = isAdmin ? readAdminPageSize(searchParams.get('limit')) : undefined;
   const [filterDraft, setFilterDraft] = useListFilterDraft({ sku, kind: kindValue, from, to });
   const [items, setItems] = useState<InventoryMovementItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
@@ -52,7 +53,7 @@ export default function InventoryMovementPage() {
     setLoading(true);
     setError('');
     try {
-      const query = { sku: sku || undefined, kind, from: from || undefined, to: to || undefined, page };
+      const query = { sku: sku || undefined, kind, from: from || undefined, to: to || undefined, page, limit: requestedSize };
       const result = isAdmin ? await getAdminInventoryMovements(query) : await getStaffInventoryMovements(query);
       if (!isCurrent()) return;
       setItems(result.items);
@@ -67,7 +68,7 @@ export default function InventoryMovementPage() {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [sku, kind, from, to, isAdmin, page, setSearchParams]);
+  }, [sku, kind, from, to, isAdmin, page, requestedSize, setSearchParams]);
 
   useEffect(() => { let current = true; void loadMovements(() => current); return () => { current = false; }; }, [loadMovements, reloadKey]);
 
@@ -87,7 +88,7 @@ export default function InventoryMovementPage() {
 
   return (
     <section aria-labelledby="inventory-movement-heading" className="min-w-0">
-      <header className="border-b border-border pb-5">
+      <header className={isAdmin ? undefined : 'border-b border-border pb-5'}>
         <SectionHeading level="h1" icon={<History className="size-4" />} titleId="inventory-movement-heading" title="Lịch sử kho" description="Các biến động đã ghi sổ, kèm SKU, người thao tác và số dư sau giao dịch." className="mb-0" />
       </header>
 
@@ -106,39 +107,39 @@ export default function InventoryMovementPage() {
         <FormField id="movement-to" label="Đến ngày"><Input id="movement-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
       </ListSearchForm>
 
-      <div className="mt-5">
-        {loading && <><LoadingStatus>Đang tải lịch sử kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải lịch sử kho…</p></>}
-        {!loading && error && <FormMessage title="Chưa tải được lịch sử kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
-        {!loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{sku || kind || from || to ? 'Không tìm thấy biến động phù hợp' : 'Chưa có biến động kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Thử đổi từ khóa hoặc bộ lọc.</p></div>}
-        {!loading && !error && items.length > 0 && (
+      <div className={isAdmin ? 'mt-5 min-w-0 border border-border bg-surface p-4 sm:p-6' : 'mt-5'}>
+        {!isAdmin && loading && <><LoadingStatus>Đang tải lịch sử kho…</LoadingStatus><p role="status" className="border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải lịch sử kho…</p></>}
+        {!isAdmin && !loading && error && <FormMessage title="Chưa tải được lịch sử kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} />}
+        {!isAdmin && !loading && !error && items.length === 0 && <div className="border border-border bg-surface px-4 py-8 text-center sm:px-6"><p className="font-semibold text-ink">{sku || kind || from || to ? 'Không tìm thấy biến động phù hợp' : 'Chưa có biến động kho'}</p><p className="mt-2 text-sm leading-6 text-secondary-text">Thử đổi từ khóa hoặc bộ lọc.</p></div>}
+        {(isAdmin || (!loading && !error && items.length > 0)) && (
           <>
-            <div className="hidden overflow-x-auto border border-border bg-surface lg:block">
+            <div className={isAdmin ? 'w-full overflow-x-auto border border-border bg-surface' : 'hidden overflow-x-auto border border-border bg-surface lg:block'}>
               <table className="w-full min-w-[62rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-xs font-semibold text-secondary-text">
                   <tr><th scope="col" className="px-4 py-3">SKU</th><th scope="col" className="px-4 py-3">Biến động</th><th scope="col" className="px-4 py-3 text-right">Tồn sau</th><th scope="col" className="px-4 py-3">Người thao tác</th><th scope="col" className="px-4 py-3">Thời điểm</th><th scope="col" className="px-4 py-3">Phiếu nguồn</th><th scope="col" className="px-4 py-3">Lý do / ghi chú</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {items.map((item) => <tr key={item.id}>
+                  {loading ? <tr><td colSpan={7} className="p-4"><LoadingStatus>Đang tải lịch sử kho…</LoadingStatus></td></tr> : error ? <tr><td colSpan={7} className="p-4"><FormMessage title="Chưa tải được lịch sử kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : items.length === 0 ? <tr><td colSpan={7} className="p-4 text-secondary-text">{sku || kind || from || to ? 'Không tìm thấy biến động phù hợp' : 'Chưa có biến động kho'}</td></tr> : items.map((item) => <tr key={item.id}>
                     <th scope="row" className="px-4 py-4 font-semibold text-ink">{item.sku}</th>
                     <td className="px-4 py-4"><span className="block">{kindLabels[item.kind]}</span><span className="text-secondary-text">{item.deltaOnHand.startsWith('-') ? '' : '+'}{item.deltaOnHand}</span></td>
                     <td className="px-4 py-4 text-right tabular-nums">{item.onHandAfter} <span className="text-xs text-secondary-text">(giữ {item.reservedAfter})</span></td>
                     <td className="px-4 py-4">{item.actor.displayName}</td>
                     <td className="px-4 py-4">{displayDate(item.createdAt)}</td>
-                    <td className="px-4 py-4 font-mono text-xs text-secondary-text">{item.voucherId}</td>
+                    <td className="px-4 py-4 text-xs text-secondary-text">{item.voucherId}</td>
                     <td className="max-w-64 px-4 py-4 text-sm text-secondary-text">{item.reason || '—'}</td>
                   </tr>)}
                 </tbody>
               </table>
             </div>
-            <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
+            {!isAdmin && <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
               {items.map((item) => <li key={item.id} className="grid gap-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{kindLabels[item.kind]}</p></div><span className="font-semibold tabular-nums text-ink">{item.deltaOnHand.startsWith('-') ? '' : '+'}{item.deltaOnHand}</span></div>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Tồn sau</dt><dd className="mt-0.5 tabular-nums">{item.onHandAfter}</dd></div><div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-0.5 tabular-nums">{item.reservedAfter}</dd></div><div><dt className="text-xs text-secondary-text">Người thao tác</dt><dd className="mt-0.5">{item.actor.displayName}</dd></div><div><dt className="text-xs text-secondary-text">Thời điểm</dt><dd className="mt-0.5">{displayDate(item.createdAt)}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Phiếu nguồn</dt><dd className="mt-0.5 break-all font-mono text-xs">{item.voucherId}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Lý do / ghi chú</dt><dd className="mt-0.5 break-words">{item.reason || '—'}</dd></div></dl>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Tồn sau</dt><dd className="mt-0.5 tabular-nums">{item.onHandAfter}</dd></div><div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-0.5 tabular-nums">{item.reservedAfter}</dd></div><div><dt className="text-xs text-secondary-text">Người thao tác</dt><dd className="mt-0.5">{item.actor.displayName}</dd></div><div><dt className="text-xs text-secondary-text">Thời điểm</dt><dd className="mt-0.5">{displayDate(item.createdAt)}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Phiếu nguồn</dt><dd className="mt-0.5 break-all text-xs">{item.voucherId}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Lý do / ghi chú</dt><dd className="mt-0.5 break-words">{item.reason || '—'}</dd></div></dl>
               </li>)}
-            </ul>
+            </ul>}
           </>
         )}
-        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="lịch sử kho" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+        {!loading && !error && <ListPagination page={page} pageSize={pageSize} totalItems={totalItems} label="lịch sử kho" alwaysShowControls={isAdmin} pageSizeOptions={isAdmin ? ADMIN_PAGE_SIZE_OPTIONS : undefined} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </div>
     </section>
   );

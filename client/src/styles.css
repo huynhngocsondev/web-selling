@@ -10,11 +10,6 @@ body {
   margin: 0;
 }
 
-button,
-input {
-  font: inherit;
-}
-
 button {
   cursor: pointer;
 }
@@ -63,7 +58,7 @@ button:disabled {
   width: fit-content;
   margin-bottom: 32px;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--type-text-size);
   font-weight: 600;
   text-decoration: none;
 }
@@ -85,7 +80,7 @@ button:disabled {
 .auth-kicker {
   margin: 0 0 12px;
   color: var(--walnut);
-  font-size: 14px;
+  font-size: var(--type-text-size);
   font-weight: 600;
 }
 
@@ -94,18 +89,14 @@ button:disabled {
   max-width: 460px;
   margin: 0;
   color: var(--ink);
-  font-size: clamp(28px, 3vw, 36px);
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1.22;
 }
 
 .auth-description {
   max-width: 400px;
   margin: 10px 0 0;
   color: var(--secondary-text);
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
 }
 
 .auth-panel [data-slot="input"]:-webkit-autofill,
@@ -119,8 +110,8 @@ button:disabled {
 .auth-footnote {
   margin: 40px 0 0;
   color: var(--muted-text);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line);
 }
 
 .interior-art {
@@ -129,8 +120,8 @@ button:disabled {
   min-height: 0;
   height: 100%;
   background-color: var(--art-surface);
-  background-image: url('/interior-room.svg');
-  background-position: center;
+  background-image: url('/auth-interior.png');
+  background-position: center bottom;
   background-size: cover;
 }
 
@@ -139,7 +130,7 @@ button:disabled {
   right: 36px;
   bottom: 34px;
   left: 36px;
-  display: flex;
+  display: none;
   align-items: center;
   gap: 12px;
   color: var(--ink);
@@ -154,15 +145,46 @@ button:disabled {
 
 .art-caption p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-text-size);
   font-weight: 500;
 }
 
 .session-notice {
   margin: -14px 0 16px;
   color: var(--secondary-text);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+}
+
+.hero-slide-indicator {
+  position: relative;
+  display: block;
+  width: 8px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  transition: width 180ms ease;
+}
+
+.hero-slide-indicator[data-active="true"] {
+  width: 32px;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+.hero-slide-progress {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--surface);
+  animation: hero-slide-progress 5s linear forwards;
+}
+
+@keyframes hero-slide-progress {
+  to {
+    transform: scaleX(1);
+  }
 }
 
 
@@ -223,6 +245,7 @@ button:disabled {
   }
 
   .art-caption {
+    display: flex;
     right: 20px;
     bottom: 16px;
     left: 20px;
@@ -248,10 +271,6 @@ button:disabled {
     margin-bottom: 22px;
   }
 
-  .auth-heading h1,
-  .account-panel h1 {
-    font-size: 29px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -260,5 +279,13 @@ button:disabled {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .hero-slide-indicator {
+    transition: none;
+  }
+
+  .hero-slide-progress {
+    animation: none;
   }
 }

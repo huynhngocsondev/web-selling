@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import Order from '../../src/models/Order.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
 import LocalityCatalogVersion from '../../src/models/LocalityCatalogVersion.js';
+import Payment from '../../src/models/Payment.js';
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 import {
   dropCheckoutTestDatabase,
@@ -123,6 +124,34 @@ test('order and reservation schemas enforce indexes, line invariants, int64 boun
       await InventoryReservation.create(reservation);
       await assert.rejects(InventoryReservation.create(reservation), (error: unknown) =>
         typeof error === 'object' && error !== null && 'code' in error && error.code === 11000);
+
+      const cod = new Order({ ...orderInput, orderCode: 'TEST-COD-SCHEMA', idempotencyKey: 'test-cod-schema',
+        deadlinePolicyVersion: 'COD_V1', paymentExpiresAt: undefined, status: 'CONFIRMED',
+        statusHistory: [{ status: 'CONFIRMED', at: now, actorId: customerId, reason: 'COD_PLACED' }] });
+      await cod.validate();
+      assert.equal(cod.paymentExpiresAt, undefined);
+      assert.equal(cod.paymentDueAt, undefined);
+      assert.equal(cod.verificationEndsAt, undefined);
+      await assert.rejects(new Order({ ...orderInput, orderCode: 'TEST-COD-WRONG-EXPIRY', idempotencyKey: 'test-cod-wrong',
+        deadlinePolicyVersion: 'COD_V1', status: 'CONFIRMED' }).validate());
+      await assert.rejects(new Order({ ...orderInput, orderCode: 'TEST-COD-PENDING', idempotencyKey: 'test-cod-pending',
+        deadlinePolicyVersion: 'COD_V1', paymentExpiresAt: undefined }).validate());
+      const codReservation = new InventoryReservation({ orderId: cod._id, orderItemId: cod.items[0]._id,
+        variantId, quantity: 1n, status: 'ALLOCATED', deadlinePolicyVersion: 'COD_V1' });
+      await codReservation.validate();
+      assert.equal(codReservation.expiresAt, undefined);
+      await assert.rejects(new InventoryReservation({ orderId: cod._id, orderItemId: cod.items[0]._id,
+        variantId, quantity: 1n, status: 'HELD', deadlinePolicyVersion: 'COD_V1' }).validate());
+      const codPayment = new Payment({ orderId: cod._id, customerId, deadlinePolicyVersion: 'COD_V1', method: 'COD',
+        status: 'UNPAID', amountDueVnd: 0n, verifiedReceivedAmountVnd: 0n });
+      await codPayment.validate();
+      assert.equal(codPayment.paymentDueAt, undefined);
+      await assert.rejects(new Payment({ orderId: cod._id, customerId, deadlinePolicyVersion: 'COD_V1', method: 'COD',
+        status: 'UNPAID', amountDueVnd: 0n, paymentDueAt: now }).validate());
+      await assert.rejects(new Payment({ orderId: cod._id, customerId, deadlinePolicyVersion: '008_V1', method: 'COD',
+        status: 'UNPAID', amountDueVnd: 0n, paymentDueAt: now, verificationEndsAt: new Date(now.getTime() + 300_000) }).validate());
+      await assert.rejects(new Payment({ orderId: cod._id, customerId, deadlinePolicyVersion: 'COD_V1', method: 'COD',
+        providerId: 'LOCAL_SIMULATOR', status: 'UNPAID', amountDueVnd: 0n }).validate());
     } finally {
       try {
         await dropCheckoutTestDatabase(connection, target);

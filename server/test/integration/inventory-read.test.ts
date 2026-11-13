@@ -20,6 +20,29 @@ import {
 test.before(startInventoryApiTest);
 test.after(stopInventoryApiTest);
 
+test('inventory list limits control server pages and reject invalid values', async () => {
+  const admin = await createInventoryUser('ADMIN');
+  const session = await loginInventoryUser(admin.email);
+  for (let index = 0; index < 13; index += 1) await createInventoryVariant({ sku: `PAGING-SKU-${String(index).padStart(2, '0')}` });
+  for (const [page, count] of [[1, 10], [2, 3]] as const) {
+    const response = await inventoryApiRequest(`/api/admin/inventory/balances?q=PAGING-SKU&limit=10&page=${page}`, 'GET', undefined, session);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { items: unknown[]; page: number; pageSize: number; totalItems: number };
+    assert.equal(body.items.length, count);
+    assert.equal(body.page, page);
+    assert.equal(body.pageSize, 10);
+    assert.equal(body.totalItems, 13);
+  }
+  for (const path of ['balances', 'movements', 'receipts', 'issues', 'opening-balances', 'adjustments']) {
+    const invalid = await inventoryApiRequest(`/api/admin/inventory/${path}?limit=999`, 'GET', undefined, session);
+    assert.equal(invalid.status, 400, path);
+    const valid = await inventoryApiRequest(`/api/admin/inventory/${path}?limit=20`, 'GET', undefined, session);
+    assert.equal(valid.status, 200, path);
+    assert.equal(((await valid.json()) as { pageSize: number }).pageSize, 20, path);
+  }
+  assert.equal((await listInventoryBalances({ q: 'PAGING-SKU' })).pageSize, 12);
+});
+
 test('real API reads SKU balances and posts one-time opening counts atomically with role checks', async () => {
   const admin = await createInventoryUser('ADMIN');
   const staff = await createInventoryUser('STAFF');

@@ -1,14 +1,13 @@
 # Website bán nội thất — mã nguồn và tài liệu dự án
-
 Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc cho OpenCode dùng mô hình GPT. Mục tiêu là xây website từng tính năng, có căn cứ kiểm tra và có lời giải thích để người làm đồ án hiểu mã nguồn.
 
 Đã chốt các quyết định thanh toán: khách có 15 phút từ lúc tạo đơn để khoản tiền được nhận; hệ thống có đúng 5 phút tiếp theo để xác minh khoản đã trả đúng hạn, trong thời gian này vẫn giữ hàng nhưng không thu thêm/đổi phương thức. `verificationEndsAt = paymentDueAt + 5 phút` được lưu cố định lúc tạo order, không cấu hình theo order hoặc tính lại từ cấu hình mới. Đơn chưa xác nhận tại `verificationEndsAt` bị hủy và release giữ một lần. Tiền nhận từ paymentDueAt trở đi không tự xác nhận; order đã hết thời gian xác minh vẫn hủy và tiền đi đối soát/hoàn thủ công. CUSTOMER có thể hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; nếu hủy thắng, receipt đến sau không mở lại order/giữ hàng. Phí giao hàng theo tỉnh/thành.
 
-Nền tảng và features `002-auth-access` đến `007-checkout-orders` đã triển khai xác thực/phân quyền, catalog, layout, kho, giỏ hàng, checkout quote/order/reservation và fulfillment trong phạm vi đã chốt. Feature `008-payment-integration` có payment/reconciliation/refund services và local payment simulator riêng, default-off và chỉ được bật trên `furniture_payment_demo` hoặc guarded `_test`; simulator demo không gọi MoMo/bank, không chuyển tiền thật và không phải provider evidence. Demo local đã được seed và browser-verified trên cổng 5174/API 3001. MoMo sandbox, bank feed/Test Mode và production vẫn bị gate. Catalogue Decision 19 34 tỉnh/thành đã được import vào dev `furniture_dev`, nhưng chưa có rate/service state kinh doanh nào cấu hình ở dev và production chưa có catalogue/rate data. Xem `docs/STATUS.md` cùng `specs/008-payment-integration/tasks.md` để biết evidence/giới hạn.
+Nền tảng và features `002-auth-access` đến `007-checkout-orders` đã triển khai xác thực/phân quyền, catalog, layout, kho, giỏ hàng, checkout quote/order/reservation và fulfillment trong phạm vi đã chốt. Feature `008-payment-integration` có payment/reconciliation/refund services và local payment simulator riêng, mặc định tắt; theo PD-08, chỉ bật tường minh trên `furniture_dev` hoặc `furniture_payment_demo` local trong development, hoặc guarded `_test`. Simulator không gọi MoMo/bank, không chuyển tiền thật và không phải provider evidence. MoMo sandbox, bank feed/Test Mode và production vẫn bị gate. Catalogue Decision 19 34 tỉnh/thành và phí Cần Thơ có marker demo có trên `furniture_dev`; production chưa có catalogue/rate data. Xem `docs/STATUS.md` cùng `specs/008-payment-integration/tasks.md` để biết evidence/giới hạn.
 
-Quyết định D-01–D-06 và 008-PD-01–PD-07 được ghi trong `docs/PROJECT.md`; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
+Quyết định D-01–D-06 và 008-PD-01–PD-08 được ghi trong `docs/PROJECT.md`; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
 
-Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và font Be Vietnam Pro self-hosted. Design tokens và responsive/accessibility constraints nằm trong `docs/UI_GUIDELINES.md`.
+Client UI dùng Tailwind CSS, controls sinh từ shadcn/ui, Lucide React và stack font hệ thống dùng chung theo Admin. Design tokens và responsive/accessibility constraints nằm trong `docs/UI_GUIDELINES.md`.
 
 ## Các tệp
 

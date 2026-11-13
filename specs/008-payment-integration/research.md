@@ -1,95 +1,51 @@
-# Research — feature 008 payment integration
+# Research — COD, MoMo Sandbox và trả hàng
 
-**Date**: 2026-11-02
-**Purpose**: Resolve technical planning questions and record external dependencies. This research does not select a provider, enroll an account, accept fees, use credentials, move money, or write application/database data.
+**Ngày kiểm tra cập nhật:** 2026-11-13. Nguồn nghiệp vụ là quyết định mới nhất của chủ dự án tại [spec.md](spec.md); thiết kế triển khai tại [plan.md](plan.md). Không coi fixture hoặc tài liệu là sandbox evidence.
 
-## 1. Fixed project constraints and decisions
+## Owner directive 2026-11-13 — chuyển checkout mới từ VNPAY sang MoMo
 
-- Business sources are `docs/PROJECT.md`, `docs/REQUIREMENTS.md`, the owner answers represented by 008-PD-01–PD-05, and D-01–D-06. Provider/architecture options below remain proposals unless separately approved.
-- MoMo sandbox only in 008; production MoMo is excluded (PD-01).
-- ADMIN-only manual bank confirmation, reconciliation/refund-case creation and actual refund confirmation (PD-02).
-- Automatic bank match is strictly one authenticated receipt with exact order memo/reference and exact due amount (PD-03). Mismatch, partial, excess or multiple receipts are not auto-PAID.
-- Retry remains same-method only and only after a definitive failure. Unknown/pending blocks charge retry; no charge/retry begins at/after `paymentDueAt` (PD-04/D-01).
-- D-01/D-02 were updated by the owner on 2026-11-02: `paymentDueAt = createdAt + 15 minutes`; `verificationEndsAt = paymentDueAt + exactly 5 minutes`. Grace is fixed, not configurable per order; both timestamps are persisted at order creation and never recalculated from future configuration. A trustworthy receipt must have `receivedAt < paymentDueAt`, with verification completed at `verifiedAt < verificationEndsAt`; eligible funds may be verified during grace while stock remains held. At/after verificationEndsAt, an unconfirmed order cancels and releases once.
-- ADMIN may manually aggregate distinct verified receipts only if each has trustworthy `receivedAt < paymentDueAt`, and must decide before `verificationEndsAt`. If total exceeds due, ADMIN may confirm the order paid and track the surplus refund; receipts received at/after paymentDueAt are excluded (PD-05).
-- The customer submits the full authenticated CUSTOMER cart (007 Q-05). Money received from paymentDueAt onward or verified after verificationEndsAt/after cancellation cannot auto-confirm or reopen/restore stock; it is recorded for ADMIN reconciliation/manual refund.
-- D-03 clarification from the owner on 2026-11-02: CUSTOMER may cancel while an attempt is `PENDING`/`UNKNOWN` if no PAID settlement has committed. Cancel/verification use conditional state transitions; if cancel wins, later receipt is recorded for ADMIN reconciliation/refund without reopening or re-reserving.
+- Checkout mới COD + MoMo Sandbox `captureWallet`; VNPAY checkout ngừng, các VNPAY payment/event/attempt đã lưu tiếp tục được đọc, tra cứu và xử lý manual refund. COD/MoMo refund mới manual-only; không gọi MoMo refund API.
+- Official links supplied: [MoMo one-time wallet](https://developers.momo.vn/v3/vi/docs/payment/api/wallet/onetime/), [MoMo notification](https://developers.momo.vn/v3/vi/docs/payment/api/result-handling/notification/) and query docs. Rechecked 2026-11-13 via webfetch; all return **403 Forbidden**. Current canonical request/response/IPN/query signatures, acknowledgement and query/idempotency semantics remain unverified. Owner decision 2026-11-13 separately settles settlement timing; do not infer that policy from the inaccessible provider pages.
+- Implementation may add local TEST_ONLY contract fixtures from fields explicitly mandated by owner (signature, partnerCode, order/attempt, amount, result, duplicate/IPN/timeout). Owner decision settles MoMo timestamp eligibility as server IPN ingress time, with strict due/verification cutoffs; VNPAY history keeps its separately scoped decision. Sandbox capability remains fail-closed until current official wire/signature/query/ack contract is verified. Do not treat provider responseTime, Return or query as settlement evidence.
 
-## 2. Existing 007 integration boundary (source review)
+## Follow-up review 2026-11-13 — callback and recovery
 
-- `server/src/checkout/quote-service.ts:createCheckoutQuote` reads the active CUSTOMER cart, current catalog/price/available stock, configured locality/base fee and assigned shipping groups; it returns a revision-bound breakdown/fingerprint without writing an order, reservation, movement or cart.
-- `server/src/orders/order-service.ts:createInternalOrder` is explicitly marked as the future payment-handoff boundary. It revalidates the confirmed quote and cart/config fences, creates the immutable order snapshot, `PENDING_PAYMENT` order, `HELD` reservations and reservation movements, then CAS-clears the full cart in one transaction. The existing customer/idempotency-key/request-fingerprint index recovers a committed order on retry and rejects key reuse with changed input.
-- **Observed recovery edge to address in 008 plan**: `serializeResult()` in `order-service.ts` currently hardcodes `status: 'PENDING_PAYMENT'`; `findIdempotentOrder()` calls it for any persisted order with the same key/fingerprint. A replay after cancellation/expiry could therefore report stale pending status. Before public exposure, the result must reflect persisted Order/payment-attempt state (including CANCELLED/EXPIRED/UNKNOWN) and recover the same attempt; it must not recreate an order or imply payment success.
-- `server/src/orders/order-expiry-service.ts` conditionally cancels an unpaid pending order and releases matching HELD reservations/movements in one transaction. The expiry and customer-cancel transitions use order version/status checks. The private release helper is not currently a reusable session-level public function, so implementation planning must decide how to share the same release transaction with payment-result processing without nesting transactions or duplicating stock logic.
-- Historical 007 source finding: `server/src/models/Order.ts` currently stores/validates `paymentExpiresAt === createdAt + 5 minutes`, and `InventoryReservation` has `HELD`, `ALLOCATED`, `RELEASED`, `CONSUMED`; D-06 fulfillment consumes only ALLOCATED reservations in its existing atomic service. This is the shipped 007 baseline, not the 008 deadline. Plan implementation must migrate/version deadline data safely, preserve the historical 007 expiry contract, and never silently reinterpret existing orders as having fresh 15+5 minute deadlines.
-- `server/src/routes/checkout.ts` exposes only CUSTOMER locality/quote. `server/src/routes/orders.ts` exposes CUSTOMER order reads/cancel and ADMIN order actions. `server/test/integration/payment-boundary.test.ts` protects the absence of public create-order/PAID routes in 007.
-- `order-query-service.ts` currently emits `paymentSummary: null`, `refundSummary: null`; the client DTO explicitly validates those null values. 008 must evolve these DTOs and UI validators deliberately; no payment data is inferred from Order status.
-- Existing checkout integration tests require an explicit URI to a guarded writable-`rs0` `*_test` database and use a unique database per test file. The existing suite avoids `furniture_dev` and production.
+- Current official Developer pages for one-time wallet, Notification/IPN and query continue returning HTTP 403. The official organization repository [`momo-wallet/payment`](https://github.com/momo-wallet/payment) contains old AIO v2 examples: create canonical fields match the implementation; legacy PHP query request signs `accessKey,orderId,partnerCode,requestId` and uses a request ID distinct from the order ID. Its response/IPN examples are old and do not verify current v3 query response, callback acknowledgement or provider semantics. Owner separately settles MoMo's server-receivedAt eligibility, so no provider paid-time field is needed for the owner cutoff rule.
+- App behavior now requires JSON IPN POST, validates the HMAC and partner/order/request/orderInfo/extraData/amount/transaction binding, and returns empty HTTP 204 for accepted/duplicate events within a 14-second work budget; timeout/internal failure returns 503, invalid evidence returns 400. These are guarded fixture tests only.
+- Timeout and HTTP 422/resultCode 7000 are unresolved outcomes: do not create a new attempt or retransmit create while unknown. Recovery now uses a unique query requestId and the original payment `orderId`; query observation alone remains unpaid. If create retransmission is later allowed, it must use the exact original payload and create requestId. Current official query signing/result/response contract remains unverified.
+- Owner decision 2026-11-13 settles MoMo cutoff source: server IPN ingress `receivedAt < paymentDueAt`, verified after binding/signature and strict before `verificationEndsAt`; `responseTime` is audit-only. The D-01 15+5 policy remains unchanged; no VNPAY exception is applied to MoMo.
 
-**Technical decision proposal — shared release operation**: extract `releaseHeldReservations` into a session-scoped order-domain operation and have expiry, customer cancel and late-payment handling call it inside their own single transaction. This reuses the 007 exact line/reservation/balance/movement checks without nesting `mongoose.connection.transaction` or copying stock-release rules. Keep the implementation/API surface narrow and test rollback/races. This is a technical plan choice, not new cancellation or stock business policy.
+## GitHub Node.js sample review 2026-11-13
 
-## 3. MoMo sandbox official documentation check
+- Reviewed the complete [`momo-wallet/payment/nodejs`](https://github.com/momo-wallet/payment/tree/master/nodejs) listing and its `MoMo.js`, `QuickPay.js`, `CollectionLink.js`, AES/RSA demos and lockfile. This is example source, not a packaged/current Node SDK (`nodejs` has no `package.json`); root README labels the sample collection Version 1.0.2 and references the old AIO v2 documentation. `MoMo.js` was updated for `captureWallet` in 2021; repository Node examples do not include IPN or query/recovery handling.
+- `MoMo.js` targets `https://test-payment.momo.vn/v2/gateway/api/create`; the canonical create string matches our accessKey/amount/extraData/ipnUrl/orderId/orderInfo/partnerCode/redirectUrl/requestId/requestType ordering. Its JSON body includes `accessKey`, so we added this property to `buildMomoCaptureWalletRequest` and asserted it in the request unit test. Its JSON sample serializes `amount` as a string; this app uses an integer JSON number, so wire type still needs the current contract. The example prints provider response/payUrl without signature/binding verification and contains hard-coded sample values; do not copy its credentials or handling directly.
+- `QuickPay.js` uses another request type (`payWithMethod`); `CollectionLink.js` creates collection links; AES/RSA demos do not implement this checkout. The legacy PHP IPN/query examples are not evidence for current v3 semantics. Conclusion: the repo is useful as a narrow `captureWallet` request/signing reference only, not as the checkout/IPN/recovery implementation or a dependency. Official Developer docs remain HTTP 403 and `MOMO_CONTRACT_VERIFIED` stays false.
 
-The official MoMo Developers pages were directly requested on 2026-11-02:
+## Hiện trạng repo
 
-- [MoMo Developers v3 — one-time wallet payment](https://developers.momo.vn/v3/vi/docs/payment/api/wallet/onetime/)
-- [MoMo Developers v3 — result handling](https://developers.momo.vn/v3/vi/docs/payment/api/result-handling/)
-- [MoMo Developers v3 — transaction query](https://developers.momo.vn/v3/vi/docs/payment/api/transaction-query/)
-- [MoMo Developers v2 portal](https://developers.momo.vn/v2/)
+- `Order`, `Payment`, `PaymentAttempt` và `InventoryReservation` hiện yêu cầu deadline online; `createInternalOrder` tạo `PENDING_PAYMENT`, `HELD`, payment/attempt cùng transaction. COD cần policy phân biệt và atomic `CONFIRMED`/`UNPAID`/`ALLOCATED`, không dùng ngày giả.
+- `fulfillOrderToShipping` và `order-query-service` dựa vào xác nhận payment + reservation; cần nhánh COD hợp lệ và guard request chờ trên cùng Order CAS/fence. `transitionAdminOrder` hiện COMPLETE không ghi thu COD.
+- `RefundCase` hiện chỉ phục vụ reconciliation/late/surplus, giới hạn từng case, không có tổng theo từng dòng/toàn payment; chưa có customer request và upload ảnh. Cần bổ sung ledger/guard chung, không phá records cũ.
+- `vnpay-codec.ts` và `return-eligibility.ts` là helper + unit tests, chưa được gọi bởi checkout/returns; không phải implementation nghiệm thu.
 
-Each direct request returned HTTP **403** in this environment, including the sandbox create, result handling and status-query pages. Therefore this plan intentionally does **not** invent or assert MoMo request fields, signature canonicalization, IPN authentication/acknowledgment, transaction ID, query semantics, terminal failure/timeout behavior, retry/idempotency guarantees or test-merchant enrollment steps.
+## Nguồn chính thức VNPAY — lịch sử, không còn checkout mới
 
-**Recheck on 2026-11-03**: fetched the same three official v3 pages again (one-time wallet payment, result handling, transaction query). All three again returned HTTP **403**. No current official contract details or trustworthy actual-payment timestamp could be verified; G-MOMO-01 remains **OPEN**. This records the research-task outcome only and does not authorize adapter implementation, account enrollment, credentials or sandbox execution.
+- [PAY 2.1.0 / IPN / ReturnURL](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html), truy cập 2026-11-05: sandbox URL thanh toán, amount VND nhân 100, checksum theo tham số sắp xếp, IPN GET server-to-server yêu cầu HTTPS và JSON RspCode/Message. `vnp_ResponseCode` và `vnp_TransactionStatus` phải đồng thời thỏa success; chữ ký/merchant/reference/amount phải khớp. ReturnURL là browser navigation, không thay IPN/query backend.
+- [querydr và refund](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html), truy cập 2026-11-05: POST JSON sandbox transaction endpoint, HMAC theo chuỗi thứ tự riêng, request ID; refund `02` toàn phần và `03` một phần; 05/06 đang xử lý, 09 bị từ chối. API response success không mặc định refund terminal success.
+- `vnp_PayDate` là tùy chọn, mô tả thời gian thanh toán dạng `yyyyMMddHHmmss`; trang PAY chưa nêu rõ timezone/provenance trong chính trường này. GMT+7 được nêu cho `vnp_CreateDate`/`vnp_TransactionDate`, không chứng minh riêng `vnp_PayDate`. Chưa có xác nhận provider đủ để coi mọi `vnp_PayDate` là trustworthy paidAt: lưu dữ liệu đã xác thực, không backdate/thay bằng notification time, fail closed và đối soát nếu chưa chứng minh được D-02. Helper parse GMT+7 chỉ là giả định kỹ thuật, chưa phải settlement evidence.
+- **Owner decision — 2026-11-12, VNPAY sandbox only:** dùng server-stamped time nhận signed IPN làm `receivedAt`; không dùng `vnp_PayDate` làm cutoff. Chỉ `receivedAt < paymentDueAt`, backend verification `verifiedAt < verificationEndsAt`, và transaction/payment/order/reservation checks hợp lệ mới auto-PAID. Quyết định này không chứng minh sandbox thật và không đổi timestamp policy legacy.
+- **Owner decision 2026-11-12, VNPAY sandbox only:** dùng server-stamped time nhận signed IPN làm `receivedAt`, không dùng `vnp_PayDate` cho deadline eligibility; `verifiedAt` là server time sau binding/signature/status/amount verification. Chỉ `receivedAt < paymentDueAt` và `verifiedAt < verificationEndsAt` đủ điều kiện cùng order/payment/reservation checks. Điều này không xác minh timezone/provenance `vnp_PayDate`, không đổi legacy provider timestamp policy và không tự chứng minh sandbox thật.
+- Chưa đăng ký merchant, dùng credential, gọi sandbox hoặc xác nhận IPN HTTPS. Khi thiếu configuration, báo cụ thể trên backend/UI và không tạo VNPAY order nửa chừng; COD vẫn sẵn sàng. Sandbox acceptance cần merchant cấp thông tin ngoài Git/chat và HTTPS IPN đã đăng ký.
 
-**G-MOMO-01 — blocking gate for MoMo adapter implementation**: obtain accessible current official MoMo sandbox/merchant documentation (or official provider support materials) and verify create payment, signature, server notification/IPN, status query, transaction identity, timeout/retry, definitive `CANCELLED`/failure semantics, and the authoritative actual-money timestamp (`paidAt` or equivalent), timezone, precision and provenance. Confirm it can be normalized to trustworthy `receivedAt < paymentDueAt`; do not substitute notification/verification time. If no authoritative paid-time evidence exists, do not auto-confirm. An attempt marked unknown remains blocked from charge retry until the official query/notification contract resolves it. If merchant account, approval or credentials are needed, record the requirement for owner/operator action; do not register or accept terms on the owner's behalf. Until the gate is met, only provider-neutral orchestration and fake-provider tests can proceed.
+## Quyết định kỹ thuật đề xuất
 
-## 4. Bank-feed research — candidates only, provider not selected
+1. **Không migration phá hủy:** discriminator COD mới và nullable deadline theo policy; existing missing-version legacy, `008_V1`, LOCAL_SIMULATOR/MOMO/BANK_TRANSFER/ADMIN_DEMO_FIXTURE giữ nghĩa dữ liệu và hành trình xử lý cần thiết.
+2. **Dữ liệu request riêng:** không tái mục đích RefundCase cũ; one-active-per-order được đảm bảo bằng unique partial index và Order/version guard. Order chính vẫn là nguồn snapshot và điểm cạnh tranh SHIPPING/request.
+3. **Thu/hoàn:** `COD_COLLECTION` riêng idempotent, không giả receipt ngân hàng; refund event/attempt tách nghĩa vụ. Counter/CAS ở payment/order bảo vệ tổng tiền/line/shipping qua mọi request và nguồn, không chỉ bound từng case.
+4. **Tệp ảnh:** đường dẫn local cấu hình ngoài Git; dự kiến ảnh JPEG/PNG/WebP, giới hạn kỹ thuật được ghi rõ trong contract; sniff nội dung, tên ngẫu nhiên, CSRF/ownership, không public static, cleanup khi lỗi. Các giới hạn này là kỹ thuật, không thêm lý do từ chối nghiệp vụ.
+5. **Ghi kho:** return receipt/inspection không tự làm available tăng; nhập SKU đủ điều kiện bằng chứng từ kho riêng có nguồn/idempotency, không tạo phiếu xuất lặp.
+6. **Thiếu thông tin:** thiếu credentials/IPN chỉ chặn sandbox thực; không chặn code/fixture cho VNPAY hoặc COD/return. Provenance paidAt chưa xác minh chặn tự settlement phù hợp D-02, không chặn ghi nhận và đối soát.
 
-### Candidate A: SePay Webhooks / transaction API
+## Phân biệt bằng chứng
 
-Official pages directly fetched on 2026-11-02:
-
-- [Webhook integration and payload](https://developer.sepay.vn/vi/sepay-webhooks/tich-hop-webhook)
-- [Webhook authentication](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc)
-- [Webhook delivery errors/retry](https://developer.sepay.vn/vi/sepay-webhooks/xu-ly-loi)
-- [Test Mode](https://developer.sepay.vn/vi/sepay-webhooks/test-mode/bat-dau-nhanh)
-- [Transaction reconciliation](https://developer.sepay.vn/vi/sepay-webhooks/doi-soat-giao-dich)
-- [Supported banks/account types](https://developer.sepay.vn/vi/sepay-webhooks/tai-khoan-ngan-hang)
-- [Public pricing](https://sepay.vn/bang-gia.html)
-
-**Documented facts**:
-
-- The webhook guide's sample carries `id` (shown as integer), `gateway`, `transactionDate`, `accountNumber`, optional `subAccount`, parsed optional `code`, original `content`, `transferType`, positive VND `transferAmount`, optional `accumulated`, and optional `referenceCode`. It says the webhook `id` is stable across retries/replays and recommends a unique database key.
-- The reconciliation API guide describes `/v2/transactions`, pagination and `since_id`; that page describes transaction API IDs as UUID and also mentions `reference_number`. The directly fetched webhook guide shows integer `id`. The docs do **not** prove whether/how these fields map to one another or define their uniqueness scope across company/account. Do not use field name similarity as proof of transaction identity.
-- The authentication page describes HMAC-SHA256 over `{timestamp}.{raw_body}`, `X-SePay-Signature`, `X-SePay-Timestamp`, constant-time verification and a ±5-minute freshness window. It warns against parse/reserialize before signature verification.
-- The error page says event delivery can be out of order and documents eight total sends (initial plus seven retries) over about 33 minutes. The docs reviewed do not establish whether signature timestamps refresh on replay; this must be verified because the authentication freshness window is shorter than the retry period.
-- The integration page says a successful webhook acknowledgment requires HTTP 200/201, body exactly `{"success": true}`, within 30 seconds. It advises acknowledging promptly and processing in a queue. The application should persist the authenticated event before acknowledging it.
-- Test Mode is separated from Live and simulates transactions/webhooks without affecting a real bank balance. Its documentation says SSL verification is disabled in Test Mode; the application must still exercise its own signature/account/order checks and must never weaken Live TLS/signature validation because of that mode.
-- The Test Mode setup example shows “No authentication”; the pages reviewed do not confirm whether the simulator can emit HMAC-authenticated webhook events. Therefore it proves event mapping/delivery only, not provider signature verification, unless the selected provider confirms authenticated Test Mode support.
-- The supported-bank page says webhook capability depends on bank and account type; some accounts require a virtual account and accounts must be linked/active. Public onboarding describes linking through internet-banking credentials or OAuth depending on bank.
-- The pricing page snapshot on 2026-11-02 lists Free at 50 transactions/month with overage billed and Startup at 120,000 VND/month for 180 transactions/month; tiers/fees may change. This is informational only, not owner approval or a service commitment.
-
-**G-BANK-01 — blocking gate for choosing/implementing a real feed**: owner must choose/approve a provider and eligible bank/account plan after reviewing current terms/costs. Verify (1) stable transaction ID scope, (2) mapping between webhook and reconciliation API, (3) receiving-account/virtual-account identity and memo preservation, (4) authoritative actual transaction-time field, meaning, timezone/precision/provenance and behavior when absent, (5) webhook signature timestamp on retries, replay/order guarantees, (6) reconciliation/backfill access and rate limits, (7) eligible bank/account type, onboarding/KYC, sandbox isolation and price, and (8) whether authenticated/signature verification is supported in Test Mode. If the source cannot supply a trustworthy unique receipt ID/account scope or payment timestamp, it cannot auto-PAID; keep it in ADMIN review and never invent an idempotency ID or receipt time per delivery.
-
-### Candidate B: payOS payment link
-
-Official pages directly fetched on 2026-11-02:
-
-- [payOS payment webhook](https://payos.vn/docs/du-lieu-tra-ve/webhook/)
-- [payOS signature verification](https://payos.vn/docs/tich-hop-webhook/kiem-tra-du-lieu-voi-signature/)
-- [payOS test environment](https://payos.vn/docs/moi-truong-test/)
-- [payOS organization verification](https://payos.vn/docs/huong-dan-su-dung/xac-thuc-to-chuc/)
-
-The documented webhook is for a payOS payment-link flow and includes `orderCode`, `amount`, `description`, `accountNumber`, `reference`, `transactionDateTime`, `currency`, `paymentLinkId`, counter-account fields and a signature. The signature documentation specifies HMAC-SHA256 over sorted fields and a checksum key. The official test-environment page states payOS has no separate sandbox; tests execute on its production environment and require an account, identity/organization verification and a linked bank account. It is not automatically equivalent to a general account-transaction feed. It remains a comparison candidate, not a selected provider or authorized test path.
-
-### Direct bank API / Open Banking
-
-No specific bank was selected and no bank's direct API contract was verified in this plan. It remains an alternative requiring a separately identified bank, account eligibility, developer contract, stable transaction ID/account/memo/time fields, webhook/query semantics, sandbox, onboarding and fees. Do not infer that such a feed is available from the phrase “bank transfer.”
-
-## 5. Recommended technical boundary (not provider selection)
-
-- Keep a provider-neutral adapter boundary. Candidate-specific code must not be written until the owner selects a feed, provider documentation is verified, and the gate is resolved.
-- SePay is currently the strongest *research candidate* for evaluating a bank-feed fit because public docs show a webhook, Test Mode, HMAC and a reconciliation API. This is not a provider selection. Its identifier/version discrepancy, account-specific support, signature refresh/replay semantics, onboarding and actual plan costs remain unresolved.
-- payOS is less suitable for isolated bank-feed validation because its official docs describe payment links and explicitly state there is no separate sandbox. Do not test it with real money without explicit owner authorization.
-- No new provider SDK/library is selected. Prefer a narrow adapter using the repo's existing server/runtime facilities only after official request signing and version requirements are known; verify any new dependency before adoption.
-- No provider/account secret names or values are committed in this plan. If provider selection is later approved, add only documented environment variable names/placeholders to `.env.example`; store real values outside Git.
+Unit test: tính tiền/chữ ký/giới hạn; integration Mongo `_test`: transactions/races/authorization; browser API thật: hành trình ứng dụng; VNPAY sandbox thật: merchant credentials + callback HTTPS + giao dịch sandbox đã được provider xác minh. Không một tầng nào mặc định chứng minh tầng cao hơn; production/tiền thật ngoài phạm vi.

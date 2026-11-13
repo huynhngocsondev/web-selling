@@ -49,19 +49,20 @@ Mỗi lần giải phóng hoặc chuyển giữ thành xuất phải kiểm tra 
 
 Yêu cầu liên quan: R-06 và R-07.
 
-- MoMo: dùng kết quả được backend xác minh theo tài liệu chính thức của đúng loại tích hợp. Chuyển hướng trên trình duyệt không phải bằng chứng thanh toán.
+- MoMo: dùng IPN hợp lệ được server nhận trước hạn và verify trong grace; provider `responseTime` chỉ audit. Chuyển hướng trên trình duyệt/query status không phải bằng chứng settlement.
 - Chuyển khoản: người được phân quyền đối chiếu giao dịch thực tế, mã đơn và số tiền. Nút khách bấm báo đã chuyển hoặc ảnh chụp riêng lẻ không tự đổi đơn sang đã thanh toán.
-- Chỉ xác nhận nếu receipt có `paidAt`/`receivedAt` đáng tin cậy `< paymentDueAt`, `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order chưa hủy/còn hợp lệ và mọi reservation khớp; cập nhật tài chính, order và reservation nguyên tử.
+- Chỉ xác nhận nếu receipt có timestamp eligibility theo provider policy `< paymentDueAt`, `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order chưa hủy/còn hợp lệ và mọi reservation khớp; cập nhật tài chính, order và reservation nguyên tử. Owner decision 2026-11-13 cho MoMo: `receivedAt` là server ingress time của valid signed+matching IPN, chụp trước session/body parsing; verify phải hoàn tất strict trước `verificationEndsAt`.
+- VNPAY history D-02 vẫn dùng server-stamped IPN `receivedAt`, không dùng `vnp_PayDate`/Return URL. MoMo nay có policy riêng server-receivedAt; provider `responseTime` chỉ audit, không áp làm cutoff. Cả hai đều không cho receipt đến tại/sau paymentDueAt tự PAID.
 - Nếu đủ điều kiện: ghi nhận thanh toán thành công và chuyển đơn CONFIRMED; giữ phần hàng dành cho đơn.
 - Nếu kết quả đã xử lý, trả lại kết quả nhất quán; không giữ thêm, trừ thêm hoặc ghi nhận doanh thu hai lần.
 
-Đề xuất lưu riêng `paidAt`/`receivedAt` (thời điểm tiền thực nhận từ bằng chứng đáng tin cậy), `notificationReceivedAt` (thời điểm callback/feed đến) và `verifiedAt` (thời điểm quyết định xác minh hoàn tất). Không dùng thời điểm notification thay cho receivedAt, không backdate và không dùng timestamp do frontend/customer nhập.
+Lưu riêng `receivedAt` (server ingress time của callback, khi owner policy cho phép dùng), `notificationReceivedAt` và `verifiedAt` (sau signature + binding verification); không backdate và không dùng timestamp từ frontend/customer. VNPAY history và MoMo Sandbox dùng provenance `SERVER_IPN_RECEIVED` theo owner policy riêng của từng provider. MoMo `responseTime` chỉ audit.
 
 ## 4 Hết hạn và kết quả đến sát hạn
 
 Yêu cầu liên quan: R-07 và R-08.
 
-Theo D-01/D-02, dùng hai mốc backend: tiền thực nhận phải có timestamp đáng tin cậy `< paymentDueAt`; quyết định xác minh phải hoàn tất `< verificationEndsAt`. Tại đúng `paymentDueAt`, tiền không đủ điều kiện xác nhận order, dù callback/feed được xác minh trong grace. Tại đúng `verificationEndsAt`, order chưa xác nhận hết hiệu lực.
+Theo D-01/D-02, dùng hai mốc backend: receipt eligibility `< paymentDueAt`; quyết định xác minh phải hoàn tất `< verificationEndsAt`. Với MoMo, chỉ valid signed+matching IPN có server ingress `receivedAt` trước cutoff mới có thể settlement; provider `responseTime` không dùng. VNPAY lịch sử dùng server-stamped IPN `receivedAt`; không dùng `vnp_PayDate` hoặc Return URL. Tại đúng `paymentDueAt`, IPN không đủ điều kiện xác nhận order; tại đúng `verificationEndsAt`, order chưa xác nhận hết hiệu lực.
 
 - Tác vụ nền xử lý các đơn còn chờ đã hết hạn.
 - Mọi thao tác xác nhận hoặc cập nhật đơn cũng kiểm tra thời hạn; không phụ thuộc hoàn toàn vào lịch chạy tác vụ nền.
@@ -79,7 +80,7 @@ Không kéo dài hai mốc chỉ vì retry, reload, restart, handoff lỗi hoặ
 
 Yêu cầu liên quan: R-08; đối với hủy chủ động xem thêm R-09.
 
-Quyết định đã chốt: tiền nhận từ paymentDueAt trở đi không tự xác nhận order và được đưa ADMIN đối soát/hoàn thủ công. Nếu receipt đến trong grace, order vẫn chờ xác minh tới verificationEndsAt trong khi giữ hàng. Tại/sau verificationEndsAt, order chưa PAID bị hủy; tiền nhận/kiểm chứng muộn giữ CANCELLED và không mở lại/giữ hàng lại.
+Quyết định đã chốt: IPN MoMo hợp lệ do server nhận từ paymentDueAt trở đi không tự xác nhận order và được đưa ADMIN đối soát/hoàn thủ công, bất kể provider `responseTime`. Nếu IPN đến trong grace, order vẫn chờ xác minh tới verificationEndsAt trong khi giữ hàng. Tại/sau verificationEndsAt, order chưa PAID bị hủy; tiền nhận/kiểm chứng muộn giữ CANCELLED và không mở lại/giữ hàng lại.
 
 **Owner decisions — 2026-11-02, feature 008:** chỉ ADMIN tạo/xử lý refund case và xác nhận tiền hoàn thực tế. Callback/feed có thể ghi khoản tiền và đưa vào hàng đợi đối soát nhưng không tự tạo refund case hoặc xác nhận REFUNDED. ADMIN được cộng thủ công receipt đã xác minh để xác nhận PAID khi tổng đúng amount due trong deadline gốc; khoản nhận thừa có thể được xác nhận PAID và theo dõi hoàn thủ công phần dư. Bank feed provider cụ thể còn chờ plan research.
 

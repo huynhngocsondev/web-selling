@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLocalPaymentSimulatorConfiguration } from './payments/local-payment-simulator-configuration.js';
+import { resolveMomoSandboxConfiguration, type MomoSandboxConfiguration } from './payments/providers/momo-configuration.js';
 
 const workspaceDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: resolve(workspaceDirectory, '.env') });
@@ -25,6 +26,9 @@ export interface AppConfig {
   guestCartInactivityDays: number;
   localPaymentSimulatorEnabled: boolean;
   localPaymentSimulatorMode: 'DISABLED' | 'LOCAL_DEMO' | 'TEST_ONLY';
+  momoSandbox: MomoSandboxConfiguration;
+  /** Optional credentials only for verifying persisted historical VNPAY refund attempts; never enables new checkout. */
+  vnpayLegacyVerification: { tmnCode: string | null; hashSecret: string | null };
 }
 
 const DEFAULT_GUEST_CART_INACTIVITY_DAYS = 30;
@@ -140,5 +144,13 @@ export const config: AppConfig = {
   guestCartInactivityDays,
   localPaymentSimulatorEnabled: localPaymentSimulator.enabled,
   localPaymentSimulatorMode: localPaymentSimulator.mode,
+  momoSandbox: resolveMomoSandboxConfiguration({ enabled: process.env.MOMO_SANDBOX_ENABLED, contractVerified: process.env.MOMO_CONTRACT_VERIFIED, nodeEnv,
+    partnerCode: process.env.MOMO_PARTNER_CODE, accessKey: process.env.MOMO_ACCESS_KEY, secretKey: process.env.MOMO_SECRET_KEY,
+    returnUrl: process.env.MOMO_RETURN_URL, ipnUrl: process.env.MOMO_IPN_URL }),
+  // Existing VNPAY refund-attempt signature verification only; no PAY/IPN/query checkout provider is registered.
+  vnpayLegacyVerification: {
+    tmnCode: /^[A-Za-z0-9]{8}$/.test(process.env.VNPAY_TMN_CODE?.trim() ?? '') ? process.env.VNPAY_TMN_CODE!.trim() : null,
+    hashSecret: process.env.VNPAY_HASH_SECRET?.trim() || null,
+  },
   ...databaseConfig,
 };

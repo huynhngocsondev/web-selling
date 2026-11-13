@@ -3,7 +3,14 @@ import { Link } from 'react-router';
 import { ArrowUpRight } from 'lucide-react';
 import { AuthApiError, getCatalogCategories, getCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProductSummary } from '../api';
 import { CatalogEmpty, CatalogError, CatalogLoading } from '../catalog/CatalogStates';
+import { Button } from '../components/ui/button';
 import ProductCard from '../catalog/ProductCard';
+
+const heroSlides = [
+  { src: '/home-dining-room.webp', alt: 'Phòng ăn gỗ sáng với bàn ghế và cửa sổ lớn' },
+  { src: '/home-living-room.webp', alt: 'Góc làm việc và thư giãn cạnh cửa sổ với bàn gỗ, ghế mây và cây xanh' },
+  { src: '/home-bedroom.webp', alt: 'Phòng ngủ sáng với giường màu xanh olive và nội thất gỗ' },
+] as const;
 
 export default function StorefrontHomePage() {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -11,6 +18,31 @@ export default function StorefrontHomePage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [rotationKey, setRotationKey] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReducedMotion(preference.matches);
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setActiveSlide((current) => (current + 1) % heroSlides.length);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeSlide, reducedMotion, rotationKey]);
+
+  const showSlide = (index: number) => {
+    setActiveSlide(index);
+    setRotationKey((key) => key + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -48,13 +80,46 @@ export default function StorefrontHomePage() {
             <ArrowUpRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
-        <div className="relative min-h-64 overflow-hidden bg-art-surface sm:min-h-80 md:min-h-0">
-          <img
-            id="storefront-hero-image"
-            src="/interior-room.svg"
-            alt="Minh họa không gian phòng khách với sofa, bàn và ánh sáng cửa sổ"
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
+        <div
+          id="storefront-hero-image"
+          role="region"
+          aria-label="Không gian nội thất"
+          aria-roledescription="trình chiếu"
+          className="relative min-h-64 overflow-hidden bg-art-surface sm:min-h-80 md:min-h-0"
+        >
+          {heroSlides.map((slide, index) => (
+            <img
+              key={slide.src}
+              src={slide.src}
+              alt={index === activeSlide ? slide.alt : ''}
+              aria-hidden={index !== activeSlide}
+              data-hero-slide={index}
+              data-active={index === activeSlide}
+              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 motion-reduce:transition-none ${index === activeSlide ? 'opacity-100' : 'opacity-0'}`}
+            />
+          ))}
+          <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5">
+            {heroSlides.map((slide, index) => (
+              <Button
+                key={slide.src}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Hiển thị ảnh ${index + 1}`}
+                aria-current={index === activeSlide ? 'true' : undefined}
+                onClick={() => showSlide(index)}
+                className="rounded-full border-transparent bg-transparent text-surface hover:border-transparent hover:bg-transparent active:bg-transparent"
+              >
+                <span
+                  aria-hidden="true"
+                  data-active={index === activeSlide}
+                  className="hero-slide-indicator"
+                >
+                  {index === activeSlide && !reducedMotion && <span key={rotationKey} className="hero-slide-progress" />}
+                </span>
+              </Button>
+            ))}
+          </div>
         </div>
       </section>
 

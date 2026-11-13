@@ -13,6 +13,9 @@ import useUnsavedNavigationGuard from '../../routes/useUnsavedNavigationGuard';
 import useListFilterDraft from '../../lib/useListFilterDraft';
 import { patchListQuery } from '../../lib/list-query';
 import { foldSearchText } from '../../lib/search-text';
+import { adminCategories } from '../../layouts/admin-navigation';
+import ListPagination from '../../components/ListPagination';
+import { ADMIN_PAGE_SIZE_OPTIONS, readAdminPageSize, readPositivePage } from '../../lib/list-query';
 
 interface CategoryRow {
   category: CatalogCategory;
@@ -94,6 +97,8 @@ function CategoryActions({
 export default function CategoryManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
+  const page = readPositivePage(searchParams.get('page'));
+  const pageSize = readAdminPageSize(searchParams.get('limit'));
   const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query });
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [editorMode, setEditorMode] = useState<CategoryEditorMode | null>(null);
@@ -102,6 +107,7 @@ export default function CategoryManagementPage() {
   const pageFallbackRef = useRef<HTMLElement | null>(null);
   const focusReturnRef = useRef<{ kind: 'root' } | { kind: 'action'; categoryName: string; actionName: string } | null>(null);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
@@ -112,15 +118,23 @@ export default function CategoryManagementPage() {
     return children.length ? [{ ...root, children }] : [];
   }) : categories;
   const rows = categoryRows(visibleCategories);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
   const navigationGuard = useUnsavedNavigationGuard(editorDirty);
+
+  useEffect(() => {
+    if (!loading && !listError && page > totalPages) patchListQuery(setSearchParams, { page: totalPages }, null);
+  }, [loading, listError, page, totalPages, setSearchParams]);
 
   const load = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     setError('');
+    setListError('');
     try {
       setCategories(await getAdminCatalogCategories());
     } catch (reason) {
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được cây danh mục.');
+      setListError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được cây danh mục.');
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -215,11 +229,8 @@ export default function CategoryManagementPage() {
 
   return (
     <div className="mx-auto max-w-screen-2xl">
-      <header ref={pageFallbackRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink">Danh mục</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-secondary-text">Tối đa hai cấp. Danh mục có sản phẩm trực tiếp chưa thể nhận nhánh con.</p>
-        </div>
+      <header ref={pageFallbackRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <SectionHeading level="h1" icon={<adminCategories.icon className="size-4" />} title="Danh mục" description="Tối đa hai cấp. Danh mục có sản phẩm trực tiếp chưa thể nhận nhánh con." className="mb-0" />
         <Button id="create-root-category" type="button" onClick={(event) => openRootDialog(event.currentTarget)} className="min-h-11">
           <FolderPlus aria-hidden="true" />
           Tạo danh mục gốc
@@ -233,16 +244,12 @@ export default function CategoryManagementPage() {
         event.preventDefault();
         const next = filterDraft.q.trim();
         setFilterDraft({ q: next });
-        if (next !== query) patchListQuery(setSearchParams, { q: next || undefined });
+        if (next !== query || page !== 1 || searchParams.has('page')) patchListQuery(setSearchParams, { q: next || undefined });
       }} onClear={() => { setFilterDraft({ q: '' }); if (query || searchParams.has('page')) patchListQuery(setSearchParams, { q: undefined }); }} clearDisabled={!query && !filterDraft.q} />
 
-      {loading ? <div className="mt-7"><CatalogLoading>Đang tải cây danh mục…</CatalogLoading></div> : (
-        <section aria-labelledby="category-tree-heading" className="mt-7 min-w-0 border border-border bg-surface p-4 sm:p-6">
+      <section aria-labelledby="category-tree-heading" className="mt-7 min-w-0 border border-border bg-surface p-4 sm:p-6">
           <SectionHeading icon={<FolderTree className="size-5" />} titleId="category-tree-heading" title="Cây danh mục" description="Danh mục con được hiển thị thụt vào bên dưới nhóm cha." />
-          {categories.length === 0 ? <CatalogEmpty>Chưa có danh mục. Tạo danh mục gốc để bắt đầu.</CatalogEmpty> : visibleCategories.length === 0 ? <CatalogEmpty>Không tìm thấy danh mục phù hợp.</CatalogEmpty> : (
-            <>
-              <p className="mt-4 text-sm text-secondary-text" aria-live="polite">{rows.length} danh mục trong cây</p>
-              <div className="mt-5 hidden overflow-x-auto lg:block">
+              <div className="mt-5 w-full overflow-x-auto">
                 <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
                   <thead className="bg-surface-muted text-secondary-text">
                     <tr>
@@ -252,7 +259,7 @@ export default function CategoryManagementPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {rows.map(({ category, level }) => {
+                    {loading ? <tr><td colSpan={3} className="p-4"><CatalogLoading>Đang tải cây danh mục…</CatalogLoading></td></tr> : listError ? <tr><td colSpan={3} className="p-4"><FormMessage title="Chưa tải được cây danh mục" message={listError} action={<Button type="button" variant="outline" onClick={() => void load()}>Thử lại</Button>} /></td></tr> : rows.length === 0 ? <tr><td colSpan={3} className="p-4"><CatalogEmpty>{categories.length === 0 ? 'Chưa có danh mục. Tạo danh mục gốc để bắt đầu.' : 'Không tìm thấy danh mục phù hợp.'}</CatalogEmpty></td></tr> : pageRows.map(({ category, level }) => {
                       const isSelected = editorMode?.kind === 'edit' && editorMode.category.id === category.id;
                       return (
                         <tr key={category.id} data-selected={isSelected || undefined} className={`align-middle transition-colors data-[selected=true]:bg-surface-muted ${level === 1 ? 'bg-canvas/60' : 'bg-surface'}`}>
@@ -278,41 +285,8 @@ export default function CategoryManagementPage() {
                   </tbody>
                 </table>
               </div>
-
-              <ul className="mt-5 grid gap-4 p-0 lg:hidden">
-                {visibleCategories.map((root) => (
-                  <li key={root.id} data-selected={editorMode?.kind === 'edit' && editorMode.category.id === root.id || undefined} className="list-none border border-line bg-surface p-4 data-[selected=true]:border-forest data-[selected=true]:bg-surface-muted">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="min-w-0"><p className="mb-1 text-xs text-secondary-text">Tên danh mục</p><CategoryIdentity category={root} level={0} /></div>
-                      <div><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><CategoryStatus category={root} /></div>
-                    </div>
-                    <div className="mt-3 border-t border-line pt-3">
-                      <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác · {root.name}</p>
-                      <CategoryActions category={root} level={0} selected={editorMode?.kind === 'edit' && editorMode.category.id === root.id} busy={pendingCategoryId !== null} pending={pendingCategoryId === root.id} onEdit={(trigger) => openEditDialog(root, trigger)} onToggle={() => void toggleActive(root)} onAddChild={(trigger) => openChildDialog(root, trigger)} />
-                    </div>
-                    {root.children.length > 0 && (
-                      <ul className="mt-3 grid gap-3 border-l-2 border-line-accent pl-3">
-                        {root.children.map((child) => (
-                          <li key={child.id} data-selected={editorMode?.kind === 'edit' && editorMode.category.id === child.id || undefined} className="list-none border-b border-line pb-3 last:border-b-0 last:pb-0 data-[selected=true]:bg-surface-muted">
-                            <div className="grid gap-2 sm:grid-cols-2">
-                              <div><p className="mb-1 text-xs text-secondary-text">Tên danh mục con</p><div className="flex min-w-0 items-center gap-2"><CornerDownRight aria-hidden="true" className="size-4 shrink-0 text-secondary-text" /><p className="m-0 break-words text-sm font-medium text-ink">{child.name}</p></div></div>
-                              <div><p className="mb-1 text-xs text-secondary-text">Trạng thái</p><CategoryStatus category={child} /></div>
-                            </div>
-                            <div className="mt-2">
-                              <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác · {child.name}</p>
-                              <CategoryActions category={child} level={1} selected={editorMode?.kind === 'edit' && editorMode.category.id === child.id} busy={pendingCategoryId !== null} pending={pendingCategoryId === child.id} onEdit={(trigger) => openEditDialog(child, trigger)} onToggle={() => void toggleActive(child)} onAddChild={() => undefined} />
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+              {!loading && !listError && <ListPagination page={safePage} pageSize={pageSize} totalItems={rows.length} label="danh mục" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
         </section>
-      )}
       {editorMode && (
         <CategoryEditorDialog
           key={editorMode.kind === 'edit' ? `edit-${editorMode.category.id}` : editorMode.kind === 'child' ? `child-${editorMode.parent.id}` : 'root-new'}

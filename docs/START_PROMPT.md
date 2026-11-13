@@ -25,7 +25,7 @@ Sau đó:
 
 Những quy tắc cần giữ:
 - D-01 (cập nhật 2026-11-02): paymentDueAt = tạo đơn + 15 phút; verificationEndsAt = paymentDueAt + đúng 5 phút. Lưu cố định deadline lúc tạo đơn, không tính lại từ cấu hình mới. Giữ hàng trong grace; không charge/retry/đổi phương thức từ paymentDueAt; hết grace chưa xác nhận thì hủy và release đúng một lần.
-- Tiền nhận từ paymentDueAt trở đi, hoặc chỉ được xác minh tại/sau verificationEndsAt/sau khi đơn hủy: order vẫn hủy, ghi nhận receipt, đối soát và hoàn thủ công; không mở lại/giữ hàng.
+- Owner decision MoMo 2026-11-13: chỉ valid signed+matching IPN có server ingress `receivedAt < paymentDueAt` và verified `verifiedAt < verificationEndsAt` mới auto-PAID; provider `responseTime` chỉ audit. VNPAY history có server-IPN policy riêng. Browser Return/query không settlement; tiền muộn/sau hủy/hết window vào reconciliation, không mở lại/giữ hàng.
 - CUSTOMER được hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; cancel thắng thì receipt đến sau không mở lại order/giữ hàng.
 - Phí giao hàng dựa trên tỉnh/thành; tôi chưa cung cấp các mức phí.
 - Backend tính giá và phí; đơn lưu các giá trị tại lúc mua.

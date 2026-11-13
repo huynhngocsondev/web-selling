@@ -5,6 +5,8 @@ import { createCheckoutQuote, listCheckoutLocalities } from '../checkout/quote-s
 import { sendCheckoutError } from '../checkout/checkout-errors.js';
 import { parseCheckoutQuoteRequest } from '../checkout/checkout-validation.js';
 import { getPublicPaymentCapabilitySummaries } from '../payments/payment-capabilities.js';
+import { listCommuneWards } from '../shipping/commune-ward-catalog.js';
+import { checkoutInvalid } from '../checkout/checkout-errors.js';
 
 const checkoutRouter = Router();
 
@@ -20,6 +22,20 @@ checkoutRouter.get('/localities', async (_request, response) => {
   } catch (error) {
     sendCheckoutError(response, error);
   }
+});
+
+checkoutRouter.get('/wards', (request, response) => {
+  const provinceCode = request.query.provinceCode;
+  if (typeof provinceCode !== 'string' || !/^\d{2}$/u.test(provinceCode)) {
+    sendCheckoutError(response, checkoutInvalid('Hãy chọn tỉnh/thành hợp lệ.'));
+    return;
+  }
+  const wards = listCommuneWards(provinceCode);
+  if (!wards) {
+    sendCheckoutError(response, checkoutInvalid('Tỉnh/thành không có trong danh sách hiện hành.'));
+    return;
+  }
+  response.status(200).json({ provinceCode, wards });
 });
 
 checkoutRouter.get('/payment-capabilities', (_request, response) => {

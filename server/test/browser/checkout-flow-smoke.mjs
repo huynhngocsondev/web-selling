@@ -81,9 +81,19 @@ const authStub = createServer(async (request, response) => {
     response.end(JSON.stringify(localitiesEnabled
       ? {
         catalogVersion: { id: '670000000000000000000031', sourceVersion: 'TEST_ONLY', effectiveDate: '2026-10-29' },
-        localities: [{ id: '670000000000000000000032', code: 'TEST_ONLY-CODE', name: 'TEST_ONLY locality', available: true, baseFeeVnd: '100000' }],
+        localities: [{ id: '670000000000000000000032', code: '01', name: 'TEST_ONLY locality', available: true, baseFeeVnd: '100000' }],
       }
       : { error: { code: 'LOCALITY_CATALOG_UNAVAILABLE', message: 'Danh sách tỉnh/thành hiện chưa sẵn sàng.' } }));
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/api/checkout/wards?provinceCode=01') {
+    if (!customer) {
+      response.writeHead(401);
+      response.end(JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } }));
+      return;
+    }
+    response.writeHead(200);
+    response.end(JSON.stringify({ provinceCode: '01', wards: [{ code: '00004', name: 'Phường Ba Đình' }] }));
     return;
   }
   if (request.url === '/api/checkout/payment-capabilities') {
@@ -95,8 +105,8 @@ const authStub = createServer(async (request, response) => {
     }
     response.writeHead(200);
     response.end(JSON.stringify({ methods: [
-      { method: 'MOMO', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
-      { method: 'BANK_TRANSFER', available: false, reasonCode: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+      { method: 'COD', available: false, reasonCode: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+      { method: 'VNPAY', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
     ] }));
     return;
   }
@@ -151,8 +161,8 @@ const authStub = createServer(async (request, response) => {
         quantity: '2', unitPriceVnd: changedQuote ? '12600000' : '12500000', lineTotalVnd: changedQuote ? '25200000' : '25000000', availableQuantity: '8',
         shippingGroup: { id: '670000000000000000000042', code: 'TEST_ONLY-GROUP', name: 'TEST_ONLY group', perUnitSurchargeVnd: '5000', quantityCharged: '2', surchargeTotalVnd: '10000' },
       }],
-      shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street' },
-      locality: { id: '670000000000000000000032', sourceLocalityCode: 'TEST_ONLY-CODE', name: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031' },
+      shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street', wardCode: '00004', wardName: 'Phường Ba Đình' },
+      locality: { id: '670000000000000000000032', sourceLocalityCode: '01', name: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031' },
       baseFeeVnd: '100000', groupSurchargeVnd: '10000', shippingFeeVnd: '110000', subtotalVnd: changedQuote ? '25200000' : '25000000', totalVnd: changedQuote ? '25310000' : '25110000',
       revisions: {}, quoteFingerprint: changedQuote ? 'b'.repeat(64) : 'a'.repeat(64),
     }));
@@ -169,15 +179,15 @@ const authStub = createServer(async (request, response) => {
         id: '670000000000000000000051', orderCode: 'TEST_ONLY-ORDER-PENDING', status: 'PENDING_PAYMENT', version: 0,
         createdAt, deadlinePolicyVersion: '008_V1', paymentExpiresAt: null, paymentDueAt, verificationEndsAt,
         subtotalVnd: '25200000', shippingFeeVnd: '110000', totalVnd: '25310000',
-        shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street', localityId: '670000000000000000000032', localityCode: 'TEST_ONLY-CODE', localityName: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031' },
-        shippingRateSnapshot: { localityId: '670000000000000000000032', localityCode: 'TEST_ONLY-CODE', localityName: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031', baseFeeVnd: '100000', groupSurchargeVnd: '10000', totalShippingFeeVnd: '110000', rateRevision: 1, groupRevisions: [], assignmentRevisions: [] },
+        shippingAddress: { recipientName: 'Khách thử nghiệm', phone: '0000000000', streetAddress: 'TEST_ONLY street', localityId: '670000000000000000000032', localityCode: '01', localityName: 'TEST_ONLY locality', wardCode: '00004', wardName: 'Phường Ba Đình', catalogVersionId: '670000000000000000000031' },
+        shippingRateSnapshot: { localityId: '670000000000000000000032', localityCode: '01', localityName: 'TEST_ONLY locality', catalogVersionId: '670000000000000000000031', baseFeeVnd: '100000', groupSurchargeVnd: '10000', totalShippingFeeVnd: '110000', rateRevision: 1, groupRevisions: [], assignmentRevisions: [] },
         items: [{ id: '670000000000000000000052', variantId: testCart.items[0].variantId, productName: 'Ghế gỗ thử nghiệm', sku: 'TEST_ONLY-SKU-01', attributes: { material: 'Gỗ' }, unitPriceVnd: '12600000', quantity: '2', lineTotalVnd: '25200000', shippingGroup: { code: 'TEST_ONLY-GROUP', name: 'TEST_ONLY group', perUnitSurchargeVnd: '5000', quantityCharged: '2', surchargeTotalVnd: '10000' } }],
         statusHistory: [{ status: 'PENDING_PAYMENT', at: createdAt, actorId: null, reason: 'ORDER_CREATED' }], paymentSummary: null, refundSummary: null,
       },
       payment: {
-        id: '670000000000000000000053', method: 'MOMO', status: 'PENDING', amountDueVnd: '25310000', verifiedReceivedAmountVnd: '0',
+        id: '670000000000000000000053', method: 'VNPAY', status: 'PENDING', amountDueVnd: '25310000', verifiedReceivedAmountVnd: '0',
         deadlinePolicyVersion: '008_V1', paymentDueAt, verificationEndsAt, settlementTiming: null,
-        attempts: [{ id: '670000000000000000000054', attemptId: 'TEST_ONLY-ATTEMPT-PENDING', method: 'MOMO', status: 'PENDING', createdAt, submittedAt: createdAt, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
+        attempts: [{ id: '670000000000000000000054', attemptId: 'TEST_ONLY-ATTEMPT-PENDING', method: 'VNPAY', status: 'PENDING', createdAt, submittedAt: createdAt, lastCheckedAt: null, resolvedAt: null, failureCode: null }],
         receipts: [], reconciliations: [],
       },
       handoffStatus: 'HANDOFF_CREATED',
@@ -208,6 +218,14 @@ async function pageMetrics(expectedWidth) {
   assert.equal(state.width, expectedWidth);
   assert.ok(state.scrollWidth <= expectedWidth, `Horizontal overflow: ${JSON.stringify(state)}`);
   return state;
+}
+
+async function selectTestWard() {
+  await browser.waitFor('Array.from(document.querySelectorAll("button")).some((button) => button.innerText.trim() === "Chọn phường/xã" && !button.disabled)', 'ward selector ready');
+  await browser.clickText('button', 'Chọn phường/xã');
+  await browser.waitFor('Array.from(document.querySelectorAll("[role=option]")).some((option) => option.innerText.trim() === "Phường Ba Đình")', 'TEST_ONLY ward option');
+  await browser.clickText('[role="option"]', 'Phường Ba Đình');
+  await browser.waitFor('document.body.innerText.includes("Phường Ba Đình")', 'TEST_ONLY ward selection');
 }
 
 try {
@@ -255,6 +273,7 @@ try {
   await browser.waitFor('location.pathname === "/checkout"', 'login safe return from guest cart');
   await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Rà soát đơn hàng"', 'checkout review page after login return');
   await browser.waitFor('document.body.innerText.includes("Chưa thể chọn tỉnh/thành")', 'truthful unavailable-locality state');
+  await browser.waitFor('document.body.innerText.includes("Phương thức thanh toán chưa khả dụng")', 'unavailable payment capability state');
   const desktop = await pageMetrics(1280);
   assert.equal(desktop.path, '/checkout');
   assert.ok(desktop.body.includes('Ghế gỗ thử nghiệm'));
@@ -283,6 +302,7 @@ try {
   await browser.clickText('button', 'Chọn tỉnh/thành');
   await browser.waitFor('Array.from(document.querySelectorAll("[role=option]")).some((option) => option.innerText.trim() === "TEST_ONLY locality")', 'TEST_ONLY locality option');
   await browser.clickText('[role="option"]', 'TEST_ONLY locality');
+  await selectTestWard();
   await browser.setField('Tên người nhận', 'Khách thử nghiệm');
   await browser.setField('Số liên hệ', '0000000000');
   await browser.setField('Địa chỉ cụ thể', 'TEST_ONLY street');
@@ -320,6 +340,7 @@ try {
   await browser.evaluate('document.getElementById("checkout-locality")?.click()');
   await browser.waitFor('Array.from(document.querySelectorAll("[role=option]")).some((option) => option.innerText.trim() === "TEST_ONLY locality")', 'ready-capability locality option');
   await browser.clickText('[role="option"]', 'TEST_ONLY locality');
+  await selectTestWard();
   await browser.setField('Tên người nhận', 'Khách thử nghiệm');
   await browser.setField('Số liên hệ', '0000000000');
   await browser.setField('Địa chỉ cụ thể', 'TEST_ONLY street');
@@ -342,7 +363,8 @@ try {
   assert.equal((await browser.evaluate('document.body.innerText')).includes('Đã thanh toán'), false);
   console.log('Browser smoke passed: TEST_ONLY capability-ready changed-quote confirmation, one placement request and explicit pending handoff state.');
 
-  await browser.setField('Tên người nhận', 'Khách thử nghiệm');
+  await browser.setField('Tên người nhận', 'Khách thử nghiệm đã sửa');
+  await browser.evaluate('new Promise((resolve) => setTimeout(resolve, 200))');
   await browser.clickText('a', 'Quay lại giỏ hàng');
   await browser.waitFor('document.body.innerText.includes("Rời trang khi còn thay đổi?")', 'dirty address navigation guard');
   assert.equal(await browser.evaluate('Boolean(document.querySelector("[role=dialog]"))'), true);

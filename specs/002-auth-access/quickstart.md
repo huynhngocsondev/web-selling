@@ -1,6 +1,6 @@
 # Quickstart: Kiểm chứng auth trên Windows
 
-Hướng dẫn này mô tả implementation `002-auth-access` và UI remediation hiện tại. T001–T038 đã hoàn thành theo phạm vi hiện tại; T035 giữ illustration SVG theo quyết định chủ dự án, không bổ sung ảnh chụp.
+Hướng dẫn này mô tả implementation `002-auth-access` và UI remediation hiện tại. T001–T045 đã hoàn thành theo phạm vi hiện tại. T035 ghi nhận quyết định ảnh cũ và đã được thay thế bởi chỉ dẫn ngày 2026-11-11: dùng ảnh `client/public/auth-interior.png` trong AuthLayout.
 
 ## Prerequisites
 
@@ -128,7 +128,7 @@ Kỳ vọng: contract/unit/integration tests cho duplicate email, login sai, pri
 
 ## Current evidence and limits
 
-- **T035 status:** the owner's decision is to retain `interior-room.svg`; photography is out of scope for feature 002. T035 is closed by scope change, not by adding a photograph.
+- **T035 status:** at the time, the owner's decision was to retain `interior-room.svg`; that artwork was later removed after the hero moved to the owner-supplied photo slideshow. This later storefront change does not alter feature 002 authentication behavior.
 
 - **Đã chạy sau remediation:** `npm test` — client 7/7, server unit 2/2, server integration 6/6 trên MongoDB local thật trong database `_test` riêng; `npm run typecheck`, `npm run build`, `npm audit` (0 vulnerabilities).
 - **UI stack đã kiểm tra:** Tailwind 4.3.3 qua Vite plugin, shadcn source-generated Button/Input/Select trong `components.json`/`src/components/ui`, Lucide React 1.57.0 và Be Vietnam Pro WOFF2 được import/bundle local; `npm ls` dependency check và source/config/use check đã thực hiện.

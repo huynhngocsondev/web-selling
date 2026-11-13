@@ -5,11 +5,57 @@ import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
 import Order from '../../src/models/Order.js';
-import { cancelCustomerOrder, expirePendingOrder } from '../../src/orders/order-expiry-service.js';
+import Payment from '../../src/models/Payment.js';
+import { cancelCustomerOrder, expirePendingOrder, expireDueOrdersForOwner } from '../../src/orders/order-expiry-service.js';
+import { getCustomerOrder } from '../../src/orders/order-query-service.js';
+import { getAdminPayment } from '../../src/payments/payment-admin-service.js';
 import { dropCheckoutTestDatabase, withCheckoutTestMongo } from '../helpers/checkout-mongo.js';
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 
 after(async () => { await mongoose.disconnect().catch(() => undefined); });
+
+test('a confirmed COD order has no online expiry and retains its allocated reservation', async () => {
+  await withCheckoutTestMongo(async (connection, target) => {
+    try {
+      const customerId = new mongoose.Types.ObjectId().toString();
+      const shipping = await seedTestOnlyShippingFixture({ actorId: new mongoose.Types.ObjectId().toString() });
+      const variantId = new mongoose.Types.ObjectId().toString();
+      const fixture = await seedTestOnlyOrder({
+        customerId, orderCode: 'COD-NO-EXPIRY', idempotencyKey: 'COD-NO-EXPIRY',
+        items: [{ variantId, sku: 'COD-NO-EXPIRY', productName: 'Ghế COD fixture', unitPriceVnd: 100n, quantity: 1n }],
+        shippingAddress: { recipientName: 'Khách COD fixture', phone: '0000000000', streetAddress: 'TEST_ONLY', localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId },
+        subtotalVnd: 100n, baseFeeVnd: 0n, groupSurchargeVnd: 0n, now: new Date('2026-11-02T12:00:00.000Z'),
+      });
+      await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(fixture.orderId) }, {
+        $set: { deadlinePolicyVersion: 'COD_V1', status: 'CONFIRMED' }, $unset: { paymentExpiresAt: '' },
+      });
+      await InventoryReservation.collection.updateOne({ orderId: new mongoose.Types.ObjectId(fixture.orderId) }, {
+        $set: { status: 'ALLOCATED', deadlinePolicyVersion: 'COD_V1' }, $unset: { expiresAt: '' },
+      });
+      const payment = await Payment.create({ orderId: fixture.orderId, customerId, deadlinePolicyVersion: 'COD_V1', method: 'COD',
+        status: 'UNPAID', amountDueVnd: 100n, verifiedReceivedAmountVnd: 0n });
+      const longAfter = new Date('2027-11-02T12:00:00.000Z');
+      assert.equal(await expirePendingOrder(fixture.orderId, longAfter), false);
+      assert.equal(await expireDueOrdersForOwner(customerId, longAfter), 0);
+      assert.equal((await Order.collection.findOne({ _id: new mongoose.Types.ObjectId(fixture.orderId) }))?.status, 'CONFIRMED');
+      assert.equal((await InventoryReservation.findOne({ orderId: fixture.orderId }).lean())?.status, 'ALLOCATED');
+      const result = await getCustomerOrder(customerId, fixture.orderId);
+      assert.equal(result.deadlinePolicyVersion, 'COD_V1');
+      assert.equal(result.paymentExpiresAt, null);
+      assert.equal(result.paymentDueAt, null);
+      assert.equal(result.verificationEndsAt, null);
+      assert.equal(result.paymentSummary?.method, 'COD');
+      assert.equal(result.paymentSummary?.paymentDueAt, null);
+      assert.equal(result.paymentSummary?.verificationEndsAt, null);
+      const adminPayment = await getAdminPayment(String(payment._id));
+      assert.equal(adminPayment.method, 'COD');
+      assert.equal(adminPayment.paymentDueAt, null);
+      assert.equal(adminPayment.verificationEndsAt, null);
+    } finally {
+      try { await dropCheckoutTestDatabase(connection, target); } finally { await mongoose.disconnect(); }
+    }
+  });
+});
 
 test('008_V1 keeps the hold at paymentDueAt and releases once at verificationEndsAt', async () => {
   await withCheckoutTestMongo(async (connection, target) => {

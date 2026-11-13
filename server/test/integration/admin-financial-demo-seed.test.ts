@@ -146,6 +146,17 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     assert.equal(await ShippingRate.countDocuments(), beforeDryRun.rates);
     assert.equal(await ShippingGroup.countDocuments(), beforeDryRun.groups);
 
+    const sampleVariant = await Variant.findOne({ sku: 'DEMO-ADMIN-FINANCIAL-001-V1' }).lean().exec();
+    assert.ok(sampleVariant);
+    await InventoryBalance.create({ variantId: sampleVariant._id, onHand: 0n, reserved: 0n, openingStatus: 'OPENING_PENDING' });
+    const initializedBalanceReplay = run('--dry-run');
+    assert.equal(initializedBalanceReplay.status, 0, initializedBalanceReplay.stderr || initializedBalanceReplay.stdout);
+    assert.match(initializedBalanceReplay.stdout, /"operation":"KEEP"/);
+    await InventoryBalance.updateOne({ variantId: sampleVariant._id }, { $set: { openingStatus: 'OPENING_RECORDED' } });
+    const stockConflict = run('--dry-run');
+    assert.notEqual(stockConflict.status, 0, 'recorded stock must fail closed');
+    await InventoryBalance.updateOne({ variantId: sampleVariant._id }, { $set: { openingStatus: 'OPENING_PENDING' } });
+
     const sampleCustomer = await User.findOne({ email: 'admin-financial-sample-customer@furniture.local' }).lean().exec();
     assert.ok(sampleCustomer);
     await assert.rejects(cancelCustomerOrder(String(sampleCustomer._id), String(pending._id), pending.version), { code: 'ORDER_DEMO_ONLY' });
@@ -154,7 +165,7 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     await assert.rejects(recordRefundTransfer({
       refundCaseId: String(partial._id), adminId: String(admin._id), amountVnd: 1n,
       transferReference: 'DEMO_ONLY_ATTEMPT', idempotencyKey: 'DEMO_ONLY_ATTEMPT_01',
-      expectedVersion: partial.version, now: new Date(), actualTransferConfirmed: true,
+      expectedVersion: partial.version, now: new Date(), actualTransferConfirmed: true, successEvidence: 'TEST_ONLY demo transfer evidence',
     }), { code: 'REFUND_DEMO_ONLY' });
     await assert.rejects(reconcilePaymentReceipts({
       orderId: String(partial.orderId), paymentId: String(partial.paymentId), adminId: String(admin._id),

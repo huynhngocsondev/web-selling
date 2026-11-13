@@ -137,7 +137,7 @@ server/
 - `npm run bootstrap:admin --workspace=server` là đề xuất one-time operator workflow, không phải public endpoint. Email/tên/password nhập tương tác; password không nằm trong args/history/source/log.
 - Backend tạo `role=ADMIN` và immutable `isInitialAdmin=true` chỉ qua bootstrap. Unique partial index `{isInitialAdmin:1}` với filter `{isInitialAdmin:true}` là concurrency guard, hoạt động trên standalone MongoDB, không cần transaction. Nếu duplicate-key, command báo bootstrap đã được dùng; không đổi role hay reset password. Disable account không xóa marker.
 - Sau bootstrap, chỉ ADMIN được tạo STAFF tại `POST /api/auth/admin/staff`; backend gán `STAFF` cố định, bỏ qua role từ request và unique email index xử lý race.
-- **Chính sách đã chốt**: ADMIN nhập mật khẩu ban đầu cho STAFF và chuyển riêng ngoài ứng dụng; không email invite, forced password change, change-password, forgot-password hoặc reset-password flow.
+- **Chính sách đã chốt tại thời điểm lập plan**: ADMIN nhập mật khẩu ban đầu cho STAFF và chuyển riêng ngoài ứng dụng; không email invite, forced password change, change-password, forgot-password hoặc reset-password flow. Owner-approved extension ngày 2026-11-06 bổ sung đổi mật khẩu tự phục vụ theo FR-018; email/forgot/reset vẫn ngoài phạm vi.
 
 ### Backend authorization and transport security
 
@@ -151,7 +151,7 @@ server/
 
 - `docs/UI_GUIDELINES.md` là nguồn chuẩn cho palette, Be Vietnam Pro, spacing, component dimensions, responsive split layout và accessibility. Auth UI desktop dùng vùng ảnh nội thất + form; mobile đặt form trước và loại bỏ horizontal overflow.
 - **Superseded by the owner's later instruction**: use Tailwind CSS, shadcn/ui components and Lucide React in the existing React workspace. Keep the established CSS custom properties as the design-token source for the approved palette, dimensions and responsive behavior; use generated shadcn components rather than package-only integration.
-- Self-host the Vietnamese Be Vietnam Pro WOFF2 subset via the pinned Fontsource package and retain its OFL license in `client/public/fonts/OFL.txt`. **Owner decision for feature 002**: retain the existing room illustration SVG; photography is not required in this feature and no photograph was added. This feature-specific choice overrides the general photo accent in `docs/UI_GUIDELINES.md` only for `002-auth-access`.
+- Self-host the Vietnamese Be Vietnam Pro WOFF2 subset via the pinned Fontsource package and retain its OFL license in `client/public/fonts/OFL.txt`. The prior decision to retain the room illustration was superseded by the owner's 2026-11-11 instruction to use `client/public/auth-interior.png` as the shared decorative artwork for `/login` and `/register`; this does not change auth behavior.
 - `AuthProvider` khi load current account có trạng thái loading/unauthenticated/authenticated/error; forms có submitting/success/field/general errors; API 401/403/409/429/network/503 có trạng thái UI tương ứng. No social login, forgot/change/reset password hoặc placeholder button.
 - Admin list/filter/status control chỉ render khi role hiện tại là ADMIN; mọi list/status mutation vẫn kiểm tra quyền tại backend.
 
@@ -178,7 +178,8 @@ server/
 | FR-009 / SC-004 | Argon2id, safe DTO, redacted logs | data model, quickstart security checks |
 | FR-010 / FR-016 | CLI bootstrap, ADMIN-only STAFF creation and out-of-app initial-password handoff | user index/data model, quickstart race scenario |
 | FR-011 / FR-014 / SC-005 / SC-007 | CUSTOMER/STAFF status list/toggle, no ADMIN status change, authVersion revocation | API/UI contracts, model and tests |
-| FR-013 / FR-017 | no email/password-change/recovery, preserve D-01–D-04 and business scope | scope/quickstart |
+| FR-013 / FR-017 | no email/password-recovery, preserve D-01–D-04 and business scope | scope/quickstart |
+| FR-018 / AC-83 | authenticated self-service password change, keep presenting session and revoke other sessions | `change-password.ts`, auth-session integration, account dialog |
 | FR-015 / SC-006–SC-007 | Vietnamese responsive UI, states, accessibility and role controls | `docs/UI_GUIDELINES.md`, `contracts/auth-ui.md` |
 
 ## Delivery Plan
@@ -188,7 +189,7 @@ server/
 3. **Auth API**: implement CSRF, register, login, current-user, logout and safe DTO; generic invalid-credentials behavior and duplicate-key mapping.
 4. **Admin provisioning**: implement interactive one-time bootstrap CLI and ADMIN-only STAFF creation; verify bootstrap and email concurrency.
 5. **Frontend**: follow `docs/UI_GUIDELINES.md`; add signup/login/current-account, logout, ADMIN STAFF form, account status list/toggle for CUSTOMER/STAFF, role-aware navigation, loading/error/expired/forbidden states at desktop/mobile.
-6. **Verification/polish**: security-focused unit/integration/contract/UI tests, quickstart scenario pass, client/server typecheck and build. No email service, password change/recovery or business modules.
+6. **Verification/polish**: security-focused unit/integration/contract/UI tests, quickstart scenario pass, client/server typecheck and build. No email service or password-recovery flow.
 
 Owner decisions from the latest instruction are resolved: 8-hour absolute session; ADMIN enters STAFF initial password and hands it off outside app; ADMIN can toggle CUSTOMER/STAFF active state but not ADMIN state. Remaining engineering values (rate-limit threshold, Argon2 benchmark settings) can be set in implementation without changing these policies.
 

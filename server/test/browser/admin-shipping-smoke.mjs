@@ -95,9 +95,10 @@ await new Promise((resolve, reject) => {
   apiStub.once('error', reject);
   apiStub.listen(apiPort, resolve);
 });
-const browser = await connectCatalogChrome(applicationUrl, targetUrl);
+const browser = await connectCatalogChrome(applicationUrl);
 
 async function clickOption(triggerId, optionText) {
+  await browser.waitFor(`Boolean(document.getElementById(${JSON.stringify(triggerId)}))`, `${triggerId} is available`);
   await browser.evaluate(`document.getElementById(${JSON.stringify(triggerId)})?.scrollIntoView({ block: 'center' })`);
   const triggerPoint = JSON.parse(await browser.evaluate(`JSON.stringify((() => { const trigger = document.getElementById(${JSON.stringify(triggerId)}); if (!trigger) throw new Error('Select trigger is missing: ' + ${JSON.stringify(triggerId)}); const r = trigger.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })())`));
   await browser.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: triggerPoint.x, y: triggerPoint.y });
@@ -140,7 +141,7 @@ async function inspect(width) {
   await browser.navigate(targetUrl);
   await browser.waitFor('Boolean(document.body?.innerText.includes("Đăng xuất"))', 'Admin shell session resolution');
   try {
-    await browser.waitFor('document.querySelectorAll("section[aria-labelledby=shipping-locality-heading] tbody tr").length > 0', 'locality list render');
+    await browser.waitFor('document.querySelectorAll("section[aria-labelledby=shipping-locality-heading] tbody tr").length === 10 && document.querySelectorAll("section[aria-labelledby=shipping-groups-heading] tbody tr").length === 10', 'locality and group list render');
   } catch (error) {
     console.log('Admin shipping render debug', await browser.evaluate('JSON.stringify({ url: location.href, body: document.body?.innerText, api: performance.getEntriesByType("resource").map((item) => item.name).filter((name) => name.includes("/api/")) })'));
     throw error;
@@ -277,8 +278,12 @@ try {
   await browser.waitFor('document.querySelectorAll("section[aria-labelledby=shipping-locality-heading] tbody tr").length === 20', 'locality filters cleared before resizing');
   await browser.navigate(targetUrl);
   const mobile = await inspect(360);
-  assert.equal(mobile.localityCards, 10);
-  assert.equal(mobile.groupCards, 10);
+  assert.equal(mobile.localityRows, 10);
+  assert.equal(mobile.groupRows, 10);
+  assert.equal(mobile.localityCards, 0);
+  assert.equal(mobile.groupCards, 0);
+  const mobileTables = await browser.evaluate(`Array.from(document.querySelectorAll('main section table')).map(table => { const container=table.parentElement; return {visible:table.getBoundingClientRect().width>0,scrollable:container.scrollWidth>container.clientWidth,overflow:getComputedStyle(container).overflowX}; })`);
+  assert.ok(mobileTables.length >= 2 && mobileTables.every(table => table.visible && table.scrollable && /auto|scroll/.test(table.overflow)));
   assert.equal(mobile.scrollWidth, mobile.width);
   const tablet = await inspect(768);
   assert.equal(tablet.width, 768);

@@ -35,6 +35,6 @@
 
 - Reviewed against the requirements-quality checklist. All 18 items pass.
 - R-01 is linked directly; R-03, R-05, R-06 and R-09 are labeled prerequisite-only.
-- Owner-confirmed decisions: first ADMIN bootstrap/STAFF creation, 8-hour absolute session, initial STAFF password handoff, no email/password change/recovery flows, and ADMIN status controls limited to CUSTOMER/STAFF.
+- Owner-confirmed decisions: first ADMIN bootstrap/STAFF creation, 8-hour absolute session, initial STAFF password handoff, password change by authenticated CUSTOMER/STAFF per the 2026-11-06 extension, no email/forgot/reset flows, and ADMIN status controls limited to CUSTOMER/STAFF.
 - Visual tokens are specified in `docs/UI_GUIDELINES.md`; implementation-specific proposals remain labeled in the plan/research documents.
 - D-01 through D-04 remain unchanged. This checklist records specification quality, not implementation completion.

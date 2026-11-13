@@ -15,6 +15,7 @@ import { createOrderDeadlinesV1, type OrderStatus } from './order-validation.js'
 import { orderConflict } from './order-errors.js';
 import { acquireCheckoutShippingFences } from '../shipping/shipping-fence.js';
 import type { PaymentMethod, PlacementReadinessResult } from '../payments/payment-capabilities.js';
+import { assertMomoAmount } from '../payments/providers/momo-contract.js';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 
@@ -39,7 +40,7 @@ export interface InternalOrderResult {
   orderCode: string;
   status: OrderStatus;
   createdAt: Date;
-  deadlinePolicyVersion?: '008_V1';
+  deadlinePolicyVersion?: '008_V1' | 'COD_V1';
   simulationProviderId?: 'LOCAL_SIMULATOR';
   paymentExpiresAt?: Date;
   paymentDueAt?: Date;
@@ -53,6 +54,7 @@ function requestFingerprint(input: {
   customerId: string;
   quoteRequest: CheckoutQuoteRequest;
   quoteFingerprint: string;
+  paymentMethod?: PaymentMethod | 'COD';
 }): string {
   const canonical = JSON.stringify({
     customerId: input.customerId,
@@ -63,6 +65,8 @@ function requestFingerprint(input: {
     streetAddress: input.quoteRequest.streetAddress,
     localityId: input.quoteRequest.localityId,
     quoteFingerprint: input.quoteFingerprint,
+    // Preserve previously stored online fingerprints, while binding COD to its method.
+    ...(input.paymentMethod === 'COD' || input.paymentMethod === 'MOMO' || input.paymentMethod === 'VNPAY' ? { paymentMethod: input.paymentMethod } : {}),
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
@@ -73,7 +77,7 @@ function serializeResult(order: InstanceType<typeof Order>, idempotent: boolean)
     orderCode: order.orderCode,
     status: order.status,
     createdAt: order.createdAt,
-    ...(order.deadlinePolicyVersion === '008_V1' ? {
+    ...(order.deadlinePolicyVersion === '008_V1' || order.deadlinePolicyVersion === 'COD_V1' ? {
       deadlinePolicyVersion: order.deadlinePolicyVersion,
       ...(order.simulationProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' as const } : {}),
       ...(order.paymentDueAt ? { paymentDueAt: order.paymentDueAt } : {}),
@@ -102,7 +106,7 @@ export async function createInternalOrder(
   quoteRequest: CheckoutQuoteRequest,
   confirmedQuoteFingerprint: string,
   idempotencyKey: string,
-  options: { paymentMethod?: PaymentMethod; paymentProviderId?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
+  options: { paymentMethod?: PaymentMethod | 'COD'; paymentProviderId?: string | null; paymentClientIp?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
 ): Promise<InternalOrderResult> {
   if (!Types.ObjectId.isValid(customerIdValue)) throw checkoutInvalid('Tài khoản khách hàng không hợp lệ.');
   if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
@@ -117,18 +121,22 @@ export async function createInternalOrder(
   if ((options.paymentMethod === 'LOCAL_SIMULATOR') !== (options.paymentProviderId === 'LOCAL_SIMULATOR')) {
     throw checkoutInvalid('Phương thức và nguồn thanh toán mô phỏng phải khớp.');
   }
+  if (options.paymentMethod === 'COD' && options.paymentProviderId != null) {
+    throw checkoutInvalid('Đơn COD không dùng nhà cung cấp thanh toán online.');
+  }
   assertOrderTransactionReady();
 
   const customerId = new Types.ObjectId(customerIdValue);
-  const fingerprint = requestFingerprint({ customerId: customerIdValue, quoteRequest, quoteFingerprint: confirmedQuoteFingerprint });
+  const fingerprint = requestFingerprint({ customerId: customerIdValue, quoteRequest, quoteFingerprint: confirmedQuoteFingerprint, paymentMethod: options.paymentMethod });
   const existingResult = await findIdempotentOrder(customerId, idempotencyKey, fingerprint);
   if (existingResult) return existingResult;
 
   // Identifiers and the fixed deadline remain stable if MongoDB retries the transaction callback.
   const orderId = new Types.ObjectId();
   const paymentId = options.paymentMethod ? new Types.ObjectId() : undefined;
-  const paymentAttemptId = options.paymentMethod ? new Types.ObjectId() : undefined;
-  const attemptId = options.paymentMethod ? `ATT-${randomBytes(16).toString('hex').toUpperCase()}` : undefined;
+  const isCod = options.paymentMethod === 'COD';
+  const paymentAttemptId = options.paymentMethod && !isCod ? new Types.ObjectId() : undefined;
+  const attemptId = options.paymentMethod && !isCod ? `ATT-${randomBytes(16).toString('hex').toUpperCase()}` : undefined;
   const orderCode = `OD-${Date.now().toString(36).toUpperCase()}-${randomBytes(5).toString('hex').toUpperCase()}`;
   const createdAt = new Date();
   const deadlines = createOrderDeadlinesV1(createdAt);
@@ -140,6 +148,10 @@ export async function createInternalOrder(
         throw checkoutConflict('QUOTE_STALE', 'Giá, phí hoặc giỏ hàng đã thay đổi. Hãy xem lại báo giá mới trước khi tiếp tục.', {
           currentQuote,
         });
+      }
+      if (options.paymentMethod === 'MOMO') {
+        try { assertMomoAmount(BigInt(currentQuote.totalVnd)); }
+        catch { throw checkoutInvalid('Tổng đơn không thể biểu diễn an toàn cho MoMo Sandbox.'); }
       }
       await acquireCheckoutShippingFences(currentQuote.revisions.fences, orderId, session);
       if (options.paymentMethod && options.recheckPaymentCapability) {
@@ -196,13 +208,12 @@ export async function createInternalOrder(
             .filter(([scope]) => scope.startsWith('variant-group:'))
             .map(([scope, revision]) => ({ variantId: scope.slice('variant-group:'.length), revision })),
         },
-        status: 'PENDING_PAYMENT',
+        status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT',
         createdAt,
-        deadlinePolicyVersion: '008_V1',
+        deadlinePolicyVersion: isCod ? 'COD_V1' : '008_V1',
         ...(options.paymentProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' } : {}),
-        paymentDueAt: deadlines.paymentDueAt,
-        verificationEndsAt: deadlines.verificationEndsAt,
-        statusHistory: [{ status: 'PENDING_PAYMENT', at: createdAt, actorId: customerId, reason: null }],
+        ...(!isCod ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt } : {}),
+        statusHistory: [{ status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT', at: createdAt, actorId: customerId, reason: null }],
         version: 0,
       });
       await order.save({ session });
@@ -227,8 +238,9 @@ export async function createInternalOrder(
           orderItemId: orderItem._id,
           variantId: new Types.ObjectId(line.variantId),
           quantity,
-          status: 'HELD',
-          expiresAt: deadlines.verificationEndsAt,
+          status: isCod ? 'ALLOCATED' : 'HELD',
+          ...(isCod ? { deadlinePolicyVersion: 'COD_V1' } : {}),
+          ...(!isCod ? { expiresAt: deadlines.verificationEndsAt } : {}),
         }], { session, ordered: true });
         await InventoryMovement.create([{
           operationKey: `reserve:${orderId}:${orderItem._id}`,
@@ -247,23 +259,22 @@ export async function createInternalOrder(
         }], { session, ordered: true });
       }
 
-      if (options.paymentMethod && paymentId && paymentAttemptId && attemptId) {
+      if (options.paymentMethod && paymentId) {
         await Payment.create([{
           _id: paymentId,
           orderId,
           customerId,
-          deadlinePolicyVersion: '008_V1',
+          deadlinePolicyVersion: isCod ? 'COD_V1' : '008_V1',
           method: options.paymentMethod,
           providerId: options.paymentProviderId ?? null,
           status: 'UNPAID',
           amountDueVnd: BigInt(currentQuote.totalVnd),
           verifiedReceivedAmountVnd: 0n,
-          paymentDueAt: deadlines.paymentDueAt,
-          verificationEndsAt: deadlines.verificationEndsAt,
+          ...(!isCod ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt } : {}),
           version: 0,
         }], { session, ordered: true });
         await internalOrderTestHooks.afterPaymentSummary?.({ orderId: String(orderId), paymentId: String(paymentId) });
-        await PaymentAttempt.create([{
+        if (options.paymentMethod !== 'COD' && paymentAttemptId && attemptId) await PaymentAttempt.create([{
           _id: paymentAttemptId,
           paymentId,
           orderId,

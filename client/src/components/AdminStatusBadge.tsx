@@ -10,5 +10,5 @@ const toneClass: Record<BadgeTone, string> = {
 };
 
 export default function AdminStatusBadge({ children, tone = 'neutral' }: { children: ReactNode; tone?: BadgeTone }) {
-  return <span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-medium ${toneClass[tone]}`}>{children}</span>;
+  return <span data-slot="admin-status-badge" className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-medium ${toneClass[tone]}`}>{children}</span>;
 }

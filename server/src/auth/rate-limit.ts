@@ -20,3 +20,4 @@ function authLimit(limit: number, windowMs: number) {
 
 export const registerRateLimiter = authLimit(5, 15 * 60 * 1000);
 export const loginRateLimiter = authLimit(10, 15 * 60 * 1000);
+export const passwordChangeRateLimiter = authLimit(5, 15 * 60 * 1000);

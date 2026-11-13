@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Armchair, ChevronDown, ClipboardList, Menu, Search, UserRound } from 'lucide-react';
+import { Armchair, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthApiError, getCatalogCategories, type CatalogCategory } from '../api';
@@ -131,7 +131,6 @@ function StorefrontLayoutContent() {
   const [categoryError, setCategoryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const currentAccountPath = status === 'signed-in' && user ? '/account' : '/login';
-  const customerSignedIn = status === 'signed-in' && user?.role === 'CUSTOMER';
   useEffect(() => {
     let current = true;
     void getCatalogCategories().then((result) => {
@@ -156,21 +155,17 @@ function StorefrontLayoutContent() {
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const params = new URLSearchParams(searchParams);
     const query = searchDraft.q.trim();
-    if (query) params.set('q', query);
-    else params.delete('q');
+    setSearchDraft({ q: query });
+    if (!query) {
+      navigate('/products');
+      return;
+    }
+    const params = new URLSearchParams(searchParams);
+    params.set('q', query);
     params.delete('page');
     const suffix = params.size ? `?${params.toString()}` : '';
-    setSearchDraft({ q: query });
     navigate(`/products${suffix}`);
-  };
-
-  const clearCatalogSearch = () => {
-    setSearchDraft({ q: '' });
-    if (queryFromUrl || categoryFromUrl || searchParams.has('sort') || searchParams.has('direction') || searchParams.has('page')) {
-      navigate('/products', { replace: true });
-    }
   };
 
   const accountLink = (
@@ -210,12 +205,10 @@ function StorefrontLayoutContent() {
               <Search aria-hidden="true" />
               <span>Tìm kiếm</span>
             </Button>
-            {location.pathname === '/products' && <Button type="button" variant="outline" className="min-h-11 shrink-0 px-3" disabled={!searchDraft.q && !queryFromUrl && !categoryFromUrl && !searchParams.has('sort') && !searchParams.has('direction') && !searchParams.has('page')} onClick={clearCatalogSearch}>Xóa bộ lọc</Button>}
           </form>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <CartHeaderLink />
-            {customerSignedIn && <NavLink to="/orders" aria-current={location.pathname.startsWith('/orders') ? 'page' : undefined} className="hidden min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"><ClipboardList aria-hidden="true" className="size-4" />Đơn hàng</NavLink>}
             {accountLink}
           </div>
 
@@ -262,7 +255,6 @@ function StorefrontLayoutContent() {
                 <DialogClose asChild>
                   <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tài khoản</NavLink>
                 </DialogClose>
-                {customerSignedIn && <DialogClose asChild><NavLink to="/orders" aria-current={location.pathname.startsWith('/orders') ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ClipboardList aria-hidden="true" className="mr-2 size-4" />Đơn hàng</NavLink></DialogClose>}
               </nav>
             </DialogContent>
           </Dialog>

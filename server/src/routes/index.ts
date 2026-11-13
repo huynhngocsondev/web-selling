@@ -13,6 +13,10 @@ import adminShippingRouter from './admin-shipping.js';
 import { adminOrdersRouter, customerOrdersRouter } from './orders.js';
 import adminPaymentsRouter from './admin-payments.js';
 import adminRefundsRouter from './admin-refunds.js';
+import returnEvidenceRouter from './return-evidence.js';
+import adminReturnRequestsRouter from './admin-return-requests.js';
+import momoRouter from './momo.js';
+import adminRefundAttemptsRouter from './admin-refund-attempts.js';
 
 export const apiRouter = Router();
 
@@ -27,7 +31,11 @@ apiRouter.use('/cart', cartRouter);
 apiRouter.use('/checkout', checkoutRouter);
 apiRouter.use('/admin/shipping', adminShippingRouter);
 apiRouter.use('/orders', customerOrdersRouter);
+apiRouter.use('/return-evidence', returnEvidenceRouter);
 apiRouter.use('/admin/orders', adminOrdersRouter);
 apiRouter.use('/admin/payments', adminPaymentsRouter);
 apiRouter.use('/admin/refunds', adminRefundsRouter);
+apiRouter.use('/admin/refund-attempts', adminRefundAttemptsRouter);
+apiRouter.use('/admin/return-requests', adminReturnRequestsRouter);
+apiRouter.use('/payments/momo', momoRouter);
 apiRouter.use(demoRouter);

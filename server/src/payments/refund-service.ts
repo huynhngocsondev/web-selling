@@ -2,7 +2,11 @@ import mongoose, { Types } from 'mongoose';
 import PaymentEvent from '../models/PaymentEvent.js';
 import Payment from '../models/Payment.js';
 import RefundCase from '../models/RefundCase.js';
+import Order from '../models/Order.js';
+import User from '../models/User.js';
 import { orderConflict, orderInvalid, orderNotFound } from '../orders/order-errors.js';
+import { MANUAL_REFUND_REFERENCE_SCOPE, manualRefundReferenceEventId } from './manual-refund-reference.js';
+import { assertNoPendingProviderRefund, refundCapacity } from './refund-capacity.js';
 
 export interface RecordRefundTransferInput {
   refundCaseId: string;
@@ -13,6 +17,7 @@ export interface RecordRefundTransferInput {
   expectedVersion: number;
   now: Date;
   actualTransferConfirmed: boolean;
+  successEvidence?: string;
 }
 
 export type RecordRefundTransferResult =
@@ -25,7 +30,8 @@ export async function recordRefundTransfer(
   if (!Types.ObjectId.isValid(input.refundCaseId) || !Types.ObjectId.isValid(input.adminId) ||
       typeof input.amountVnd !== 'bigint' || input.amountVnd <= 0n ||
       !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
-      !Number.isFinite(input.now.getTime()) || !input.transferReference.trim() || !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(input.idempotencyKey)) {
+      !Number.isFinite(input.now.getTime()) || !input.transferReference.trim() || !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(input.idempotencyKey) ||
+      (input.successEvidence !== undefined && (typeof input.successEvidence !== 'string' || input.successEvidence.trim().length > 2000))) {
     throw orderInvalid('Thông tin xác nhận chuyển hoàn không hợp lệ.');
   }
   if (!input.actualTransferConfirmed) {
@@ -34,9 +40,10 @@ export async function recordRefundTransfer(
 
   try {
     return await mongoose.connection.transaction(async (session) => {
+      if (!await User.exists({ _id: input.adminId, role: 'ADMIN', isActive: true }).session(session)) throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được ghi nhận hoàn tiền.');
       const refundCase = await RefundCase.findById(input.refundCaseId).session(session).exec();
       if (!refundCase) throw orderNotFound();
-      const payment = await Payment.findById(refundCase.paymentId).session(session).select('method providerId demoOnly').lean().exec();
+      const payment = await Payment.findById(refundCase.paymentId).session(session).exec();
       if (!payment) throw orderNotFound();
       if (refundCase.demoOnly || payment.demoOnly || payment.method === 'LOCAL_SIMULATOR' || payment.providerId === 'LOCAL_SIMULATOR') {
         throw orderConflict('REFUND_DEMO_ONLY', 'Hồ sơ thanh toán mô phỏng không được ghi nhận là đã chuyển tiền thật.');
@@ -48,7 +55,7 @@ export async function recordRefundTransfer(
       }).session(session).exec();
       if (existing) {
         if (existing.amountVnd !== input.amountVnd || existing.bankReference !== input.transferReference.trim() ||
-            String(existing.actorId) !== input.adminId) {
+            String(existing.actorId) !== input.adminId || (existing.refundSuccessEvidence ?? null) !== (input.successEvidence?.trim() || null)) {
           throw orderConflict('REFUND_IDEMPOTENCY_KEY_REUSED', 'Mã yêu cầu hoàn đã được dùng cho khoản chuyển khác.');
         }
         return replayResult(refundCase);
@@ -59,30 +66,49 @@ export async function recordRefundTransfer(
         bankReference: input.transferReference.trim(),
       }).session(session).exec();
       if (sameTransferReference) {
-        if (sameTransferReference.amountVnd !== input.amountVnd || String(sameTransferReference.actorId) !== input.adminId) {
+        if (sameTransferReference.amountVnd !== input.amountVnd || String(sameTransferReference.actorId) !== input.adminId ||
+            (sameTransferReference.refundSuccessEvidence ?? null) !== (input.successEvidence?.trim() || null)) {
           throw orderConflict('REFUND_TRANSFER_ALREADY_RECORDED', 'Tham chiếu chuyển khoản này đã được dùng cho một khoản khác.');
         }
         return replayResult(refundCase);
+      }
+      if (await PaymentEvent.exists({ eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED'] },
+        bankReference: input.transferReference.trim(), refundCaseId: { $ne: refundCase._id } }).session(session)) {
+        throw orderConflict('REFUND_TRANSFER_ALREADY_RECORDED', 'Tham chiếu chuyển khoản này đã được ghi nhận cho hồ sơ khác.');
       }
       if (refundCase.version !== input.expectedVersion) {
         throw orderConflict('REFUND_VERSION_CONFLICT', 'Hồ sơ hoàn đã thay đổi. Hãy tải lại trước khi thử lại.');
       }
       if (refundCase.status === 'REFUNDED') throw orderConflict('REFUND_ALREADY_COMPLETE', 'Hồ sơ này đã được hoàn đủ.');
+      await assertNoPendingProviderRefund(payment._id, session);
+      const successEvidence = input.successEvidence?.trim() ?? '';
+      if ((payment.method === 'COD' || payment.method === 'MOMO' || payment.method === 'VNPAY') && successEvidence.length < 8) {
+        throw orderInvalid('Cần ghi thông tin bằng chứng thành công của khoản hoàn.');
+      }
       const nextAmountRefunded = refundCase.amountRefundedVnd + input.amountVnd;
       if (nextAmountRefunded > refundCase.targetAmountVnd) {
         throw orderConflict('REFUND_AMOUNT_EXCEEDS_TARGET', 'Số tiền chuyển vượt phần còn cần hoàn.');
       }
+      const order = await Order.findById(refundCase.orderId).session(session).exec();
+      if (!order || String(payment.orderId) !== String(order._id) || order.demoOnly) throw orderConflict('REFUND_RECONCILIATION_REQUIRED', 'Không xác định được đơn hoặc thanh toán hợp lệ.');
+      const { allocated, refunded, collected, pending } = await refundCapacity(payment, session);
+      if (allocated > collected || refunded + pending + input.amountVnd > collected) throw orderConflict('REFUND_COLLECTION_CAP_EXCEEDED', 'Tổng nghĩa vụ hoặc số hoàn vượt khoản đã thu; cần đối soát.');
       const complete = nextAmountRefunded === refundCase.targetAmountVnd;
       const eventId = new Types.ObjectId();
+      const paymentFence = await Payment.updateOne({ _id: payment._id, version: payment.version }, { $inc: { version: 1 } }, { session }).exec();
+      const orderFence = await Order.updateOne({ _id: order._id, version: order.version, status: order.status }, { $inc: { version: 1 } }, { session }).exec();
+      if (paymentFence.modifiedCount !== 1 || orderFence.modifiedCount !== 1) throw orderConflict('REFUND_VERSION_CONFLICT', 'Đơn hoặc thanh toán đã thay đổi.');
       await PaymentEvent.create([{
         _id: eventId,
         eventKind: 'REFUND_TRANSFER_CONFIRMED',
         provider: 'ADMIN_MANUAL',
-        providerAccountScope: null,
+        providerAccountScope: MANUAL_REFUND_REFERENCE_SCOPE,
+        providerEventId: manualRefundReferenceEventId(input.transferReference),
         providerTransactionId: null,
         refundCaseId: refundCase._id,
         source: 'ADMIN_MANUAL_REFUND',
         bankReference: input.transferReference.trim(),
+        refundSuccessEvidence: successEvidence || null,
         amountVnd: input.amountVnd,
         currency: 'VND',
         observedAt: input.now,
@@ -132,7 +158,7 @@ export async function recordRefundTransfer(
       ],
     }).lean().exec();
     if (!existing || existing.amountVnd !== input.amountVnd || existing.bankReference !== input.transferReference.trim() ||
-        String(existing.actorId) !== input.adminId) throw error;
+        String(existing.actorId) !== input.adminId || (existing.refundSuccessEvidence ?? null) !== (input.successEvidence?.trim() || null)) throw orderConflict('REFUND_TRANSFER_ALREADY_RECORDED', 'Tham chiếu chuyển khoản đã được ghi nhận.');
     const refundCase = await RefundCase.findById(input.refundCaseId).lean().exec();
     if (!refundCase) throw orderNotFound();
     return replayResult(refundCase);

@@ -92,6 +92,27 @@ On success, regenerate the session ID to prevent fixation, create a session with
 
 Invalid email/password/inactive account: HTTP `401`, `INVALID_CREDENTIALS`, no authenticated session, no distinction that leaks account existence.
 
+## `POST /api/auth/change-password`
+
+Requires an active authenticated session and `X-CSRF-Token`; limited to five requests per 15 minutes per client IP. The current and new passwords are accepted only in the request body and are never echoed or logged.
+
+```json
+{
+  "currentPassword": "<user-entered-current-password>",
+  "newPassword": "<user-entered-new-password>"
+}
+```
+
+The server validates the bounded password inputs, verifies the current password, hashes the new password with Argon2id, and atomically updates the hash while incrementing `authVersion`. It updates the presenting session to the new version and saves it, preserving that session's original absolute expiry; all other sessions are rejected at their next protected request.
+
+**Success — HTTP 200**
+
+```json
+{ "changed": true }
+```
+
+Invalid body: HTTP `400`, `INVALID_INPUT`; wrong current password: HTTP `401`, `CURRENT_PASSWORD_INVALID`; concurrent account change: HTTP `409`, `PASSWORD_CHANGE_CONFLICT`; throttling: HTTP `429`, `RATE_LIMITED`. If the password update commits but the presenting session cannot be saved, the server clears its cookie and returns `503`, `SESSION_REFRESH_FAILED`; the client must require login again. Responses use `Cache-Control: no-store`.
+
 ## `GET /api/auth/me`
 
 Requires an authenticated session before its absolute 8-hour expiry, an active account and a session `authVersion` matching the current account. Returns current role/account data loaded from MongoDB, not client/session role claims. Use `Cache-Control: no-store`.
@@ -118,7 +139,7 @@ Requires active ADMIN session and CSRF token. STAFF creation is the only public-
 }
 ```
 
-The server sets `role=STAFF` regardless of any submitted `role`; response is HTTP `201` with safe user DTO only. Duplicate email returns `409`. Other roles/unauthenticated requests return `403`/`401`. ADMIN enters the initial password and transfers it outside the application. No email invite/password change/reset is provided.
+The server sets `role=STAFF` regardless of any submitted `role`; response is HTTP `201` with safe user DTO only. Duplicate email returns `409`. Other roles/unauthenticated requests return `403`/`401`. ADMIN enters the initial password and transfers it outside the application. No email invite or password-reset flow is provided.
 
 ## `GET /api/auth/admin/accounts`
 

@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { Armchair, Boxes, ClipboardList, CreditCard, LayoutDashboard, LogOut, Menu, PackageSearch, RefreshCw, Tags, Truck, UsersRound } from 'lucide-react';
+import { useState } from 'react';
+import { Armchair, LogOut, Menu } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
+import { adminNavigation } from './admin-navigation';
 import {
   Dialog,
   DialogClose,
@@ -14,25 +15,6 @@ import {
   DialogTrigger,
 } from '../components/ui/dialog';
 
-interface AdminNavItem {
-  to: string;
-  label: string;
-  icon: ReactNode;
-  end?: boolean;
-}
-
-const adminNavigation: AdminNavItem[] = [
-  { to: '/admin', label: 'Tổng quan', icon: <LayoutDashboard aria-hidden="true" className="size-5" />, end: true },
-  { to: '/admin/catalog/categories', label: 'Danh mục', icon: <Tags aria-hidden="true" className="size-5" /> },
-  { to: '/admin/catalog/products', label: 'Sản phẩm', icon: <PackageSearch aria-hidden="true" className="size-5" /> },
-  { to: '/admin/inventory', label: 'Kho', icon: <Boxes aria-hidden="true" className="size-5" /> },
-  { to: '/admin/shipping', label: 'Vận chuyển', icon: <Truck aria-hidden="true" className="size-5" /> },
-  { to: '/admin/orders', label: 'Đơn hàng', icon: <ClipboardList aria-hidden="true" className="size-5" /> },
-  { to: '/admin/payments', label: 'Thanh toán', icon: <CreditCard aria-hidden="true" className="size-5" /> },
-  { to: '/admin/refunds', label: 'Hoàn tiền', icon: <RefreshCw aria-hidden="true" className="size-5" /> },
-  { to: '/admin/accounts', label: 'Tài khoản', icon: <UsersRound aria-hidden="true" className="size-5" /> },
-];
-
 function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string }> {
   if (pathname === '/admin') return [{ label: 'Tổng quan' }];
   if (pathname === '/admin/accounts') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Tài khoản' }];
@@ -42,6 +24,8 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
   if (pathname === '/admin/payments') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán' }];
   if (/^\/admin\/payments\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán', to: '/admin/payments' }, { label: 'Chi tiết thanh toán' }];
   if (pathname === '/admin/refunds') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền' }];
+  if (pathname === '/admin/refunds/returns') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Yêu cầu trả hàng' }];
+  if (/^\/admin\/refunds\/returns\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Yêu cầu trả hàng', to: '/admin/refunds/returns' }, { label: 'Chi tiết yêu cầu' }];
   if (/^\/admin\/refunds\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Chi tiết hồ sơ hoàn' }];
   if (pathname === '/admin/catalog/categories') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Danh mục' }];
   if (pathname === '/admin/catalog/products') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm' }];
@@ -75,7 +59,7 @@ function NavigationItems({ mobile = false, onNavigate }: { mobile?: boolean; onN
             onClick={onNavigate}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
           >
-            {item.icon}
+            <item.icon aria-hidden="true" className="size-5" />
             <span>{item.label}</span>
           </NavLink>
         );
@@ -109,7 +93,7 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground lg:flex">
+    <div className="admin-workspace min-h-screen bg-background text-foreground lg:flex">
       {user?.role === 'ADMIN' && (
         <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-surface lg:flex">
           <Link to="/admin" aria-label="Nội thất — tổng quan quản trị" className="flex min-h-16 items-center gap-3 border-b border-border px-6 font-semibold text-forest focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring">

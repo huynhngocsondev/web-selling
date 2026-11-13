@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveCheckoutMongoTarget } from './checkout-mongo.js';
 
 const integrationDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../integration');
-const checkoutTestPattern = /^(?:checkout-.+|orders?-.+|order-payment-.+|order-deadline-compatibility|admin-order-.+|admin-financial-demo-seed|shipping-.+|catalog-variant-shipping-group|payment-boundary)\.test\.ts$/;
+const checkoutTestPattern = /^(?:checkout-.+|orders?-.+|order-payment-.+|order-deadline-compatibility|admin-order-.+|admin-financial-demo-seed|shipping-.+|catalog-variant-shipping-group|payment-boundary|return-evidence)\.test\.ts$/;
 const testFiles = (await readdir(integrationDirectory))
   .filter((file) => checkoutTestPattern.test(file))
   .sort();

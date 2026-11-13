@@ -49,7 +49,7 @@ before(async () => {
     loginCheckoutUser(staff.email),
     loginCheckoutUser(admin.email),
   ]);
-  const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id) });
+  const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id), localityCode: '01' });
   localityId = shipping.localityId;
   rateId = shipping.shippingRateId;
   const variant = await createCheckoutVariant();
@@ -71,6 +71,7 @@ function quoteRequest(expectedCartVersion = cartVersion) {
     phone: '0000000000',
     streetAddress: 'TEST_ONLY street',
     localityId,
+    wardCode: '00004',
   };
 }
 
@@ -84,7 +85,7 @@ function placementRequest(quoteFingerprint: string, key = 'TEST_ONLY-PLACE-001')
   return {
     ...quoteRequest(),
     quoteFingerprint,
-    method: 'MOMO',
+    method: 'COD',
     idempotencyKey: key,
   };
 }
@@ -122,14 +123,20 @@ test('public placement requires CUSTOMER auth and CSRF; STAFF and guests cannot 
   });
   assert.equal(noCsrf.status, 403);
   assert.equal((await noCsrf.json() as { error: { code: string } }).error.code, 'CSRF_INVALID');
+
+  const missingWard = await checkoutApiRequest('/api/orders', 'POST', {
+    ...payload,
+    wardCode: undefined,
+  }, customerSession);
+  assert.equal(missingWard.status, 400);
 });
 
-test('a fresh quote cannot create an order while the selected payment capability is unavailable', async () => {
+test('a fresh quote cannot create an order while MoMo Sandbox capability is unavailable', async () => {
   const beforeCounts = await recordCounts();
   const beforeCart = await Cart.findById(cartId).lean().exec();
   const beforeBalance = await InventoryBalance.findOne({ variantId }).lean().exec();
   const quote = await currentQuote();
-  const response = await checkoutApiRequest('/api/orders', 'POST', placementRequest(quote.quoteFingerprint), customerSession);
+  const response = await checkoutApiRequest('/api/orders', 'POST', { ...placementRequest(quote.quoteFingerprint), method: 'MOMO' }, customerSession);
   assert.equal(response.status, 503);
   assert.equal((await response.json() as { error: { code: string } }).error.code, 'PAYMENT_CAPABILITY_UNAVAILABLE');
   await assertNoPlacementWrites(beforeCounts);
@@ -245,7 +252,7 @@ test('replaying an unavailable idempotency key stays unavailable and creates no 
   const beforeCounts = await recordCounts();
   const beforeCart = await Cart.findById(cartId).lean().exec();
   const beforeBalance = await InventoryBalance.findOne({ variantId }).lean().exec();
-  const payload = placementRequest(quote.quoteFingerprint, 'TEST_ONLY-PLACE-REPLAY-001');
+  const payload = { ...placementRequest(quote.quoteFingerprint, 'TEST_ONLY-PLACE-REPLAY-001'), method: 'MOMO' };
   const first = await checkoutApiRequest('/api/orders', 'POST', payload, customerSession);
   const replay = await checkoutApiRequest('/api/orders', 'POST', payload, customerSession);
   assert.equal(first.status, 503);

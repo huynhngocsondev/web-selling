@@ -95,3 +95,22 @@ export async function catalogApiRequest(
     ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
   });
 }
+
+export async function catalogImageUploadRequest(
+  path: string,
+  bytes: Uint8Array,
+  mime: string,
+  session?: CatalogTestSession,
+  includeCsrf = true,
+): Promise<Response> {
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), 'test-upload');
+  return fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      Origin: config.clientOrigin,
+      ...(session ? { Cookie: session.cookie, ...(includeCsrf ? { 'X-CSRF-Token': session.csrfToken } : {}) } : {}),
+    },
+    body: form,
+  });
+}

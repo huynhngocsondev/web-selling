@@ -132,6 +132,25 @@ test('a timely verified receipt settles Order/Payment/reservations once; replay 
   assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId }), beforeMovements);
 });
 
+test('an online receipt cannot settle a COD payment or change COD reservations', async () => {
+  const fixture = await paymentFixture('COD-CROSS-PROVIDER');
+  await Payment.collection.updateOne({ _id: new mongoose.Types.ObjectId(fixture.paymentId) }, {
+    $set: { method: 'COD', deadlinePolicyVersion: 'COD_V1', providerId: null },
+    $unset: { paymentDueAt: '', verificationEndsAt: '' },
+  });
+  await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(fixture.orderId) }, {
+    $set: { status: 'CONFIRMED', deadlinePolicyVersion: 'COD_V1' },
+    $unset: { paymentDueAt: '', verificationEndsAt: '', paymentExpiresAt: '' },
+  });
+  await InventoryReservation.updateMany({ orderId: fixture.orderId }, { $set: { status: 'ALLOCATED' } });
+  const result = await settleVerifiedReceipt({ orderId: fixture.orderId, eventId: fixture.eventId,
+    configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT', now: fixture.now });
+  assert.equal(result.status, 'RECONCILIATION_REQUIRED');
+  assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'UNPAID');
+  assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CONFIRMED');
+  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }), 2);
+});
+
 test('a receipt received at paymentDueAt during grace is recorded but does not settle or release the hold', async () => {
   const fixture = await paymentFixture('LATE-IN-GRACE', 15 * 60_000);
   const result = await settleVerifiedReceipt({

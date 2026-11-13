@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import ListPagination from '../components/ListPagination';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 
 function adjustmentLabel(adjustment: InventoryAdjustmentVoucher): string {
   return adjustment.kind === 'REVERSAL' ? 'Phiếu đảo' : 'Điều chỉnh kiểm kê';
@@ -35,6 +35,7 @@ export default function InventoryAdjustmentPage() {
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   const page = readPositivePage(searchParams.get('page'));
+  const requestedSize = readAdminPageSize(searchParams.get('limit'));
   const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, status: statusValue, kind: kindValue, from, to });
   const [balances, setBalances] = useState<InventoryBalanceItem[]>([]);
   const [sources, setSources] = useState<InventoryMovementItem[]>([]);
@@ -49,6 +50,7 @@ export default function InventoryAdjustmentPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmPostId, setConfirmPostId] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
@@ -121,12 +123,13 @@ export default function InventoryAdjustmentPage() {
     const requestId = ++requestSequenceRef.current;
     setLoading(true);
     setError('');
+    setListError('');
     try {
       const [balanceResult, receiptMovements, issueMovements, adjustmentResult] = await Promise.all([
         getAdminInventoryBalances({ openingStatus: 'OPENING_RECORDED', page: 1 }),
         getAdminInventoryMovements({ kind: 'RECEIPT', page: 1 }),
         getAdminInventoryMovements({ kind: 'ISSUE', page: 1 }),
-        getInventoryAdjustments({ q: query || undefined, status, kind, from: from || undefined, to: to || undefined, page }),
+        getInventoryAdjustments({ q: query || undefined, status, kind, from: from || undefined, to: to || undefined, page, limit: requestedSize }),
       ]);
       if (requestId !== requestSequenceRef.current) return;
       setBalances(balanceResult.items);
@@ -138,11 +141,11 @@ export default function InventoryAdjustmentPage() {
       if (!countVariantId && balanceResult.items[0]) setCountVariantId(balanceResult.items[0].variantId);
     } catch (caught) {
       if (requestId !== requestSequenceRef.current) return;
-      setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được danh sách điều chỉnh. Kiểm tra kết nối rồi thử lại.');
+      setListError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được danh sách điều chỉnh. Kiểm tra kết nối rồi thử lại.');
     } finally {
       if (requestId === requestSequenceRef.current) setLoading(false);
     }
-  }, [countVariantId, query, status, kind, from, to, page, setSearchParams]);
+  }, [countVariantId, query, status, kind, from, to, page, requestedSize, setSearchParams]);
 
   useEffect(() => { void loadPage(); }, [loadPage, reloadKey]);
 
@@ -248,12 +251,10 @@ export default function InventoryAdjustmentPage() {
 
   return (
     <section aria-labelledby="inventory-adjustment-heading" className="min-w-0">
-      <header ref={returnFocusRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><SectionHeading level="h1" icon={<ClipboardCheck className="size-4" />} titleId="inventory-adjustment-heading" title="Điều chỉnh và đảo phiếu" description="Chứng từ đã ghi sổ không bị sửa. Ghi nhận sai lệch bằng lý do và nguồn đối chiếu." className="mb-0" /><div className="flex flex-wrap gap-2"><Button type="button" onClick={(event) => openCountDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Điều chỉnh theo kiểm kê</Button><Button type="button" variant="outline" onClick={(event) => openReversalDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Đảo dòng đã ghi sổ</Button></div></header>
+      <header ref={returnFocusRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><SectionHeading level="h1" icon={<ClipboardCheck className="size-4" />} titleId="inventory-adjustment-heading" title="Điều chỉnh và đảo phiếu" description="Chứng từ đã ghi sổ không bị sửa. Ghi nhận sai lệch bằng lý do và nguồn đối chiếu." className="mb-0" /><div className="flex flex-wrap gap-2"><Button type="button" onClick={(event) => openCountDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Điều chỉnh theo kiểm kê</Button><Button type="button" variant="outline" onClick={(event) => openReversalDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Đảo dòng đã ghi sổ</Button></div></header>
       {error && <FormMessage title="Chưa hoàn tất thao tác kho" message={error} className="mt-5" action={<Button type="button" variant="outline" disabled={saving} onClick={() => setReloadKey((key) => key + 1)}>Tải lại</Button>} />}
       {message && <FormMessage title="Cập nhật phiếu điều chỉnh" message={message} variant="success" className="mt-5" />}
-      {loading && <><LoadingStatus>Đang tải điều chỉnh kho…</LoadingStatus><p role="status" className="mt-5 border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải điều chỉnh kho…</p></>}
-
-      {!loading && <section className="mt-6 border border-border bg-surface p-4 sm:p-6" aria-labelledby="adjustments-list-heading">
+      <section className="mt-6 border border-border bg-surface p-4 sm:p-6" aria-labelledby="adjustments-list-heading">
         <h2 id="adjustments-list-heading" className="text-lg font-semibold text-ink">Phiếu điều chỉnh đã tạo</h2>
         <ListSearchForm id="adjustment-search" label="Tìm mã phiếu hoặc SKU" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã phiếu hoặc SKU" onSubmit={applyAdjustmentFilters} onClear={clearAdjustmentFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && filterDraft.kind === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && kindValue === 'all' && !from && !to} className="mt-4 border-y border-line py-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(14rem,1fr)_minmax(11rem,.5fr)_minmax(11rem,.5fr)_minmax(10rem,.45fr)_minmax(10rem,.45fr)]">
           <FormField id="adjustment-status-filter" label="Trạng thái"><Select value={filterDraft.status} onValueChange={(status) => setFilterDraft((current) => ({ ...current, status }))}><SelectTrigger id="adjustment-status-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="DRAFT">Bản nháp</SelectItem><SelectItem value="POSTED">Đã ghi sổ</SelectItem><SelectItem value="CANCELLED">Đã hủy</SelectItem></SelectContent></Select></FormField>
@@ -261,13 +262,15 @@ export default function InventoryAdjustmentPage() {
           <FormField id="adjustment-from" label="Tạo từ ngày"><Input id="adjustment-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
           <FormField id="adjustment-to" label="Tạo đến ngày"><Input id="adjustment-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
         </ListSearchForm>
-        {adjustments.length === 0 ? <p className="mt-3 text-sm text-secondary-text">{query || status || kind || from || to ? 'Không tìm thấy phiếu điều chỉnh hoặc đảo phiếu phù hợp.' : 'Chưa có phiếu điều chỉnh hoặc đảo phiếu.'}</p> : <ul className="mt-4 divide-y divide-border border-y border-border">{adjustments.map((adjustment) => <li key={adjustment.id} className="grid gap-3 py-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-ink">{adjustment.adjustmentCode}</p><p className="mt-1 text-sm text-secondary-text">{adjustmentLabel(adjustment)} · {adjustment.reason}</p>{adjustment.sourceVoucherId && <p className="mt-1 break-all text-xs text-secondary-text">Phiếu nguồn {adjustment.sourceVoucherId} · dòng {adjustment.sourceLineId}</p>}</div><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{adjustment.status === 'DRAFT' ? 'Bản nháp' : adjustment.status === 'POSTED' ? 'Đã ghi sổ' : 'Đã hủy'}</span></div>
-          <ul className="grid gap-2 text-sm">{adjustment.lines.map((line) => <li key={line.id} className="flex flex-wrap justify-between gap-2"><span className="font-medium text-ink">{line.skuSnapshot} · {line.direction === 'INCREASE' ? 'Tăng' : 'Giảm'}</span><span className="tabular-nums">{line.quantity}</span></li>)}</ul>
-           {adjustment.status === 'DRAFT' && <div className="flex flex-wrap gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(adjustment.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(adjustment.id); }}>Hủy bản nháp</Button></div>}
-        </li>)}</ul>}
-        <ListPagination page={page} pageSize={adjustmentPageSize} totalItems={adjustmentTotal} label="phiếu điều chỉnh" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />
-      </section>}
+        <div className="mt-4 w-full overflow-x-auto border-y border-border"><table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+          <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu</th><th scope="col" className="px-4 py-3">Loại / lý do</th><th scope="col" className="px-4 py-3">SKU / số lượng</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+          <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải điều chỉnh kho…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được điều chỉnh kho" message={listError} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : adjustments.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{query || status || kind || from || to ? 'Không tìm thấy phiếu điều chỉnh hoặc đảo phiếu phù hợp.' : 'Chưa có phiếu điều chỉnh hoặc đảo phiếu.'}</td></tr> : adjustments.map((adjustment) => <tr key={adjustment.id}>
+            <td className="px-4 py-4 font-semibold text-ink">{adjustment.adjustmentCode}</td><td className="px-4 py-4">{adjustmentLabel(adjustment)} · {adjustment.reason}{adjustment.sourceVoucherId && <span className="block break-all text-xs text-secondary-text">Phiếu nguồn {adjustment.sourceVoucherId} · dòng {adjustment.sourceLineId}</span>}</td><td className="px-4 py-4">{adjustment.lines.map((line) => `${line.skuSnapshot} · ${line.direction === 'INCREASE' ? 'Tăng' : 'Giảm'} ${line.quantity}`).join(', ')}</td><td className="px-4 py-4">{adjustment.status === 'DRAFT' ? 'Bản nháp' : adjustment.status === 'POSTED' ? 'Đã ghi sổ' : 'Đã hủy'}</td>
+            <td className="px-4 py-3">{adjustment.status === 'DRAFT' && <div className="flex justify-end gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(adjustment.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(adjustment.id); }}>Hủy bản nháp</Button></div>}</td>
+          </tr>)}</tbody>
+        </table></div>
+        {!loading && !listError && <ListPagination page={page} pageSize={adjustmentPageSize} totalItems={adjustmentTotal} label="phiếu điều chỉnh" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+      </section>
       <Dialog open={formDialog !== null} onOpenChange={(open) => { if (open) return; requestFormClose(); }}>
         <DialogContent className="w-[min(36rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreFormFocus(); }}>
           <DialogHeader className="relative gap-2 pr-12">

@@ -2,6 +2,8 @@
 
 Cập nhật ngày 2 tháng 11 năm 2026. Đây là thiết kế dữ liệu đề xuất để triển khai yêu cầu trong `REQUIREMENTS.md`, chưa phải mã model và chưa phải thay đổi nghiệp vụ đã được chủ dự án duyệt. Tên trường dùng tiếng Anh để thống nhất với code dự kiến; giải thích bằng tiếng Việt. D-01/D-02 đã được chủ dự án cập nhật cùng ngày: payment due 15 phút từ lúc tạo order, verification grace đúng 5 phút. Lưu hai deadline cố định; không cấu hình hoặc tính lại deadline của order đã tạo. D-03–D-06 giữ nguyên; D-06 chốt thời điểm order-linked issue/tiêu thụ reservation.
 
+**Cập nhật quyết định chủ dự án — 2026-11-06:** địa chỉ giao hàng mặc định được lưu dưới dạng subdocument tùy chọn `users.defaultShippingAddress`, không dùng collection riêng `userAddresses`. Đây là địa chỉ tài khoản có thể cập nhật; địa chỉ giao hàng của từng order vẫn là snapshot riêng, bất biến. Subdocument gồm `recipientName`, `phone`, `streetAddress`, `localityId` và `wardCode`; `wardCode` có thể vắng ở dữ liệu cũ nhưng địa chỉ mới phải chọn phường/xã. Mã/tên ward được xác minh bằng catalogue cộng đồng MIT `vietnamese-provinces-database` v5.2.0; không thay thế catalogue tỉnh/thành Decision 19 hoặc cấu hình phí.
+
 ## 1. Quy ước và mức độ xác nhận
 
 - **[ĐÃ CHỐT]**: yêu cầu trong `PROJECT.md`/`REQUIREMENTS.md` hoặc quyết định D-01 đến D-06.
@@ -12,7 +14,7 @@ Cập nhật ngày 2 tháng 11 năm 2026. Đây là thiết kế dữ liệu đ�
 - Default là giá trị ứng dụng gán khi tạo document. JSON Schema Validator kiểm tra kiểu/tính hợp lệ nhưng không tự tạo default.
 - Các collection dùng `_id: ObjectId` mặc định. `createdAt`, `updatedAt` là thời gian UTC; `createdAt` bắt buộc và `updatedAt` được cập nhật khi document thay đổi.
 - Mọi document mutable có `createdAt` và `updatedAt` bắt buộc, cả hai mặc định là thời điểm tạo. `updatedAt` đổi ở mọi mutation thành công. Append-only `inventoryMovements` cố ý chỉ có `createdAt`; phiếu nhập/xuất sau khi ghi sổ cũng được đề xuất bất biến, vì vậy chỉ có `createdAt`. Các trường con nhúng dùng mốc thời gian riêng khi cần; quy tắc cụ thể được ghi ở bảng trường.
-- Quy ước timestamp theo collection: dùng cặp `createdAt`/`updatedAt` cho `users`, `categories`, `products`, `variants`, `inventoryBalances`, `inventoryReservations`, `carts`, `administrativeLocalities`, `localityCatalogVersions`, `userAddresses`, `shippingRates`, `shippingGroups`, `orders`, `payments`, `refundCases`; chỉ `createdAt` cho append-only `inventoryReceipts`, `inventoryIssues`, `inventoryMovements`, `paymentEvents`. Với phiếu nhập/xuất, đây là đề xuất ghi sổ bất biến; sửa sai bằng record điều chỉnh mới.
+- Quy ước timestamp theo collection: dùng cặp `createdAt`/`updatedAt` cho `users`, `categories`, `products`, `variants`, `inventoryBalances`, `inventoryReservations`, `carts`, `administrativeLocalities`, `localityCatalogVersions`, `shippingRates`, `shippingGroups`, `orders`, `payments`, `refundCases`; chỉ `createdAt` cho append-only `inventoryReceipts`, `inventoryIssues`, `inventoryMovements`, `paymentEvents`. Với phiếu nhập/xuất, đây là đề xuất ghi sổ bất biến; sửa sai bằng record điều chỉnh mới.
 
 ## 2. Collection và mục đích
 
@@ -31,7 +33,6 @@ Cập nhật ngày 2 tháng 11 năm 2026. Đây là thiết kế dữ liệu đ�
 | `carts` | Giỏ guest/CUSTOMER; cart không tạo order hoặc reservation. |
 | `administrativeLocalities` | Danh mục tỉnh/thành được import từ nguồn chính thức, có version/provenance; tách khỏi phí và trạng thái phục vụ. |
 | `localityCatalogVersions` | Nguồn, phiên bản/ngày hiệu lực, checksum và thời điểm import của từng bản danh mục địa phương. |
-| `userAddresses` | Địa chỉ giao hàng đã lưu. |
 | `shippingRates` | Phí nền VND và trạng thái phục vụ theo locality ID ổn định. |
 | `shippingGroups` | Nhóm vận chuyển, code duy nhất và phụ phí mỗi đơn vị; SKU tham chiếu group. |
 | `orders` | Đơn cùng snapshot giá, phí, địa chỉ tại thời điểm mua và lịch sử trạng thái. |
@@ -59,6 +60,7 @@ Không tạo collection riêng cho dòng đơn, dòng phiếu, địa chỉ snap
 | `isActive` | Boolean | Có / `true` | Tài khoản có được sử dụng. |
 | `isInitialAdmin` | Boolean | **[ĐỀ XUẤT]** Có / `false` | Marker bất biến do bootstrap CLI đặt cho ADMIN đầu tiên; không xóa khi disable. Unique partial index chặn hai ADMIN đầu tiên đồng thời. |
 | `authVersion` | Integer | **[ĐỀ XUẤT cho feature 002]** Có / `0` | Counter nội bộ; tăng atomically mỗi lần CUSTOMER/STAFF đổi active status. Không trả API; session lưu version lúc login và phải khớp để được phép. |
+| `defaultShippingAddress` | Subdocument tùy chọn | Không / không có | Địa chỉ giao hàng mặc định của CUSTOMER: `recipientName`, `phone`, `streetAddress`, `localityId`, `wardCode` (tùy chọn chỉ để tương thích dữ liệu cũ). Backend chỉ đọc/ghi qua API CUSTOMER owner-scoped; account DTO không trả trường này. Lưu/đổi địa chỉ tài khoản không sửa order snapshots. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
 
 Đăng ký công khai luôn gán `role=CUSTOMER` ở backend. `isInitialAdmin=true` chỉ được gán bởi one-time bootstrap; thao tác tạo STAFF của ADMIN đặt `role=STAFF` ở backend. Không nhận role làm nguồn authority từ client.
@@ -243,18 +245,7 @@ Source research verifies Prime Minister Decision `19/2025/QĐ-TTg`, effective 20
 
 **Owner decision — 2026-10-27**: The locality reference is not editable as arbitrary names by ADMIN. ADMIN configures fees/service status only for a locality present in the verified reference catalogue. No configured/served rate means unavailable for checkout; it is distinct from a configured zero fee.
 
-**`userAddresses`**
-
-| Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
-|---|---|---|---|
-| `userId` | ObjectId (`users`) | Có / — | Chủ địa chỉ. |
-| `label` | String | Không / `""` | Tên gợi nhớ. |
-| `recipientName`, `phone` | String | Có / — | Người nhận và số liên hệ. |
-| `provinceCode`, `provinceName` | String | Có / — | Mã ổn định để tra phí và tên hiển thị. |
-| `district`, `ward` | String | Không / không có | Chi tiết địa chỉ tùy dữ liệu hiện hành; danh mục/cấu trúc cấp dưới tỉnh chưa xác minh nên không bắt buộc. |
-| `streetAddress` | String | Có / — | Địa chỉ đường/số nhà. |
-| `isDefault` | Boolean | Có / `false` | Địa chỉ mặc định; ràng buộc một địa chỉ mặc định cần logic cập nhật. |
-| `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
+Thiết kế collection `userAddresses` nêu ở bản cũ đã được thay thế theo quyết định chủ dự án 2026-11-06. Địa chỉ mặc định hiện là subdocument tùy chọn `users.defaultShippingAddress` như mô tả trong mục `users`; không có label, nhiều địa chỉ, district hoặc collection riêng. `wardCode` mới được lưu vào địa chỉ mặc định và order snapshot; order còn lưu `wardName` để hiển thị đúng tên đã xác minh tại thời điểm đặt.
 
 **`shippingRates` — base fee and service area per locality**
 
@@ -263,7 +254,7 @@ Source research verifies Prime Minister Decision `19/2025/QĐ-TTg`, effective 20
 | `localityId` | Stable ID / reference | Có / — | Liên kết tới locality trong một phiên bản catalog đã xác minh; không dùng tên tự do. |
 | `baseFeeVnd` | BSON int64 | Có / — | Phí nền số nguyên VND không âm; `0` là miễn phí chỉ khi được cấu hình rõ. |
 | `isServed` | Boolean | Có / phải chọn rõ | ADMIN bật/tắt phục vụ; rate thiếu hoặc false làm checkout unavailable. Không tự chọn trạng thái phục vụ ngầm khi tạo cấu hình. Không xóa cứng rate. |
-| `demoOnly` | Boolean | Có / `false`, immutable | `true` chỉ cho rate mẫu do seed demo tạo; quote/order/admin UI phải thể hiện phí mẫu chưa được duyệt kinh doanh. Không dùng marker để thay đổi công thức phí. |
+| `demoOnly` | Boolean | Có / `false`, immutable | `true` chỉ cho rate mẫu do seed demo tạo; quote/order UI phải thể hiện phí mẫu chưa được duyệt kinh doanh. Danh sách cấu hình `/admin/shipping` không thêm nhãn demo ngoài dữ liệu đã lưu. Không dùng marker để thay đổi công thức phí. |
 | `updatedBy` | ObjectId (`users`) | Có / — | ADMIN thực hiện thay đổi. STAFF/CUSTOMER không sửa. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo/cập nhật | Audit thời gian; thay đổi nào cũng ghi actor/time. |
 
@@ -277,7 +268,7 @@ Một locality có tối đa một base-rate configuration hiện hành (đề x
 | `name`, `description` | String | Name required; description optional | ADMIN-managed group display details. |
 | `perUnitSurchargeVnd` | BSON int64 | Yes | Non-negative integer VND added per unit assigned to the group; shared across localities. |
 | `isActive` | Boolean | Yes / explicit on create | Inactive groups cannot qualify an SKU for checkout. |
-| `demoOnly` | Boolean | Yes / `false`, immutable | `true` only for a sample fee group created by the guarded demo seed; customer quote/order and Admin shipping screens keep its demo/non-business marker visible. |
+| `demoOnly` | Boolean | Defaults to `false` on create; optional on legacy records, immutable when present | A missing legacy value is treated as `false`; `true` only for a sample fee group created by the guarded demo seed. Customer quote/order UI keeps its demo/non-business marker visible; the `/admin/shipping` configuration list does not add a demo label beyond the saved name/description. |
 | `createdBy`, `updatedBy` | ObjectId (`users`) | Yes / current ADMIN | Actor audit for configuration edits. |
 | `createdAt`, `updatedAt` | Date | Yes | Creation and last-update time. |
 
@@ -292,7 +283,7 @@ Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SK
 | `orderCode` | String | Có / sinh mã duy nhất | Mã hiển thị và nội dung chuyển khoản. |
 | `customerId` | ObjectId (`users`) | Có / — | Chủ đơn. |
 | `items` | Array<Object> | Có / — | Snapshot nhúng, ít nhất một dòng: `{_id:ObjectId, variantId:ObjectId, productName:String, sku:String, attributes:Object, unitPriceVnd:Long, quantity:Long>0, lineTotalVnd:Long, shippingGroupSnapshot:{code,name,perUnitSurchargeVnd,quantityCharged,surchargeTotalVnd}}`. Group fee snapshot is frozen with the order line. |
-| `shippingAddress` | Object | Có / — | Snapshot nhúng gồm `recipientName`, `phone`, stable `localityId`/`provinceCode`, `provinceName`, `localityCatalogVersion`, `streetAddress` (String); `district`, `ward` là String tùy chọn, chỉ lưu nếu có và được xác minh là phù hợp. |
+| `shippingAddress` | Object | Có / — | Snapshot nhúng gồm `recipientName`, `phone`, stable `localityId`/`localityCode`, `localityName`, `catalogVersionId`, `streetAddress`, `wardCode` và `wardName`. Ward phải được xác minh thuộc tỉnh/thành trong catalogue; trường ward có thể thiếu ở order lịch sử. |
 | `subtotalVnd` | Long | Có / tính backend | Tổng tiền hàng từ các dòng. |
 | `shippingFeeVnd` | Long | Có / tính backend | Tổng phí snapshot: base fee + group surcharge total. |
 | `shippingRateSnapshot` | Object | Có / — | `{localityId:String, provinceCode:String, provinceName:String, localityCatalogVersion:String, baseFeeVnd:Long, groupSurchargeTotalVnd:Long, totalShippingFeeVnd:Long, rateUpdatedAt:Date}`. Snapshot không thay đổi khi rate/group/catalog được cập nhật hoặc locality bị tắt phục vụ. |
@@ -317,7 +308,7 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 |---|---|---|---|
 | `orderId` | ObjectId (`orders`) | Có / — | Duy nhất, một payment document/đơn. |
 | `customerId` | ObjectId (`users`) | Có / — | Người mua, phục vụ kiểm tra quyền. |
-| `method` | String enum | Có / — | `MOMO` hoặc `BANK_TRANSFER`. |
+| `method` | String enum | Có / — | `MOMO` cho checkout mới; `COD` theo policy riêng. Giữ `VNPAY`, BANK_TRANSFER và simulator IDs đã lưu để đọc/tra cứu history, không cho VNPAY checkout mới. |
 | `status` | String enum | Có / `UNPAID` | `UNPAID`, `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED` theo yêu cầu. `PAID` chỉ khi receipt đủ điều kiện D-02 được dùng để xác nhận order; receipt muộn được ghi riêng trong paymentEvents/reconciliation và không tự đặt payment thành PAID. |
 | `amountDueVnd` | Long | Có / snapshot order | Số cần trả. |
 | `receivedAmountVnd` | Long | Có / `0` | Tổng tiền thực nhận xác minh; tách khỏi số phải trả. |
@@ -347,6 +338,8 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 | `createdAt` | Date | Có / thời điểm tạo | Thời điểm lưu sổ sự kiện; immutable. |
 
 **Owner decisions — 2026-11-02, feature 008:** cùng order chỉ retry cùng phương thức, chỉ sau khi thất bại được xác minh dứt điểm; kết quả chưa rõ chặn retry. Chỉ một bank-feed transaction có memo/order reference chính xác và amount chính xác được tự xác nhận; mismatch/multiple receipts cần ADMIN reconciliation, không auto-PAID. ADMIN có thể cộng thủ công các receipt đã xác minh để đạt đúng amount due trong deadline gốc; nếu nhận thừa, order có thể được xác nhận paid và phần dư theo dõi bằng hoàn thủ công một phần. Vì một order có thể có nhiều actual receipts/refund amounts, schema phải truy vết từng giao dịch và phần hoàn thực tế; không mặc định một tổng amount/một refund case per order là đủ. Chi tiết cardinality/ledger được chốt trong plan.
+
+**Owner decisions on server IPN time:** VNPAY history uses server-received IPN time per 2026-11-12 exception. MoMo Sandbox uses server ingress time of a valid signed+matching IPN per 2026-11-13 owner decision; `responseTime` remains audit-only. Both require strict `receivedAt < paymentDueAt` and `verifiedAt < verificationEndsAt`; Return/query never settle. VNPAY raw `vnp_PayDate` remains audit-only.
 
 **`refundCases`**
 
@@ -423,7 +416,6 @@ Không vẽ quan hệ USERS–PRODUCTS vì `products` không chứa trường us
 | `carts` | unique partial `{userId: 1}` cho `ownerType=CUSTOMER,state=ACTIVE`; unique partial `{guestTokenHash: 1}` cho guest ACTIVE/MERGED; TTL `{expiresAt: 1}` với `expireAfterSeconds: 0` | Một cart CUSTOMER/owner, một guest cart/token; TTL chỉ cleanup document có deadline, không xóa CUSTOMER cart. |
 | `administrativeLocalities` | unique `{catalogVersion: 1, sourceLocalityCode: 1}`; `{catalogVersion: 1, isCurrent: 1}` | Danh mục tham chiếu tỉnh/thành được import theo phiên bản nguồn; source codes/names không được hardcode trong logic. Hình dạng index là đề xuất cần chốt trong plan sau khi xác minh catalog chính thức. |
 | `localityCatalogVersions` | unique `{source, sourceVersion}`; partial unique `{isCurrent: 1}` khi `isCurrent=true` | Lưu nguồn, version/document ID, effective date, imported time và checksum; kỹ thuật import/update là proposal của plan. |
-| `userAddresses` | `{userId: 1, isDefault: 1}`; partial unique `{userId: 1}` với filter `{isDefault: true}` | Liệt kê địa chỉ và tối đa một địa chỉ mặc định/người dùng; vẫn cần logic cập nhật nguyên tử. |
 | `shippingRates` | unique `{localityId: 1}`; `{isServed: 1, localityId: 1}` | Tối đa một cấu hình phí hiện hành/locality; service status độc lập với locality catalog. Không xóa cứng; rate update có audit actor/time. |
 | `shippingGroups` | unique `{code: 1}`; `{isActive: 1}` | Group code duy nhất; group inactive vẫn giữ để bảo toàn SKU/order history và không xóa cứng khi đang được tham chiếu. |
 | `orders` | unique `{orderCode: 1}`; unique `{customerId: 1, idempotencyKey: 1}`; `{customerId: 1, createdAt: -1}`; partial `{status: 1, verificationEndsAt: 1}` for `008_V1`; legacy `{status: 1, paymentExpiresAt: 1}` | Mã, chống checkout trùng, truy vấn lịch sử và expiry scan theo policy; không thay expiry deadline legacy bằng hai timestamp mới. |
@@ -442,18 +434,18 @@ Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần l�
 - Với feature 002, đổi `isActive` của CUSTOMER/STAFF và tăng `authVersion` trong cùng một atomic update. Session middleware so sánh version với user hiện tại; version mismatch làm session cũ mất hiệu lực, kể cả khi account sau đó được kích hoạt lại. ADMIN target không được đổi status qua operation này.
 - `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
 - Order: backend tính subtotal từ dòng; `totalShippingFeeVnd = baseFeeVnd + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`; `totalVnd = subtotalVnd + totalShippingFeeVnd`; `paymentDueAt = createdAt + 15 phút`; `verificationEndsAt = paymentDueAt + 5 phút` chính xác. Tính và persist deadline trong transaction tạo order; không tính lại từ cấu hình mới. Không tin giá, fee, group hoặc tổng từ client.
-- Xác nhận thanh toán yêu cầu trustworthy `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`, matching/reconciliation hợp lệ, order chưa hủy/còn hiệu lực và reservation hợp lệ trong cùng atomic update. Tại `now >= verificationEndsAt`, order chưa xác nhận hủy và release giữ đúng một lần. Charge attempt/retry không bắt đầu tại/sau paymentDueAt.
+- MoMo Sandbox settlement dùng `receivedAt` server ingress của IPN đã ký và match theo owner decision 2026-11-13; provider `responseTime` chỉ audit. VNPAY history có owner exception server-receivedAt riêng. Mọi settlement yêu cầu strict `receivedAt < paymentDueAt` và `verifiedAt < verificationEndsAt`, matching/order/reservation hợp lệ trong cùng atomic update. Tại `now >= verificationEndsAt`, order chưa xác nhận hủy/release đúng một lần. Charge attempt/retry không bắt đầu tại/sau paymentDueAt.
 - Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservations, balance, cart CAS và idempotency key; đọc config locality/base-rate/groups theo một phiên bản nhất quán trong lần xác nhận. Nếu config hoặc stock thay đổi giữa quote và commit, abort toàn bộ và yêu cầu quote/confirm lại; không trộn hai config version. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai. Payment handoff thuộc feature kế tiếp, không tạo success giả trong transaction checkout.
 - **Idempotency thanh toán [ĐỀ XUẤT]:** định danh duy nhất của giao dịch tiền thực nhận là cặp `(provider, providerTransactionId)`, đúng với unique index `{provider: 1, providerTransactionId: 1}` ở `paymentEvents`. `providerTransactionId` lấy từ giao dịch thực tế do MoMo hoặc nguồn sao kê cung cấp, không phải ID callback hay lần bấm xác nhận. Hai provider có thể dùng cùng chuỗi ID; một provider không thể ghi nhận cùng ID giao dịch hai lần. `eventKey` chỉ là biểu diễn xác định từ cặp này và loại sự kiện, không phải khóa duy nhất khác. Không tạo UUID mới theo mỗi callback/xác nhận. Với chuyển khoản không có mã giao dịch sao kê đáng tin cậy, không thể bảo đảm dedupe bằng khóa giả; để ở đối soát, không tuyên bố trường hợp này đã được giải quyết.
-- **Cập nhật nguyên tử thanh toán [ĐỀ XUẤT]:** trong một MongoDB transaction, kiểm tra unique transaction thật, ghi receipt/event và cập nhật trạng thái payment/order/reservation/expiry theo kết quả xác minh. Chỉ receipt có trustworthy `receivedAt < paymentDueAt` được xét; matching/reconciliation và `verifiedAt < verificationEndsAt` cũng bắt buộc. Receipt hợp lệ có thể được xác minh trong grace. Tiền nhận tại/sau paymentDueAt không tự xác nhận; tại/sau verificationEndsAt order chưa xác nhận bị hủy/release đúng một lần. Callback/feed chỉ ghi receipt và thông tin cần ADMIN reconciliation; chúng MUST NOT tự tạo refund case. ADMIN có thể đối soát thủ công các receipt đủ điều kiện và xác nhận PAID khi tổng đúng hoặc vượt amount due trước verificationEndsAt; receipt nhận muộn không được cộng. Nếu tổng vượt due, ghi nghĩa vụ hoàn phần dư và tiến độ hoàn thực tế; chỉ ADMIN xác nhận từng khoản đã chuyển. Tất cả stock/order/payment-event writes liên quan phải nhất quán và retry trả kết quả idempotent. Mismatch/multiple receipt không auto-PAID.
+- **Cập nhật nguyên tử provider [ĐỀ XUẤT]:** trong một MongoDB transaction, kiểm tra unique transaction thật, ghi receipt/event và cập nhật payment/order/reservation/expiry theo kết quả xác minh. MoMo valid IPN dùng ingress-stamped `receivedAt`; `verifiedAt < verificationEndsAt` cũng bắt buộc. **VNPAY history exception:** chỉ transaction VNPAY đã lưu dùng signed IPN server-stamped `receivedAt`; không mở checkout mới. Không dùng `vnp_PayDate`, browser Return hoặc query status để settlement; callback khác không tự tạo refund case. Mismatch/multiple receipt vẫn reconciliation; event/payment/order/reservation updates phải idempotent.
 - Callback thanh toán, hết hạn, giải phóng reservation, tạo phiếu xuất dùng operation key/reference ổn định, kiểm tra trạng thái và transaction. Callback lặp trả kết quả nhất quán, không thu/giữ/xuất thêm lần nữa.
-- Tiền nhận từ paymentDueAt trở đi không tự xác nhận; nếu đến trong grace, order tiếp tục PENDING_PAYMENT và giữ hàng tới verificationEndsAt, nhưng receipt chỉ vào reconciliation/refund, không được cộng vào tổng đủ điều kiện. Tại/sau verificationEndsAt order chưa xác nhận chuyển CANCELLED/release đúng một lần. Tiền xác minh sau verificationEndsAt hoặc sau khi order đã hủy giữ order CANCELLED; không giữ hàng lại. Callback/feed chỉ đưa receipt vào reconciliation; ADMIN tạo hồ sơ hoàn sau khi review. Theo D-02, không đưa order muộn trở lại PAID/CONFIRMED hoặc chỉ hoàn phần dư.
+- MoMo valid IPN có server `receivedAt` tại/sau paymentDueAt không tự xác nhận dù raw provider responseTime cũ hơn; trong grace tiếp tục giữ tới verificationEndsAt rồi expire/release nếu chưa đủ điều kiện. VNPAY history cũng dùng server-received IPN theo owner policy, không để raw PayDate thay cutoff. At/after verificationEndsAt hoặc sau cancel không reopen/re-reserve; event đi reconciliation.
 - Refund-case writes MUST có actor `ADMIN`; callback/feed không tạo refund case hoặc tự xác nhận hoàn. Đối với overpayment đã được ADMIN đối soát trong hạn, có thể ghi partial-refund target là phần dư và các khoản đã thực sự hoàn. Chỉ ghi hoàn tất khi toàn bộ số tiền mục tiêu đã được ADMIN xác nhận; lưu `refundedAt`/`refundConfirmedBy` theo lần hoàn hoặc khi hoàn đủ theo thiết kế được chốt trong plan.
 - Backend kiểm tra quyền CUSTOMER/STAFF/ADMIN trên mọi thao tác; ObjectId không phải cơ chế phân quyền.
 
 #### Callback đến sau paymentDueAt hoặc verification window trước khi tác vụ nền chạy
 
-Nếu receipt có `receivedAt >= paymentDueAt`, hoặc xác minh hoàn tất tại/sau `verificationEndsAt`, handler **không** xác nhận đơn. Nếu order còn `PENDING_PAYMENT` khi `now >= verificationEndsAt`, trong cùng transaction: ghi receipt/event, chuyển order `PENDING_PAYMENT → CANCELLED` với lý do `EXPIRED`, chuyển reservation `HELD → RELEASED` và giảm `reserved` đúng một lần bằng operation key `release:<orderId>:<orderItemId>`. Callback/feed không tạo refund case. Order không được khôi phục và không giữ hàng lại; receipt được đưa tới hàng đợi ADMIN reconciliation, nơi ADMIN có thể chủ động lập hồ sơ hoàn. Nếu order đã `CANCELLED` và reservation đã `RELEASED` trước callback, transaction chỉ ghi nhận receipt/event, không lặp cập nhật kho. Nếu event/cancel/expiry cạnh tranh, chỉ một transaction thắng state transition; retry đọc trạng thái hiện tại và không release lần hai. Trong grace, receipt nhận đúng hạn có thể được xác minh và xác nhận nếu `verifiedAt < verificationEndsAt`; chưa tới verificationEndsAt thì chưa tự hủy vì qua paymentDueAt.
+Nếu MoMo IPN có server ingress `receivedAt >= paymentDueAt`, hoặc bất kỳ verification nào tại/sau `verificationEndsAt`, handler không settlement. VNPAY history IPN cũng dùng server-stamped `receivedAt` theo owner decision; raw provider time không thay cutoff. Khi verification window hết hạn, existing expiry transition release/cancel một lần; event terminal/late vào reconciliation, không reopen/re-reserve. Callback lặp không lặp kho/settlement.
 
 ## 7. Ví dụ document dữ liệu giả
 
@@ -500,9 +492,9 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
   shippingAddress: {
     recipientName: "Nguyễn Minh An (DEMO)", phone: "0900000000",
     localityId: "<stable-id-from-verified-catalogue>",
-    provinceCode: "<official-code-from-verified-catalogue>",
-    provinceName: "<name-from-verified-catalogue>", localityCatalogVersion: "<verified-catalogue-version>",
-    district: "Quận mẫu", ward: "Phường mẫu", streetAddress: "123 Đường mẫu"
+    localityCode: "<official-code-from-verified-catalogue>",
+    localityName: "<name-from-verified-catalogue>", catalogVersionId: "<verified-catalogue-version>",
+    wardCode: "00004", wardName: "Phường Ba Đình", streetAddress: "123 Đường mẫu"
   },
   subtotalVnd: Long("16000000"),
   shippingFeeVnd: Long("150000"), // 100000 base fee + 2 × 25000 group surcharge.

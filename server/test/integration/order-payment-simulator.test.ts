@@ -17,6 +17,17 @@ const InventoryReservation = (await import('../../src/models/InventoryReservatio
 const PaymentEvent = (await import('../../src/models/PaymentEvent.js')).default;
 const Order = (await import('../../src/models/Order.js')).default;
 const { config } = await import('../../src/config.js');
+const { createOrderWithPaymentIntent } = await import('../../src/payments/payment-intent-service.js');
+const { handoffPaymentAttempt, MongoPaymentAttemptStore } = await import('../../src/payments/payment-orchestration-service.js');
+const { getConfiguredPaymentProvider } = await import('../../src/payments/payment-provider.js');
+
+// Old simulator payments remain processable, but new public checkout no longer creates them.
+async function legacySimulatorFixture(customerId: string, input: Parameters<typeof createCheckoutQuote>[1], fingerprint: string, key: string) {
+  const intent = await createOrderWithPaymentIntent(customerId, input, fingerprint, key, 'LOCAL_SIMULATOR', { providerId: 'LOCAL_SIMULATOR' });
+  const provider = getConfiguredPaymentProvider('LOCAL_SIMULATOR'); assert.ok(provider);
+  const handoff = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
+  return { id: intent.order.id, handoffStatus: handoff.status };
+}
 
 test('local simulator action route authenticates the CUSTOMER before resolving an order', async () => {
   await checkoutApi.startCheckoutApiTest();
@@ -47,7 +58,7 @@ test('local simulator action route requires CSRF from an authenticated CUSTOMER'
   }
 });
 
-test('explicit guarded local-simulator capability creates a marked order and pending local handoff', async () => {
+test('legacy guarded local-simulator order retains handoff and owner-authorized processing', async () => {
   await checkoutApi.startCheckoutApiTest();
   try {
     const admin = await checkoutApi.createCheckoutUser('ADMIN');
@@ -70,26 +81,20 @@ test('explicit guarded local-simulator capability creates a marked order and pen
       localityId: shipping.localityId,
     };
     const quote = await createCheckoutQuote(String(customer._id), quoteInput);
-    const response = await checkoutApi.checkoutApiRequest('/api/orders', 'POST', {
-      ...quoteInput,
-      quoteFingerprint: quote.quoteFingerprint,
-      method: 'LOCAL_SIMULATOR',
-      idempotencyKey: 'TEST_ONLY_LOCAL_SIM_ORDER_01',
-    }, customerSession);
-    assert.equal(response.status, 201);
+    const legacy = await legacySimulatorFixture(String(customer._id), quoteInput, quote.quoteFingerprint, 'TEST_ONLY_LOCAL_SIM_ORDER_01');
+    const response = await checkoutApi.checkoutApiRequest(`/api/orders/${legacy.id}`, 'GET', undefined, customerSession);
+    assert.equal(response.status, 200);
     const body = await response.json() as {
-      order: { id: string; status: string; simulationProviderId?: string | null; paymentSummary?: { method?: string; providerId?: string | null } };
-      payment: { method: string; providerId?: string | null; status: string; attempts: Array<{ method: string; providerId?: string | null; status: string }> };
-      handoffStatus: string;
+      order: { id: string; status: string; simulationProviderId?: string | null; paymentSummary: { method: string; providerId?: string | null; status: string; attempts: Array<{ method: string; providerId?: string | null; status: string }> } };
     };
     assert.equal(body.order.status, 'PENDING_PAYMENT');
     assert.equal(body.order.simulationProviderId, 'LOCAL_SIMULATOR');
-    assert.equal(body.payment.method, 'LOCAL_SIMULATOR');
-    assert.equal(body.payment.providerId, 'LOCAL_SIMULATOR');
-    assert.equal(body.payment.status, 'PENDING');
-    assert.equal(body.payment.attempts[0]?.providerId, 'LOCAL_SIMULATOR');
-    assert.equal(body.payment.attempts[0]?.status, 'PENDING');
-    assert.equal(body.handoffStatus, 'HANDOFF_CREATED');
+    assert.equal(body.order.paymentSummary.method, 'LOCAL_SIMULATOR');
+    assert.equal(body.order.paymentSummary.providerId, 'LOCAL_SIMULATOR');
+    assert.equal(body.order.paymentSummary.status, 'PENDING');
+    assert.equal(body.order.paymentSummary.attempts[0]?.providerId, 'LOCAL_SIMULATOR');
+    assert.equal(body.order.paymentSummary.attempts[0]?.status, 'PENDING');
+    assert.equal(legacy.handoffStatus, 'HANDOFF_CREATED');
     assert.equal((await Variant.findById(variant.variantId).lean().exec())?.sku, variant.sku);
 
     const otherCustomer = await checkoutApi.createCheckoutUser('CUSTOMER');
@@ -242,15 +247,7 @@ test('late local-simulator receipt after CUSTOMER cancellation stays reconciliat
       localityId: shipping.localityId,
     };
     const quote = await createCheckoutQuote(String(customer._id), quoteInput);
-    const placed = await checkoutApi.checkoutApiRequest('/api/orders', 'POST', {
-      ...quoteInput,
-      quoteFingerprint: quote.quoteFingerprint,
-      method: 'LOCAL_SIMULATOR',
-      idempotencyKey: 'TEST_ONLY_LOCAL_SIM_CANCEL_ORDER_01',
-    }, customerSession);
-    assert.equal(placed.status, 201);
-    const placedBody = await placed.json() as { order: { id: string } };
-    const orderId = placedBody.order.id;
+    const orderId = (await legacySimulatorFixture(String(customer._id), quoteInput, quote.quoteFingerprint, 'TEST_ONLY_LOCAL_SIM_CANCEL_ORDER_01')).id;
 
     const unknown = await checkoutApi.checkoutApiRequest(`/api/orders/${orderId}/local-simulator/actions`, 'POST', {
       scenario: 'TIMEOUT_UNKNOWN', idempotencyKey: 'TEST_ONLY_CANCEL_UNKNOWN_01',
@@ -315,12 +312,10 @@ test('recovery settlement processes a durable local receipt without bank-feed co
       streetAddress: 'TEST_ONLY recovery address', localityId: shipping.localityId,
     };
     const quote = await createCheckoutQuote(String(customer._id), quoteInput);
-    const placement = await checkoutApi.checkoutApiRequest('/api/orders', 'POST', {
-      ...quoteInput, quoteFingerprint: quote.quoteFingerprint,
-      method: 'LOCAL_SIMULATOR', idempotencyKey: 'TEST_ONLY_LOCAL_SIM_RECOVERY_ORDER',
-    }, customerSession);
-    assert.equal(placement.status, 201);
-    const placementBody = await placement.json() as { order: { id: string }; payment: { id: string; amountDueVnd: string; paymentDueAt: string }; };
+    const fixture = await legacySimulatorFixture(String(customer._id), quoteInput, quote.quoteFingerprint, 'TEST_ONLY_LOCAL_SIM_RECOVERY_ORDER');
+    const placement = await checkoutApi.checkoutApiRequest(`/api/orders/${fixture.id}`, 'GET', undefined, customerSession);
+    const read = await placement.json() as { order: { id: string; paymentSummary: { id: string; amountDueVnd: string; paymentDueAt: string } } };
+    const placementBody = { order: read.order, payment: read.order.paymentSummary };
     const attempt = await PaymentAttempt.findOne({ orderId: placementBody.order.id }).lean().exec();
     assert.ok(attempt);
     const now = new Date();
@@ -369,12 +364,8 @@ test('simulated receipt at verificationEndsAt expires and releases once; replay 
       streetAddress: 'TEST_ONLY expiry address', localityId: shipping.localityId,
     };
     const quote = await createCheckoutQuote(String(customer._id), quoteInput);
-    const placement = await checkoutApi.checkoutApiRequest('/api/orders', 'POST', {
-      ...quoteInput, quoteFingerprint: quote.quoteFingerprint,
-      method: 'LOCAL_SIMULATOR', idempotencyKey: 'TEST_ONLY_LOCAL_SIM_EXPIRY_ORDER',
-    }, customerSession);
-    assert.equal(placement.status, 201);
-    const placementBody = await placement.json() as { order: { id: string } };
+    const fixture = await legacySimulatorFixture(String(customer._id), quoteInput, quote.quoteFingerprint, 'TEST_ONLY_LOCAL_SIM_EXPIRY_ORDER');
+    const placementBody = { order: { id: fixture.id } };
     const expiredCreatedAt = new Date(Date.now() - 21 * 60_000);
     const paymentDueAt = new Date(expiredCreatedAt.getTime() + 15 * 60_000);
     const verificationEndsAt = new Date(paymentDueAt.getTime() + 5 * 60_000);

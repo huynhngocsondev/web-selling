@@ -9,7 +9,7 @@ export default function AdminAccountsPage() {
 
   return (
     <section aria-labelledby="admin-accounts-heading" className="mx-auto max-w-screen-2xl">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 id="admin-accounts-heading" className="text-3xl font-semibold tracking-tight text-ink">Tài khoản khách hàng và nhân viên</h1>
           <p className="mt-2 text-sm leading-6 text-secondary-text">Quản lý CUSTOMER và STAFF hiện có. Quyền quản trị vẫn chỉ dành cho ADMIN.</p>

@@ -62,7 +62,7 @@ Nếu replica set chưa sẵn, transaction API writes fail closed và transactio
 - Category parent selection expands to permitted descendants; child selection is exact. Customer status filter is absent; admin status filters only affect management endpoints.
 - Public product list excludes discontinued products and any branch with an inactive category ancestor. Direct product detail for a discontinued product is available only if its category path is active and returns unavailable status. Inactive variants remain in detail as disabled options.
 - Compute product `startingPriceVnd` from the minimum of variants included in the public display set; since inactive variants are shown disabled by Q2, they are included when returned. Use the same derived value for ascending/descending price sort. Return `null` when there are no variants; no stock or fake availability fields.
-- Image references are owner-approved URLs with alt text. Admin can add/reorder/remove references; deleting a reference never deletes the source. A failed/missing URL uses a neutral fallback and descriptive alternative text. No upload service or binary storage.
+- The original design used owner-approved URL references with alt text and no upload service. **Superseded by the owner decision on 2026-11-06**: ADMIN selects product image files; the server validates them and stores them outside Git for public storefront delivery. Removing a reference still never deletes the source. Legacy URL references remain supported.
 
 ## 4. Routing and frontend design
 

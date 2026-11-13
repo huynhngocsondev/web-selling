@@ -8,8 +8,8 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 |---|---|
 | Đang tải `/api/auth/me` | Loading rõ ràng; không flash control được bảo vệ. |
 | Chưa đăng nhập (`401`) | Lối vào “Đăng nhập” và “Tạo tài khoản”; không hiện tài khoản/admin actions. |
-| CUSTOMER | Email/tên/role, “Đăng xuất”; không hiện form ADMIN. |
-| STAFF | Email/tên/role, “Đăng xuất”; không hiện quản lý account. |
+| CUSTOMER | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện form ADMIN. |
+| STAFF | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện quản lý account. |
 | ADMIN | Email/tên/role, “Đăng xuất”, tạo STAFF và quản lý trạng thái CUSTOMER/STAFF. Không có thao tác thay đổi ADMIN. |
 | Session hết hạn hoặc account bị vô hiệu hóa | Xóa user/CSRF state trong memory, hiển thị thông báo và yêu cầu đăng nhập lại. Session hết hạn tuyệt đối sau 8 giờ từ login, không kéo dài theo hoạt động. Sau khi account được bật lại, user phải đăng nhập mới. |
 | Lỗi mạng/5xx/429 | Nêu rõ không tải/gửi được và cách thử lại; không giả trạng thái thành công. |
@@ -21,7 +21,7 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 
 - Dùng cùng typography, palette, input, button, error và focus tokens từ `docs/UI_GUIDELINES.md`.
 - Desktop rộng: vùng hình ảnh nội thất làm điểm nhấn và vùng form tách biệt; mobile: form đứng trước, không yêu cầu ảnh để hoàn tất luồng. Chi tiết split, palette, Be Vietnam Pro, type scale và spacing theo `docs/UI_GUIDELINES.md`.
-- Giao diện, label, validation, helper text, success/error đều bằng tiếng Việt. Không có social login, “Quên mật khẩu”, password change/reset hoặc nút không có chức năng.
+- Giao diện, label, validation, helper text, success/error đều bằng tiếng Việt. Không có social login, “Quên mật khẩu”, password reset hoặc nút không có chức năng.
 
 ### Đăng ký
 
@@ -42,6 +42,8 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 - Hiển thị email, tên và role server trả về; không hiển thị mật khẩu/hash/session data.
 - Đăng xuất là action có CSRF token; sau success clear memory auth state, chuyển về signed-out UI và xóa cookie phía server.
 - Khi current-account hoặc protected action trả 401, clear controls ngay; message: “Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.” Không replay tự động hành động thất bại.
+- Trường mật khẩu không hiển thị trực tiếp trong hồ sơ. CUSTOMER/STAFF mở dialog đổi mật khẩu bằng action rõ ràng; dialog hỏi mật khẩu hiện tại, mật khẩu mới và xác nhận, có validation mismatch, loading, lỗi và thông báo thành công.
+- Submit gọi `POST /api/auth/change-password` với CSRF. Khi thành công, đóng dialog, xóa draft và báo rằng thiết bị khác đã đăng xuất; phiên hiện tại tiếp tục hợp lệ. Không lưu mật khẩu vào browser storage; không có quên/khôi phục mật khẩu.
 
 ## ADMIN: STAFF và trạng thái CUSTOMER/STAFF
 

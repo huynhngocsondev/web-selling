@@ -3,6 +3,13 @@ import { useSearchParams } from 'react-router';
 export type SearchParamsSetter = ReturnType<typeof useSearchParams>[1];
 export type ListQueryPatch = Record<string, string | number | boolean | null | undefined>;
 
+export const ADMIN_PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+export function readAdminPageSize(value: string | null, fallback = 10): number {
+  const parsed = value === null ? fallback : Number(value);
+  return ADMIN_PAGE_SIZE_OPTIONS.includes(parsed) ? parsed : fallback;
+}
+
 export function readPositivePage(value: string | null): number {
   if (!value || !/^[1-9]\d*$/.test(value)) return 1;
   const parsed = Number(value);

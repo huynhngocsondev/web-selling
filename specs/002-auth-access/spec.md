@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Tạo tính năng xác thực và phân quyền kế tiếp feature nền tảng đã Converged: khách đăng ký/đăng nhập; người dùng đăng xuất và xem tài khoản hiện tại; tự đăng ký chỉ nhận CUSTOMER; phân biệt CUSTOMER, STAFF, ADMIN; backend xác thực/quyền và frontend hiển thị theo quyền; chống tự nâng quyền qua dữ liệu gửi; lưu mật khẩu dạng hash, không trả/log mật khẩu. ADMIN cấp STAFF và quản lý trạng thái CUSTOMER/STAFF. UI tiếng Việt theo phong cách cửa hàng nội thất hiện đại, responsive và accessible. Session hết hạn tuyệt đối sau 8 giờ, không gia hạn theo hoạt động; tài khoản disabled bị từ chối ở request bảo vệ kế tiếp. Không email tự động, email verification, password change/forgot/reset; giữ nguyên D-01 đến D-04."
+**Input**: User description: "Tạo tính năng xác thực và phân quyền kế tiếp feature nền tảng đã Converged: khách đăng ký/đăng nhập; người dùng đăng xuất và xem tài khoản hiện tại; tự đăng ký chỉ nhận CUSTOMER; phân biệt CUSTOMER, STAFF, ADMIN; backend xác thực/quyền và frontend hiển thị theo quyền; chống tự nâng quyền qua dữ liệu gửi; lưu mật khẩu dạng hash, không trả/log mật khẩu. ADMIN cấp STAFF và quản lý trạng thái CUSTOMER/STAFF. UI tiếng Việt theo phong cách cửa hàng nội thất hiện đại, responsive và accessible. Session hết hạn tuyệt đối sau 8 giờ, không gia hạn theo hoạt động; tài khoản disabled bị từ chối ở request bảo vệ kế tiếp. Không email tự động, email verification, password change/forgot/reset; giữ nguyên D-01 đến D-04." The owner-approved password-change extension below supersedes only the original exclusion of password change; forgot/reset and email flows remain out of scope.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -43,6 +43,7 @@ Người dùng đã xác thực có thể xem thông tin tài khoản của chí
 3. **Given** ADMIN đổi CUSTOMER/STAFF từ active sang disabled, **When** account đó gửi request bảo vệ kế tiếp, **Then** backend từ chối ngay, hủy hiệu lực các session đã cấp và UI yêu cầu đăng nhập lại.
 4. **Given** ADMIN kích hoạt lại CUSTOMER/STAFF, **When** người dùng thử dùng cookie trước đó, **Then** cookie cũ vẫn bị từ chối và người dùng phải đăng nhập mới.
 5. **Given** session được tạo lúc đăng nhập, **When** thời điểm hiện tại đạt 8 giờ từ lúc tạo dù có hoạt động liên tục, **Then** backend từ chối request bảo vệ và UI yêu cầu đăng nhập lại; hoạt động không gia hạn deadline.
+6. **Given** CUSTOMER/STAFF còn phiên hợp lệ và có một phiên khác đang đăng nhập, **When** người dùng đổi mật khẩu trong dialog sau khi xác minh mật khẩu hiện tại, **Then** authVersion và hash được cập nhật nguyên tử, phiên hiện tại tiếp tục hoạt động còn phiên khác bị từ chối ở request tiếp theo.
 
 ---
 
@@ -77,9 +78,9 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - Sau khi CUSTOMER/STAFF được kích hoạt lại, session trước khi bị disable không sống lại; cần đăng nhập mới.
 - Session hết hạn tuyệt đối đúng 8 giờ kể từ đăng nhập, kể cả khi request liên tục; store cleanup trễ không làm session còn quyền.
 - Session hết hạn giữa lúc người dùng đang ở giao diện phải được nhận biết; thao tác tiếp theo bị từ chối và UI yêu cầu đăng nhập.
-- Mật khẩu hoặc hash không xuất hiện trong response, thông báo lỗi hay log ứng dụng, kể cả khi đăng ký/đăng nhập thất bại.
+- Mật khẩu hoặc hash không xuất hiện trong response, thông báo lỗi hay log ứng dụng, kể cả khi đăng ký/đăng nhập/đổi mật khẩu thất bại.
 - ADMIN chỉ thay đổi trạng thái CUSTOMER/STAFF; request sửa role hoặc target ADMIN bị từ chối.
-- Không cấu hình gửi email trong feature này: xác minh email, đổi mật khẩu, quên mật khẩu và đặt lại mật khẩu nằm ngoài phạm vi.
+- Không cấu hình gửi email trong feature này; xác minh email, quên mật khẩu và đặt lại mật khẩu nằm ngoài phạm vi. Đổi mật khẩu trong dialog account được bổ sung theo quyết định chủ dự án ngày 2026-11-06.
 
 ## Requirements *(mandatory)*
 
@@ -97,11 +98,12 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - **FR-010**: Quy trình bootstrap MUST chỉ tạo ADMIN đầu tiên khi chưa tồn tại ADMIN và MUST không cho phép bootstrap lần nữa sau khi đã có ADMIN. Sau đó chỉ ADMIN được cấp tài khoản STAFF bằng mật khẩu ban đầu do ADMIN nhập và chuyển riêng ngoài ứng dụng; mật khẩu không được gửi lại trong response/log. Đăng ký công khai không tạo STAFF hoặc ADMIN. *(US3/AC1–AC5)*
 - **FR-011**: Tài khoản CUSTOMER/STAFF bị vô hiệu hóa MUST bị từ chối ở request được bảo vệ kế tiếp; ADMIN MUST có thể vô hiệu hóa/kích hoạt CUSTOMER và STAFF nhưng MUST NOT đổi trạng thái tài khoản ADMIN. Kích hoạt lại không khôi phục session cũ. *(US2/AC3–AC4, US3/AC7)*
 - **FR-012**: Session MUST hết hạn tuyệt đối sau 8 giờ từ lúc đăng nhập; request activity MUST NOT gia hạn thời hạn. Khi hết hạn, người dùng MUST đăng nhập lại. *(US2/AC5)*
-- **FR-013**: Trong feature này, đăng ký có hiệu lực ngay mà không yêu cầu xác minh email; không có email tự động, đổi mật khẩu, quên mật khẩu hoặc đặt lại mật khẩu. *(US1, Edge Cases)*
+- **FR-013**: Đăng ký có hiệu lực ngay mà không yêu cầu xác minh email; không có email tự động, quên mật khẩu hoặc đặt lại mật khẩu. Đổi mật khẩu được triển khai theo FR-018. *(US1, owner-approved account extension)*
 - **FR-014**: ADMIN MUST có thể xem và đổi trạng thái active của CUSTOMER/STAFF qua UI/API; backend MUST từ chối thao tác của role khác và MUST từ chối mọi yêu cầu đổi trạng thái target account ADMIN. Body client không được đổi role. *(US3/AC7, Edge Cases)*
-- **FR-015**: UI auth và quản lý account MUST dùng cùng design system tiếng Việt, hỗ trợ desktop/mobile, loading/success/field errors/network errors/expired session/forbidden states; MUST NOT hiển thị nút không có chức năng. Social login và các luồng đổi/quên/reset mật khẩu MUST NOT xuất hiện. *(US1–US3, US3/AC8–AC9, SC-006–SC-007)*
-- **FR-016**: ADMIN nhập initial password khi tạo STAFF; UI/API không gửi email và không cung cấp chức năng đổi/quên/đặt lại password trong feature. ADMIN chuyển initial password cho nhân viên ngoài ứng dụng; mọi password/hash MUST NOT xuất hiện trong response/log. *(US3/AC3, Edge Cases)*
+- **FR-015**: UI auth và quản lý account MUST dùng cùng design system tiếng Việt, hỗ trợ desktop/mobile, loading/success/field errors/network errors/expired session/forbidden states; MUST NOT hiển thị nút không có chức năng. Social login, quên mật khẩu và reset mật khẩu MUST NOT xuất hiện. *(US1–US3, US3/AC8–AC9, SC-006–SC-007)*
+- **FR-016**: ADMIN nhập initial password khi tạo STAFF; UI/API không gửi email và không cung cấp chức năng quên/đặt lại password. ADMIN chuyển initial password cho nhân viên ngoài ứng dụng; mọi password/hash MUST NOT xuất hiện trong response/log. *(US3/AC3, Edge Cases)*
 - **FR-017**: Feature MUST giữ nguyên D-01 đến D-04 và MUST NOT triển khai nghiệp vụ bán hàng ngoài phạm vi xác thực, cấp role và quản lý active status của CUSTOMER/STAFF được mô tả ở đây.
+- **FR-018**: CUSTOMER/STAFF MUST có thể đổi mật khẩu trong dialog trên `/account` bằng cách xác minh mật khẩu hiện tại; backend MUST lưu hash Argon2id và tăng `authVersion` nguyên tử, cập nhật version của phiên gửi để giữ phiên đó, đồng thời vô hiệu hóa các phiên khác ở request bảo vệ kế tiếp. Endpoint MUST yêu cầu CSRF, giới hạn tần suất và không trả/log mật khẩu hoặc hash. *(Owner decision 2026-11-06; US2/AC-83)*
 
 ### Liên kết yêu cầu nghiệp vụ R-xx
 
@@ -111,7 +113,7 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 
 ### Yêu cầu đã chốt và đề xuất thiết kế
 
-**Đã chốt theo chỉ dẫn trực tiếp của chủ dự án:** đăng ký tự do chỉ tạo CUSTOMER; bootstrap một lần tạo ADMIN đầu tiên và ADMIN cấp STAFF; ADMIN nhập mật khẩu ban đầu cho STAFF và chuyển riêng ngoài ứng dụng; không email tự động, xác minh email, đổi/quên/đặt lại mật khẩu; session hết hạn tuyệt đối 8 giờ từ login không gia hạn theo hoạt động; ADMIN vô hiệu hóa/kích hoạt CUSTOMER/STAFF nhưng không đổi trạng thái ADMIN; disabled mất quyền ở request bảo vệ kế tiếp; UI tiếng Việt sáng, gọn và responsive. Với feature này, chủ dự án chọn giữ illustration SVG hiện tại và rút yêu cầu ảnh chụp nội thất khỏi phạm vi; không có ảnh nào được thêm. D-01 đến D-04 giữ nguyên.
+**Đã chốt theo chỉ dẫn trực tiếp của chủ dự án:** đăng ký tự do chỉ tạo CUSTOMER; bootstrap một lần tạo ADMIN đầu tiên và ADMIN cấp STAFF; ADMIN nhập mật khẩu ban đầu cho STAFF và chuyển riêng ngoài ứng dụng; không email tự động, xác minh email, đổi/quên/đặt lại mật khẩu; session hết hạn tuyệt đối 8 giờ từ login không gia hạn theo hoạt động; ADMIN vô hiệu hóa/kích hoạt CUSTOMER/STAFF nhưng không đổi trạng thái ADMIN; disabled mất quyền ở request bảo vệ kế tiếp; UI tiếng Việt sáng, gọn và responsive. Chỉ dẫn ngày 2026-11-11 thay ảnh trang trí cũ của AuthLayout bằng ảnh do chủ dự án cung cấp tại `client/public/auth-interior.png`; đây là thay đổi trình bày, không đổi luồng xác thực. D-01 đến D-04 giữ nguyên.
 
 **Đề xuất kỹ thuật (không phải quyết định nghiệp vụ mới):** chuẩn hóa email trim/lowercase theo `docs/DATABASE.md`; generic login failure; giới hạn tần suất đăng nhập; cookie/session/CSRF design; bootstrap qua CLI. Cách an toàn chuyển mật khẩu ban đầu ngoài ứng dụng cần hướng dẫn vận hành, không phải email/tính năng trong-app.
 
@@ -141,7 +143,7 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - Tài khoản ADMIN đầu tiên được tạo qua bootstrap CLI một lần ngoài luồng đăng ký công khai; password được nhập tương tác, không hard-code.
 - Người dùng bị vô hiệu hóa không thể đăng nhập; phiên hiện hữu bị từ chối ở request được bảo vệ kế tiếp. Phiên hết hạn yêu cầu đăng nhập lại.
 - Session có absolute expiry 8 giờ từ login; request activity không gia hạn.
-- Không có email service trong feature; email verification, password change, forgot/reset password không nằm trong phạm vi.
+- Không có email service trong feature; email verification, forgot-password và password-reset flows không nằm trong phạm vi. Đổi mật khẩu được triển khai theo FR-018.
 - Admin status management chỉ áp dụng CUSTOMER/STAFF; admin/initial-admin status không thể đổi qua feature này.
 - Giao diện auth/account management được đặc tả trong `docs/UI_GUIDELINES.md`; UI cho nghiệp vụ sau được đặc tả cùng feature tương ứng.
 - Không thay đổi D-01 đến D-04; không coi prerequisite R-xx là nghiệp vụ đã hoàn tất.

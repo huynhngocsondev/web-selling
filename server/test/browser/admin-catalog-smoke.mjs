@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import sharp from 'sharp';
 import { connectCatalogChrome } from './catalog-browser-cdp.mjs';
 
 const applicationUrl = process.env.CATALOG_APP_URL || 'http://localhost:5174';
@@ -9,6 +11,8 @@ const adminPassword = process.env.AUTH_SMOKE_ADMIN_PASSWORD;
 if (!adminEmail || !adminPassword) throw new Error('Set isolated AUTH_SMOKE_ADMIN_EMAIL and AUTH_SMOKE_ADMIN_PASSWORD.');
 const browser = await connectCatalogChrome(applicationUrl);
 const screenshotDirectory = process.env.ADMIN_CATALOG_SCREENSHOT_DIR;
+const imageTestDirectory = await mkdtemp(join(tmpdir(), 'webselling-admin-catalog-smoke-'));
+const imageTestPath = resolve(imageTestDirectory, 'product-image.png');
 
 async function captureScreenshot(name) {
   if (!screenshotDirectory) return;
@@ -311,17 +315,20 @@ try {
   await browser.waitFor('!document.querySelector("[role=dialog]") && location.pathname === "/admin/catalog/products/new"', 'stay on product editor with draft intact');
   await browser.clickText('button', 'Thêm ảnh');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Thêm ảnh sản phẩm"', 'image reference dialog');
-  await browser.setField('URL ảnh', 'https://assets.example.invalid/browser-test.webp');
+  await writeFile(imageTestPath, await sharp({ create: { width: 3, height: 2, channels: 3, background: '#8a7354' } }).png().toBuffer());
+  const imageDocument = await browser.command('DOM.getDocument');
+  const imageInput = await browser.command('DOM.querySelector', { nodeId: imageDocument.root.nodeId, selector: '#new-image-file' });
+  await browser.command('DOM.setFileInputFiles', { nodeId: imageInput.nodeId, files: [imageTestPath] });
   await browser.setField('Mô tả ảnh', 'Ảnh nội thất kiểm thử');
   await browser.evaluate('history.back()');
   await browser.waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'browser Back guard while image dialog is open');
-  assert.equal(await browser.evaluate('location.pathname === "/admin/catalog/products/new" && document.querySelector("#new-image-url")?.value === "https://assets.example.invalid/browser-test.webp"'), true, 'Back guard must keep both the product route and open image dialog draft.');
+  assert.equal(await browser.evaluate('location.pathname === "/admin/catalog/products/new" && document.body.innerText.includes("Đã chọn: product-image.png")'), true, 'Back guard must keep both the product route and open image dialog draft.');
   await browser.clickText('button', 'Quay lại');
   await browser.waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Thêm ảnh sản phẩm") && !Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'continue editing in the still-open image dialog');
   await browser.evaluate('document.querySelector("[role=dialog] button[aria-label=\\"Đóng hộp thoại\\"]").click()');
   await browser.waitFor('document.querySelector("[role=dialog]")?.innerText.includes("Thay đổi chưa lưu")', 'image reference discard protection');
   await browser.clickText('button', 'Tiếp tục chỉnh sửa');
-  assert.equal(await browser.evaluate('document.querySelector("#new-image-url")?.value'), 'https://assets.example.invalid/browser-test.webp');
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Đã chọn: product-image.png")'), true);
   await browser.clickText('button', 'Thêm ảnh vào sản phẩm');
   await browser.waitFor('!document.querySelector("[role=dialog]") && document.body.innerText.includes("browser-test.webp")', 'image reference added to product draft');
   await browser.evaluate('Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Lưu sản phẩm").form.requestSubmit()');
@@ -410,10 +417,11 @@ try {
   const mobile = await browser.evaluate('JSON.stringify({ viewport: innerWidth, document: document.documentElement.scrollWidth })').then(JSON.parse);
   assert.equal(mobile.viewport, 360);
   assert.ok(mobile.document <= mobile.viewport, `ADMIN mobile overflow: ${JSON.stringify(mobile)}`);
-  const hasNoUpload = await browser.evaluate('Array.from(document.querySelectorAll("input[type=file]")).length === 0');
-  assert.equal(hasNoUpload, true);
+  const hasNoOpenUploadDialog = await browser.evaluate('Array.from(document.querySelectorAll("input[type=file]")).length === 0');
+  assert.equal(hasNoOpenUploadDialog, true);
 
-  console.log('ADMIN category tree, product/image-reference create, zero-price variant create/update, authorization-gated routes and desktop/mobile layout smoke passed.');
+  console.log('ADMIN category tree, product/file-image upload, zero-price variant create/update, authorization-gated routes and desktop/mobile layout smoke passed.');
 } finally {
   browser.close();
+  await rm(imageTestDirectory, { recursive: true, force: true });
 }

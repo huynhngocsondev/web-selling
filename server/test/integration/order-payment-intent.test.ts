@@ -229,7 +229,7 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
       assert.equal(attempt?.status, 'SUBMITTING', 'SUBMITTING must be committed before provider I/O begins.');
       assert.equal(payment?.status, 'PENDING');
       assert.equal((await Order.findById(input.orderId).lean().exec())?.status, 'PENDING_PAYMENT');
-      return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001' };
+      return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' };
     },
   };
   const store = new MongoPaymentAttemptStore();
@@ -299,7 +299,7 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
   const movementsBefore = await InventoryMovement.countDocuments({ referenceId: intent.order.id });
   const pendingProvider: PaymentProvider = {
     method: 'MOMO',
-    async submit() { providerCalls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_RETRY_REQUEST' }; },
+    async submit() { providerCalls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_RETRY_REQUEST', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=retry' }; },
   };
 
   const retry = await retryPaymentAttempt({
@@ -380,4 +380,16 @@ test('CUSTOMER cancellation can win after an ambiguous handoff starts and handof
   assert.equal((await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec())?.status, 'UNKNOWN');
   assert.equal(await InventoryReservation.countDocuments({ orderId: intent.order.id, status: 'RELEASED' }), 2);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: intent.order.id, kind: 'RESERVATION_RELEASE' }), 2);
+});
+test('late handoff result cannot overwrite a settlement that committed while provider was responding', async () => {
+  const testCase = await fixture('settlement-handoff-race');
+  const intent = await createOrderWithPaymentIntent(testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_SETTLEMENT_HANDOFF', 'MOMO');
+  const provider: PaymentProvider = { method: 'MOMO', async submit() {
+    await Payment.updateOne({ _id: intent.paymentId }, { $set: { status: 'PAID', verifiedReceivedAmountVnd: BigInt(intent.order.totalVnd) }, $inc: { version: 1 } });
+    await Order.updateOne({ _id: intent.order.id }, { $set: { status: 'CONFIRMED' }, $inc: { version: 1 } });
+    return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_LATE_HANDOFF', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=late' };
+  } };
+  await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
+  assert.equal((await Order.findById(intent.order.id))?.status, 'CONFIRMED');
+  assert.equal((await Payment.findById(intent.paymentId))?.status, 'PAID');
 });

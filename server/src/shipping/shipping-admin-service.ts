@@ -52,7 +52,7 @@ function groupDto(group: InstanceType<typeof ShippingGroup>) {
     description: group.description,
     perUnitSurchargeVnd: String(group.perUnitSurchargeVnd),
     isActive: group.isActive,
-    demoOnly: group.demoOnly,
+    demoOnly: group.demoOnly ?? false,
     revision: group.revision,
     updatedAt: group.updatedAt,
   };
@@ -132,7 +132,7 @@ export async function createShippingGroup(value: unknown, actorId: string) {
   const created = await ShippingGroup.findById(groupId).exec();
   if (!created) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm vừa tạo.');
   return {
-    id: String(created._id), code: created.code, name: created.name, description: created.description, demoOnly: created.demoOnly,
+    id: String(created._id), code: created.code, name: created.name, description: created.description, demoOnly: created.demoOnly ?? false,
     perUnitSurchargeVnd: String(created.perUnitSurchargeVnd), isActive: created.isActive, revision: created.revision,
   };
 }
@@ -160,7 +160,7 @@ export async function updateShippingGroup(groupId: string, value: unknown, actor
   const group = await ShippingGroup.findById(groupId).exec();
   if (!group) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm đã cập nhật.');
   return {
-    id: String(group._id), code: group.code, name: group.name, description: group.description, demoOnly: group.demoOnly,
+    id: String(group._id), code: group.code, name: group.name, description: group.description, demoOnly: group.demoOnly ?? false,
     perUnitSurchargeVnd: String(group.perUnitSurchargeVnd), isActive: group.isActive, revision: group.revision,
   };
 }

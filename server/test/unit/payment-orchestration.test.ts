@@ -85,7 +85,7 @@ test('provider handoff starts only after the attempt claim has committed and nev
     attemptId: store.value.attemptId,
     now,
     store,
-    provider: provider(store, { status: 'PENDING', providerRequestReference: 'TEST_ONLY_REQUEST_001' }),
+    provider: provider(store, { status: 'PENDING', providerRequestReference: 'TEST_ONLY_REQUEST_001', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }),
   });
   assert.equal(result.status, 'HANDOFF_CREATED');
   if (result.status === 'NOT_IMPLEMENTED') return;
@@ -101,7 +101,7 @@ test('simulator-bound attempt rejects a provider with a different provider ID ev
   const realMomoProvider: PaymentProvider = {
     method: 'MOMO',
     providerId: 'MOMO',
-    async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_MOMO' }; },
+    async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_MOMO', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }; },
   };
   const result = await handoffPaymentAttempt({ attemptId: store.value.attemptId, now, store, provider: realMomoProvider });
   assert.equal(result.status, 'METHOD_MISMATCH');
@@ -160,7 +160,7 @@ test('a charge attempt cannot start at paymentDueAt', async () => {
     attemptId: store.value.attemptId,
     now: paymentDueAt,
     store,
-    provider: { method: 'MOMO', async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY' }; } },
+     provider: { method: 'MOMO', async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }; } },
   });
   assert.equal(result.status, 'NOT_CHARGEABLE');
   assert.equal(calls, 0);

@@ -7,6 +7,7 @@ const imageSchema = new Schema({
     trim: true,
     validate: {
       validator: (value: string) => {
+        if (/^\/api\/catalog\/images\/[a-f\d]{24}$/i.test(value)) return true;
         try {
           const url = new URL(value);
           return (url.protocol === 'https:' || url.protocol === 'http:') && Boolean(url.hostname);

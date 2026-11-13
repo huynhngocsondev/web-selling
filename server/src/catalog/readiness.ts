@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import Variant from '../models/Variant.js';
+import ProductImageAsset from '../models/ProductImageAsset.js';
 
 export interface CatalogReadiness {
   indexesReady: boolean;
@@ -23,6 +24,7 @@ export async function initializeCatalogReadiness(): Promise<CatalogReadiness> {
     await Category.init();
     await Product.init();
     await Variant.init();
+    await ProductImageAsset.init();
     const hello = await mongoose.connection.db?.admin().command({ hello: 1 });
     state = {
       indexesReady: true,

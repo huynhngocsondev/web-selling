@@ -10,6 +10,7 @@ export interface ListPaginationProps {
   pageSizeOptions?: number[];
   onPageSizeChange?: (pageSize: number) => void;
   showOnlyWhenMultiplePages?: boolean;
+  alwaysShowControls?: boolean;
 }
 
 export default function ListPagination({
@@ -21,6 +22,7 @@ export default function ListPagination({
   pageSizeOptions,
   onPageSizeChange,
   showOnlyWhenMultiplePages = false,
+  alwaysShowControls = false,
 }: ListPaginationProps) {
   const pageSizeId = `list-page-size-${label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -28,7 +30,7 @@ export default function ListPagination({
   const firstItem = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const lastItem = Math.min(safePage * pageSize, totalItems);
 
-  if (showOnlyWhenMultiplePages && totalPages <= 1 && !pageSizeOptions) return (
+  if (!alwaysShowControls && showOnlyWhenMultiplePages && totalPages <= 1 && !pageSizeOptions) return (
     <p aria-live="polite" className="text-sm text-secondary-text">
       {totalItems === 0 ? 'Không có kết quả' : `Hiển thị ${firstItem}–${lastItem} trên ${totalItems} kết quả`}
     </p>
@@ -37,7 +39,7 @@ export default function ListPagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
       <p aria-live="polite" className="m-0 text-sm text-secondary-text">
-        {totalItems === 0 ? 'Không có kết quả' : `Hiển thị ${firstItem}–${lastItem} trên ${totalItems} kết quả`}
+        {totalItems === 0 ? (alwaysShowControls ? 'Hiển thị 0–0 trên 0 kết quả' : 'Không có kết quả') : `Hiển thị ${firstItem}–${lastItem} trên ${totalItems} kết quả`}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {pageSizeOptions && onPageSizeChange && (
@@ -48,12 +50,13 @@ export default function ListPagination({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                {!pageSizeOptions.includes(pageSize) && <SelectItem value={String(pageSize)} disabled>{pageSize}</SelectItem>}
                 {pageSizeOptions.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
         )}
-        {totalPages > 1 && (
+        {(alwaysShowControls || totalPages > 1) && (
           <nav aria-label={`Phân trang ${label}`} className="flex items-center gap-2">
             <Button type="button" variant="outline" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)}>
               Trang trước

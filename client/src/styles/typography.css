@@ -1,0 +1,82 @@
+/* Shared roles include Radix portals, which render outside the route layouts. */
+body {
+  font-family: var(--type-font-family);
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+}
+
+h1 {
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
+  font-weight: var(--type-heading-weight);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+main h2 {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line);
+  font-weight: var(--type-heading-weight);
+}
+
+table {
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+}
+
+th {
+  font-weight: var(--type-control-weight);
+}
+
+td {
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="admin-status-badge"] {
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-line);
+  font-weight: var(--type-control-weight);
+  overflow-wrap: anywhere;
+}
+
+:is(button, [data-slot="button"]) {
+  font-family: inherit;
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+  font-weight: var(--type-control-weight);
+}
+
+:is(input, textarea) {
+  font-family: inherit;
+  font-size: var(--type-input-mobile-size);
+  line-height: var(--type-text-line);
+}
+
+select {
+  font-family: inherit;
+}
+
+[data-slot="dialog-content"], [data-slot="select-content"] {
+  font-family: var(--type-font-family);
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+}
+
+[data-slot="dialog-title"] {
+  font-size: var(--type-dialog-title-size);
+  line-height: var(--type-dialog-title-line);
+  font-weight: var(--type-dialog-weight);
+}
+
+[data-slot="dialog-description"] {
+  font-size: var(--type-text-size);
+  line-height: var(--type-text-line);
+}
+
+@media (min-width: 48rem) {
+  :is(input, textarea) {
+    font-size: var(--type-text-size);
+  }
+}

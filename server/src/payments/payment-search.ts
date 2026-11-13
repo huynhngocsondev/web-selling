@@ -2,7 +2,7 @@ import { orderInvalid } from '../orders/order-errors.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 
 const PAYMENT_STATUSES = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const PAYMENT_METHODS = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE']);
+const PAYMENT_METHODS = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 
 export interface AdminPaymentSearch {
   page: number;
@@ -60,7 +60,7 @@ export function parseAdminRefundSearch(query: Record<string, unknown>): AdminRef
   if (status !== undefined && (typeof status !== 'string' || !['PENDING_REVIEW', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(status))) {
     throw orderInvalid('Trạng thái hồ sơ hoàn không hợp lệ.');
   }
-  if (reason !== undefined && (typeof reason !== 'string' || !['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS'].includes(reason))) {
+  if (reason !== undefined && (typeof reason !== 'string' || !['PAYMENT_AFTER_EXPIRY', 'PAYMENT_AFTER_CANCELLATION', 'PD05_SURPLUS', 'VNPAY_CANCELLED_UNVERIFIED_TIME'].includes(reason))) {
     throw orderInvalid('Lý do hoàn tiền không hợp lệ.');
   }
   if (rawQuery !== undefined && (typeof rawQuery !== 'string' || rawQuery.trim().length > 80)) throw orderInvalid('Từ khóa hồ sơ hoàn không hợp lệ.');

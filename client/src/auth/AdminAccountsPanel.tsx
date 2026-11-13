@@ -15,7 +15,7 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 import {
   Select,
   SelectContent,
@@ -39,6 +39,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
   const activeValue = searchParams.get('isActive');
   const active: StatusFilter = activeValue === 'true' || activeValue === 'false' ? activeValue : 'all';
   const page = readPositivePage(searchParams.get('page'));
+  const pageSize = readAdminPageSize(searchParams.get('limit'));
   const [filterDraft, setFilterDraft] = useListFilterDraft({ q: query, role, isActive: active });
   const [data, setData] = useState<{ accounts: ManagedAccount[]; page: number; limit: number; totalItems: number; totalPages: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,7 +61,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       isActive: active === 'all' ? undefined : active === 'true',
       q: query || undefined,
       page,
-      limit: 20,
+      limit: pageSize,
     }).then((result) => {
       if (!current) return;
       setData(result);
@@ -77,7 +78,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       if (current) setIsLoading(false);
     });
     return () => { current = false; };
-  }, [role, active, query, page, refreshKey, reloadKey, setSearchParams]);
+  }, [role, active, query, page, pageSize, refreshKey, reloadKey, setSearchParams]);
 
   const accounts = data?.accounts ?? [];
 
@@ -154,15 +155,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
 
       {successMessage && <FormMessage variant="success" title="Đã cập nhật trạng thái" message={successMessage} className="mb-3" />}
 
-      {isLoading ? (
-        <p className="py-5 text-sm text-secondary-text" role="status">Đang tải danh sách tài khoản…</p>
-      ) : error ? (
-        <FormMessage title="Chưa tải được danh sách" message={error} />
-      ) : accounts.length === 0 ? (
-        <p className="border-y border-border py-8 text-sm text-secondary-text">Không tìm thấy tài khoản phù hợp.</p>
-      ) : (
-        <>
-          <div className="hidden overflow-x-auto border-y border-border lg:block">
+          <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
               <thead className="bg-surface-muted text-secondary-text">
                 <tr>
@@ -174,7 +167,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {accounts.map((account) => (
+                {isLoading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải danh sách tài khoản…</td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được danh sách" message={error} /></td></tr> : accounts.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy tài khoản phù hợp.</td></tr> : accounts.map((account) => (
                   <Fragment key={account.id}>
                     <tr>
                       <td className="px-4 py-4 font-semibold text-ink">{account.displayName}</td>
@@ -193,33 +186,14 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
               </tbody>
             </table>
           </div>
-
-          <ul className="m-0 grid list-none gap-3 p-0 lg:hidden">
-            {accounts.map((account) => (
-              <li key={account.id} className="min-w-0 border border-border bg-surface p-4">
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="min-w-0"><dt className="text-xs text-secondary-text">Tên</dt><dd className="mt-1 break-words text-sm font-semibold text-ink">{account.displayName}</dd></div>
-                  <div className="min-w-0"><dt className="text-xs text-secondary-text">Email</dt><dd className="mt-1 break-all text-sm text-ink">{account.email}</dd></div>
-                  <div><dt className="text-xs text-secondary-text">Vai trò</dt><dd className="mt-1"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></dd></div>
-                  <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></dd></div>
-                </dl>
-                <div className="mt-4 border-t border-line pt-3">
-                  <p className="mb-2 text-xs font-medium text-secondary-text">Thao tác</p>
-                  <Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
-                    {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
       {!isLoading && !error && data && <ListPagination
         page={data.page}
         pageSize={data.limit}
         totalItems={data.totalItems}
         label="tài khoản"
+        alwaysShowControls
+        pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS}
+        onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')}
         onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage })}
       />}
       <h2 ref={headingRef} tabIndex={-1} className="sr-only">Danh sách tài khoản</h2>

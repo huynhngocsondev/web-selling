@@ -36,6 +36,6 @@
 
 ## Notes
 
-- Owner answers: ADMIN-only catalog writes; category tree max two levels/leaf assignment/status inheritance; discontinued/inactive storefront behavior; productCode/product slug/SKU uniqueness; search/filter/sort/page size; image URL, alt, fallback and source-reference rules.
+- Owner answers: ADMIN-only catalog writes; category tree max two levels/leaf assignment/status inheritance; discontinued/inactive storefront behavior; productCode/product slug/SKU uniqueness; search/filter/sort/page size; product-image file upload, alt, fallback and source-reference rules (2026-11-06).
 - R-02 is linked directly; R-01 assigns catalog management to ADMIN; STAFF has no catalog write permission in this feature.
 - D-01 through D-04 remain unchanged. All 21 requirements-quality checks pass; this checklist does not assert implementation completion.

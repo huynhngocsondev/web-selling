@@ -12,8 +12,16 @@ const inventoryReservationSchema = new Schema({
     validate: { validator: (value: unknown) => typeof value === 'bigint' && value > 0n && value <= MAX_INT64, message: 'Số lượng giữ phải là số nguyên dương int64.' },
   },
   status: { type: String, enum: ['HELD', 'ALLOCATED', 'RELEASED', 'CONSUMED'], required: true },
-  expiresAt: { type: Date, required: true, immutable: true },
+  deadlinePolicyVersion: { type: String, enum: ['COD_V1'], required: false, immutable: true },
+  expiresAt: { type: Date, required: function requireExpiry(this: { deadlinePolicyVersion?: string }) { return this.deadlinePolicyVersion !== 'COD_V1'; }, immutable: true },
 }, { timestamps: true });
+
+inventoryReservationSchema.pre('validate', function validateCodReservation() {
+  if (this.deadlinePolicyVersion === 'COD_V1') {
+    if (this.expiresAt != null) this.invalidate('expiresAt', 'Giữ hàng COD không có hạn online.');
+    if (this.status === 'HELD') this.invalidate('status', 'Giữ hàng COD được phân bổ khi đặt.');
+  }
+});
 
 inventoryReservationSchema.index(
   { orderId: 1, orderItemId: 1 },

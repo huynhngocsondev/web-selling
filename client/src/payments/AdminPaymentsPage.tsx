@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, CreditCard } from 'lucide-react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
-import { AuthApiError, getAdminPayment, getAdminPayments, reconcileAdminPayment, type AdminPaymentDto, type AdminPaymentPage } from '../api';
+import { AuthApiError, createVnpayExceptionRefund, getAdminPayment, getAdminPayments, reconcileAdminPayment, type AdminPaymentDto, type AdminPaymentPage } from '../api';
 import AdminFinancialMetrics from '../components/AdminFinancialMetrics';
 import AdminStatusBadge from '../components/AdminStatusBadge';
 import FormField from '../components/FormField';
@@ -13,7 +13,7 @@ import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { formatTimestamp, formatVnd, isDemoFinancialFixture, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, receiptReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
 
@@ -21,7 +21,8 @@ function safeText(value: unknown): string {
   return typeof value === 'string' && value ? value : 'Chưa có thông tin';
 }
 
-function isEligibleReceiptForOnTimeReconciliation(receipt: Record<string, unknown>, paymentDueAt: string, verificationEndsAt: string): boolean {
+function isEligibleReceiptForOnTimeReconciliation(receipt: Record<string, unknown>, paymentDueAt: string | null, verificationEndsAt: string | null): boolean {
+  if (!paymentDueAt || !verificationEndsAt) return false;
   if (receipt.claimState !== 'UNCLAIMED' || receipt.currency !== 'VND' || typeof receipt.amountVnd !== 'string' ||
       !/^[1-9]\d*$/.test(receipt.amountVnd) || typeof receipt.receivedAt !== 'string' || typeof receipt.verifiedAt !== 'string') return false;
   const receivedAt = Date.parse(receipt.receivedAt);
@@ -44,8 +45,8 @@ function paymentAttentionReason(payment: AdminPaymentDto): string | null {
   if (receipt) return receiptReasonLabel(receipt.reasonCode);
   const reconciliation = payment.reconciliations.find((item) => item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED' || item.status === 'OPEN');
   if (reconciliation) return reconciliationStatusLabel(reconciliation.status);
-  if (payment.order.status === 'CANCELLED' && payment.receipts.length > 0) return 'Đơn đã hủy — khoản nhận cần ADMIN đối soát/hoàn.';
-  if (payment.order.status === 'CANCELLED') return 'Đơn đã hủy; chưa có khoản nhận nào được ghi nhận.';
+  if (hasUnresolvedCancelledReceipt(payment)) return 'Đơn đã hủy — khoản nhận cần ADMIN đối soát/hoàn.';
+  if (payment.order.status === 'CANCELLED' && payment.receipts.length === 0 && BigInt(payment.verifiedReceivedAmountVnd) === 0n) return 'Đơn đã hủy; chưa có khoản nhận nào được ghi nhận.';
   if (payment.refunds.some((refund) => refund.status === 'PENDING_REVIEW' || refund.status === 'PARTIALLY_REFUNDED')) return 'Có hồ sơ hoàn tiền đang chờ xử lý.';
   if (payment.status === 'PENDING') return 'Đang chờ kết quả xác minh.';
   if (payment.status === 'FAILED') {
@@ -74,7 +75,14 @@ function paymentRowStatus(payment: AdminPaymentDto): { label: string; tone: 'neu
 function requiresPaymentReconciliation(payment: AdminPaymentDto): boolean {
   return payment.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
     payment.reconciliations.some((item) => item.status === 'OPEN' || item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED') ||
-    (payment.order.status === 'CANCELLED' && (payment.receipts.length > 0 || BigInt(payment.verifiedReceivedAmountVnd) > 0n));
+    hasUnresolvedCancelledReceipt(payment);
+}
+
+function hasUnresolvedCancelledReceipt(payment: AdminPaymentDto): boolean {
+  if (payment.order.status !== 'CANCELLED') return false;
+  if (BigInt(payment.verifiedReceivedAmountVnd) > 0n) return true;
+  return payment.receipts.some((receipt) => receipt.claimState !== 'CLAIMED' || typeof receipt.refundCaseId !== 'string' ||
+    !payment.refunds.some((refund) => refund.id === receipt.refundCaseId && refund.status === 'REFUNDED'));
 }
 
 export default function AdminPaymentsPage() {
@@ -87,6 +95,7 @@ export default function AdminPaymentsPage() {
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   const page = readPositivePage(searchParams.get('page'));
+  const pageSize = readAdminPageSize(searchParams.get('limit'));
   const [draft, setDraft] = useListFilterDraft({ q, status: statusQuery, method: methodQuery, from, to });
   const [list, setList] = useState<AdminPaymentPage | null>(null);
   const [detail, setDetail] = useState<AdminPaymentDto | null>(null);
@@ -96,35 +105,44 @@ export default function AdminPaymentsPage() {
   const [selectedReceiptIds, setSelectedReceiptIds] = useState<string[]>([]);
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState('');
+  const requestVersion = useRef(0);
+  const exceptionKeys = useRef<Record<string, string>>({});
 
   useEffect(() => setDraft({ q, status: statusQuery, method: methodQuery, from, to }), [q, statusQuery, methodQuery, from, to, setDraft]);
 
   const load = useCallback(async () => {
+    const requestId = ++requestVersion.current;
     setLoading(true);
     setError('');
     try {
       if (paymentId) {
-        setDetail(await getAdminPayment(paymentId));
+        const result = await getAdminPayment(paymentId);
+        if (requestId !== requestVersion.current) return;
+        setDetail(result);
         setList(null);
       } else {
-        setList(await getAdminPayments({
-          page, limit: 20, q: q || undefined,
+        const result = await getAdminPayments({
+          page, limit: pageSize, q: q || undefined,
           status: statusQuery === 'all' ? undefined : statusQuery,
           method: methodQuery === 'all' ? undefined : methodQuery,
           from: from || undefined, to: to || undefined,
-        }));
+        });
+        if (requestId !== requestVersion.current) return;
+        setList(result);
+        if (result.page !== page) patchListQuery(setSearchParams, { page: result.page }, null);
         setDetail(null);
       }
     } catch (reason) {
+      if (requestId !== requestVersion.current) return;
       setList(null);
       setDetail(null);
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được dữ liệu thanh toán.');
     } finally {
-      setLoading(false);
+      if (requestId === requestVersion.current) setLoading(false);
     }
-  }, [paymentId, page, q, statusQuery, methodQuery, from, to]);
+  }, [paymentId, page, pageSize, q, statusQuery, methodQuery, from, to, setSearchParams]);
 
-  useEffect(() => { void load(); }, [load, reloadKey]);
+  useEffect(() => { void load(); return () => { requestVersion.current += 1; }; }, [load, reloadKey]);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -142,6 +160,18 @@ export default function AdminPaymentsPage() {
   function clearFilters() {
     setDraft({ q: '', status: 'all', method: 'all', from: '', to: '' });
     patchListQuery(setSearchParams, { q: undefined, status: undefined, method: undefined, from: undefined, to: undefined });
+  }
+
+  async function createExceptionRefund(eventId: string) {
+    if (!detail || working) return; setWorking(true); setError(''); setNotice('');
+    exceptionKeys.current[eventId] ??= `vnpay-exception-${crypto.randomUUID()}`;
+    try {
+      const result = await createVnpayExceptionRefund(detail.id, { eventId, expectedOrderVersion: detail.order.version,
+        expectedPaymentVersion: detail.version, idempotencyKey: exceptionKeys.current[eventId]! });
+      setNotice(`Đã tạo hồ sơ hoàn ${result.refundCaseId}. Tiền chưa được ghi nhận là đã hoàn.`);
+      delete exceptionKeys.current[eventId]; await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa tạo được hồ sơ hoàn.'); }
+    finally { setWorking(false); }
   }
 
   async function reconcile() {
@@ -189,22 +219,21 @@ export default function AdminPaymentsPage() {
         </div> : paymentId ? <Link to={`/admin/payments${location.search}`} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Hàng đợi thanh toán</Link> : null}
       </div>
       {notice && <FormMessage title="Đã cập nhật đối soát" message={notice} variant="success" />}
-      {error && <FormMessage title="Chưa tải hoặc cập nhật được thanh toán" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
+      {paymentId && error && <FormMessage title="Chưa tải hoặc cập nhật được thanh toán" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
       {detailIsSample && <FormMessage title="Dữ liệu mẫu — mô phỏng" message="Các khoản tiền trong hồ sơ này chỉ để kiểm tra giao diện. Không có giao dịch thật và không thể đối soát như tiền ngân hàng." variant="info" />}
-      {loading && <LoadingStatus>Đang tải dữ liệu thanh toán…</LoadingStatus>}
+      {paymentId && loading && <LoadingStatus>Đang tải dữ liệu thanh toán…</LoadingStatus>}
 
       {!paymentId && <>
         <ListSearchForm id="admin-payment-search" label="Tìm theo mã đơn" value={draft.q} maxLength={80} placeholder="Nhập mã đơn" onChange={(value) => setDraft((current) => ({ ...current, q: value }))} onSubmit={applyFilters} onClear={clearFilters} className="border border-line bg-surface p-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-5">
           <FormField id="admin-payment-status" label="Trạng thái thanh toán"><Select value={draft.status} onValueChange={(status) => setDraft((current) => ({ ...current, status }))}><SelectTrigger id="admin-payment-status" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem>{['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'].map((item) => <SelectItem key={item} value={item}>{paymentStatusLabel(item)}</SelectItem>)}</SelectContent></Select></FormField>
-          <FormField id="admin-payment-method" label="Phương thức"><Select value={draft.method} onValueChange={(method) => setDraft((current) => ({ ...current, method }))}><SelectTrigger id="admin-payment-method" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="MOMO">MoMo</SelectItem><SelectItem value="BANK_TRANSFER">Chuyển khoản</SelectItem><SelectItem value="LOCAL_SIMULATOR">Thanh toán mô phỏng</SelectItem></SelectContent></Select></FormField>
+          <FormField id="admin-payment-method" label="Phương thức"><Select value={draft.method} onValueChange={(method) => setDraft((current) => ({ ...current, method }))}><SelectTrigger id="admin-payment-method" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="COD">Thanh toán khi nhận hàng</SelectItem><SelectItem value="MOMO">MoMo</SelectItem><SelectItem value="BANK_TRANSFER">Chuyển khoản</SelectItem><SelectItem value="LOCAL_SIMULATOR">Thanh toán mô phỏng</SelectItem></SelectContent></Select></FormField>
           <FormField id="admin-payment-from" label="Tạo từ ngày"><Input id="admin-payment-from" type="date" value={draft.from} onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
           <FormField id="admin-payment-to" label="Tạo đến ngày"><Input id="admin-payment-to" type="date" value={draft.to} onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
         </ListSearchForm>
-        {!loading && !error && list?.payments.length === 0 && <div className="border-y border-line py-8"><p className="font-medium text-ink">Chưa có khoản thanh toán phù hợp.</p></div>}
-        {!loading && !error && list && list.payments.length > 0 && <>
-          <div className="hidden overflow-x-auto border-y border-line md:block"><table className="w-full min-w-[58rem] table-fixed border-collapse text-left text-sm">
+        <div className="min-w-0 border border-line bg-surface p-4 sm:p-6">
+          <div className="w-full overflow-x-auto border-y border-line"><table className="w-full min-w-[58rem] table-fixed border-collapse text-left text-sm">
             <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="w-[18%] px-2 py-3 font-medium">Mã đơn</th><th scope="col" className="w-[14%] px-2 py-3 font-medium">Phương thức</th><th scope="col" className="w-[12%] px-2 py-3 font-medium">Phải thu</th><th scope="col" className="w-[12%] px-2 py-3 font-medium">Đã nhận</th><th scope="col" className="w-[14%] px-2 py-3 font-medium">Trạng thái</th><th scope="col" className="w-[15%] px-2 py-3 font-medium">Cần xử lý</th><th scope="col" className="w-[15%] px-2 py-3 text-right font-medium">Thao tác</th></tr></thead>
-            <tbody className="divide-y divide-line">{list.payments.map((item) => {
+            <tbody className="divide-y divide-line">{loading ? <tr><td colSpan={7} className="p-4"><LoadingStatus>Đang tải dữ liệu thanh toán…</LoadingStatus></td></tr> : error ? <tr><td colSpan={7} className="p-4"><FormMessage title="Chưa tải được thanh toán" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} /></td></tr> : list?.payments.length === 0 ? <tr><td colSpan={7} className="p-4 text-secondary-text">Chưa có khoản thanh toán phù hợp.</td></tr> : list?.payments.map((item) => {
               const status = paymentRowStatus(item);
               const local = isLocalSimulator(item.method, item.providerId);
               const sample = isDemoFinancialFixture(item.demoOnly, item.method, item.providerId);
@@ -219,20 +248,8 @@ export default function AdminPaymentsPage() {
               </tr>;
             })}</tbody>
           </table></div>
-          <ul className="grid gap-3 p-0 md:hidden">{list.payments.map((item) => {
-            const status = paymentRowStatus(item);
-            const local = isLocalSimulator(item.method, item.providerId);
-            const sample = isDemoFinancialFixture(item.demoOnly, item.method, item.providerId);
-            return <li key={item.id} className="list-none border border-line bg-surface p-4"><dl className="grid gap-3 text-sm">
-              <div><dt className="text-xs text-secondary-text">Mã đơn</dt><dd className="mt-1"><Link to={`/admin/orders/${encodeURIComponent(item.order.id)}?q=${encodeURIComponent(item.order.orderCode)}`} className="break-all font-semibold text-forest underline decoration-line-accent underline-offset-4">{item.order.orderCode}</Link></dd><dd className="mt-1 text-xs text-secondary-text">Đơn: {orderStatusLabel(item.order.status)}</dd></div>
-              <div><dt className="text-xs text-secondary-text">Phương thức</dt><dd className="mt-1 text-ink">{paymentMethodLabel(item.method)}{sample && <span className="ml-2"><AdminStatusBadge>Dữ liệu mẫu</AdminStatusBadge></span>}{local && !sample && <span className="ml-2"><AdminStatusBadge>Không dùng tiền thật</AdminStatusBadge></span>}</dd></div>
-              <div className="grid grid-cols-2 gap-3"><div><dt className="text-xs text-secondary-text">Phải thu</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(item.amountDueVnd)}</dd></div><div><dt className="text-xs text-secondary-text">Đã nhận</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(receivedAmount(item))}</dd></div></div>
-              <div><dt className="text-xs text-secondary-text">Trạng thái</dt><dd className="mt-1"><AdminStatusBadge tone={status.tone}>{status.label}</AdminStatusBadge>{sample && <span className="ml-2"><AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge></span>}{local && !sample && <span className="ml-2"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}</dd></div>
-              <div><dt className="text-xs text-secondary-text">Cần xử lý</dt><dd className="mt-1 leading-6 text-ink">{paymentAttentionReason(item) ?? 'Không có việc cần xử lý.'}</dd></div>
-            </dl><div className="mt-3 border-t border-line pt-3"><Button asChild variant="outline" className="min-h-11 w-full"><Link to={`/admin/payments/${encodeURIComponent(item.id)}${location.search}`}>Mở thanh toán</Link></Button></div></li>;
-          })}</ul>
-          <ListPagination page={list.page} pageSize={list.limit} totalItems={list.totalItems} label="khoản thanh toán" onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />
-        </>}
+          {!loading && !error && list && <ListPagination page={list.page} pageSize={list.limit} totalItems={list.totalItems} label="khoản thanh toán" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+        </div>
       </>}
 
       {paymentId && !loading && detail && <>
@@ -250,7 +267,7 @@ export default function AdminPaymentsPage() {
               { label: 'Chưa phân bổ', value: formatVnd(unallocatedReceipts.toString()), description: unallocatedReceipts > 0n ? 'Khoản nhận này chưa được tính vào tiền đã phân bổ.' : undefined, emphasis: unallocatedReceipts > 0n },
             ]} />
           </div>
-          <dl className="grid gap-3 border-t border-line pt-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Hạn thanh toán · 15 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh · thêm 5 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.verificationEndsAt)}</dd></div></dl>
+          {detail.method !== 'COD' && <dl className="grid gap-3 border-t border-line pt-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Hạn thanh toán · 15 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh · thêm 5 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.verificationEndsAt)}</dd></div></dl>}
           {(attentionReason || unallocatedReceipts > 0n) && <div><p className="text-sm text-secondary-text">Lý do cần xử lý</p><p className="mt-1 text-sm leading-6 text-ink">{attentionReason ?? 'Có khoản nhận chưa phân bổ; ADMIN cần xem receipt và đối soát theo điều kiện của đơn.'}</p></div>}
           {detail.order.status === 'CANCELLED' && detail.receipts.length > 0 && <p role="status" className="border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Khoản nhận hiển thị riêng và chỉ dùng cho đối soát/hoàn; đơn không được mở lại.</p>}
         </section>
@@ -276,12 +293,14 @@ export default function AdminPaymentsPage() {
           <div><h2 className="text-lg font-semibold text-ink">Khoản tiền đã nhận</h2><p className="mt-1 text-sm text-secondary-text">Thời điểm nhận và thời điểm xác minh là hai mốc riêng.</p></div>
           {detail.receipts.length === 0 && <p className="text-sm text-secondary-text">Chưa có khoản tiền nhận được ghi nhận.</p>}
           {detail.receipts.map((receipt, index) => {
-            const receivedLate = typeof receipt.receivedAt === 'string' && Date.parse(receipt.receivedAt) >= Date.parse(detail.paymentDueAt);
+            const receivedLate = typeof receipt.receivedAt === 'string' && !!detail.paymentDueAt && Date.parse(receipt.receivedAt) >= Date.parse(detail.paymentDueAt);
             const needsReconciliation = receipt.claimState === 'RECONCILIATION';
             return <article key={safeText(receipt.id)} className="border-t border-line pt-3 text-sm">
               <div className="flex flex-wrap items-center gap-2"><h3 className="m-0 font-medium text-ink">Khoản nhận {index + 1}</h3><AdminStatusBadge tone={needsReconciliation ? 'attention' : receipt.claimState === 'CLAIMED' ? 'positive' : 'neutral'}>{needsReconciliation ? 'Cần đối soát' : receipt.claimState === 'CLAIMED' ? 'Đã gắn với đơn' : 'Chưa gắn với đơn'}</AdminStatusBadge>{receivedLate && <AdminStatusBadge tone="attention">Tiền về muộn</AdminStatusBadge>}</div>
               <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-secondary-text">Số tiền</dt><dd className="mt-1 font-medium tabular-nums text-ink">{typeof receipt.amountVnd === 'string' ? formatVnd(receipt.amountVnd) : 'Chưa có số tiền'}</dd></div><div><dt className="text-xs text-secondary-text">Mã tham chiếu / nội dung</dt><dd className="mt-1 break-all text-ink">{safeText(receipt.bankReference ?? receipt.providerTransactionId ?? receipt.orderMemo)}</dd></div><div><dt className="text-xs text-secondary-text">Tiền nhận lúc</dt><dd className="mt-1 text-ink">{formatTimestamp(typeof receipt.receivedAt === 'string' ? receipt.receivedAt : null)}</dd></div><div><dt className="text-xs text-secondary-text">Thông báo đến lúc</dt><dd className="mt-1 text-ink">{formatTimestamp(typeof receipt.notificationReceivedAt === 'string' ? receipt.notificationReceivedAt : null)}</dd></div><div><dt className="text-xs text-secondary-text">Xác minh lúc</dt><dd className="mt-1 text-ink">{formatTimestamp(typeof receipt.verifiedAt === 'string' ? receipt.verifiedAt : null)}</dd></div></dl>
+              {receipt.provider === 'VNPAY' && <p className="mt-3 text-sm text-secondary-text">Thời điểm VNPAY gửi: {safeText(receipt.rawProviderPaidAt)} — chưa được xác minh nguồn thời gian.</p>}
               {(needsReconciliation || receivedLate || typeof receipt.reasonCode === 'string') && <p className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">{receiptReasonLabel(receipt.reasonCode)}</p>}
+              {detail.method === 'VNPAY' && detail.order.status === 'CANCELLED' && needsReconciliation && typeof receipt.id === 'string' && <Button type="button" variant="outline" className="mt-3" disabled={working} onClick={() => void createExceptionRefund(String(receipt.id))}>{working ? 'Đang xử lý…' : 'Tạo hồ sơ hoàn thủ công'}</Button>}
             </article>;
           })}
         </section>
@@ -297,7 +316,7 @@ export default function AdminPaymentsPage() {
           {detail.method === 'BANK_TRANSFER' && detail.receipts.length > 0 && <fieldset className="grid gap-2 border-t border-line pt-4"><legend className="font-medium text-ink">Chọn khoản nhận cần đối soát</legend>{detail.receipts.map((receipt) => {
             const id = safeText(receipt.id);
             const eligible = isEligibleReceiptForOnTimeReconciliation(receipt, detail.paymentDueAt, detail.verificationEndsAt);
-            const receivedLate = typeof receipt.receivedAt === 'string' && Date.parse(receipt.receivedAt) >= Date.parse(detail.paymentDueAt);
+            const receivedLate = typeof receipt.receivedAt === 'string' && !!detail.paymentDueAt && Date.parse(receipt.receivedAt) >= Date.parse(detail.paymentDueAt);
             const receiptAmount = typeof receipt.amountVnd === 'string' && /^[1-9]\d*$/.test(receipt.amountVnd) ? formatVnd(receipt.amountVnd) : 'Chưa rõ số tiền';
             return <label key={id} className={`flex min-h-11 items-start gap-3 border p-3 text-sm ${eligible ? 'border-line bg-surface text-ink' : 'border-line bg-surface-muted text-secondary-text'}`}><input type="checkbox" aria-label={`Chọn khoản nhận ${id}`} disabled={!eligible || working} checked={selectedReceiptIds.includes(id)} onChange={(event) => setSelectedReceiptIds((current) => event.target.checked ? [...current, id] : current.filter((item) => item !== id))} /><span className="min-w-0">{safeText(receipt.orderMemo)} · {receiptAmount}{receivedLate && <span className="mt-1 block">Tiền nhận từ hạn thanh toán trở đi — không được cộng vào số xác nhận đơn.</span>}{!eligible && !receivedLate && <span className="mt-1 block">Khoản nhận này chưa đủ điều kiện để phân bổ.</span>}</span></label>;
           })}</fieldset>}

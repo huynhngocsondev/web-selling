@@ -19,7 +19,7 @@ export default function CartHeaderLink() {
     <Button
       type="button"
       variant="ghost"
-      aria-label={count ? `Giỏ hàng, ${count} sản phẩm` : 'Giỏ hàng'}
+      aria-label={count ? `Giỏ hàng ${count} sản phẩm` : 'Giỏ hàng'}
       title="Giỏ hàng"
       aria-haspopup="dialog"
       aria-expanded={drawerOpen}
@@ -28,6 +28,7 @@ export default function CartHeaderLink() {
     >
       <ShoppingBag aria-hidden="true" className="size-5" />
       <span className="hidden sm:inline">Giỏ hàng</span>
+      {' '}
       {count && <span aria-hidden="true" className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold leading-5 text-primary-foreground">{count}</span>}
     </Button>
   );

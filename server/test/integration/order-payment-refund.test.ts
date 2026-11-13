@@ -162,3 +162,43 @@ test('refund event endpoint denies guest/CUSTOMER/STAFF and requires CSRF for AD
   assert.equal(missingCsrf.status, 403);
   assert.equal(await PaymentEvent.countDocuments({ eventKind: 'REFUND_TRANSFER_CONFIRMED' }), eventsBefore);
 });
+
+test('two legacy cases on the same payment cannot concurrently refund more than actually collected', async () => {
+  const fixture = await createRefundFixture('PAYMENT-CAP-RACE', 25n);
+  const second = await RefundCase.create({ orderId: fixture.orderId, paymentId: fixture.paymentId, receiptEventIds: [], targetAmountVnd: 25n,
+    amountRefundedVnd: 0n, reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, eventIds: [], version: 0 });
+  const common = { adminId, amountVnd: 20n, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true };
+  const outcomes = await Promise.allSettled([
+    recordRefundTransfer({ ...common, refundCaseId: fixture.refundCaseId, transferReference: 'TEST_CAP_REF_A', idempotencyKey: 'TEST-CAP-RACE-A' }),
+    recordRefundTransfer({ ...common, refundCaseId: String(second._id), transferReference: 'TEST_CAP_REF_B', idempotencyKey: 'TEST-CAP-RACE-B' }),
+  ]);
+  assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 0, 'Overallocated historical obligations must fail closed.');
+  for (const outcome of outcomes) {
+    assert.equal(outcome.status, 'rejected');
+    if (outcome.status === 'rejected') assert.equal(outcome.reason.code, 'REFUND_COLLECTION_CAP_EXCEEDED');
+  }
+  const cases = await RefundCase.find({ paymentId: fixture.paymentId }).exec();
+  assert.equal(cases.reduce((sum, entry) => sum + entry.amountRefundedVnd, 0n), 0n);
+  assert.equal(await PaymentEvent.countDocuments({ eventKind: 'REFUND_TRANSFER_CONFIRMED', refundCaseId: { $in: cases.map((entry) => entry._id) } }), 0);
+});
+
+test('concurrent legacy refunds within collection cap commit both and replay without another payment write', async () => {
+  const fixture = await createRefundFixture('VALID-CAP-RACE', 25n);
+  await Payment.updateOne({ _id: fixture.paymentId }, { $set: { verifiedReceivedAmountVnd: 50n } });
+  const second = await RefundCase.create({ orderId: fixture.orderId, paymentId: fixture.paymentId, receiptEventIds: [], targetAmountVnd: 25n,
+    amountRefundedVnd: 0n, reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, eventIds: [], version: 0 });
+  const inputs = [fixture.refundCaseId, String(second._id)].map((refundCaseId, index) => ({
+    refundCaseId, adminId, amountVnd: 25n, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
+    transferReference: `TEST_VALID_CAP_${index}`, idempotencyKey: `TEST-VALID-CAP-${index}`,
+  }));
+  const results = await Promise.all(inputs.map(recordRefundTransfer));
+  assert.ok(results.every((result) => result.status === 'REFUNDED'));
+  const payment = await Payment.findById(fixture.paymentId).lean();
+  const order = await Order.findById(fixture.orderId).lean();
+  assert.equal(payment?.version, 2);
+  assert.equal((await recordRefundTransfer(inputs[0]!)).status, 'REPLAY');
+  assert.deepEqual(await Payment.findById(fixture.paymentId).lean(), payment);
+  assert.deepEqual(await Order.findById(fixture.orderId).lean(), order);
+  const cases = await RefundCase.find({ paymentId: fixture.paymentId }).exec();
+  assert.equal(cases.reduce((sum, entry) => sum + entry.amountRefundedVnd, 0n), 50n);
+});

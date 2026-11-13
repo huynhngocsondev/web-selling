@@ -41,7 +41,8 @@ export async function reconcilePaymentReceipts(
     if (order.version !== input.expectedOrderVersion || payment.version !== input.expectedPaymentVersion) {
       throw orderConflict('RECONCILIATION_VERSION_CONFLICT', 'Payment hoặc đơn hàng đã thay đổi. Hãy tải lại trước khi đối soát.');
     }
-    if (order.status !== 'PENDING_PAYMENT' || payment.method !== 'BANK_TRANSFER' || payment.deadlinePolicyVersion !== '008_V1') {
+    if (order.status !== 'PENDING_PAYMENT' || payment.method !== 'BANK_TRANSFER' || payment.deadlinePolicyVersion !== '008_V1' ||
+        !payment.paymentDueAt || !payment.verificationEndsAt) {
       throw orderConflict('PAYMENT_NOT_RECONCILABLE', 'Đơn hàng không còn đủ điều kiện đối soát thanh toán.');
     }
     if (input.now.getTime() >= payment.verificationEndsAt.getTime()) {

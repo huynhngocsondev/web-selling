@@ -26,7 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { patchListQuery, readPositivePage } from '../lib/list-query';
+import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 
 function todayInput(): string {
   const today = new Date();
@@ -42,10 +42,12 @@ export default function InventoryOpeningPage() {
   const requestedVariantId = searchParams.get('variantId') ?? '';
   const pendingQuery = searchParams.get('pendingQ') ?? '';
   const pendingPage = readPositivePage(searchParams.get('pendingPage'));
+  const pendingSize = readAdminPageSize(searchParams.get('pendingSize'));
   const draftQuery = searchParams.get('draftQ') ?? '';
   const draftFrom = searchParams.get('draftFrom') ?? '';
   const draftTo = searchParams.get('draftTo') ?? '';
   const draftPage = readPositivePage(searchParams.get('draftPage'));
+  const draftSize = readAdminPageSize(searchParams.get('draftSize'));
   const [pendingFilterDraft, setPendingFilterDraft] = useListFilterDraft({ q: pendingQuery });
   const [openingDraftFilters, setOpeningDraftFilters] = useListFilterDraft({ q: draftQuery, from: draftFrom, to: draftTo });
   const [pendingBalances, setPendingBalances] = useState<InventoryBalanceItem[]>([]);
@@ -62,6 +64,7 @@ export default function InventoryOpeningPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmPostId, setConfirmPostId] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
@@ -81,10 +84,11 @@ export default function InventoryOpeningPage() {
     const requestId = ++requestSequenceRef.current;
     setLoading(true);
     setError('');
+    setListError('');
     try {
       const [balancesResult, draftsResult] = await Promise.all([
-        getAdminInventoryBalances({ openingStatus: 'OPENING_PENDING', q: pendingQuery || undefined, page: pendingPage }),
-        getOpeningBalances({ q: draftQuery || undefined, status: 'DRAFT', from: draftFrom || undefined, to: draftTo || undefined, page: draftPage }),
+        getAdminInventoryBalances({ openingStatus: 'OPENING_PENDING', q: pendingQuery || undefined, page: pendingPage, limit: pendingSize }),
+        getOpeningBalances({ q: draftQuery || undefined, status: 'DRAFT', from: draftFrom || undefined, to: draftTo || undefined, page: draftPage, limit: draftSize }),
       ]);
       if (requestId !== requestSequenceRef.current) return;
       setPendingBalances(balancesResult.items);
@@ -107,11 +111,11 @@ export default function InventoryOpeningPage() {
       }
     } catch (caught) {
       if (requestId !== requestSequenceRef.current) return;
-      setError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được tồn đầu kỳ. Kiểm tra kết nối rồi thử lại.');
+      setListError(caught instanceof AuthApiError ? caught.message : 'Chưa tải được tồn đầu kỳ. Kiểm tra kết nối rồi thử lại.');
     } finally {
       if (requestId === requestSequenceRef.current) setLoading(false);
     }
-  }, [requestedVariantId, selectedVariantId, pendingQuery, pendingPage, draftQuery, draftFrom, draftTo, draftPage, setSearchParams]);
+  }, [requestedVariantId, selectedVariantId, pendingQuery, pendingPage, pendingSize, draftQuery, draftFrom, draftTo, draftPage, draftSize, setSearchParams]);
 
   useEffect(() => { void loadPage(); }, [loadPage]);
 
@@ -209,15 +213,12 @@ export default function InventoryOpeningPage() {
 
   return (
     <section aria-labelledby="inventory-opening-heading" className="min-w-0">
-      <header ref={returnFocusRef} tabIndex={-1} className="border-b border-border pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+      <header ref={returnFocusRef} tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         <SectionHeading level="h1" icon={<ClipboardPlus className="size-4" />} titleId="inventory-opening-heading" title="Ghi tồn đầu kỳ" description="Ghi nhận số đếm thực tế một lần cho từng SKU trước khi lập phiếu nhập hoặc xuất." className="mb-0" />
       </header>
 
       {error && <FormMessage title="Chưa hoàn tất thao tác kho" message={error} className="mt-5" action={<Button type="button" variant="outline" disabled={saving} onClick={() => void loadPage()}>Thử lại</Button>} />}
       {message && <FormMessage title="Đã cập nhật phiếu kho" message={message} variant="success" className="mt-5" />}
-      {loading && <><LoadingStatus>Đang tải tồn đầu kỳ…</LoadingStatus><p role="status" className="mt-5 border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải tồn đầu kỳ…</p></>}
-
-      {!loading && (
         <div className="mt-6 grid min-w-0 gap-6">
           <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-pending-heading">
             <h2 id="opening-pending-heading" className="text-lg font-semibold text-ink">SKU chờ ghi tồn đầu kỳ</h2>
@@ -231,15 +232,14 @@ export default function InventoryOpeningPage() {
               setPendingFilterDraft({ q: '' });
               if (pendingQuery || searchParams.has('pendingPage')) patchListQuery(setSearchParams, { pendingQ: undefined }, 'pendingPage');
             }} clearDisabled={!pendingFilterDraft.q && !pendingQuery} />
-            {pendingBalances.length === 0 ? <div className="border-b border-border py-4"><p className="text-sm text-secondary-text">{pendingQuery ? 'Không tìm thấy SKU phù hợp.' : 'Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.'}</p></div> : (
-              <ul className="mt-4 divide-y divide-border border-y border-border">
-                {pendingBalances.map((item) => <li key={item.variantId} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <div className="min-w-0"><p className="break-all font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {Object.values(item.attributes).join(' · ')}</p></div>
-                  <Button type="button" variant="outline" onClick={(event) => openEntry(item.variantId, event.currentTarget)} className="min-h-11">Ghi số đếm</Button>
-                </li>)}
-              </ul>
-            )}
-            {!loading && <ListPagination page={pendingPage} pageSize={pendingPageSize} totalItems={pendingTotal} label="SKU chờ tồn đầu kỳ" onPageChange={(nextPage) => patchListQuery(setSearchParams, { pendingPage: nextPage }, null)} />}
+            <div className="mt-4 w-full overflow-x-auto border-y border-border"><table className="w-full min-w-[42rem] border-collapse text-left text-sm">
+              <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">SKU</th><th scope="col" className="px-4 py-3">Sản phẩm / thuộc tính</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+              <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={3} className="p-4"><LoadingStatus>Đang tải tồn đầu kỳ…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={3} className="p-4"><FormMessage title="Chưa tải được tồn đầu kỳ" message={listError} action={<Button type="button" variant="outline" onClick={() => void loadPage()}>Thử lại</Button>} /></td></tr> : pendingBalances.length === 0 ? <tr><td colSpan={3} className="p-4 text-secondary-text">{pendingQuery ? 'Không tìm thấy SKU phù hợp.' : 'Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.'}</td></tr> : pendingBalances.map((item) => <tr key={item.variantId}>
+                <td className="px-4 py-4 font-semibold text-ink">{item.sku}</td><td className="px-4 py-4">{item.productName} · {Object.values(item.attributes).join(' · ')}</td>
+                <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={(event) => openEntry(item.variantId, event.currentTarget)} className="min-h-11">Ghi số đếm</Button></td>
+              </tr>)}</tbody>
+            </table></div>
+            {!loading && !listError && <ListPagination page={pendingPage} pageSize={pendingPageSize} totalItems={pendingTotal} label="SKU chờ tồn đầu kỳ" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(pendingSize) => patchListQuery(setSearchParams, { pendingSize }, 'pendingPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { pendingPage: nextPage }, null)} />}
           </section>
 
           <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-drafts-heading">
@@ -257,26 +257,16 @@ export default function InventoryOpeningPage() {
               <FormField id="opening-draft-from" label="Ngày kiểm kê từ"><Input id="opening-draft-from" type="date" value={openingDraftFilters.from} onChange={(event) => setOpeningDraftFilters((current) => ({ ...current, from: event.target.value }))} /></FormField>
               <FormField id="opening-draft-to" label="Ngày kiểm kê đến"><Input id="opening-draft-to" type="date" value={openingDraftFilters.to} onChange={(event) => setOpeningDraftFilters((current) => ({ ...current, to: event.target.value }))} /></FormField>
             </ListSearchForm>
-            {drafts.length === 0 ? <div className="py-4 text-sm text-secondary-text">{draftQuery || draftFrom || draftTo ? 'Không tìm thấy phiếu tồn đầu kỳ phù hợp.' : 'Chưa có bản nháp tồn đầu kỳ.'}</div> : (
-              <ul className="mt-4 divide-y divide-border border-y border-border">
-                {drafts.map((voucher) => (
-                  <li key={voucher.id} className="grid gap-3 py-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div><p className="font-semibold text-ink">{voucher.receiptCode}</p><p className="mt-1 text-sm text-secondary-text">Ngày kiểm kê {dateLabel(voucher.receivedAt)} · {voucher.lines.length} SKU</p></div>
-                      <span className="inline-flex min-h-8 items-center border border-line-accent bg-surface-muted px-2.5 text-xs font-medium text-ink">Bản nháp</span>
-                    </div>
-                    <ul className="grid gap-2 text-sm">
-                      {voucher.lines.map((line) => <li key={line.id} className="flex flex-wrap justify-between gap-2"><span className="font-medium text-ink">{line.skuSnapshot}</span><span className="tabular-nums">{line.quantity} chiếc</span></li>)}
-                    </ul>
-                    <div className="flex flex-wrap gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(voucher.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(voucher.id); }}>Hủy bản nháp</Button></div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!loading && <ListPagination page={draftPage} pageSize={draftPageSize} totalItems={draftTotal} label="phiếu tồn đầu kỳ" onPageChange={(nextPage) => patchListQuery(setSearchParams, { draftPage: nextPage }, null)} />}
+            <div className="mt-4 w-full overflow-x-auto border-y border-border"><table className="w-full min-w-[55rem] border-collapse text-left text-sm">
+              <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu</th><th scope="col" className="px-4 py-3">Ngày kiểm kê</th><th scope="col" className="px-4 py-3">SKU / số lượng</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+              <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải phiếu tồn đầu kỳ…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được phiếu tồn đầu kỳ" message={listError} action={<Button type="button" variant="outline" onClick={() => void loadPage()}>Thử lại</Button>} /></td></tr> : drafts.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{draftQuery || draftFrom || draftTo ? 'Không tìm thấy phiếu tồn đầu kỳ phù hợp.' : 'Chưa có bản nháp tồn đầu kỳ.'}</td></tr> : drafts.map((voucher) => <tr key={voucher.id}>
+                <td className="px-4 py-4 font-semibold text-ink">{voucher.receiptCode}</td><td className="px-4 py-4">{dateLabel(voucher.receivedAt)}</td><td className="px-4 py-4">{voucher.lines.map((line) => `${line.skuSnapshot}: ${line.quantity}`).join(', ')}</td><td className="px-4 py-4">Bản nháp</td>
+                <td className="px-4 py-3"><div className="flex justify-end gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(voucher.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(voucher.id); }}>Hủy bản nháp</Button></div></td>
+              </tr>)}</tbody>
+            </table></div>
+            {!loading && !listError && <ListPagination page={draftPage} pageSize={draftPageSize} totalItems={draftTotal} label="phiếu tồn đầu kỳ" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(draftSize) => patchListQuery(setSearchParams, { draftSize }, 'draftPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { draftPage: nextPage }, null)} />}
           </section>
         </div>
-      )}
       <Dialog open={entryDialogOpen} onOpenChange={(open) => { if (open) setEntryDialogOpen(true); else requestEntryClose(); }}>
         <DialogContent className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
           <DialogHeader className="relative gap-2 pr-12">

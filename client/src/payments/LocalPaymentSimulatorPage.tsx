@@ -116,7 +116,7 @@ export default function LocalPaymentSimulatorPage() {
   const terminal = order?.status === 'CANCELLED' || order?.status === 'CONFIRMED' || order?.status === 'PROCESSING' ||
     order?.status === 'SHIPPING' || order?.status === 'COMPLETED';
   const currentAttempt = order?.paymentSummary?.attempts.at(-1);
-  const canRetry = Boolean(order?.paymentSummary?.status === 'FAILED' && currentAttempt?.status === 'FAILED_CONFIRMED' &&
+  const canRetry = Boolean(order?.paymentSummary?.status === 'FAILED' && typeof order.paymentSummary.paymentDueAt === 'string' && currentAttempt?.status === 'FAILED_CONFIRMED' &&
     Date.now() < Date.parse(order.paymentSummary.paymentDueAt));
   const scenarioList = scenarios.filter(({ id }) => {
     if (terminal || currentAttempt?.status === 'FAILED_CONFIRMED') return ['QUERY', 'DUPLICATE_CALLBACK', 'LATE_RECEIPT', 'DELAYED_CALLBACK'].includes(id);

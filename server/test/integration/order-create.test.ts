@@ -37,7 +37,12 @@ before(async () => {
   const [customer, admin] = await Promise.all([createCheckoutUser('CUSTOMER'), createCheckoutUser('ADMIN')]);
   customerId = String(customer._id);
   adminSession = await loginCheckoutUser(admin.email);
-  const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id), baseFeeVnd: 100_000n, groupSurchargeVnd: 5_000n });
+  const shipping = await seedTestOnlyShippingFixture({
+    actorId: String(admin._id),
+    localityCode: '01',
+    baseFeeVnd: 100_000n,
+    groupSurchargeVnd: 5_000n,
+  });
   localityId = shipping.localityId;
   shippingGroupId = shipping.shippingGroupId;
   const variants = await Promise.all([createCheckoutVariant(), createCheckoutVariant()]);
@@ -61,6 +66,7 @@ function quoteRequest(version = 2): CheckoutQuoteRequest {
     phone: '0000000000',
     streetAddress: 'TEST_ONLY street',
     localityId,
+    wardCode: '00004',
   };
 }
 
@@ -85,10 +91,12 @@ test('internal order service creates whole-cart snapshots and reservations witho
   assert.equal(order.shippingAddress.recipientName, 'TEST_ONLY customer');
   assert.equal(order.shippingAddress.phone, '0000000000');
   assert.equal(order.shippingAddress.streetAddress, 'TEST_ONLY street');
-  assert.equal(order.shippingAddress.localityCode, 'TEST_ONLY-LOCALITY');
+  assert.equal(order.shippingAddress.localityCode, '01');
+  assert.equal(order.shippingAddress.wardCode, '00004');
+  assert.equal(order.shippingAddress.wardName, 'Phường Ba Đình');
   assert.equal(order.subtotalVnd, 50_000_000n);
   assert.equal(order.shippingRateSnapshot.baseFeeVnd, 100_000n);
-  assert.equal(order.shippingRateSnapshot.localityCode, 'TEST_ONLY-LOCALITY');
+  assert.equal(order.shippingRateSnapshot.localityCode, '01');
   assert.equal(order.shippingFeeVnd, 120_000n);
   assert.equal(order.totalVnd, 50_120_000n);
   for (const [index, item] of order.items.entries()) {
