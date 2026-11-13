@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AuthApiError, catalogImageSrc, getCatalogProduct, type CatalogProduct } from '../api';
 import { useAuth } from '../auth/AuthProvider';
@@ -7,6 +7,9 @@ import { Button } from '../components/ui/button';
 import QuantityStepper from '../components/QuantityStepper';
 import { useCart } from '../cart/CartProvider';
 import { BrokenImageFallback, CatalogError, CatalogImage, CatalogLoading } from './CatalogStates';
+import FavoriteButton from './FavoriteButton';
+import { recordCustomerRecentlyViewed } from '../api';
+import { getBrowserGuestHistoryStorage, recordGuestView } from '../recently-viewed/guest-history';
 
 function formatVnd(value: string | null): string {
   return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
@@ -39,6 +42,7 @@ export default function ProductDetailPage() {
   const [addPending, setAddPending] = useState(false);
   const [quantityError, setQuantityError] = useState('');
   const { status: authStatus, user } = useAuth();
+  const recordedViewKey = useRef('');
   const cart = useCart();
 
   const load = useCallback(async () => {
@@ -58,6 +62,21 @@ export default function ProductDetailPage() {
   }, [slug, reload]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!product || authStatus === 'loading' || authStatus === 'error') return;
+    if (authStatus === 'signed-in' && user?.role !== 'CUSTOMER') return;
+    const ownerKey = authStatus === 'signed-in' ? user?.id ?? '' : 'guest';
+    const key = `${ownerKey}:${product.id}`;
+    if (recordedViewKey.current === key) return;
+    recordedViewKey.current = key;
+    if (authStatus === 'signed-in' && user?.role === 'CUSTOMER') {
+      void recordCustomerRecentlyViewed(product.id).catch(() => undefined);
+      return;
+    }
+    const storage = getBrowserGuestHistoryStorage();
+    if (storage) recordGuestView(storage, product.id);
+  }, [product, authStatus, user?.id, user?.role]);
 
   const selectedVariant = product?.variants.find((variant) => variant.id === selectedVariantId);
   const selectedImage = product?.images[imageIndex];
@@ -139,6 +158,7 @@ export default function ProductDetailPage() {
             <section className="min-w-0 self-start border-t border-line-accent pt-5 lg:border-t-0 lg:pt-1">
               <p className="text-sm font-medium text-walnut">{product.productCode}</p>
               <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">{product.name}</h1>
+              <div className="mt-4"><FavoriteButton productId={product.id} productName={product.name} /></div>
               {product.businessStatus === 'DISCONTINUED' && (
                 <p className="mt-4 inline-flex rounded-sm bg-status-inactive px-3 py-2 text-sm font-semibold text-status-inactive-ink">Sản phẩm đã ngừng kinh doanh</p>
               )}

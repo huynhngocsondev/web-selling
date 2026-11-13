@@ -1,8 +1,17 @@
-import { UserRound } from 'lucide-react';
+import { ClipboardList, Heart, UserRound, Eye } from 'lucide-react';
+import { NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import AccountPanel from '../auth/AccountPanel';
 import CustomerAddressPanel from '../auth/CustomerAddressPanel';
 import AccountOrdersPanel from './AccountOrdersPanel';
+import AccountSavedProductsPanel from './AccountSavedProductsPanel';
+
+const customerAccountLinks = [
+  { to: '/account', label: 'Thông tin của tôi', icon: UserRound, end: true },
+  { to: '/orders', label: 'Đơn hàng', icon: ClipboardList },
+  { to: '/recently-viewed', label: 'Sản phẩm vừa xem', icon: Eye },
+  { to: '/wishlist', label: 'Sản phẩm yêu thích', icon: Heart },
+];
 
 export default function AccountPage() {
   const { user } = useAuth();
@@ -20,12 +29,30 @@ export default function AccountPage() {
         </div>
       </header>
       {isCustomer ? (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-6">
-          <div className="grid min-w-0 content-start gap-5">
-            <AccountPanel />
-            <CustomerAddressPanel />
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6">
+          <nav aria-label="Điều hướng tài khoản" className="min-w-0 border border-line bg-surface-muted p-3 sm:p-4">
+            <h2 className="mb-2 px-3 text-base font-semibold text-ink lg:mb-3">Tài khoản cá nhân</h2>
+            <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
+              {customerAccountLinks.map(({ to, label, icon: Icon, end }) => (
+                <li key={to}>
+                  <NavLink to={to} end={end} className={({ isActive }) => `flex min-h-11 items-center gap-2 border-l-2 px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'border-l-forest bg-surface font-semibold text-forest' : 'border-l-transparent text-secondary-text hover:bg-surface hover:text-forest hover:decoration-forest'}`}>
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    <span>{label}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(17rem,0.8fr)] xl:gap-6">
+            <div className="grid min-w-0 content-start gap-5">
+              <AccountPanel />
+              <CustomerAddressPanel />
+            </div>
+            <div className="grid min-w-0 content-start gap-5">
+              <AccountSavedProductsPanel />
+              <AccountOrdersPanel />
+            </div>
           </div>
-          <AccountOrdersPanel />
         </div>
       ) : <div className="max-w-2xl"><AccountPanel /></div>}
     </div>

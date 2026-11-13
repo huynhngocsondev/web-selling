@@ -17,6 +17,8 @@ import returnEvidenceRouter from './return-evidence.js';
 import adminReturnRequestsRouter from './admin-return-requests.js';
 import momoRouter from './momo.js';
 import adminRefundAttemptsRouter from './admin-refund-attempts.js';
+import customerWishlistRouter from './customer-wishlist.js';
+import customerRecentlyViewedRouter from './customer-recently-viewed.js';
 
 export const apiRouter = Router();
 
@@ -28,6 +30,8 @@ apiRouter.use('/admin/catalog', adminCatalogRouter);
 apiRouter.use('/admin/inventory', adminInventoryRouter);
 apiRouter.use('/staff/inventory', staffInventoryRouter);
 apiRouter.use('/cart', cartRouter);
+apiRouter.use('/customer/wishlist', customerWishlistRouter);
+apiRouter.use('/customer/recently-viewed', customerRecentlyViewedRouter);
 apiRouter.use('/checkout', checkoutRouter);
 apiRouter.use('/admin/shipping', adminShippingRouter);
 apiRouter.use('/orders', customerOrdersRouter);

@@ -375,6 +375,16 @@ export async function getPublicProduct(slug: string) {
   return { product: productDto(product, variantsByProduct.get(String(product._id)) ?? [], false) };
 }
 
+export async function getPublicProductById(productIdValue: string) {
+  const productId = requireObjectId(productIdValue, 'Sản phẩm');
+  const product = await Product.findById(productId).lean<ProductRecord>().exec();
+  if (!product) throw catalogNotFound();
+  const categories = await loadCategories();
+  if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
+  const variantsByProduct = await queryVariantsForProducts([product._id]);
+  return { product: productDto(product, variantsByProduct.get(String(product._id)) ?? [], false) };
+}
+
 export async function listAdminCategories() {
   const categories = await loadCategories();
   const byParent = new Map<string, CategoryRecord[]>();

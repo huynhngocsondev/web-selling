@@ -4,6 +4,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { useAuth } from '../auth/AuthProvider';
 import { AuthApiError, getCatalogCategories, type CatalogCategory } from '../api';
 import { CartProvider } from '../cart/CartProvider';
+import { WishlistProvider } from '../customer-products/WishlistProvider';
+import { RecentlyViewedSyncProvider } from '../recently-viewed/RecentlyViewedSyncProvider';
 import CartHeaderLink from '../cart/CartHeaderLink';
 import CartDrawer from '../cart/CartDrawer';
 import useListFilterDraft from '../lib/useListFilterDraft';
@@ -131,6 +133,7 @@ function StorefrontLayoutContent() {
   const [categoryError, setCategoryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const currentAccountPath = status === 'signed-in' && user ? '/account' : '/login';
+  const showGuestHistoryLink = status === 'signed-out';
   useEffect(() => {
     let current = true;
     void getCatalogCategories().then((result) => {
@@ -210,6 +213,9 @@ function StorefrontLayoutContent() {
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <CartHeaderLink />
             {accountLink}
+            {showGuestHistoryLink && <nav aria-label="Lịch sử xem" className="hidden items-center gap-2 xl:flex">
+              <Link to="/recently-viewed" className="min-h-11 rounded-sm px-2 py-3 text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm vừa xem</Link>
+            </nav>}
           </div>
 
           <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
@@ -255,6 +261,9 @@ function StorefrontLayoutContent() {
                 <DialogClose asChild>
                   <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tài khoản</NavLink>
                 </DialogClose>
+                {showGuestHistoryLink && <DialogClose asChild>
+                  <NavLink to="/recently-viewed" aria-current={location.pathname === '/recently-viewed' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm vừa xem</NavLink>
+                </DialogClose>}
               </nav>
             </DialogContent>
           </Dialog>
@@ -281,8 +290,12 @@ function StorefrontLayoutContent() {
 
 export default function StorefrontLayout() {
   return (
-    <CartProvider>
-      <StorefrontLayoutContent />
-    </CartProvider>
+    <WishlistProvider>
+      <RecentlyViewedSyncProvider>
+        <CartProvider>
+          <StorefrontLayoutContent />
+        </CartProvider>
+      </RecentlyViewedSyncProvider>
+    </WishlistProvider>
   );
 }

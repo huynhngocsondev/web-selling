@@ -124,9 +124,11 @@ export default function OrderDetailPage() {
 
   return (
     <div className="mx-auto w-full max-w-screen-xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-      <div ref={headingRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <SectionHeading icon={<ReceiptText className="size-4" />} title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'} titleId="order-detail-heading" description="Thông tin sản phẩm và địa chỉ được lưu tại thời điểm tạo đơn." level="h1" />
-        <Link to={`/orders${location.search}`} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Đơn hàng của tôi</Link>
+      <div ref={headingRef} tabIndex={-1} className="grid gap-4 border-b border-line pb-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <SectionHeading icon={<ReceiptText className="size-4" />} title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'} titleId="order-detail-heading" description="Thông tin sản phẩm và địa chỉ được lưu tại thời điểm tạo đơn." level="h1" className="mb-0" />
+          <Link to={`/orders${location.search}`} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Đơn hàng của tôi</Link>
+        </div>
       </div>
       {message && <FormMessage title="Đã cập nhật đơn hàng" message={message} variant="success" className="mb-5" />}
       {error && <FormMessage title="Không thể hoàn tất yêu cầu" message={error} className="mb-5" action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
@@ -135,10 +137,10 @@ export default function OrderDetailPage() {
         <>
          {(order.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR') && <FormMessage title={order.demoOnly ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={order.demoOnly ? 'Đơn này chỉ dùng để kiểm tra giao diện. Không có giao dịch, giao hàng hoặc chuyển hoàn thật.' : 'Đơn này thuộc môi trường demo. Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt.'} variant="info" className="mb-5" />}
         <div className="mb-6"><OrderProgress order={order} headingId="customer-order-progress-heading" /></div>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="grid min-w-0 gap-6">
             <section aria-labelledby="order-items-heading" className="border-y border-line">
-              <div className="flex flex-wrap items-center justify-between gap-3 py-4"><h2 id="order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="inline-flex min-h-7 items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink">{statusText(order.status)}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4"><h2 id="order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="text-sm text-secondary-text">{order.items.length} dòng</span></div>
               <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div className="min-w-0"><p className="break-words font-medium text-ink">{item.productName}</p><p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p><p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity}</p><p className="mt-1 text-sm text-secondary-text">Nhóm vận chuyển: {item.shippingGroup.name} · {formatVnd(item.shippingGroup.surchargeTotalVnd)}</p></div>
                 <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
@@ -154,7 +156,7 @@ export default function OrderDetailPage() {
               <ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p>{entry.reason && <p className="mt-1 text-sm text-secondary-text">{entry.reason === 'COD_COLLECTED' ? 'Đã giao thành công và xác nhận thu đủ tiền.' : entry.reason === 'DELIVERY_FAILED' ? 'Giao hàng không thành công.' : entry.reason === 'PAID_CANCEL_APPROVED' ? 'Yêu cầu hủy đã được duyệt; theo dõi hoàn tiền riêng.' : entry.reason}</p>}</li>)}</ol>
             </section>
           </div>
-          <aside className="h-fit border border-line bg-surface p-5 sm:p-6 lg:sticky lg:top-6">
+          <aside className="h-fit border border-line bg-surface p-5 sm:p-6 xl:sticky xl:top-6">
             <h2 className="text-lg font-semibold text-ink">Tóm tắt đơn</h2>
             <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phí giao hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
             <section aria-labelledby="order-payment-heading" className="mt-5 border-t border-line pt-4">

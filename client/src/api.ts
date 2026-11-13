@@ -11,6 +11,13 @@ import {
 } from './api-response.js';
 import { isCartDto, type CartDto } from './cart/cart-state.js';
 import {
+  isRecentlyViewedMergeResponseDto,
+  isRecentlyViewedResponseDto,
+  isSavedProductProjection,
+  isWishlistPageDto,
+  isWishlistStatusResponseDto,
+} from './customer-products/dto.js';
+import {
   isCustomerPaymentSummaryDto,
   isCustomerRefundSummaryDto,
   type CustomerPaymentSummaryDto,
@@ -988,6 +995,109 @@ export async function getCatalogProduct(slug: string): Promise<CatalogProduct> {
   return body.product;
 }
 
+export async function getCatalogProductById(productId: string): Promise<CatalogProduct> {
+  const body = await catalogRequest(`/api/catalog/products/by-id/${encodeURIComponent(productId)}`,
+    (value): value is { product: CatalogProduct } =>
+      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
+  if (body.product.id !== productId) throw new AuthApiError('Backend trả về sai sản phẩm.', 0, 'INVALID_RESPONSE');
+  return body.product;
+}
+
+export async function getCustomerWishlist(options: { page?: number; limit?: number } = {}): Promise<WishlistPageDto> {
+  const query = new URLSearchParams();
+  if (options.page !== undefined) query.set('page', String(options.page));
+  if (options.limit !== undefined) query.set('limit', String(options.limit));
+  const suffix = query.size ? `?${query}` : '';
+  const body = await authRequest<unknown>(`/api/customer/wishlist${suffix}`);
+  if (!isWishlistPageDto(body)) throw new AuthApiError('Backend trả về danh sách yêu thích không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function getCustomerWishlistStatus(productIds: readonly string[]): Promise<WishlistStatusResponseDto> {
+  if (productIds.length === 0 || productIds.length > 50 || productIds.some((id) => !isObjectIdString(id))) {
+    throw new AuthApiError('Danh sách sản phẩm yêu cầu kiểm tra không hợp lệ.', 400, 'INVALID_INPUT');
+  }
+  const query = new URLSearchParams({ productIds: productIds.join(',') });
+  const body = await authRequest<unknown>(`/api/customer/wishlist/status?${query}`);
+  if (!isWishlistStatusResponseDto(body) || body.items.length !== productIds.length ||
+      body.items.some((item, index) => item.productId !== productIds[index])) {
+    throw new AuthApiError('Backend trả về trạng thái yêu thích không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body;
+}
+
+export async function addCustomerWishlistItem(productId: string): Promise<SavedProductProjection & { productId: string }> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/customer/wishlist/${encodeURIComponent(productId)}`, {
+    method: 'PUT', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify({}),
+  });
+  if (!body || typeof body !== 'object' || (body as { productId?: unknown }).productId !== productId || !isSavedProductProjection(body)) {
+    throw new AuthApiError('Backend trả về trạng thái yêu thích không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as SavedProductProjection & { productId: string };
+}
+
+export async function removeCustomerWishlistItem(productId: string): Promise<void> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/customer/wishlist/${encodeURIComponent(productId)}`, {
+    method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken },
+  });
+  if (!body || typeof body !== 'object' || (body as { removed?: unknown }).removed !== true) {
+    throw new AuthApiError('Backend không xác nhận đã bỏ yêu thích.', 0, 'INVALID_RESPONSE');
+  }
+}
+
+export async function getCustomerRecentlyViewed(): Promise<RecentlyViewedResponseDto> {
+  const body = await authRequest<unknown>('/api/customer/recently-viewed');
+  if (!isRecentlyViewedResponseDto(body)) throw new AuthApiError('Backend trả về lịch sử xem không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
+export async function recordCustomerRecentlyViewed(productId: string): Promise<void> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>('/api/customer/recently-viewed/view', {
+    method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ productId }),
+  });
+  if (!body || typeof body !== 'object' || (body as { productId?: unknown }).productId !== productId || !isSavedProductProjection(body)) {
+    throw new AuthApiError('Backend không xác nhận đã ghi nhận lượt xem.', 0, 'INVALID_RESPONSE');
+  }
+}
+
+export async function removeCustomerRecentlyViewed(productId: string): Promise<void> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/customer/recently-viewed/${encodeURIComponent(productId)}`, {
+    method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken },
+  });
+  if (!body || typeof body !== 'object' || (body as { removed?: unknown }).removed !== true) {
+    throw new AuthApiError('Backend không xác nhận đã xóa lượt xem.', 0, 'INVALID_RESPONSE');
+  }
+}
+
+export async function clearCustomerRecentlyViewed(): Promise<void> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>('/api/customer/recently-viewed', {
+    method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken },
+  });
+  if (!body || typeof body !== 'object' || (body as { cleared?: unknown }).cleared !== true) {
+    throw new AuthApiError('Backend không xác nhận đã xóa lịch sử xem.', 0, 'INVALID_RESPONSE');
+  }
+}
+
+export async function mergeCustomerRecentlyViewed(snapshot: GuestHistorySyncSnapshot): Promise<RecentlyViewedMergeResponseDto> {
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>('/api/customer/recently-viewed/merge', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({
+      syncAttemptId: snapshot.syncAttemptId,
+      targetCustomerId: snapshot.targetCustomerId,
+      items: snapshot.items,
+    }),
+  });
+  if (!isRecentlyViewedMergeResponseDto(body)) throw new AuthApiError('Backend trả về xác nhận đồng bộ không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return body;
+}
+
 async function catalogMutation<T>(path: string, method: 'POST' | 'PATCH', payload: unknown, validator: (value: unknown) => value is T): Promise<T> {
   const csrfToken = await ensureCsrfToken();
   return catalogRequest(path, validator, {
@@ -1335,6 +1445,50 @@ export function isMomoSandboxPayUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'test-payment.momo.vn' && !url.username && !url.password && !url.hash; }
   catch { return false; }
+}
+
+export interface SavedProductProjection {
+  product: CatalogProduct | null;
+  unavailable: boolean;
+}
+
+export interface WishlistItemDto extends SavedProductProjection {
+  id: string;
+  productId: string;
+  createdAt: string;
+}
+
+export interface WishlistPageDto {
+  items: WishlistItemDto[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface WishlistStatusResponseDto {
+  items: Array<{ productId: string; saved: boolean }>;
+}
+
+export interface RecentlyViewedItemDto extends SavedProductProjection {
+  productId: string;
+  lastViewedAt: string;
+}
+
+export interface RecentlyViewedResponseDto {
+  items: RecentlyViewedItemDto[];
+  version: number;
+}
+
+export interface GuestHistorySyncSnapshot {
+  syncAttemptId: string;
+  targetCustomerId: string;
+  items: Array<{ productId: string; lastViewedAt: string }>;
+}
+
+export interface RecentlyViewedMergeResponseDto extends RecentlyViewedResponseDto {
+  syncAttemptId: string;
+  targetCustomerId: string;
 }
 export async function getCustomerPaymentLink(orderId: string): Promise<string | null> {
   const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}/payment-link`);
