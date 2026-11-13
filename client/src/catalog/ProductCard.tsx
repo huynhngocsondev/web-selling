@@ -1,21 +1,52 @@
 import { Link } from 'react-router';
+import { LoaderCircle, X } from 'lucide-react';
 import { catalogImageSrc, type CatalogProductSummary } from '../api';
+import { Button } from '../components/ui/button';
 import { BrokenImageFallback, CatalogImage } from './CatalogStates';
+import FavoriteButton from './FavoriteButton';
 
 function formatVnd(value: string | null): string {
   return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
 }
 
-export default function ProductCard({ product, presentation = 'default' }: { product: CatalogProductSummary; presentation?: 'default' | 'catalog' }) {
+export function RemoveRecentlyViewedButton({ productName, pending, onClick }: {
+  productName: string;
+  pending: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      className="min-h-11 min-w-11 rounded-full border-line bg-surface shadow-popover hover:border-forest hover:bg-surface-muted"
+      aria-label={`Bỏ khỏi lịch sử xem: ${productName}`}
+      title="Bỏ khỏi lịch sử xem"
+      disabled={pending}
+      onClick={onClick}
+    >
+      {pending ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" /> : <X aria-hidden="true" className="size-5" />}
+    </Button>
+  );
+}
+
+export default function ProductCard({ product, presentation = 'default', onFavoriteChanged, onRemoveRecentlyViewed, removePending = false }: {
+  product: CatalogProductSummary;
+  presentation?: 'default' | 'catalog';
+  onFavoriteChanged?: () => void;
+  onRemoveRecentlyViewed?: () => void;
+  removePending?: boolean;
+}) {
   const image = product.images[0];
   const isCatalog = presentation === 'catalog';
 
   return (
     <li className="min-w-0">
+      <div className={isCatalog ? 'relative flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface motion-safe:transition-colors hover:border-forest' : 'relative min-w-0'}>
       <Link
         to={`/products/${encodeURIComponent(product.slug)}`}
         className={isCatalog
-          ? 'group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface no-underline motion-safe:transition-colors hover:border-forest hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring'
+          ? 'group flex min-w-0 flex-1 flex-col no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring'
           : 'group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring'}
       >
         <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
@@ -35,6 +66,13 @@ export default function ProductCard({ product, presentation = 'default' }: { pro
           </p>
         </div>
       </Link>
+      <div className="absolute inset-x-3 top-3 z-10 flex items-start justify-between">
+        {onRemoveRecentlyViewed ? (
+          <RemoveRecentlyViewedButton productName={product.name} pending={removePending} onClick={onRemoveRecentlyViewed} />
+        ) : <span aria-hidden="true" className="size-11" />}
+        <FavoriteButton productId={product.id} productName={product.name} onChanged={onFavoriteChanged} iconOnly />
+      </div>
+      </div>
     </li>
   );
 }

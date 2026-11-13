@@ -5,6 +5,7 @@ import { AuthApiError, getCustomerOrders, type OrderListResponse, type OrderStat
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
+import AdminStatusBadge from '../components/AdminStatusBadge';
 import { Button } from '../components/ui/button';
 import FormField from '../components/FormField';
 import ListPagination from '../components/ListPagination';
@@ -13,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import ListSearchForm from '../components/ListSearchForm';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
+import { orderStatusLabel, orderStatusTone } from '../payments/admin-financial-utils';
 
 function formatVnd(value: string): string {
   return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
@@ -91,7 +93,7 @@ export default function OrderListPage() {
         <ArrowLeft aria-hidden="true" className="size-4" />
         Quay lại tài khoản
       </Link>
-      <ListSearchForm id="customer-order-search" label="Tìm theo mã đơn" value={filterDraft.q} maxLength={80} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã đơn" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && !from && !to} className="mb-5 border-y border-line bg-surface py-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-4">
+      <ListSearchForm id="customer-order-search" label="Tìm theo mã đơn" value={filterDraft.q} maxLength={80} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã đơn" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && !from && !to} className="mb-5 border border-line bg-surface p-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-4">
         <FormField id="customer-order-status" label="Trạng thái đơn"><Select value={filterDraft.status} onValueChange={(status) => setFilterDraft((current) => ({ ...current, status }))}><SelectTrigger id="customer-order-status" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="PENDING_PAYMENT">Chờ thanh toán</SelectItem><SelectItem value="CONFIRMED">Đã xác nhận</SelectItem><SelectItem value="PROCESSING">Đang chuẩn bị</SelectItem><SelectItem value="SHIPPING">Đang giao</SelectItem><SelectItem value="COMPLETED">Đã hoàn tất</SelectItem><SelectItem value="CANCELLED">Đã hủy</SelectItem></SelectContent></Select></FormField>
         <FormField id="customer-order-from" label="Tạo từ ngày"><Input id="customer-order-from" type="date" value={filterDraft.from} onChange={(event) => setFilterDraft((current) => ({ ...current, from: event.target.value }))} /></FormField>
         <FormField id="customer-order-to" label="Tạo đến ngày"><Input id="customer-order-to" type="date" value={filterDraft.to} onChange={(event) => setFilterDraft((current) => ({ ...current, to: event.target.value }))} /></FormField>
@@ -108,15 +110,15 @@ export default function OrderListPage() {
       {!loading && !error && result?.orders.length === 0 && (query || status || from || to) && <div className="border-y border-line py-8"><p className="font-semibold text-ink">Không tìm thấy đơn hàng phù hợp.</p></div>}
       {!loading && !error && result && result.orders.length > 0 && (
         <>
-          <div className="hidden overflow-x-auto border-y border-line md:block">
+          <div className="hidden overflow-x-auto border border-line bg-surface p-4 sm:p-6 md:block">
             <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
               <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3 font-medium">Mã đơn</th><th scope="col" className="px-4 py-3 font-medium">Ngày tạo</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Tổng tiền</th><th scope="col" className="px-4 py-3 text-right font-medium">Chi tiết</th></tr></thead>
               <tbody className="divide-y divide-line">{result.orders.map((order) => <tr key={order.id}>
-                 <td className="px-4 py-4 font-semibold text-ink">{order.orderCode}{order.demoOnly && <span className="mt-1 block text-xs font-medium text-secondary-text">Dữ liệu mẫu — mô phỏng</span>}</td>
+                <td className="px-4 py-4 font-semibold text-ink">{order.orderCode}{order.demoOnly && <span className="mt-1 block text-xs font-medium text-secondary-text">Dữ liệu mẫu — mô phỏng</span>}</td>
                 <td className="px-4 py-4 text-secondary-text">{new Date(order.createdAt).toLocaleString('vi-VN')}</td>
-                <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink">{statusText(order.status)}</span><span className="mt-1 block text-xs text-secondary-text">{order.paymentSummary ? paymentStatusText(order.paymentSummary.status) : 'Chưa có trạng thái thanh toán'}</span>{order.refundSummary?.cases[0] && <span className="mt-1 block text-xs text-secondary-text">{refundStatusText(order.refundSummary.cases[0].status, order.demoOnly || order.refundSummary.cases[0].demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR')}</span>}</td>
-                <td className="px-4 py-4 font-medium text-ink">{formatVnd(order.totalVnd)}</td>
-                 <td className="px-4 py-3 text-right"><Button asChild variant="outline" className="min-h-11"><Link to={`/orders/${encodeURIComponent(order.id)}${location.search}`}>Xem đơn hàng</Link></Button></td>
+                <td className="px-4 py-4"><AdminStatusBadge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status)}</AdminStatusBadge><span className="mt-1 block text-xs text-secondary-text">{order.paymentSummary ? paymentStatusText(order.paymentSummary.status) : 'Chưa có trạng thái thanh toán'}</span>{order.refundSummary?.cases[0] && <span className="mt-1 block text-xs text-secondary-text">{refundStatusText(order.refundSummary.cases[0].status, order.demoOnly || order.refundSummary.cases[0].demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR')}</span>}</td>
+                <td className="px-4 py-4 font-medium tabular-nums text-ink">{formatVnd(order.totalVnd)}</td>
+                  <td className="px-4 py-3 text-right"><Button asChild variant="outline" className="min-h-11"><Link to={`/orders/${encodeURIComponent(order.id)}${location.search}`}>Xem đơn hàng</Link></Button></td>
               </tr>)}</tbody>
             </table>
           </div>

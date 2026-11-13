@@ -41,6 +41,8 @@ import AdminRefundsPage from './payments/AdminRefundsPage';
 import AdminReturnsPage from './payments/AdminReturnsPage';
 import LocalPaymentSimulatorPage from './payments/LocalPaymentSimulatorPage';
 import MomoReturnPage from './payments/MomoReturnPage';
+import WishlistPage from './pages/WishlistPage';
+import RecentlyViewedPage from './pages/RecentlyViewedPage';
 
 function NotFoundPage() {
   return (
@@ -62,6 +64,10 @@ export default function App() {
             <Route index element={<StorefrontHomePage />} />
             <Route path="products" element={<CustomerCatalogPage />} />
             <Route path="products/:slug" element={<ProductDetailPage />} />
+            <Route path="recently-viewed" element={<RecentlyViewedPage />} />
+            <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
+              <Route path="wishlist" element={<WishlistPage />} />
+            </Route>
             <Route element={<RequireCartAccess />}>
               <Route path="cart" element={<CartPage />} />
             </Route>

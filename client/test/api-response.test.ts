@@ -8,6 +8,7 @@ import {
   isDatabaseReadinessResponse,
   isDemoResponse,
 } from '../src/api-response.ts';
+import { isWishlistPageDto, isWishlistStatusResponseDto } from '../src/customer-products/dto.ts';
 
 test('COD payment summary accepts no online deadlines and rejects mixed policies', () => {
   const cod = { id: 'cod-payment', method: 'COD', providerId: null, status: 'UNPAID', amountDueVnd: '1000',
@@ -39,6 +40,32 @@ test('accepts a valid demo HTTP 200 response', async () => {
   if (result.ok) {
     assert.equal(result.data.message, 'Backend API sẵn sàng.');
   }
+});
+
+test('validates Wishlist page product identity, availability and page metadata', () => {
+  const productId = '0123456789abcdef01234567';
+  const product = {
+    id: productId, name: 'Tủ gỗ', productCode: 'CAB-01', slug: 'tu-go', categoryId: productId,
+    businessStatus: 'ACTIVE', images: [], startingPriceVnd: '100', hasPriceRange: false,
+    description: 'Tủ', variants: [{ id: productId, sku: 'CAB-01-A', attributes: {}, priceVnd: '100', isActive: true }],
+  };
+  const page = {
+    items: [{ id: productId, productId, createdAt: timestamp, product, unavailable: false }],
+    page: 1, pageSize: 20, totalItems: 1, totalPages: 1,
+  };
+  assert.equal(isWishlistPageDto(page), true);
+  assert.equal(isWishlistPageDto({ ...page, items: [{ ...page.items[0], product: { ...product, id: 'bad' } }] }), false);
+  assert.equal(isWishlistPageDto({ ...page, items: [{ ...page.items[0], unavailable: 'no' }] }), false);
+  assert.equal(isWishlistPageDto({ ...page, page: 0 }), false);
+  assert.equal(isWishlistPageDto({ ...page, items: [{ ...page.items[0], createdAt: 'not-a-date' }] }), false);
+});
+
+test('validates batch Wishlist membership without accepting unrelated or malformed IDs', () => {
+  const ids = ['0123456789abcdef01234567', '1123456789abcdef01234567'];
+  assert.equal(isWishlistStatusResponseDto({ items: [{ productId: ids[0], saved: true }, { productId: ids[1], saved: false }] }), true);
+  assert.equal(isWishlistStatusResponseDto({ items: [{ productId: 'bad', saved: true }] }), false);
+  assert.equal(isWishlistStatusResponseDto({ items: [{ productId: ids[0], saved: 'true' }] }), false);
+  assert.equal(isWishlistStatusResponseDto({ items: Array.from({ length: 51 }, (_, index) => ({ productId: ids[index % 2], saved: false })) }), false);
 });
 
 test('rejects malformed demo data even when HTTP status is 200', async () => {

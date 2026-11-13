@@ -6,8 +6,8 @@ const roleLandings: Record<AppRole, string> = {
   STAFF: '/account',
 };
 
-const storefrontPaths = new Set(['/', '/products', '/account']);
-const customerOnlyPaths = new Set(['/checkout', '/orders', '/payments/momo/return']);
+const storefrontPaths = new Set(['/', '/products', '/account', '/recently-viewed']);
+const customerOnlyPaths = new Set(['/checkout', '/orders', '/wishlist', '/payments/momo/return']);
 const customerSimulatorPath = /^\/payments\/simulator\/[^/]+$/;
 const adminPaths = new Set([
   '/admin',
@@ -28,6 +28,7 @@ export function getRoleLanding(role: AppRole): string {
 
 function isKnownPath(pathname: string): boolean {
   if (storefrontPaths.has(pathname) || customerOnlyPaths.has(pathname) || adminPaths.has(pathname)) return true;
+  if (pathname === '/recently-viewed') return true;
   if (/^\/products\/[^/]+$/.test(pathname)) return true;
   if (/^\/orders\/[^/]+$/.test(pathname)) return true;
   if (customerSimulatorPath.test(pathname)) return true;
@@ -37,6 +38,7 @@ function isKnownPath(pathname: string): boolean {
 
 export function canAccessPath(pathname: string, role: AppRole): boolean {
   if (!isKnownPath(pathname)) return false;
+  if (pathname === '/recently-viewed') return role === 'CUSTOMER';
   if (customerOnlyPaths.has(pathname) || /^\/orders\/[^/]+$/.test(pathname) || customerSimulatorPath.test(pathname)) return role === 'CUSTOMER';
   if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return role === 'STAFF';
   if (adminPaths.has(pathname) || /^\/admin\/catalog\/products\/[^/]+$/.test(pathname) || adminPaymentDetailPath.test(pathname) || adminReturnDetailPath.test(pathname)) return role === 'ADMIN';

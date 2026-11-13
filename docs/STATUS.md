@@ -1,5 +1,34 @@
 # Trạng thái và việc tiếp theo
 
+## Feature 009 — spec/plan/tasks Wishlist và Sản phẩm đã xem — 2026-11-13
+
+- `origin/main` đã được cập nhật tới `5523bdf` trước khi tạo nhánh. Nhánh mới `feat/009-wishlist-recently-viewed` được tạo từ commit đó.
+- Đã áp dụng lệnh `/speckit.specify` và `/speckit.plan` của repo theo `.opencode/commands/`, Spec Kit **1.1.3**; setup-plan resolve đúng feature directory/template. Owner decisions 20 sản phẩm/30 ngày, merge theo timestamp mới hơn và Wishlist không hết hạn đã cập nhật; bổ sung yêu cầu sync attempt gắn CUSTOMER, pending data cách ly khi đổi tài khoản, và dọn đúng snapshot sau ack.
+- Đã xử lý A1/C1/C2 trong spec, plan, data model, API contract, quickstart và tasks; `/speckit.analyze` được chạy lại sau chỉnh sửa, không còn finding chặn implementation. Báo cáo analyze được xuất trong cuộc trao đổi OpenCode, không tạo file báo cáo trong thư mục feature.
+- Phạm vi cũ `009-admin-order-financial-visibility` không có spec/code files trong `origin/main`; note lịch sử ở phần cũ của STATUS được giữ. Empty local placeholder đã dọn; chỉ `009-wishlist-recently-viewed` có spec đang hoạt động.
+- Wishlist không hết hạn; Recently Viewed giữ tối đa 20 món trong 30 ngày inclusive; login merge dedupe theo timestamp mới hơn và chỉ clear guest copy sau success. Hidden items follow public visibility; no unavailable purchase CTA.
+- Implementation hiện có: CUSTOMER Wishlist CRUD/Storefront, guest/account Recently Viewed, account-bound merge receipts, request/response ID-owner binding, login-generation fence và attempt mới riêng sau retry attempt cũ. T001–T029 đã hoàn tất; xem bằng chứng/checks bên dưới.
+
+### Feature 009 implementation checkpoint — 2026-11-13
+
+- **Tasks:** T001–T029 đã hoàn tất theo code/test/document evidence.
+- **A1/C1/C2:** A retry dùng lại snapshot/`syncAttemptId`/target/payload gốc trước; chỉ sau ack hợp lệ và cùng login generation mới snapshot active guest entries còn hạn thành attempt mới. Ack phải khớp server-echoed attempt/target và generation; mismatch hoặc logout/account switch không xóa snapshot. T029/quickstart đặt cả `MONGODB_TEST_URI` và `AUTH_TEST_DATABASE` giống nhau vào loopback rs0 `_test`; integration runners tách thêm database theo suite để tránh chồng fixture.
+- **Feature tests:** client **45/45** pass; guarded customer-products integration **19/19** pass (readiness/index, Wishlist/batch membership, Recently Viewed/concurrent views, merge/retry/lost response, current visibility). Database là loopback `rs0` `_test`; fixtures cleanup theo IDs, không seed/reset `furniture_dev`.
+- **Browser:** `npm run test:browser:customer-products --workspace server` pass trên Vite preview `http://localhost:4173` với Chrome headless. Bao gồm guest safe return, Wishlist add/remove/empty/direct/reload, A→merge failure→B isolation→A retry, server commit/lost response, attempt follow-up, viewport 1280/768/360 và focus. API browser responses là TEST_ONLY stub, không thay thế guarded backend integration tests.
+- **Root suite:** `npm test` pass với `MONGODB_TEST_URI=mongodb://127.0.0.1:27017/webselling_auth_checkout_feature009_test?replicaSet=rs0` và `AUTH_TEST_DATABASE=webselling_auth_checkout_feature009_test`. Client **45/45**; server unit **152/152**; checkout unit **32/32**; integration auth **8/8**, catalog **6/6**, inventory **8/8**, cart **22/22**, customer-products **19/19**, checkout các suite pass. **3 skip dự kiến:** symlink test không được OS cho phép và 2 fixture PDF Decision 19 không có. Các test dùng `_test`, không provider/network thật.
+- **Typecheck/build/diff:** root `npm run typecheck` pass; `npm run build` pass; `git diff --check` pass (chỉ cảnh báo chuẩn hóa LF/CRLF). Vite build warning JavaScript bundle **966.52 kB** vượt mức cảnh báo 500 kB.
+- **Bước kế tiếp:** chủ dự án review các route/luồng đã hoàn tất trên nhánh `feat/009-wishlist-recently-viewed`; Feature 009 chưa commit/merge.
+
+### Owner UI refinement — trang cá nhân và trái tim trên card — 2026-11-13
+
+- `/account` CUSTOMER hiện có sidebar tới hồ sơ, đơn hàng, sản phẩm vừa xem và sản phẩm yêu thích; dashboard có hai panel đếm/tóm tắt ảnh cho Wishlist và Recently Viewed. STAFF không nhận lối vào dữ liệu CUSTOMER. Header CUSTOMER không lặp saved-list links; guest vẫn có lối tới lịch sử local.
+- Product card dùng một trái tim icon-only phủ góc trên phải của ảnh; card Recently Viewed thêm nút X đối diện trên cùng hàng. Không còn hàng nút chữ yêu thích/xóa bên dưới card; link sản phẩm vẫn tách riêng.
+- `/account` chứa sidebar profile/orders/Recently Viewed/Wishlist và summary panels. `/orders` dùng lại 5 trường CUSTOMER ban đầu (mã/ngày/trạng thái/tổng/chi tiết), payment/refund là dòng phụ trong trạng thái, không thêm cột người nhận; filter/table panel vuông theo Admin. Order detail giữ snapshot người nhận/địa chỉ/payment/refund của CUSTOMER nhưng dùng header/bố cục vuông theo Admin. Wishlist/Recently Viewed dùng SectionHeading và link quay lại account, bỏ link chuyển qua lại.
+- Cập nhật `docs/UI_GUIDELINES.md`, `docs/WEBSITE_BLUEPRINT.md`, `docs/ACCEPTANCE.md`, plan/quickstart/tasks theo cấu trúc và presentation đã chốt.
+- Kiểm tra sau chỉnh sửa: client tests **45/45**, root typecheck/build pass; browser smoke `npm run test:browser:customer-products --workspace server` pass trên Vite preview `http://localhost:4173` với API TEST_ONLY stub. Đã kiểm tra sidebar/previews, heart/X ngang hàng, CUSTOMER order list/detail fields/direct reload, back links, không có nút chuyển qua lại, guest/login paths, A/B/retry/lost response, responsive 1280/768/360 và focus. `git diff --check` pass với cảnh báo LF/CRLF. Build cảnh báo JS bundle **971.64 kB** (>500 kB), không fail.
+- Một lượt chạy typecheck/build đồng thời bị Node.js OOM; chạy lại tuần tự, cả hai pass.
+- Chưa chạy screen-reader audit thủ công. Browser API là stub và không thay guarded backend tests. Không commit/merge.
+
 ## Kiểm chứng trước đồng bộ main — Feature 008 checkpoint 31/35 — 2026-11-13
 
 - Xác minh checkout public chỉ công bố COD và MoMo; cấu hình mẫu giữ `MOMO_SANDBOX_ENABLED=false` và `MOMO_CONTRACT_VERIFIED=false`, vì vậy MoMo mặc định unavailable còn COD độc lập.

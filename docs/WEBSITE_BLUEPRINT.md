@@ -28,6 +28,7 @@ Nguồn nghiệp vụ chính là `docs/REQUIREMENTS.md`; `docs/WORKFLOWS.md` và
 | `specs/006-shopping-cart/spec.md` | Guest/CUSTOMER cart, CUSTOMER persistence, one-time merge, giá/trạng thái hiện hành, stock gate khi add/increase, drawer và trang cart | Cart API/lifecycle/merge, stock gate, drawer và cart summary đã triển khai/kiểm chứng. Owner chấp nhận ngoại lệ bằng chứng lịch sử T044/T049 ngày 2026-10-27; giới hạn vẫn được công khai, không tuyên bố full test-first. Checkout yêu cầu CUSTOMER đăng nhập và đặt toàn bộ cart theo owner decision 2026-10-27. |
 | `specs/007-checkout-orders/spec.md` | Checkout quote/review, internal order/reservation, CUSTOMER order reads/cancel/expiry, Admin order fulfillment/shipping config | **Implemented within feature 007 scope (59/59 tasks checked)**. Decision 19 parser/importer is tested; the 34-locality official catalogue was imported into dev `furniture_dev` on 2026-11-02. No shipping rates/service states were added, and production remains without locality/rate data. T048/T049 baseline limitations and owner exception are documented in STATUS; no test-first history is claimed for them. No public order-create/PAID endpoint; payment handoff is deferred. |
 | `specs/008-payment-integration/spec.md` | CUSTOMER public order placement with MoMo sandbox/bank-feed handoff, trusted verification, reconciliation/refunds and payment/order status UI; owner-approved local simulator remains a separate demo path | **Partially implemented.** Guarded backend intent/handoff/recovery/settlement/reconciliation/refund services and ADMIN APIs/workspaces exist. Local simulator has default-off local-database guards, persistent provider identity, a CUSTOMER-owned CSRF-protected action route, event dedup/settlement through shared service paths, a responsive simulator page and demo fee markers. Separate Admin-display fixtures in `furniture_dev` use `ADMIN_DEMO_FIXTURE`/`demoOnly`, are excluded from checkout/provider capability and are read-only; their own guarded dry-run/apply seed does not invoke LOCAL_SIMULATOR or touch stock/shipping configuration. Official MoMo docs were inaccessible (403), bank feed is unselected, sandbox evidence is absent. Neither fixture data nor local demo closes provider gates. |
+| `specs/009-wishlist-recently-viewed/spec.md` | CUSTOMER Wishlist and guest/account Recently Viewed with 20-entry/30-day retention and account-bound login merge | **Implemented and verified.** CUSTOMER opens both lists from `/account` sidebar and summary previews; guest keeps a Recently Viewed entry. Product-card favorite is a heart overlay. Browser/API and guarded integration evidence is in `docs/STATUS.md`. |
 
 Feature 004 triển khai ba layout và tổ chức URL cửa hàng/auth/Admin; blueprint này mô tả bản đồ tổng thể, còn phạm vi và bằng chứng chi tiết nằm trong spec/plan/tasks, `docs/STATUS.md` và `specs/004-role-based-layouts/quickstart.md`.
 
@@ -120,11 +121,11 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** CUSTOMER/STAFF xem account của chính họ và đăng xuất; ADMIN được chuyển về `/admin`, nơi identity và logout được đặt trong AdminLayout.
 - **Layout:** StorefrontLayout cho CUSTOMER/STAFF; ADMIN không render route này.
-- **Nội dung / hành động:** CUSTOMER xem thông tin cá nhân, đổi mật khẩu trong dialog, đăng xuất, quản lý một địa chỉ giao hàng mặc định và ba đơn hàng gần nhất; có lối sang `/orders` để lọc/xem toàn bộ và sang chi tiết từng đơn. Form địa chỉ gồm email chỉ đọc, người nhận, điện thoại, tỉnh/thành, phường/xã và địa chỉ cụ thể. STAFF xem thông tin cá nhân, đổi mật khẩu trong dialog, đăng xuất và link kho; không thấy form địa chỉ hoặc nội dung catalog-admin.
-- **Đi vào / đi tiếp:** header tài khoản; guest sang `/login?returnTo=/account`; ADMIN direct/reload về `/admin`; CUSTOMER có link tài khoản tới đơn gần đây/danh sách/chi tiết; từ `/orders` có link về `/account`; CUSTOMER/STAFF logout giữ luồng hiện có. Các URL `/orders` và `/orders/:orderId` tiếp tục hoạt động trực tiếp và khi tải lại.
-- **Data/API:** `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/change-password`; CUSTOMER dùng `GET/PUT /api/auth/customer/default-shipping-address`, `GET /api/checkout/localities`, `GET /api/checkout/wards?provinceCode=...` và `GET /api/orders?page=1&limit=3`. Backend kiểm tra CUSTOMER ownership, ward thuộc province đã chọn và xác minh mật khẩu hiện tại. Ward list ghim community MIT `vietnamese-provinces-database` v5.2.0; province names/IDs/rates vẫn từ catalogue hiện hành.
+- **Nội dung / hành động:** CUSTOMER dùng sidebar cá nhân để tới hồ sơ, đơn hàng, sản phẩm vừa xem và Wishlist. Dashboard tách hồ sơ/địa chỉ khỏi vùng tóm tắt có số lượng và ảnh xem trước Wishlist/Recently Viewed; bên dưới có ba đơn hàng gần nhất. Heart trên product card là icon-only ở góc ảnh. STAFF xem thông tin cá nhân, đổi mật khẩu trong dialog, đăng xuất và link kho; không thấy form địa chỉ hoặc nội dung catalog-admin.
+- **Đi vào / đi tiếp:** header tài khoản; guest sang `/login?returnTo=/account`; ADMIN direct/reload về `/admin`; sidebar CUSTOMER mở `/orders`, `/recently-viewed`, `/wishlist` và các trang con có link trở lại `/account`; CUSTOMER/STAFF logout giữ luồng hiện có. Các URL tiếp tục hoạt động trực tiếp và khi tải lại.
+- **Data/API:** `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/change-password`; CUSTOMER dùng `GET/PUT /api/auth/customer/default-shipping-address`, `GET /api/checkout/localities`, `GET /api/checkout/wards?provinceCode=...`, `GET /api/orders?page=1&limit=3`, `GET /api/customer/wishlist?page=1&limit=3` và `GET /api/customer/recently-viewed`. Backend kiểm tra CUSTOMER ownership, ward thuộc province đã chọn và xác minh mật khẩu hiện tại. Ward list ghim community MIT `vietnamese-provinces-database` v5.2.0; province names/IDs/rates vẫn từ catalogue hiện hành.
 - **Loading / empty / error / quyền:** chờ session, hết phiên yêu cầu login lại; chỉ tài khoản của chính người dùng.
-- **Trạng thái:** `/account` có dashboard hồ sơ, form địa chỉ mặc định riêng CUSTOMER, và phần đơn gần đây; STAFF không có form địa chỉ hoặc quyền xem order. Order giữ địa chỉ và ward snapshot lúc tạo.
+- **Trạng thái:** `/account` CUSTOMER có sidebar, hồ sơ/địa chỉ, ba đơn gần nhất và preview ảnh/số lượng cho Wishlist/Recently Viewed; STAFF không có form địa chỉ hoặc quyền xem order/saved products. Order giữ địa chỉ và ward snapshot lúc tạo.
 
 #### 3.7 Giỏ hàng — `/cart`
 
@@ -149,7 +150,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 #### 3.9 Chi tiết đơn và trạng thái thanh toán — `/orders/:orderId`
 
 - **Mục đích / vai trò:** CUSTOMER xem đơn của chính họ; ADMIN quản lý order theo 007; STAFF không có order access trong 007.
-- **Layout:** StorefrontLayout cho khách; trạng thái đơn, payment và refund trình bày tách biệt.
+- **Layout:** StorefrontLayout; heading/status hierarchy và vùng nội dung chính + tóm tắt theo Admin detail, nhưng chỉ với dữ liệu/action CUSTOMER của chính đơn.
 - **Nội dung / hành động:** tiến trình đơn năm bước chỉ đọc dùng chung với Admin, snapshot sản phẩm/giá/phí, hai mốc `paymentDueAt`/`verificationEndsAt`, cùng payment/attempt/receipt/reconciliation/refund được trình bày riêng. Đơn hủy giữ trạng thái hủy và chỉ nêu bước cuối thực sự ghi nhận trước khi hủy. Detail hiển thị UNKNOWN/PENDING, receipt timestamps và tiến độ hoàn; khi hủy trước PAID, cảnh báo tiền có thể đến sau đó và cần ADMIN đối soát/hoàn. D-01–D-03 giữ nguyên.
 - **Đi vào / đi tiếp:** từ checkout, lịch sử đơn hoặc thông báo thanh toán; tiếp tục thanh toán trong hạn hoặc quay về lịch sử/cửa hàng.
 - **Data/API:** `GET /api/orders/:orderId`; snapshot order đọc riêng khỏi payment/refund. Order simulator sẽ giữ provider marker; order detail hiện gắn nhãn khoản thanh toán/phí demo dựa trên marker.
@@ -159,12 +160,20 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 #### 3.10 Lịch sử đơn hàng — `/orders`
 
 - **Mục đích / vai trò:** CUSTOMER xem các đơn thuộc tài khoản.
-- **Layout:** StorefrontLayout; danh sách đọc được trên mobile.
-- **Nội dung / hành động:** mã, ngày, tổng snapshot, trạng thái đơn và payment riêng; mở chi tiết.
+- **Layout:** StorefrontLayout; cột desktop/status badges theo pattern Admin, trên mobile thành card có nhãn người dùng.
+- **Nội dung / hành động:** giữ các trường CUSTOMER ban đầu: mã, ngày, trạng thái đơn (kèm payment/refund status phụ), tổng snapshot và mở chi tiết. CUSTOMER filters vẫn giữ nguyên; không thêm cột recipient riêng hoặc Admin actions vào danh sách.
 - **Đi vào / đi tiếp:** link “Tất cả đơn hàng” trong `/account`; từ dòng đơn sang `/orders/:orderId`, có link quay lại tài khoản. URL danh sách/chi tiết vẫn hỗ trợ direct/reload.
 - **Data/API:** `GET /api/orders` với owner scoping và pagination.
 - **Loading / empty / error / quyền:** yêu cầu login; empty state; khách không xem đơn người khác.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI MỘT PHẦN** tại `/orders`; list/empty/error/retry và owner authorization có API. Không có public order-create.
+
+### Feature 009 — Wishlist and Recently Viewed routes
+
+- **Wishlist target:** `/wishlist` under StorefrontLayout, CUSTOMER-only; favorite actions on shared product cards and product detail; guest action guides login and returns safely to the originating context. CUSTOMER enters through the `/account` sidebar/preview; shared cards use a heart-only image overlay. List has product-card and empty states.
+- **Recently Viewed target:** `/recently-viewed` under StorefrontLayout for guests and CUSTOMER; CUSTOMER enters through the `/account` sidebar/preview, guests through Storefront navigation. Guest browser list and account-owned customer list are distinct. Open detail records/moves product to newest; clear-history action and empty state. Account-only history is removed from client memory on logout and never copied into guest storage.
+- **Owner behavior:** 20 distinct products, 30 days from each latest view, exact 30-day boundary retained; merge guest history after login, keep newer timestamp for duplicates, apply cap/window and clear only the confirmed sync snapshot. Each attempt is bound to the initiating account; pending A data is hidden from B, retries for A survive reload/account switch, server-commit/lost-response replay is idempotent, and new views during a merge stay outside that snapshot.
+- **Catalog/availability:** use current public catalog visibility. Hidden product details are not exposed; a public discontinued/unavailable card may show unavailable state but no purchase action. No price/stock/order snapshot is stored in these lists.
+- **Status:** Wishlist and Recently Viewed routes, models, APIs and local/account merge behavior are implemented. CUSTOMER opens the collections from the personal-account sidebar and summary panels; guests retain the local Recently Viewed entry. Product-card favorite uses a heart overlay, not a text action row. Browser and guarded API evidence is recorded in `docs/STATUS.md`.
 
 ### Khu quản trị
 

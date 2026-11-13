@@ -34,11 +34,12 @@ if (explicitTestUri) {
 
 const cartTestDatabasePattern = /^webselling_auth_cart_[a-z0-9_-]+_test$/;
 const requestedDatabase = process.env.AUTH_TEST_DATABASE?.trim();
-if (requestedDatabase && !cartTestDatabasePattern.test(requestedDatabase)) {
-  throw new Error('AUTH_TEST_DATABASE must use the isolated webselling_auth_cart_*_test naming pattern.');
+if (requestedDatabase && !cartTestDatabasePattern.test(requestedDatabase) &&
+    !/^webselling_auth_[a-z0-9_-]+_test$/.test(requestedDatabase)) {
+  throw new Error('AUTH_TEST_DATABASE must be an isolated webselling_auth_*_test database.');
 }
 
-const databaseName = requestedDatabase ||
+const databaseName = (requestedDatabase && cartTestDatabasePattern.test(requestedDatabase) ? requestedDatabase : undefined) ||
   `webselling_auth_cart_${process.pid}_${randomBytes(4).toString('hex')}_test`;
 uri.pathname = `/${databaseName}`;
 

@@ -26,6 +26,8 @@ interface AuthContextValue {
   status: AuthStatus;
   user: AuthAccount | null;
   message: string;
+  sessionGeneration: number;
+  isCurrentCustomerSession: (generation: number, customerId: string) => boolean;
   login: (input: { email: string; password: string }) => Promise<void>;
   register: (input: { email: string; displayName: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -38,12 +40,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthAccount | null>(null);
   const [message, setMessage] = useState('');
+  const [sessionGeneration, setSessionGeneration] = useState(0);
+  const sessionGenerationRef = useRef(0);
+  const activeUserIdRef = useRef<string | null>(null);
   const hadAuthenticatedSession = useRef(false);
   const suppressBroadcast = useRef(false);
+
+  const advanceSessionGeneration = useCallback(() => {
+    sessionGenerationRef.current += 1;
+    setSessionGeneration(sessionGenerationRef.current);
+    return sessionGenerationRef.current;
+  }, []);
+
+  const isCurrentCustomerSession = useCallback((generation: number, customerId: string) =>
+    sessionGenerationRef.current === generation && activeUserIdRef.current === customerId,
+  []);
 
   const refreshCurrentAccount = useCallback(async () => {
     try {
       const currentUser = await getCurrentAccount();
+      if (activeUserIdRef.current !== currentUser.id) advanceSessionGeneration();
+      activeUserIdRef.current = currentUser.id;
       setUser(currentUser);
       hadAuthenticatedSession.current = true;
       setStatus('signed-in');
@@ -51,6 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (error instanceof AuthApiError && (error.status === 401 || error.status === 404)) {
         const shouldExplainExpiry = hadAuthenticatedSession.current || error.code === 'ACCOUNT_UNAVAILABLE';
+        if (activeUserIdRef.current !== null) advanceSessionGeneration();
+        activeUserIdRef.current = null;
         hadAuthenticatedSession.current = false;
         clearAuthMemory();
         setUser(null);
@@ -63,11 +82,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (activeUserIdRef.current !== null) advanceSessionGeneration();
+      activeUserIdRef.current = null;
       setUser(null);
       setStatus('error');
       setMessage(error instanceof Error ? error.message : 'Chưa tải được thông tin tài khoản.');
     }
-  }, []);
+  }, [advanceSessionGeneration]);
 
   useEffect(() => {
     let mounted = true;
@@ -101,6 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = subscribeToAuthInvalidation((code) => {
       const hadSession = hadAuthenticatedSession.current;
+      advanceSessionGeneration();
+      activeUserIdRef.current = null;
       hadAuthenticatedSession.current = false;
       setUser(null);
       setStatus('signed-out');
@@ -120,6 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (event.data as { type?: unknown }).type !== 'AUTH_CHANGED') return;
       if ((event.data as { sourceId?: unknown }).sourceId === AUTH_INSTANCE_ID) return;
       suppressBroadcast.current = true;
+      advanceSessionGeneration();
+      activeUserIdRef.current = null;
       hadAuthenticatedSession.current = false;
       clearAuthMemory();
       setUser(null);
@@ -131,24 +156,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribe();
       channel.close();
     };
-  }, [refreshCurrentAccount]);
+  }, [refreshCurrentAccount, advanceSessionGeneration]);
 
   const login = useCallback(async (input: { email: string; password: string }) => {
     const result = await loginAccount(input);
+    advanceSessionGeneration();
+    activeUserIdRef.current = result.user.id;
     setUser(result.user);
     hadAuthenticatedSession.current = true;
     setStatus('signed-in');
     setMessage('');
     broadcastAuthChange();
-  }, []);
+  }, [advanceSessionGeneration]);
 
   const register = useCallback(async (input: { email: string; displayName: string; password: string }) => {
     await registerAccount(input);
   }, []);
 
   const logout = useCallback(async () => {
+    advanceSessionGeneration();
     try {
       await logoutAccount();
+      activeUserIdRef.current = null;
       setUser(null);
       hadAuthenticatedSession.current = false;
       setStatus('signed-out');
@@ -156,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       broadcastAuthChange();
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
+        activeUserIdRef.current = null;
         clearAuthMemory();
         setUser(null);
         hadAuthenticatedSession.current = false;
@@ -165,17 +195,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       throw error;
     }
-  }, []);
+  }, [advanceSessionGeneration]);
 
   const value = useMemo(() => ({
     status,
     user,
     message,
+    sessionGeneration,
+    isCurrentCustomerSession,
     login,
     register,
     logout,
     refreshCurrentAccount,
-  }), [status, user, message, login, register, logout, refreshCurrentAccount]);
+  }), [status, user, message, sessionGeneration, isCurrentCustomerSession, login, register, logout, refreshCurrentAccount]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

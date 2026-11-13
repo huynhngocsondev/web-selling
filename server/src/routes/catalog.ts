@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getPublicProduct, listPublicCategories, listPublicProducts } from '../catalog/catalog-service.js';
+import { getPublicProduct, getPublicProductById, listPublicCategories, listPublicProducts } from '../catalog/catalog-service.js';
 import { invalidCatalogInput, sendCatalogError } from '../catalog/errors.js';
 import { readProductImage } from '../catalog/product-image-service.js';
 
@@ -31,6 +31,16 @@ catalogRouter.get('/categories', async (_request, response) => {
 catalogRouter.get('/products', async (request, response) => {
   try {
     response.status(200).json(await listPublicProducts(request.query));
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+catalogRouter.get('/products/by-id/:productId', async (request, response) => {
+  try {
+    const productId = request.params.productId;
+    if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
+    response.status(200).json(await getPublicProductById(productId));
   } catch (error) {
     sendCatalogError(response, error);
   }

@@ -26,6 +26,18 @@ test('the personal account route is only available to CUSTOMER and STAFF', () =>
   assert.equal(canAccessPath('/account', 'ADMIN'), false, 'ADMIN account information belongs in AdminLayout.');
 });
 
+test('Wishlist login return is CUSTOMER-only and Recently Viewed is a CUSTOMER/guest storefront route', () => {
+  assert.equal(getSafeReturnCandidate('/wishlist'), '/wishlist');
+  assert.equal(createLoginRedirect('/wishlist'), '/login?returnTo=%2Fwishlist');
+  assert.equal(sanitizeReturnTo('/wishlist', 'CUSTOMER'), '/wishlist');
+  assert.equal(sanitizeReturnTo('/wishlist', 'STAFF'), null);
+  assert.equal(sanitizeReturnTo('/wishlist', 'ADMIN'), null);
+  assert.equal(getSafeReturnCandidate('/recently-viewed'), '/recently-viewed');
+  assert.equal(sanitizeReturnTo('/recently-viewed', 'CUSTOMER'), '/recently-viewed');
+  assert.equal(sanitizeReturnTo('/recently-viewed', 'STAFF'), null);
+  assert.equal(sanitizeReturnTo('/recently-viewed', 'ADMIN'), null);
+});
+
 test('checkout safe return is CUSTOMER-only and does not redirect STAFF into a disabled purchase flow', () => {
   assert.equal(getSafeReturnCandidate('/checkout'), '/checkout');
   assert.equal(createLoginRedirect('/checkout'), '/login?returnTo=%2Fcheckout');
