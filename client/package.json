@@ -7,7 +7,7 @@
     "dev": "vite --host localhost --strictPort",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
-    "test": "node --import tsx --test test/api-response.test.ts test/navigation-policy.test.ts test/cart-state.test.ts test/recently-viewed-storage.test.ts test/recent-history-sync.test.ts",
+    "test": "node --import tsx --test test/api-response.test.ts test/navigation-policy.test.ts test/cart-state.test.ts test/recently-viewed-storage.test.ts test/recent-history-sync.test.ts test/admin-order-financial-summary.test.ts",
     "preview": "vite preview --host localhost --strictPort"
   },
   "dependencies": {

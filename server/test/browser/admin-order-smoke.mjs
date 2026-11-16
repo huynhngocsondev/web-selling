@@ -10,7 +10,7 @@ let status = 'PROCESSING';
 let version = 0;
 let orderAvailable = false;
 let delayNextOrderList = true;
-let failNextOrderList = false;
+let failNextOrderList = 0;
 let conflictNextStatus = false;
 
 const orderBase = {
@@ -19,7 +19,12 @@ const orderBase = {
   status,
   version,
   createdAt: '2026-10-29T12:00:00.000Z',
+  demoOnly: false,
+  deadlinePolicyVersion: null,
+  simulationProviderId: null,
   paymentExpiresAt: '2026-10-29T12:05:00.000Z',
+  paymentDueAt: null,
+  verificationEndsAt: null,
   subtotalVnd: '5000000',
   shippingFeeVnd: '110000',
   totalVnd: '5110000',
@@ -34,7 +39,7 @@ const orderBase = {
   refundSummary: null,
 };
 
-function orderDto() {
+function orderDto(adminDetail = false) {
   return {
     ...orderBase,
     status,
@@ -42,6 +47,11 @@ function orderDto() {
     shippingEligible: status === 'PROCESSING',
     completionEligible: status === 'SHIPPING',
     statusHistory: status === 'PROCESSING' ? orderBase.statusHistory : [...orderBase.statusHistory, { status, at: new Date().toISOString(), actorId: null, reason: 'TEST_ONLY' }],
+    ...(adminDetail ? { financialSummary: {
+      receivable: { subtotalVnd: orderBase.subtotalVnd, shippingFeeVnd: orderBase.shippingFeeVnd, totalVnd: orderBase.totalVnd },
+      collection: { paymentId: null, method: null, status: null, receivedAmountVnd: null, allocatedAmountVnd: null, providerId: null, demoOnly: false, dataState: 'INCOMPLETE' },
+      refund: { dataState: 'NONE', targetAmountVnd: '0', refundedAmountVnd: '0', remainingAmountVnd: '0', records: [] },
+    } } : {}),
   };
 }
 
@@ -57,7 +67,7 @@ const apiStub = createServer(async (request, response) => {
   const admin = request.headers.cookie?.includes(`auth.sid=${adminCookie}`) ?? false;
   const pathname = new URL(request.url, 'http://localhost').pathname;
   if (request.method === 'POST' && pathname === '/__test/orders/enable') { orderAvailable = true; response.writeHead(204); response.end(); return; }
-  if (request.method === 'POST' && pathname === '/__test/orders/fail-next-list') { failNextOrderList = true; response.writeHead(204); response.end(); return; }
+  if (request.method === 'POST' && pathname === '/__test/orders/fail-next-list') { failNextOrderList = 2; response.writeHead(204); response.end(); return; }
   if (request.method === 'POST' && pathname === '/__test/orders/conflict-next-status') { conflictNextStatus = true; response.writeHead(204); response.end(); return; }
   if (pathname === '/api/auth/me') {
     response.writeHead(admin ? 200 : 401);
@@ -71,14 +81,14 @@ const apiStub = createServer(async (request, response) => {
   }
   if (pathname === '/api/admin/orders') {
     if (!admin) { response.writeHead(401); response.end(JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } })); return; }
-    if (failNextOrderList) { failNextOrderList = false; response.writeHead(503); response.end(JSON.stringify({ error: { code: 'ORDERING_UNAVAILABLE', message: 'Thử lại sau.' } })); return; }
+    if (failNextOrderList > 0) { failNextOrderList -= 1; response.writeHead(503); response.end(JSON.stringify({ error: { code: 'ORDERING_UNAVAILABLE', message: 'Thử lại sau.' } })); return; }
     if (delayNextOrderList) { delayNextOrderList = false; await new Promise((resolve) => setTimeout(resolve, 250)); }
     response.end(JSON.stringify({ orders: orderAvailable ? [orderDto()] : [], page: 1, limit: 20, totalItems: orderAvailable ? 1 : 0, totalPages: orderAvailable ? 1 : 0 }));
     return;
   }
   if (pathname === `/api/admin/orders/${orderId}` && request.method === 'GET') {
     response.writeHead(admin ? 200 : 401);
-    response.end(JSON.stringify(admin ? { order: orderDto() } : { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } }));
+    response.end(JSON.stringify(admin ? { order: orderDto(true) } : { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } }));
     return;
   }
   if (pathname === `/api/admin/orders/${orderId}/status` && request.method === 'PATCH' && admin) {
@@ -99,7 +109,7 @@ const apiStub = createServer(async (request, response) => {
     status = payload.toStatus;
     version += 1;
     response.writeHead(200);
-    response.end(JSON.stringify({ order: orderDto() }));
+    response.end(JSON.stringify({ order: orderDto(true) }));
     return;
   }
   response.writeHead(admin ? 404 : 401);
@@ -110,7 +120,7 @@ await new Promise((resolve, reject) => {
   apiStub.once('error', reject);
   apiStub.listen(3001, resolve);
 });
-const browser = await connectCatalogChrome(applicationUrl, `${applicationUrl}/admin/orders`);
+const browser = await connectCatalogChrome(applicationUrl);
 
 async function clickDialogButton(text) {
   await browser.evaluate(`(() => {
@@ -150,12 +160,12 @@ try {
   await browser.waitFor('location.pathname === ' + JSON.stringify(`/admin/orders/${orderId}`), 'Admin order detail route');
   await browser.command('Page.reload');
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-ADMIN-ORDER-01")', 'direct Admin order detail reload');
-  await browser.waitFor('document.body.innerText.includes("Xác nhận xuất và chuyển sang giao")', 'eligible D-06 action');
+  await browser.waitFor('document.body.innerText.includes("Xác nhận giao hàng")', 'eligible D-06 action');
   assert.equal(await browser.evaluate('document.body.innerText.includes("mark-paid") || document.body.innerText.includes("Đánh dấu đã thanh toán")'), false);
-  await browser.clickText('button', 'Xác nhận xuất và chuyển sang giao');
-  await browser.waitFor('document.body.innerText.includes("Ghi sổ phiếu xuất?")', 'D-06 confirmation');
+  await browser.clickText('button', 'Xác nhận giao hàng');
+  await browser.waitFor('document.body.innerText.includes("Ghi sổ xuất kho và xác nhận giao hàng?")', 'D-06 confirmation');
   assert.equal(await browser.evaluate('document.body.innerText.includes("Tồn thực tế và lượng đang giữ sẽ cùng giảm")'), true);
-  await clickDialogButton('Ghi sổ và chuyển sang giao');
+  await clickDialogButton('Ghi sổ và xác nhận giao hàng');
   await browser.waitFor('document.body.innerText.includes("Xác nhận đã giao")', 'post-shipping status response');
   await fetch('http://localhost:3001/__test/orders/conflict-next-status', { method: 'POST' });
   await browser.clickText('button', 'Xác nhận đã giao');

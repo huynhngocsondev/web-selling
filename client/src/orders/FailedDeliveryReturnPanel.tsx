@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input';
 
 type Draft = { receivedQty: string; sellableQty: string; conditionNote: string };
 const empty = (): Draft => ({ receivedQty: '0', sellableQty: '0', conditionNote: '' });
-export default function FailedDeliveryReturnPanel({ order, onOrderChanged }: { order: OrderSnapshot; onOrderChanged: () => Promise<void> }) {
+export default function FailedDeliveryReturnPanel({ order, onOrderChanged }: { order: Pick<OrderSnapshot, 'id' | 'version' | 'orderCode' | 'items'>; onOrderChanged: () => Promise<void> }) {
   const [batches, setBatches] = useState<FailedDeliveryReturnBatchDto[]>([]); const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [pending, setPending] = useState(false); const [confirmOpen, setConfirmOpen] = useState(false);
   const key = useRef<string | null>(null); const trigger = useRef<HTMLElement | null>(null); const heading = useRef<HTMLHeadingElement>(null);

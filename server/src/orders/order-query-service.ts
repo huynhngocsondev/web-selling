@@ -7,11 +7,13 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import PaymentReconciliation from '../models/PaymentReconciliation.js';
 import RefundCase from '../models/RefundCase.js';
+import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
 import CustomerReturnRequest, { ACTIVE_RETURN_REQUEST_STATUSES } from '../models/CustomerReturnRequest.js';
 import { ORDER_STATUSES, type OrderStatus } from './order-validation.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
 import { expireDueOrdersForOwner, expirePendingOrder } from './order-expiry-service.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
+import { buildAdminOrderFinancialSummary } from './order-financial-summary.js';
 
 interface OrderListQuery {
   page?: unknown;
@@ -44,13 +46,67 @@ function parseSearch(value: unknown): RegExp | undefined {
   return diacriticInsensitiveRegex(value.trim());
 }
 
-async function orderDto(order: any) {
+function safeVnd(value: unknown): string | null {
+  if (typeof value === 'bigint' && value >= 0n) return value.toString();
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  if ((typeof value === 'string' || (typeof value === 'object' && value !== null && typeof value.toString === 'function')) &&
+      /^(0|[1-9]\d*)$/u.test(String(value))) return String(value);
+  return null;
+}
+
+function isValidIsoTimestamp(value: unknown): boolean {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+}
+
+function isSerializablePaymentSummary(value: any): boolean {
+  const paymentStatuses = ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'];
+  const methods = ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'];
+  const attemptStatuses = ['READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN', 'FAILED_CONFIRMED', 'SUCCEEDED_VERIFIED', 'CANCELLED', 'EXPIRED'];
+  const claimStates = ['UNCLAIMED', 'CLAIMED', 'RECONCILIATION'];
+  const reconciliationStatuses = ['OPEN', 'CONFIRMED_PAID', 'LATE_REFUND_REQUIRED', 'SURPLUS_REFUND_REQUIRED', 'CLOSED_NO_MATCH'];
+  if (!value || typeof value !== 'object' || typeof value.id !== 'string' || typeof value.method !== 'string' ||
+      !methods.includes(value.method) || typeof value.status !== 'string' || !paymentStatuses.includes(value.status) ||
+      safeVnd(value.amountDueVnd) === null || safeVnd(value.verifiedReceivedAmountVnd) === null ||
+      (value.providerId !== null && typeof value.providerId !== 'string') ||
+      (value.demoOnly !== undefined && typeof value.demoOnly !== 'boolean') ||
+      !Array.isArray(value.attempts) || !Array.isArray(value.receipts) || !Array.isArray(value.reconciliations)) return false;
+  if (value.deadlinePolicyVersion === 'COD_V1') {
+    if (value.method !== 'COD' || value.providerId !== null || value.paymentDueAt !== null || value.verificationEndsAt !== null || value.attempts.length !== 0) return false;
+  } else if (value.deadlinePolicyVersion !== '008_V1' || value.method === 'COD' ||
+      !isValidIsoTimestamp(value.paymentDueAt) || !isValidIsoTimestamp(value.verificationEndsAt) ||
+      new Date(value.verificationEndsAt).getTime() - new Date(value.paymentDueAt).getTime() !== 5 * 60_000) return false;
+  return value.attempts.every((attempt: any) => attempt && typeof attempt.id === 'string' && typeof attempt.attemptId === 'string' &&
+      attempt.method === value.method && attemptStatuses.includes(attempt.status) && isValidIsoTimestamp(attempt.createdAt) &&
+      (attempt.providerId === null || typeof attempt.providerId === 'string') &&
+      (attempt.demoOnly === undefined || typeof attempt.demoOnly === 'boolean') &&
+      (attempt.submittedAt === null || isValidIsoTimestamp(attempt.submittedAt)) &&
+      (attempt.lastCheckedAt === null || isValidIsoTimestamp(attempt.lastCheckedAt)) &&
+      (attempt.resolvedAt === null || isValidIsoTimestamp(attempt.resolvedAt)) &&
+      (attempt.failureCode === null || typeof attempt.failureCode === 'string')) &&
+    value.receipts.every((receipt: any) => receipt && typeof receipt.id === 'string' && receipt.currency === 'VND' &&
+      (receipt.amountVnd === null || safeVnd(receipt.amountVnd) !== null) &&
+      (receipt.receivedAt === null || isValidIsoTimestamp(receipt.receivedAt)) &&
+      (receipt.notificationReceivedAt === null || isValidIsoTimestamp(receipt.notificationReceivedAt)) &&
+      (receipt.verifiedAt === null || isValidIsoTimestamp(receipt.verifiedAt)) && claimStates.includes(receipt.claimState) &&
+      (receipt.reasonCode === null || typeof receipt.reasonCode === 'string') &&
+      (receipt.demoOnly === undefined || typeof receipt.demoOnly === 'boolean')) &&
+    value.reconciliations.every((entry: any) => entry && typeof entry.id === 'string' && typeof entry.status === 'string' &&
+      reconciliationStatuses.includes(entry.status) &&
+      safeVnd(entry.verifiedReceiptTotalVnd) !== null && safeVnd(entry.surplusVnd) !== null &&
+      (entry.resolvedAt === null || isValidIsoTimestamp(entry.resolvedAt)));
+}
+
+async function orderDto(order: any, options: { includeRefundSummary?: boolean; tolerateMissingFinancialData?: boolean } = {}) {
   const isV1DeadlinePolicy = order.deadlinePolicyVersion === '008_V1';
+  const includeRefundSummary = options.includeRefundSummary !== false;
+  const tolerateMissingFinancialData = options.tolerateMissingFinancialData === true;
   const payment = await Payment.findOne({ orderId: order._id }).lean().exec();
   const paymentAttempts = payment
     ? await PaymentAttempt.find({ paymentId: payment._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
     : [];
-  const refundCases = await RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec();
+  const refundCases = includeRefundSummary
+    ? await RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
+    : [];
   const reconciliationCases = payment
     ? await PaymentReconciliation.find({ paymentId: payment._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
     : [];
@@ -76,7 +132,8 @@ async function orderDto(order: any) {
     reasonCode: event.reasonCode,
     demoOnly: event.demoOnly === true,
   }));
-  const paymentSummary = payment ? {
+  const paymentAmountsComplete = payment && safeVnd(payment.amountDueVnd) !== null && safeVnd(payment.verifiedReceivedAmountVnd) !== null;
+  const paymentSummary = payment && (!tolerateMissingFinancialData || paymentAmountsComplete) ? {
     id: String(payment._id),
     demoOnly: payment.demoOnly === true,
     method: payment.method,
@@ -110,31 +167,38 @@ async function orderDto(order: any) {
       resolvedAt: reconciliation.resolvedAt?.toISOString() ?? null,
     })),
   } : null;
-  const refundSummary = refundCases.length > 0 ? {
-    cases: refundCases.map((refund) => {
-      const target = BigInt(String(refund.targetAmountVnd));
-      const refunded = BigInt(String(refund.amountRefundedVnd));
+  const refundSummary = includeRefundSummary && refundCases.length > 0 ? (() => {
+    const mappedCases = refundCases.map((refund) => {
+      const target = safeVnd(refund.targetAmountVnd);
+      const refunded = safeVnd(refund.amountRefundedVnd);
+      if (tolerateMissingFinancialData && (target === null || refunded === null || BigInt(refunded) > BigInt(target))) return null;
+      const safeTarget = target ?? BigInt(String(refund.targetAmountVnd)).toString();
+      const safeRefunded = refunded ?? BigInt(String(refund.amountRefundedVnd)).toString();
       return {
         id: String(refund._id),
         status: refund.status,
         reason: refund.reason,
         demoOnly: refund.demoOnly === true,
-        targetAmountVnd: target.toString(),
-        amountRefundedVnd: refunded.toString(),
-        remainingAmountVnd: (target - refunded).toString(),
+        targetAmountVnd: safeTarget,
+        amountRefundedVnd: safeRefunded,
+        remainingAmountVnd: (BigInt(safeTarget) - BigInt(safeRefunded)).toString(),
         refundedAt: refund.refundedAt?.toISOString() ?? null,
       };
-    }),
-    transfers: paymentEvents.filter((event) => event.eventKind === 'REFUND_TRANSFER_CONFIRMED').map((event) => ({
-      id: String(event._id),
-      refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
-      amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
-      reference: event.bankReference,
-      confirmedAt: event.verifiedAt?.toISOString() ?? null,
-      actorId: event.actorId ? String(event.actorId) : null,
-      demoOnly: event.demoOnly === true,
-    })),
-  } : null;
+    });
+    if (mappedCases.some((entry) => entry === null)) return null;
+    return {
+      cases: mappedCases,
+      transfers: paymentEvents.filter((event) => event.eventKind === 'REFUND_TRANSFER_CONFIRMED').map((event) => ({
+        id: String(event._id),
+        refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
+        amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
+        reference: event.bankReference,
+        confirmedAt: event.verifiedAt?.toISOString() ?? null,
+        actorId: event.actorId ? String(event.actorId) : null,
+        demoOnly: event.demoOnly === true,
+      })),
+    };
+  })() : null;
   return {
     id: String(order._id),
     orderCode: order.orderCode,
@@ -149,9 +213,9 @@ async function orderDto(order: any) {
     paymentExpiresAt: isV1DeadlinePolicy ? null : order.paymentExpiresAt?.toISOString() ?? null,
     paymentDueAt: isV1DeadlinePolicy ? order.paymentDueAt.toISOString() : null,
     verificationEndsAt: isV1DeadlinePolicy ? order.verificationEndsAt.toISOString() : null,
-    subtotalVnd: String(order.subtotalVnd),
-    shippingFeeVnd: String(order.shippingFeeVnd),
-    totalVnd: String(order.totalVnd),
+    subtotalVnd: tolerateMissingFinancialData ? safeVnd(order.subtotalVnd) : String(order.subtotalVnd),
+    shippingFeeVnd: tolerateMissingFinancialData ? safeVnd(order.shippingFeeVnd) : String(order.shippingFeeVnd),
+    totalVnd: tolerateMissingFinancialData ? safeVnd(order.totalVnd) : String(order.totalVnd),
     shippingAddress: {
       recipientName: order.shippingAddress.recipientName,
       phone: order.shippingAddress.phone,
@@ -163,7 +227,12 @@ async function orderDto(order: any) {
       localityName: order.shippingAddress.localityName,
       catalogVersionId: String(order.shippingAddress.catalogVersionId),
     },
-    shippingRateSnapshot: {
+    shippingRateSnapshot: tolerateMissingFinancialData && (!order.shippingRateSnapshot ||
+      !order.shippingRateSnapshot.localityId || typeof order.shippingRateSnapshot.localityCode !== 'string' ||
+      typeof order.shippingRateSnapshot.localityName !== 'string' || !order.shippingRateSnapshot.catalogVersionId ||
+      safeVnd(order.shippingRateSnapshot.baseFeeVnd) === null || safeVnd(order.shippingRateSnapshot.groupSurchargeVnd) === null ||
+      safeVnd(order.shippingRateSnapshot.totalShippingFeeVnd) === null || !Number.isSafeInteger(order.shippingRateSnapshot.rateRevision) ||
+      !Array.isArray(order.shippingRateSnapshot.groupRevisions) || !Array.isArray(order.shippingRateSnapshot.assignmentRevisions)) ? null : {
       localityId: String(order.shippingRateSnapshot.localityId),
       localityCode: order.shippingRateSnapshot.localityCode,
       localityName: order.shippingRateSnapshot.localityName,
@@ -211,7 +280,7 @@ function hasPaymentConfirmedProcessingHistory(order: any): boolean {
   return confirmedIndex >= 0 && order.statusHistory.slice(confirmedIndex + 1).some((entry: any) => entry.status === 'PROCESSING');
 }
 
-async function adminOrderDto(order: any) {
+async function adminOrderProjection(order: any, options: { detailFinancial?: boolean } = {}) {
   const reservations = await InventoryReservation.find({ orderId: order._id }).exec();
   const paidCancellationPending = Boolean(await CustomerReturnRequest.exists({ orderId: order._id, type: 'CANCEL_PAID_BEFORE_SHIPPING', status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }));
   const reservationsByLine = new Map(reservations.map((reservation) => [String(reservation.orderItemId), reservation]));
@@ -224,8 +293,99 @@ async function adminOrderDto(order: any) {
   const postedIssue = order.status === 'SHIPPING'
     ? await InventoryIssue.exists({ orderId: order._id, status: 'POSTED' }).exec()
     : null;
-  const dto = await orderDto(order);
+  const dto = await orderDto(order, options.detailFinancial
+    ? { includeRefundSummary: true, tolerateMissingFinancialData: true }
+    : undefined);
   return { ...dto, shippingEligible, paidCancellationPending, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
+}
+
+async function adminOrderFinancialSummary(order: any) {
+  const payment = await Payment.findOne({ orderId: order._id }).lean().exec();
+  const [refundCases, obligations, receipts] = await Promise.all([
+    RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
+    ReturnRefundObligation.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
+    PaymentEvent.find({
+      eventKind: 'VERIFIED_RECEIPT',
+      $or: [
+        { orderId: order._id },
+        { claimedOrderId: order._id },
+        ...(payment ? [{ paymentId: payment._id }] : []),
+      ],
+    }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
+  ]);
+  const refundCaseIds = refundCases.map((item) => item._id);
+  const obligationIds = obligations.map((item) => item._id);
+  const transferEventIds = [
+    ...refundCases.flatMap((item) => item.eventIds ?? []),
+    ...obligations.flatMap((item) => item.refundEventIds ?? []),
+  ];
+  const transferEvents = await PaymentEvent.find({
+    eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'] },
+    $or: [
+      { orderId: order._id },
+      ...(payment ? [{ paymentId: payment._id }] : []),
+      ...(refundCaseIds.length ? [{ refundCaseId: { $in: refundCaseIds } }] : []),
+      ...(obligationIds.length ? [{ returnRefundObligationId: { $in: obligationIds } }] : []),
+      ...(transferEventIds.length ? [{ _id: { $in: transferEventIds } }] : []),
+    ],
+  }).sort({ verifiedAt: 1, _id: 1 }).lean().exec();
+
+  return buildAdminOrderFinancialSummary({
+    orderId: String(order._id),
+    order: {
+      subtotalVnd: order.subtotalVnd,
+      shippingFeeVnd: order.shippingFeeVnd,
+      totalVnd: order.totalVnd,
+      demoOnly: order.demoOnly === true,
+      simulationProviderId: order.simulationProviderId ?? null,
+    },
+    payment: payment ? {
+      id: String(payment._id), method: payment.method, status: payment.status,
+      verifiedReceivedAmountVnd: payment.verifiedReceivedAmountVnd,
+      providerId: payment.providerId ?? null, demoOnly: payment.demoOnly === true,
+    } : null,
+    receipts: receipts.map((event) => ({
+      id: String(event._id), eventKind: event.eventKind, amountVnd: event.amountVnd,
+      currency: event.currency, processingStatus: event.processingStatus, demoOnly: event.demoOnly === true,
+    })),
+    refundCases: refundCases.map((item) => ({
+      id: String(item._id), orderId: String(item.orderId), paymentId: item.paymentId ? String(item.paymentId) : null,
+      status: item.status ?? null, targetAmountVnd: item.targetAmountVnd, amountRefundedVnd: item.amountRefundedVnd,
+      eventIds: (item.eventIds ?? []).map(String), demoOnly: item.demoOnly === true,
+    })),
+    returnRefundObligations: obligations.map((item) => ({
+      id: String(item._id), requestId: item.requestId ? String(item.requestId) : null,
+      orderId: String(item.orderId), paymentId: item.paymentId ? String(item.paymentId) : null,
+      status: item.status ?? null, targetAmountVnd: item.targetAmountVnd, amountRefundedVnd: item.amountRefundedVnd,
+      refundEventIds: (item.refundEventIds ?? []).map(String), demoOnly: false,
+    })),
+    transferEvents: transferEvents.map((event) => ({
+      id: String(event._id), orderId: event.orderId ? String(event.orderId) : null,
+      paymentId: event.paymentId ? String(event.paymentId) : null, eventKind: event.eventKind,
+      processingStatus: event.processingStatus, currency: event.currency, amountVnd: event.amountVnd,
+      verifiedAt: event.verifiedAt ?? null, refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
+      returnRefundObligationId: event.returnRefundObligationId ? String(event.returnRefundObligationId) : null,
+      provider: event.provider ?? null, providerAccountScope: event.providerAccountScope ?? null,
+      providerTransactionId: event.providerTransactionId ?? null, bankReference: event.bankReference ?? null,
+      demoOnly: event.demoOnly === true,
+    })),
+  });
+}
+
+async function adminOrderDto(order: any) {
+  return adminOrderProjection(order);
+}
+
+async function adminOrderDetailDto(order: any) {
+  const [base, financialSummary] = await Promise.all([
+    adminOrderProjection(order, { detailFinancial: true }),
+    adminOrderFinancialSummary(order),
+  ]);
+  return {
+    ...base,
+    paymentSummary: isSerializablePaymentSummary(base.paymentSummary) ? base.paymentSummary : null,
+    financialSummary,
+  };
 }
 
 async function listOrders(ownerId: string | undefined, query: OrderListQuery, admin = false) {
@@ -244,7 +404,7 @@ async function listOrders(ownerId: string | undefined, query: OrderListQuery, ad
   const page = clampPage(requestedPage, totalItems, limit);
   const orders = await Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).exec();
   return {
-    orders: admin ? await Promise.all(orders.map(adminOrderDto)) : await Promise.all(orders.map(orderDto)),
+    orders: admin ? await Promise.all(orders.map((order) => adminOrderDto(order))) : await Promise.all(orders.map((order) => orderDto(order))),
     page,
     limit,
     totalItems,
@@ -277,5 +437,5 @@ export async function getAdminOrder(orderId: string) {
   await expirePendingOrder(orderId);
   const order = await Order.findById(orderId).exec();
   if (!order) throw orderNotFound();
-  return adminOrderDto(order);
+  return adminOrderDetailDto(order);
 }

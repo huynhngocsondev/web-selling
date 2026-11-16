@@ -15,7 +15,7 @@ function formatTimestamp(value: string): string {
   return Number.isNaN(timestamp.getTime()) ? 'Thời điểm không hợp lệ' : timestamp.toLocaleString('vi-VN');
 }
 
-export default function OrderProgress({ order, headingId }: { order: OrderSnapshot; headingId: string }) {
+export default function OrderProgress({ order, headingId }: { order: Pick<OrderSnapshot, 'status' | 'statusHistory'>; headingId: string }) {
   const cancelled = order.status === 'CANCELLED';
   const cancellationIndex = order.statusHistory.findIndex((entry) => entry.status === 'CANCELLED');
   const beforeCancellation = cancellationIndex < 0 ? order.statusHistory : order.statusHistory.slice(0, cancellationIndex);

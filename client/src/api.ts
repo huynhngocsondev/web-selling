@@ -23,6 +23,7 @@ import {
   type CustomerPaymentSummaryDto,
   type CustomerRefundSummaryDto,
 } from './orders/payment-dto.js';
+import { isAdminOrderFinancialSummaryDto, type AdminOrderFinancialSummaryDto } from './orders/admin-financial-dto.js';
 
 export type {
   ApiHealthResponse,
@@ -33,6 +34,7 @@ export type {
 } from './api-response.js';
 export type { CartDto, CartLineDto, CartOwner } from './cart/cart-state.js';
 export type { CustomerPaymentSummaryDto, CustomerRefundSummaryDto } from './orders/payment-dto.js';
+export type { AdminOrderFinancialSummaryDto, AdminFinancialRefundRecordDto } from './orders/admin-financial-dto.js';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 let csrfTokenInMemory: string | null = null;
@@ -264,6 +266,15 @@ export interface OrderSnapshot {
   shippingEligible?: boolean;
   paidCancellationPending?: boolean;
   completionEligible?: boolean;
+}
+
+export interface AdminOrderDetailSnapshot extends Omit<OrderSnapshot,
+  'subtotalVnd' | 'shippingFeeVnd' | 'totalVnd' | 'shippingRateSnapshot'> {
+  subtotalVnd: string | null;
+  shippingFeeVnd: string | null;
+  totalVnd: string | null;
+  shippingRateSnapshot: OrderSnapshot['shippingRateSnapshot'] | null;
+  financialSummary: AdminOrderFinancialSummaryDto;
 }
 
 export interface OrderListResponse {
@@ -1332,6 +1343,45 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
     (value.completionEligible === undefined || typeof value.completionEligible === 'boolean');
 }
 
+export function isAdminOrderDetailSnapshot(value: unknown): value is AdminOrderDetailSnapshot {
+  if (!isRecord(value) || !isAdminOrderFinancialSummaryDto(value.financialSummary)) return false;
+  const validMoneyOrMissing = (field: unknown) => field === null || (typeof field === 'string' && decimalIntegerPattern.test(field));
+  if (!validMoneyOrMissing(value.subtotalVnd) || !validMoneyOrMissing(value.shippingFeeVnd) || !validMoneyOrMissing(value.totalVnd)) return false;
+  if (value.shippingRateSnapshot !== null && value.shippingRateSnapshot !== undefined && !isRecord(value.shippingRateSnapshot)) return false;
+  if (value.paymentSummary !== null && !isCustomerPaymentSummaryDto(value.paymentSummary)) return false;
+  if (value.refundSummary !== null && !isCustomerRefundSummaryDto(value.refundSummary)) return false;
+
+  const placeholderRate = {
+    localityId: 'legacy-missing', localityCode: 'legacy-missing', localityName: 'legacy-missing',
+    catalogVersionId: 'legacy-missing', baseFeeVnd: '0', groupSurchargeVnd: '0', totalShippingFeeVnd: '0',
+    rateRevision: 0, groupRevisions: [], assignmentRevisions: [],
+  };
+  const normalized = {
+    ...value,
+    subtotalVnd: typeof value.subtotalVnd === 'string' ? value.subtotalVnd : '0',
+    shippingFeeVnd: typeof value.shippingFeeVnd === 'string' ? value.shippingFeeVnd : '0',
+    totalVnd: typeof value.totalVnd === 'string' ? value.totalVnd : '0',
+    shippingRateSnapshot: value.shippingRateSnapshot ?? placeholderRate,
+    paymentSummary: null,
+    refundSummary: null,
+    simulationProviderId: null,
+  };
+  if (!isOrderSnapshot(normalized)) return false;
+
+  const payment = value.paymentSummary;
+  if (payment && (payment.deadlinePolicyVersion !== value.deadlinePolicyVersion ||
+      payment.paymentDueAt !== value.paymentDueAt || payment.verificationEndsAt !== value.verificationEndsAt)) return false;
+  const summary = value.financialSummary;
+  if (value.simulationProviderId === 'LOCAL_SIMULATOR' && !summary.collection.demoOnly) return false;
+  if (value.simulationProviderId === 'LOCAL_SIMULATOR' && summary.collection.dataState === 'AVAILABLE' &&
+      (summary.collection.method !== 'LOCAL_SIMULATOR' || summary.collection.providerId !== 'LOCAL_SIMULATOR')) return false;
+  if (summary.collection.method === 'LOCAL_SIMULATOR' &&
+      (summary.collection.providerId !== 'LOCAL_SIMULATOR' || value.simulationProviderId !== 'LOCAL_SIMULATOR')) return false;
+  if (summary.collection.method === 'ADMIN_DEMO_FIXTURE' &&
+      (value.demoOnly !== true || summary.collection.providerId !== 'ADMIN_DEMO_FIXTURE' || !summary.collection.demoOnly)) return false;
+  return true;
+}
+
 function isOrderListResponse(value: unknown): value is OrderListResponse {
   return isRecord(value) && Array.isArray(value.orders) && value.orders.every(isOrderSnapshot) &&
     Number.isSafeInteger(value.page) && Number.isSafeInteger(value.limit) &&
@@ -1561,28 +1611,28 @@ export async function getAdminOrders(filters: { page?: number; limit?: number; s
   return body;
 }
 
-export async function getAdminOrder(orderId: string): Promise<OrderSnapshot> {
+export async function getAdminOrder(orderId: string): Promise<AdminOrderDetailSnapshot> {
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`);
-  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
 }
 
-export async function updateAdminOrderStatus(orderId: string, expectedVersion: number, toStatus: 'PROCESSING' | 'SHIPPING' | 'COMPLETED'): Promise<OrderSnapshot> {
+export async function updateAdminOrderStatus(orderId: string, expectedVersion: number, toStatus: 'PROCESSING' | 'SHIPPING' | 'COMPLETED'): Promise<AdminOrderDetailSnapshot> {
   const csrfToken = await ensureCsrfToken();
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
     method: 'PATCH',
     headers: { 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({ expectedVersion, toStatus }),
   });
-  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Trạng thái đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order)) throw new AuthApiError('Trạng thái đơn hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
 }
 
-export async function recordCodDeliveryFailure(orderId: string, input: { expectedVersion: number; reason: string; idempotencyKey: string }): Promise<OrderSnapshot> {
+export async function recordCodDeliveryFailure(orderId: string, input: { expectedVersion: number; reason: string; idempotencyKey: string }): Promise<AdminOrderDetailSnapshot> {
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}/delivery-failure`, {
     method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
   });
-  if (!isRecord(body) || !isOrderSnapshot(body.order)) throw new AuthApiError('Kết quả giao hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order)) throw new AuthApiError('Kết quả giao hàng trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
 }
 
