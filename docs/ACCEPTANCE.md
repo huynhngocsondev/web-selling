@@ -18,6 +18,21 @@ Các tình huống này thay các kỳ vọng cũ mâu thuẫn cho đơn mới; 
 | AC-NEW-06 | ADMIN duyệt/từ chối từng dòng, nhận/kiểm tra hàng; chuyển hoàn COD/MoMo ngoài hệ thống rồi ghi nhận một phần/đủ. | Không hoàn trước nhận/kiểm tra; `COMPLETED` giữ nguyên; amount/fee và ledger trong cap. Chỉ sau khi có mã giao dịch và bằng chứng thành công ADMIN mới ghi nhận; không gọi API refund MoMo. |
 | AC-NEW-07 | CUSTOMER khác/STAFF truy cập, ảnh sai định dạng/quá lớn, ghi refund sai quyền, thiếu evidence, ghi lặp hoặc vượt cap. | Backend chặn theo ownership/role; attempt PENDING/UNKNOWN giữ hạn mức và chặn manual trùng; ref/idempotency chống lặp, sai số tiền rollback; lịch sử cũ giữ nguyên. |
 
+## Feature 010 — Tài chính tại chi tiết đơn Admin — chưa nghiệm thu
+
+| Mã | Tình huống | Kết quả cần đạt | Căn cứ |
+|---|---|---|---|
+| AC-010-01 | ADMIN mở đơn COD UNPAID, chưa có collection. | Phải thu lấy tiền hàng/phí giao/tổng từ snapshot Order; phương thức COD, trạng thái “Chưa thu” và `0 ₫ đã nhận`. Không suy thu tiền từ order status. | `specs/010-admin-order-financial-visibility/spec.md` FR-002–004; R-05/R-06. |
+| AC-010-02 | ADMIN mở đơn COD đã giao và Payment PAID. | Phải thu vẫn là snapshot; phần đã thu thể hiện COD, trạng thái PAID và khoản thực nhận được ghi nhận, không lấy giá/phí hiện tại. | Spec 010 FR-002–004; R-05/R-06. |
+| AC-010-03 | Order có refund record đang chờ hoặc đã hoàn một phần. | Tổng cần hoàn/còn lại khớp records; pending không được cộng vào đã hoàn; mỗi record mở đúng hồ sơ. | Spec 010 FR-005–007; R-08. |
+| AC-010-04 | Order có hồ sơ hoàn đủ. | Cần hoàn/đã hoàn/còn lại hiển thị đúng; phần còn lại là `0 ₫`, hồ sơ mở tới nơi tra cứu tương ứng. | Spec 010 FR-005–007; R-08. |
+| AC-010-05 | Order lịch sử thiếu Payment/refund/snapshot field. | Mục thiếu hiển thị “Chưa có dữ liệu”; không dùng giá hiện tại, order status hoặc 0 giả để lấp dữ liệu. COD UNPAID là ngoại lệ có dữ liệu xác nhận. | Spec 010 FR-008; R-05/R-06/R-08. |
+| AC-010-06 | CUSTOMER, STAFF, guest hoặc session hết hạn thử mở Admin detail/API. | Backend từ chối và không trả dữ liệu tài chính; role/permission hiện tại không bị nới rộng. | Spec 010 FR-011–012; R-01. |
+| AC-010-07 | ADMIN mở order có demo/simulator marker hoặc dùng link hồ sơ rồi quay lại. | Giữ nhãn mô phỏng, không báo tiền thật; điều hướng đúng hồ sơ/đơn và không phát sinh mutation. | Spec 010 FR-009–012. |
+| AC-010-08 | Cả hai truy vấn RefundCase và ReturnRefundObligation thành công, không có record liên quan tới order. | “Cần hoàn”, “Đã hoàn” và “Còn lại” đều là `0 ₫`; có thể kèm “Chưa có hồ sơ hoàn tiền”. Đây là dữ liệu rỗng đã xác nhận, không phải dữ liệu thiếu. | Owner decision 2026-11-15; Spec 010 FR-005/008; SC-007. |
+| AC-010-09 | Tồn tại refund record lịch sử nhưng thiếu trường hoặc bản ghi nguồn cần cho một chỉ số. | Chỉ số không thể tính hiện “Chưa có dữ liệu”; không lấy giá trị hiện tại, không suy từ status và không hiển thị `0 ₫` giả. Các chỉ số độc lập khác chỉ hiển thị nếu đủ dữ liệu nguồn. | Owner decision 2026-11-15; Spec 010 FR-008; SC-006/007. |
+| AC-010-10 | Một truy vấn bắt buộc để đọc Order/Payment/refund finance data thất bại. | Hiển thị lỗi tải và hành động thử lại; không hiện empty state/`0 ₫` giả, không giữ response cũ như dữ liệu vừa tải thành công. | Owner decision 2026-11-15; Spec 010 FR-012; SC-007. |
+
 ## Feature 009 — Wishlist và Sản phẩm đã xem
 
 | Mã | Tình huống | Kết quả cần đạt | Căn cứ |
