@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createCategory, updateCategory } from '../../src/catalog/catalog-service.js';
+import { createCategory } from '../../src/catalog/catalog-service.js';
 import Category from '../../src/models/Category.js';
 import CustomerRecentlyViewed from '../../src/models/CustomerRecentlyViewed.js';
 import Product from '../../src/models/Product.js';
@@ -19,7 +19,7 @@ export interface CustomerProductsFixture {
   customerIds: [string, string];
   staff: CatalogTestSession;
   categoryId: string;
-  categoryIds: { active: string; hidden: string };
+  categoryIds: { activeRoot: string; active: string; hiddenRoot: string; hidden: string };
   userIds: string[];
   productIds: { active: string; discontinued: string; hidden: string };
 }
@@ -39,11 +39,14 @@ export async function createCustomerProductsFixture(): Promise<CustomerProductsF
     loginCatalogUser(secondCustomer.email),
     loginCatalogUser(staffUser.email),
   ]);
-  const [activeCategory, hiddenCategory] = await Promise.all([
+  const [activeRoot, hiddenRoot] = await Promise.all([
     createCategory({ name: `Customer products ${suffix}` }),
     createCategory({ name: `Hidden customer products ${suffix}` }),
   ]);
-  await updateCategory(hiddenCategory.id, { isActive: false });
+  const [activeCategory, hiddenCategory] = await Promise.all([
+    createCategory({ name: `Customer products leaf ${suffix}`, parentId: activeRoot.id }),
+    createCategory({ name: `Hidden customer products leaf ${suffix}`, parentId: hiddenRoot.id }),
+  ]);
   const productIds: CustomerProductsFixture['productIds'] = { active: '', discontinued: '', hidden: '' };
 
   for (const [key, categoryId, businessStatus] of [
@@ -64,13 +67,14 @@ export async function createCustomerProductsFixture(): Promise<CustomerProductsF
     const body = await result.json() as { product: { id: string } };
     productIds[key] = body.product.id;
   }
+  await Category.updateOne({ _id: hiddenRoot.id }, { $set: { isActive: false } });
   return {
     admin,
     customers: [customerA, customerB],
     customerIds: [String(firstCustomer._id), String(secondCustomer._id)],
     staff,
     categoryId: activeCategory.id,
-    categoryIds: { active: activeCategory.id, hidden: hiddenCategory.id },
+    categoryIds: { activeRoot: activeRoot.id, active: activeCategory.id, hiddenRoot: hiddenRoot.id, hidden: hiddenCategory.id },
     userIds: [String(adminUser._id), String(firstCustomer._id), String(secondCustomer._id), String(staffUser._id)],
     productIds,
   };

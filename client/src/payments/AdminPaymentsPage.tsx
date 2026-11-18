@@ -6,6 +6,7 @@ import AdminFinancialMetrics from '../components/AdminFinancialMetrics';
 import AdminStatusBadge from '../components/AdminStatusBadge';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import LoadingStatus from '../components/LoadingStatus';
@@ -244,7 +245,7 @@ export default function AdminPaymentsPage() {
                 <td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(receivedAmount(item))}</td>
                 <td className="px-2 py-4"><AdminStatusBadge tone={status.tone}>{status.label}</AdminStatusBadge></td>
                 <td className="px-2 py-4 text-sm leading-5 text-secondary-text">{paymentAttentionReason(item) ?? 'Không có việc cần xử lý.'}</td>
-                <td className="px-2 py-3 text-right"><Button asChild variant="outline" className="min-h-11 px-2"><Link to={`/admin/payments/${encodeURIComponent(item.id)}${location.search}`}>Mở thanh toán</Link></Button></td>
+                 <td className="px-2 py-3 text-right"><AdminTableActions recordLabel={`Thanh toán đơn ${item.order.orderCode}`} primary={<Button asChild variant="outline"><Link to={`/admin/payments/${encodeURIComponent(item.id)}${location.search}`}>Chi tiết</Link></Button>} /></td>
               </tr>;
             })}</tbody>
           </table></div>

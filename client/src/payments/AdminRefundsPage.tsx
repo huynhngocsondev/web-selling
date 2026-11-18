@@ -7,6 +7,7 @@ import AdminStatusBadge from '../components/AdminStatusBadge';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import LoadingStatus from '../components/LoadingStatus';
@@ -203,7 +204,7 @@ export default function AdminRefundsPage() {
             <td className="px-2 py-4"><Link to={`/admin/orders/${encodeURIComponent(refund.order.id)}?q=${encodeURIComponent(refund.order.orderCode)}`} className="break-all font-semibold text-forest underline decoration-line-accent underline-offset-4">{refund.order.orderCode}</Link>{refund.order.status === 'CANCELLED' && <span className="mt-2 block"><AdminStatusBadge tone="negative">Đơn đã hủy</AdminStatusBadge></span>}{localDemoForList(refund) && <span className="mt-2 block"><AdminStatusBadge>Thanh toán mô phỏng</AdminStatusBadge></span>}<span className="mt-2 block text-xs leading-5 text-secondary-text">{refundReasonLabel(refund.reason)}</span></td>
             <td className="px-2 py-4"><AdminStatusBadge tone={refundStatusTone(refund.status)}>{refundStatusLabel(refund.status, refund.demoOnly)}</AdminStatusBadge></td>
             <td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(refund.targetAmountVnd)}</td><td className="px-2 py-4 tabular-nums text-ink">{formatVnd(refund.amountRefundedVnd)}</td><td className="px-2 py-4 font-medium tabular-nums text-ink">{formatVnd(refund.remainingAmountVnd)}</td><td className="px-2 py-4 text-ink">{paymentMethodLabel(refund.payment.method)}{localDemoForList(refund) && <span className="mt-1 block text-xs text-secondary-text">Không dùng tiền thật</span>}</td>
-            <td className="px-2 py-3 text-right"><Button asChild variant="outline" className="min-h-11 px-2"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}${location.search}`}>Mở hồ sơ</Link></Button></td>
+             <td className="px-2 py-3 text-right"><AdminTableActions recordLabel={`Hồ sơ hoàn đơn ${refund.order.orderCode}`} primary={<Button asChild variant="outline"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}${location.search}`}>Chi tiết</Link></Button>} /></td>
           </tr>)}</tbody></table></div>
           {!loading && !error && list && <ListPagination page={list.page} pageSize={list.limit} totalItems={list.totalItems} label="hồ sơ hoàn" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
         </div>

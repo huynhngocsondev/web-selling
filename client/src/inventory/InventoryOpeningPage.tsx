@@ -17,6 +17,7 @@ import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -27,6 +28,7 @@ import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
+import { formatVariantAttributes } from '../catalog/variant-attributes';
 
 function todayInput(): string {
   const today = new Date();
@@ -235,8 +237,8 @@ export default function InventoryOpeningPage() {
             <div className="mt-4 w-full overflow-x-auto border-y border-border"><table className="w-full min-w-[42rem] border-collapse text-left text-sm">
               <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">SKU</th><th scope="col" className="px-4 py-3">Sản phẩm / thuộc tính</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
               <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={3} className="p-4"><LoadingStatus>Đang tải tồn đầu kỳ…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={3} className="p-4"><FormMessage title="Chưa tải được tồn đầu kỳ" message={listError} action={<Button type="button" variant="outline" onClick={() => void loadPage()}>Thử lại</Button>} /></td></tr> : pendingBalances.length === 0 ? <tr><td colSpan={3} className="p-4 text-secondary-text">{pendingQuery ? 'Không tìm thấy SKU phù hợp.' : 'Tất cả SKU hiện có đã được ghi nhận tồn đầu kỳ.'}</td></tr> : pendingBalances.map((item) => <tr key={item.variantId}>
-                <td className="px-4 py-4 font-semibold text-ink">{item.sku}</td><td className="px-4 py-4">{item.productName} · {Object.values(item.attributes).join(' · ')}</td>
-                <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={(event) => openEntry(item.variantId, event.currentTarget)} className="min-h-11">Ghi số đếm</Button></td>
+                <td className="px-4 py-4 font-semibold text-ink">{item.sku}</td><td className="px-4 py-4">{item.productName} · {formatVariantAttributes(item.attributes, item.attributeLabels)}</td>
+                <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={`SKU ${item.sku}`} primary={<Button type="button" variant="outline" onClick={(event) => openEntry(item.variantId, event.currentTarget)}>Ghi số đếm</Button>} /></td>
               </tr>)}</tbody>
             </table></div>
             {!loading && !listError && <ListPagination page={pendingPage} pageSize={pendingPageSize} totalItems={pendingTotal} label="SKU chờ tồn đầu kỳ" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(pendingSize) => patchListQuery(setSearchParams, { pendingSize }, 'pendingPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { pendingPage: nextPage }, null)} />}
@@ -261,7 +263,13 @@ export default function InventoryOpeningPage() {
               <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu</th><th scope="col" className="px-4 py-3">Ngày kiểm kê</th><th scope="col" className="px-4 py-3">SKU / số lượng</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
               <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải phiếu tồn đầu kỳ…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được phiếu tồn đầu kỳ" message={listError} action={<Button type="button" variant="outline" onClick={() => void loadPage()}>Thử lại</Button>} /></td></tr> : drafts.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{draftQuery || draftFrom || draftTo ? 'Không tìm thấy phiếu tồn đầu kỳ phù hợp.' : 'Chưa có bản nháp tồn đầu kỳ.'}</td></tr> : drafts.map((voucher) => <tr key={voucher.id}>
                 <td className="px-4 py-4 font-semibold text-ink">{voucher.receiptCode}</td><td className="px-4 py-4">{dateLabel(voucher.receivedAt)}</td><td className="px-4 py-4">{voucher.lines.map((line) => `${line.skuSnapshot}: ${line.quantity}`).join(', ')}</td><td className="px-4 py-4">Bản nháp</td>
-                <td className="px-4 py-3"><div className="flex justify-end gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(voucher.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(voucher.id); }}>Hủy bản nháp</Button></div></td>
+                <td className="px-4 py-3 text-right"><AdminTableActions
+                  recordLabel={`Phiếu ${voucher.receiptCode}`}
+                  onMenuOpen={(trigger) => { actionTriggerRef.current = trigger; }}
+                  disabled={saving}
+                  primary={<Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(voucher.id); }}>Ghi sổ</Button>}
+                  menuActions={[{ label: 'Hủy bản nháp', icon: <X />, destructive: true, disabled: saving, onSelect: () => { setConfirmPostId(''); setConfirmCancelId(voucher.id); } }]}
+                /></td>
               </tr>)}</tbody>
             </table></div>
             {!loading && !listError && <ListPagination page={draftPage} pageSize={draftPageSize} totalItems={draftTotal} label="phiếu tồn đầu kỳ" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(draftSize) => patchListQuery(setSearchParams, { draftSize }, 'draftPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { draftPage: nextPage }, null)} />}
@@ -282,7 +290,7 @@ export default function InventoryOpeningPage() {
                 <SelectContent>{pendingBalances.map((item) => <SelectItem key={item.variantId} value={item.variantId}>{item.sku} — {item.productName}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            {selectedVariant && <p className="-mt-2 text-sm text-secondary-text">{selectedVariant.productName} · {Object.values(selectedVariant.attributes).join(' · ')}</p>}
+            {selectedVariant && <p className="-mt-2 text-sm text-secondary-text">{selectedVariant.productName} · {formatVariantAttributes(selectedVariant.attributes, selectedVariant.attributeLabels)}</p>}
             <FormField id="opening-quantity" label="Số lượng đã kiểm kê"><Input ref={openingQuantityRef} id="opening-quantity" type="text" inputMode="numeric" pattern="0|[1-9][0-9]*" value={quantity} required disabled={saving} onChange={(event) => { setQuantity(event.target.value); setEntryDirty(true); }} aria-describedby="opening-quantity-help" /><p id="opening-quantity-help" className="text-xs leading-5 text-secondary-text">Có thể ghi nhận 0 nếu đã kiểm kê và không còn hàng.</p></FormField>
             <FormField id="opening-date" label="Ngày kiểm kê"><Input id="opening-date" type="date" value={countDate} required disabled={saving} onChange={(event) => { setCountDate(event.target.value); setEntryDirty(true); }} /></FormField>
             <FormField id="opening-source" label="Nguồn kiểm kê"><Input id="opening-source" value={countSource} maxLength={300} required disabled={saving} placeholder="Ví dụ: Kiểm kê kho ngày 20/10" onChange={(event) => { setCountSource(event.target.value); setEntryDirty(true); }} /></FormField>

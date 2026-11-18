@@ -16,6 +16,12 @@ const categorySchema = new Schema({
     type: Boolean,
     default: true,
   },
+  isArchived: { type: Boolean, default: false, required: true },
+  lastArchivedAt: { type: Date, default: null },
+  lastArchivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  lastRestoredAt: { type: Date, default: null },
+  lastRestoredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  lifecycleVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger, required: true },
   childCount: {
     type: Number,
     default: 0,
@@ -33,6 +39,7 @@ const categorySchema = new Schema({
 }, { timestamps: true });
 
 categorySchema.index({ parentId: 1, isActive: 1 });
+categorySchema.index({ isArchived: 1, parentId: 1, name: 1, _id: 1 });
 
 export type CategoryDocument = InferSchemaType<typeof categorySchema>;
 const Category = model('Category', categorySchema);

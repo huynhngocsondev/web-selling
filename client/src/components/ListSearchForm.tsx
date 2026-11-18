@@ -38,7 +38,20 @@ export default function ListSearchForm({ id, label, value, onChange, onSubmit, p
     <form role="search" onSubmit={handleSubmit} className={`grid min-w-0 gap-4 ${className}`}>
       <div className={`grid min-w-0 gap-3 ${fieldsClassName}`}>
         <FormField id={id} label={label}>
-          <Input id={id} type="search" maxLength={maxLength} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+          <Input
+            id={id}
+            type="search"
+            maxLength={maxLength}
+            value={value}
+            placeholder={placeholder}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
         </FormField>
         {children}
       </div>

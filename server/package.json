@@ -16,6 +16,7 @@
     "test:integration:checkout": "node --import tsx ./test/helpers/run-checkout-tests.ts",
     "test:browser:checkout": "node test/browser/checkout-flow-smoke.mjs",
     "test:browser:customer-products": "node test/browser/wishlist-recently-viewed-smoke.mjs",
+    "test:browser:catalog-lifecycle": "node test/browser/catalog-lifecycle-smoke.mjs",
     "test:browser:admin-order-financial": "node test/browser/admin-order-financial-read-smoke.mjs",
     "test:browser:checkout:api": "node --import tsx --import ./test/helpers/setup-checkout-env.ts ./test/browser/checkout-live-api-smoke.ts",
     "import:locality-catalogue": "node --import tsx src/cli/import-locality-catalogue.ts",

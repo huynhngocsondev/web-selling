@@ -16,6 +16,7 @@ import { orderConflict } from './order-errors.js';
 import { acquireCheckoutShippingFences } from '../shipping/shipping-fence.js';
 import type { PaymentMethod, PlacementReadinessResult } from '../payments/payment-capabilities.js';
 import { assertMomoAmount } from '../payments/providers/momo-contract.js';
+import { acquireCatalogLifecycleFences } from '../catalog/catalog-lifecycle-service.js';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 
@@ -149,6 +150,7 @@ export async function createInternalOrder(
           currentQuote,
         });
       }
+      await acquireCatalogLifecycleFences(currentQuote.revisions.catalogLifecycle, session);
       if (options.paymentMethod === 'MOMO') {
         try { assertMomoAmount(BigInt(currentQuote.totalVnd)); }
         catch { throw checkoutInvalid('Tổng đơn không thể biểu diễn an toàn cho MoMo Sandbox.'); }

@@ -8,6 +8,7 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -266,7 +267,13 @@ export default function InventoryAdjustmentPage() {
           <thead className="bg-surface-muted text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu</th><th scope="col" className="px-4 py-3">Loại / lý do</th><th scope="col" className="px-4 py-3">SKU / số lượng</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
           <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải điều chỉnh kho…</LoadingStatus></td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được điều chỉnh kho" message={listError} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : adjustments.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{query || status || kind || from || to ? 'Không tìm thấy phiếu điều chỉnh hoặc đảo phiếu phù hợp.' : 'Chưa có phiếu điều chỉnh hoặc đảo phiếu.'}</td></tr> : adjustments.map((adjustment) => <tr key={adjustment.id}>
             <td className="px-4 py-4 font-semibold text-ink">{adjustment.adjustmentCode}</td><td className="px-4 py-4">{adjustmentLabel(adjustment)} · {adjustment.reason}{adjustment.sourceVoucherId && <span className="block break-all text-xs text-secondary-text">Phiếu nguồn {adjustment.sourceVoucherId} · dòng {adjustment.sourceLineId}</span>}</td><td className="px-4 py-4">{adjustment.lines.map((line) => `${line.skuSnapshot} · ${line.direction === 'INCREASE' ? 'Tăng' : 'Giảm'} ${line.quantity}`).join(', ')}</td><td className="px-4 py-4">{adjustment.status === 'DRAFT' ? 'Bản nháp' : adjustment.status === 'POSTED' ? 'Đã ghi sổ' : 'Đã hủy'}</td>
-            <td className="px-4 py-3">{adjustment.status === 'DRAFT' && <div className="flex justify-end gap-2"><Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(adjustment.id); }}>Ghi sổ</Button><Button type="button" variant="outline" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmPostId(''); setConfirmCancelId(adjustment.id); }}>Hủy bản nháp</Button></div>}</td>
+            <td className="px-4 py-3 text-right"><AdminTableActions
+              recordLabel={`Phiếu ${adjustment.adjustmentCode}`}
+              onMenuOpen={(trigger) => { actionTriggerRef.current = trigger; }}
+              primary={adjustment.status === 'DRAFT' ? <Button type="button" disabled={saving} onClick={(event) => { actionTriggerRef.current = event.currentTarget; setConfirmCancelId(''); setConfirmPostId(adjustment.id); }}>Ghi sổ</Button> : null}
+              menuActions={adjustment.status === 'DRAFT' ? [{ label: 'Hủy bản nháp', icon: <X />, destructive: true, disabled: saving, onSelect: () => { setConfirmPostId(''); setConfirmCancelId(adjustment.id); } }] : []}
+              disabled={saving}
+            /></td>
           </tr>)}</tbody>
         </table></div>
         {!loading && !listError && <ListPagination page={page} pageSize={adjustmentPageSize} totalItems={adjustmentTotal} label="phiếu điều chỉnh" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit })} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}

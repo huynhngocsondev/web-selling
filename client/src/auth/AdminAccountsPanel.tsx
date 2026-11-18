@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import FormField from '../components/FormField';
 import SectionHeading from '../components/SectionHeading';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
@@ -175,10 +176,10 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
                       <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></td>
                       <td className="px-4 py-3 text-right">
-                        <Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                        <AdminTableActions recordLabel={`${account.displayName} · ${account.email}`} disabled={pendingId !== null} primary={<Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
                           {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                           {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                        </Button>
+                        </Button>} />
                       </td>
                     </tr>
                   </Fragment>

@@ -7,6 +7,7 @@ import InventoryBalance from '../models/InventoryBalance.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import Variant from '../models/Variant.js';
+import { normalizeStoredVariantAttributes } from '../catalog/variant-attributes.js';
 import { cartConflict, cartContextChanged, cartInvalid, cartItemLimit, cartItemNotSellable, cartNotFound, cartStockLimit, cartStockUnavailable, cartUnavailable, guestCartContextStale } from './cart-errors.js';
 import { serializeCartSnapshot, type CartDto, type CartLineDto, type CartAvailabilityState } from './cart-dto.js';
 import { MAX_CART_QUANTITY, parseCartId, parseCartOwner, parseCartQuantity, parseCartVariantId, parseCartVersion } from './cart-validation.js';
@@ -68,8 +69,10 @@ interface CartVariantRecord {
   productId: Types.ObjectId;
   sku: string;
   attributes: Map<string, string> | Record<string, string>;
+  attributeLabels: Map<string, string> | Record<string, string>;
   priceVnd: bigint | null;
   isActive: boolean;
+  isArchived: boolean;
 }
 
 interface CartProductRecord {
@@ -78,6 +81,7 @@ interface CartProductRecord {
   name: string;
   slug: string;
   businessStatus: 'ACTIVE' | 'DISCONTINUED';
+  isArchived: boolean;
   images: Array<{ url: string; altText: string }>;
 }
 
@@ -85,6 +89,7 @@ interface CartCategoryRecord {
   _id: Types.ObjectId;
   parentId: Types.ObjectId | null;
   isActive: boolean;
+  isArchived: boolean;
 }
 
 interface CartBalanceRecord {
@@ -112,6 +117,13 @@ function mapAttributes(value: Map<string, string> | Record<string, string> | und
   return Object.fromEntries(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 }
 
+function mapAttributeLabels(
+  labels: Map<string, string> | Record<string, string> | undefined,
+  attributes: Map<string, string> | Record<string, string> | undefined,
+): Record<string, string> {
+  return normalizeStoredVariantAttributes(attributes, labels).attributeLabels;
+}
+
 function copyCartItem(item: CartItemRecord): CartItemRecord {
   return {
     variantId: new Types.ObjectId(String(item.variantId)),
@@ -120,6 +132,7 @@ function copyCartItem(item: CartItemRecord): CartItemRecord {
     productNameSnapshot: item.productNameSnapshot,
     productSlugSnapshot: item.productSlugSnapshot,
     variantAttributesSnapshot: new Map(Object.entries(mapAttributes(item.variantAttributesSnapshot))),
+    variantAttributeLabelsSnapshot: new Map(Object.entries(mapAttributeLabels(item.variantAttributeLabelsSnapshot, item.variantAttributesSnapshot))),
     priceAtAddVnd: BigInt(item.priceAtAddVnd),
     addedAt: new Date(item.addedAt),
     updatedAt: new Date(item.updatedAt),
@@ -192,18 +205,20 @@ async function readCatalogVariant(variantId: string): Promise<{
     productId: variantDocument.productId,
     sku: variantDocument.sku,
     attributes: variantDocument.attributes as Map<string, string> | Record<string, string>,
+    attributeLabels: variantDocument.attributeLabels as Map<string, string> | Record<string, string>,
     priceVnd: typeof variantDocument.priceVnd === 'bigint' && variantDocument.priceVnd >= 0n
       ? variantDocument.priceVnd
       : null,
     isActive: variantDocument.isActive,
+    isArchived: variantDocument.isArchived === true,
   };
   const product = await Product.findById(variant.productId)
-    .select('_id categoryId name slug businessStatus images')
+    .select('_id categoryId name slug businessStatus images isArchived')
     .lean<CartProductRecord | null>()
     .exec();
   if (!product) return { variant, categoryVisible: false };
 
-  const categories = await Category.find().select('_id parentId isActive').lean<CartCategoryRecord[]>().exec();
+  const categories = await Category.find().select('_id parentId isActive isArchived').lean<CartCategoryRecord[]>().exec();
   const byId = new Map(categories.map((category) => [String(category._id), category]));
   let currentId: Types.ObjectId | null = product.categoryId;
   let visible = true;
@@ -213,7 +228,7 @@ async function readCatalogVariant(variantId: string): Promise<{
     if (visited.has(id)) { visible = false; break; }
     visited.add(id);
     const category = byId.get(id);
-    if (!category || !category.isActive) { visible = false; break; }
+    if (!category || !category.isActive || category.isArchived === true) { visible = false; break; }
     currentId = category.parentId;
   }
   return { variant, product, categoryVisible: visible };
@@ -231,7 +246,7 @@ async function assertCanIncreaseCartLine(variantId: string, quantityInCart: bigi
     requestedAdditionalQuantity: requestedAdditional.toString(),
     maximumAdditionalQuantity: null,
   } as const;
-  if (!current || !current.product || !current.categoryVisible || current.product.businessStatus !== 'ACTIVE' || !current.variant.isActive) {
+  if (!current || !current.product || !current.categoryVisible || current.product.isArchived === true || current.product.businessStatus !== 'ACTIVE' || current.variant.isArchived || !current.variant.isActive) {
     throw cartItemNotSellable('Sản phẩm hoặc biến thể hiện không còn được bán.', unavailableDetails);
   }
   if (current.variant.priceVnd === null) {
@@ -266,6 +281,7 @@ function snapshotLine(item: CartItemRecord, state: CartAvailabilityState, status
     productName: item.productNameSnapshot,
     productSlug: item.productSlugSnapshot,
     variantAttributes: mapAttributes(item.variantAttributesSnapshot),
+    variantAttributeLabels: mapAttributeLabels(item.variantAttributeLabelsSnapshot, item.variantAttributesSnapshot),
     quantity: item.quantity.toString(),
     unitPriceVnd: null,
     lineTotalVnd: null,
@@ -280,9 +296,11 @@ async function resolveLine(item: CartItemRecord): Promise<CartLineDto> {
   if (!current) return snapshotLine(item, 'VARIANT_MISSING', 'Biến thể sản phẩm hiện không còn khả dụng.');
   if (!current.product) return snapshotLine(item, 'VARIANT_MISSING', 'Sản phẩm hiện không còn khả dụng.');
   if (!current.categoryVisible) return snapshotLine(item, 'CATEGORY_UNAVAILABLE', 'Sản phẩm hiện không khả dụng.');
+  if (current.product.isArchived) return snapshotLine(item, 'PRODUCT_ARCHIVED', 'Sản phẩm đã được lưu trữ.');
   if (current.product.businessStatus !== 'ACTIVE') {
     return snapshotLine(item, 'PRODUCT_DISCONTINUED', 'Sản phẩm đã ngừng kinh doanh.');
   }
+  if (current.variant.isArchived) return snapshotLine(item, 'VARIANT_ARCHIVED', 'SKU này đã được lưu trữ.');
   if (!current.variant.isActive) return snapshotLine(item, 'VARIANT_INACTIVE', 'Biến thể này hiện không khả dụng.');
 
   const balanceDocument = await InventoryBalance.findOne({ variantId: current.variant._id })
@@ -319,6 +337,7 @@ async function resolveLine(item: CartItemRecord): Promise<CartLineDto> {
     productName: current.product.name,
     productSlug: current.product.slug,
     variantAttributes: mapAttributes(current.variant.attributes),
+    variantAttributeLabels: mapAttributeLabels(current.variant.attributeLabels, current.variant.attributes),
     quantity: item.quantity.toString(),
     unitPriceVnd,
     lineTotalVnd,
@@ -368,7 +387,7 @@ function assertContext(cart: CartDocument, expectedOwner: 'GUEST' | 'CUSTOMER', 
 
 async function createSnapshotItem(variantId: string, quantity: bigint, now: Date): Promise<CartItemRecord> {
   const current = await readCatalogVariant(variantId);
-  if (!current || !current.product || !current.categoryVisible || current.product.businessStatus !== 'ACTIVE' || !current.variant.isActive) {
+  if (!current || !current.product || !current.categoryVisible || current.product.isArchived === true || current.product.businessStatus !== 'ACTIVE' || current.variant.isArchived || !current.variant.isActive) {
     throw cartNotFound('Sản phẩm hoặc biến thể hiện không còn được bán.');
   }
   if (current.variant.priceVnd === null) throw cartNotFound('Giá biến thể hiện chưa hợp lệ.');
@@ -379,6 +398,7 @@ async function createSnapshotItem(variantId: string, quantity: bigint, now: Date
     productNameSnapshot: current.product.name,
     productSlugSnapshot: current.product.slug,
     variantAttributesSnapshot: new Map(Object.entries(mapAttributes(current.variant.attributes))),
+    variantAttributeLabelsSnapshot: new Map(Object.entries(mapAttributeLabels(current.variant.attributeLabels, current.variant.attributes))),
     priceAtAddVnd: current.variant.priceVnd,
     addedAt: now,
     updatedAt: now,

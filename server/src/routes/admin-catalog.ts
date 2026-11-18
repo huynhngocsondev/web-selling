@@ -8,11 +8,16 @@ import {
   createVariant,
   getAdminProduct,
   listAdminCategories,
+  listAdminArchivedCategoriesPage,
+  listAdminLifecycleEventPage,
   listAdminProducts,
+  listAdminSelectableProductCategories,
+  listAdminVariantPage,
   updateCategory,
   updateProduct,
   updateVariant,
 } from '../catalog/catalog-service.js';
+import { archiveCatalogRecord, previewCategoryBranchArchive, restoreCatalogRecord } from '../catalog/catalog-lifecycle-service.js';
 import { invalidCatalogInput, sendCatalogError } from '../catalog/errors.js';
 import { discardUnattachedProductImage, uploadProductImage } from '../catalog/product-image-service.js';
 
@@ -53,6 +58,40 @@ adminCatalogRouter.get('/categories', async (_request, response) => {
   }
 });
 
+adminCatalogRouter.get('/categories/selectable', async (request, response) => {
+  try {
+    response.status(200).json(await listAdminSelectableProductCategories(request.query));
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.get('/categories/archived', async (request, response) => {
+  try {
+    response.status(200).json(await listAdminArchivedCategoriesPage(request.query));
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.get('/categories/:categoryId/archive-preview', async (request, response) => {
+  try {
+    const categoryId = request.params.categoryId;
+    if (typeof categoryId !== 'string') throw invalidCatalogInput('Danh mục không hợp lệ.');
+    response.status(200).json(await previewCategoryBranchArchive(categoryId));
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.get('/lifecycle-events', async (request, response) => {
+  try {
+    response.status(200).json(await listAdminLifecycleEventPage(request.query));
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
 adminCatalogRouter.post('/categories', requireCsrf, async (request, response) => {
   try {
     response.status(201).json({ category: await createCategory(request.body) });
@@ -71,6 +110,39 @@ adminCatalogRouter.patch('/categories/:categoryId', requireCsrf, async (request,
   }
 });
 
+adminCatalogRouter.post('/categories/:categoryId/archive', requireCsrf, async (request, response) => {
+  try {
+    const categoryId = request.params.categoryId;
+    if (typeof categoryId !== 'string') throw invalidCatalogInput('Danh mục không hợp lệ.');
+    const result = await archiveCatalogRecord('CATEGORY', categoryId, String(request.authUser!._id));
+    response.status(200).json({
+      category: result.record,
+      lifecycleEvent: result.lifecycleEvent,
+      categories: result.categories,
+      lifecycleEvents: result.lifecycleEvents,
+    });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.post('/categories/:categoryId/restore', requireCsrf, async (request, response) => {
+  try {
+    const categoryId = request.params.categoryId;
+    if (typeof categoryId !== 'string') throw invalidCatalogInput('Danh mục không hợp lệ.');
+    const input = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
+      ? request.body as Record<string, unknown>
+      : {};
+    if (input.targetParentId !== undefined && typeof input.targetParentId !== 'string') throw invalidCatalogInput('Danh mục cha không hợp lệ.');
+    const result = await restoreCatalogRecord('CATEGORY', categoryId, String(request.authUser!._id), {
+      ...(typeof input.targetParentId === 'string' ? { targetParentId: input.targetParentId } : {}),
+    });
+    response.status(200).json({ category: result.record, lifecycleEvent: result.lifecycleEvent });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
 adminCatalogRouter.get('/products', async (request, response) => {
   try {
     response.status(200).json(await listAdminProducts(request.query));
@@ -81,7 +153,7 @@ adminCatalogRouter.get('/products', async (request, response) => {
 
 adminCatalogRouter.post('/products', requireCsrf, async (request, response) => {
   try {
-    response.status(201).json({ product: await createProduct(request.body) });
+    response.status(201).json({ product: await createProduct(request.body, { autoAssignProductCode: true, requireParentCategory: true }) });
   } catch (error) {
     sendCatalogError(response, error);
   }
@@ -101,7 +173,37 @@ adminCatalogRouter.patch('/products/:productId', requireCsrf, async (request, re
   try {
     const productId = request.params.productId;
     if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
-    response.status(200).json({ product: await updateProduct(productId, request.body) });
+    response.status(200).json({ product: await updateProduct(productId, request.body, { requireParentCategory: true }) });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.post('/products/:productId/archive', requireCsrf, async (request, response) => {
+  try {
+    const productId = request.params.productId;
+    if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
+    const result = await archiveCatalogRecord('PRODUCT', productId, String(request.authUser!._id));
+    response.status(200).json({ product: result.record, lifecycleEvent: result.lifecycleEvent });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.post('/products/:productId/restore', requireCsrf, async (request, response) => {
+  try {
+    const productId = request.params.productId;
+    if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
+    const result = await restoreCatalogRecord('PRODUCT', productId, String(request.authUser!._id));
+    response.status(200).json({ product: result.record, lifecycleEvent: result.lifecycleEvent });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.get('/variants', async (request, response) => {
+  try {
+    response.status(200).json(await listAdminVariantPage(request.query));
   } catch (error) {
     sendCatalogError(response, error);
   }
@@ -111,7 +213,7 @@ adminCatalogRouter.post('/products/:productId/variants', requireCsrf, async (req
   try {
     const productId = request.params.productId;
     if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
-    response.status(201).json({ variant: await createVariant(productId, request.body) });
+    response.status(201).json({ variant: await createVariant(productId, request.body, { autoAssignSku: true }) });
   } catch (error) {
     sendCatalogError(response, error);
   }
@@ -122,6 +224,28 @@ adminCatalogRouter.patch('/variants/:variantId', requireCsrf, async (request, re
     const variantId = request.params.variantId;
     if (typeof variantId !== 'string') throw invalidCatalogInput('Biến thể không hợp lệ.');
     response.status(200).json({ variant: await updateVariant(variantId, request.body) });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.post('/variants/:variantId/archive', requireCsrf, async (request, response) => {
+  try {
+    const variantId = request.params.variantId;
+    if (typeof variantId !== 'string') throw invalidCatalogInput('SKU không hợp lệ.');
+    const result = await archiveCatalogRecord('VARIANT', variantId, String(request.authUser!._id));
+    response.status(200).json({ variant: result.record, lifecycleEvent: result.lifecycleEvent });
+  } catch (error) {
+    sendCatalogError(response, error);
+  }
+});
+
+adminCatalogRouter.post('/variants/:variantId/restore', requireCsrf, async (request, response) => {
+  try {
+    const variantId = request.params.variantId;
+    if (typeof variantId !== 'string') throw invalidCatalogInput('SKU không hợp lệ.');
+    const result = await restoreCatalogRecord('VARIANT', variantId, String(request.authUser!._id));
+    response.status(200).json({ variant: result.record, lifecycleEvent: result.lifecycleEvent });
   } catch (error) {
     sendCatalogError(response, error);
   }

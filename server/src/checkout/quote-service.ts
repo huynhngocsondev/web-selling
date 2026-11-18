@@ -16,6 +16,7 @@ import { findCommuneWard } from '../shipping/commune-ward-catalog.js';
 import { calculateShippingQuote, CheckoutQuoteError } from './quote-calculation.js';
 import { checkoutConflict, checkoutInvalid, checkoutUnavailable } from './checkout-errors.js';
 import type { CheckoutQuoteRequest } from './checkout-validation.js';
+import { effectiveVariantSellability } from '../catalog/catalog-lifecycle-policy.js';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 
@@ -32,6 +33,8 @@ interface VariantQuoteRecord {
   attributes: Map<string, string> | Record<string, string>;
   priceVnd: bigint;
   isActive: boolean;
+  isArchived: boolean;
+  lifecycleVersion?: number;
   shippingGroupId?: Types.ObjectId | null;
 }
 
@@ -41,6 +44,8 @@ interface ProductQuoteRecord {
   slug: string;
   categoryId: Types.ObjectId;
   businessStatus: string;
+  isArchived: boolean;
+  lifecycleVersion?: number;
 }
 
 interface BalanceQuoteRecord {
@@ -102,7 +107,7 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
     }
 
     const variantIds = cart.items.map((line) => line.variantId);
-    const variants = await Variant.find({ _id: { $in: variantIds } }).session(session).exec() as unknown as VariantQuoteRecord[];
+     const variants = await Variant.find({ _id: { $in: variantIds } }).session(session).exec() as unknown as VariantQuoteRecord[];
     const variantById = new Map(variants.map((variant) => [String(variant._id), variant]));
     const productIds = [...new Set(variants.map((variant) => String(variant.productId)))].map((id) => new Types.ObjectId(id));
     const products = await Product.find({ _id: { $in: productIds } }).session(session).lean<ProductQuoteRecord[]>().exec();
@@ -115,8 +120,14 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
     const merchandiseLines = cart.items.map((line) => {
       const variant = variantById.get(String(line.variantId));
       const product = variant ? productById.get(String(variant.productId)) : undefined;
-      if (!variant || !product || product.businessStatus !== 'ACTIVE' || !variant.isActive ||
-          !isCategoryPathActive(product.categoryId, categories)) {
+      const categoryPathActive = Boolean(product && isCategoryPathActive(product.categoryId, categories));
+      if (!variant || !product || !effectiveVariantSellability({
+        productBusinessStatus: product.businessStatus,
+        productArchived: product.isArchived === true,
+        variantActive: variant.isActive,
+        variantArchived: variant.isArchived === true,
+        categoryPathActive,
+      })) {
         throw checkoutConflict('INVENTORY_CHANGED', 'Một sản phẩm trong giỏ hiện không còn đủ điều kiện mua.', {
           lineId: String(line.variantId),
         });
@@ -251,12 +262,28 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
     ].sort();
     const fences = await ShippingConfigFence.find({ _id: { $in: fenceKeys } }).session(session).lean<Array<{ _id: string; revision: number }>>().exec();
     const fenceRevision = new Map(fences.map((fence) => [fence._id, fence.revision]));
+    const lifecycleFences: Record<string, number> = {};
+    for (const line of merchandiseLines) {
+      const variant = variantById.get(line.lineId);
+      const product = variant ? productById.get(String(variant.productId)) : undefined;
+      if (!product || !variant) continue;
+      lifecycleFences[`PRODUCT:${product._id}`] = product.lifecycleVersion ?? 0;
+      lifecycleFences[`VARIANT:${variant._id}`] = variant.lifecycleVersion ?? 0;
+      let current = categories.find((category) => String(category._id) === String(product.categoryId));
+      let visited = 0;
+      while (current && visited < 2) {
+        lifecycleFences[`CATEGORY:${current._id}`] = current.lifecycleVersion ?? 0;
+        current = current.parentId ? categories.find((category) => String(category._id) === String(current!.parentId)) : undefined;
+        visited += 1;
+      }
+    }
     const revisions = {
       cartVersion: cart.version,
       localityCatalogVersionId: String(catalogVersion._id),
       shippingRateRevision: rate.revision,
       fences: Object.fromEntries(fenceKeys.map((key) => [key, fenceRevision.get(key) ?? 0])),
       shippingGroupRevisions: Object.fromEntries(groups.map((group) => [String(group._id), group.revision])),
+      catalogLifecycle: lifecycleFences,
     };
     const responseLines = merchandiseLines.map(({ _quantity: _quantity, _unitPriceVnd: _unitPriceVnd, groupId, ...line }) => {
       const feeLine = calculation.lines.find((fee) => fee.lineId === line.lineId)!;

@@ -3,6 +3,8 @@ import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import Variant from '../models/Variant.js';
 import ProductImageAsset from '../models/ProductImageAsset.js';
+import CatalogLifecycleEvent from '../models/CatalogLifecycleEvent.js';
+import CatalogIdentifierSequence from '../models/CatalogIdentifierSequence.js';
 
 export interface CatalogReadiness {
   indexesReady: boolean;
@@ -24,7 +26,9 @@ export async function initializeCatalogReadiness(): Promise<CatalogReadiness> {
     await Category.init();
     await Product.init();
     await Variant.init();
-    await ProductImageAsset.init();
+      await ProductImageAsset.init();
+    await CatalogLifecycleEvent.init();
+    await CatalogIdentifierSequence.init();
     const hello = await mongoose.connection.db?.admin().command({ hello: 1 });
     state = {
       indexesReady: true,

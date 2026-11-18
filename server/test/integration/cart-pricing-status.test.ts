@@ -93,6 +93,7 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
       productName: string;
       image: { url: string; altText: string } | null;
       statusMessage: string | null;
+      variantAttributeLabels?: Record<string, string>;
     }>;
     eligibleSubtotalVnd: string;
     excludedUnavailableCount: number;
@@ -103,6 +104,7 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
   assert.equal(currentPriceLine?.unitPriceVnd, '200');
   assert.equal(currentPriceLine?.lineTotalVnd, '400');
   assert.equal(currentPriceLine?.priceAtAddVnd, '100');
+  assert.deepEqual(currentPriceLine?.variantAttributeLabels, { material: 'Chất liệu', size: 'Kích thước' });
 
   const zeroPriceLine = byVariant.get(zeroPrice.variantId);
   assert.equal(zeroPriceLine?.unitPriceVnd, '0');
@@ -128,6 +130,7 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
   assert.equal(hiddenLine?.image, null);
   assert.equal(byVariant.get(missingVariant.variantId)?.availability.state, 'VARIANT_MISSING');
   assert.equal(byVariant.get(missingVariant.variantId)?.unitPriceVnd, null);
+  assert.deepEqual(byVariant.get(missingVariant.variantId)?.variantAttributeLabels, { material: 'Chất liệu', size: 'Kích thước' });
   const invalidPriceLine = byVariant.get(invalidPrice.variantId);
   assert.equal(invalidPriceLine?.unitPriceVnd, null);
   assert.equal(invalidPriceLine?.lineTotalVnd, null);

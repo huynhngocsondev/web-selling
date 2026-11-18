@@ -69,14 +69,31 @@ async function assertCategoryDialogGeometry(label, mobile = false) {
 }
 
 async function clickCategoryAction(categoryName, actionName) {
-  const clicked = await browser.evaluate(`(() => {
-    const group = Array.from(document.querySelectorAll('[role="group"]')).find(item => item.getAttribute('aria-label') === ${JSON.stringify(`Thao tác ${categoryName}`)});
-    const button = group && Array.from(group.querySelectorAll('button')).find(item => item.innerText.trim() === ${JSON.stringify(actionName)});
-    if (!button) return false;
-    button.click();
-    return true;
-  })()`);
-  assert.equal(clicked, true, `Could not find ${actionName} for category ${categoryName}.`);
+  if (actionName === 'Sửa') {
+    const clicked = await browser.evaluate(`(() => {
+      const group = Array.from(document.querySelectorAll('[role="group"]')).find(item => item.getAttribute('aria-label') === ${JSON.stringify(`Thao tác ${categoryName}`)});
+      const button = group && Array.from(group.querySelectorAll('button')).find(item => item.innerText.trim() === 'Sửa');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    assert.equal(clicked, true, `Could not find Sửa for category ${categoryName}.`);
+    return;
+  }
+  const triggerLabel = `Thao tác khác cho ${categoryName}`;
+  await browser.evaluate(`(() => { const button = document.querySelector(${JSON.stringify(`button[aria-label="${triggerLabel}"]`)}); if (!button) throw new Error('Row action menu not found: ' + ${JSON.stringify(categoryName)}); button.click(); })()`);
+  await browser.waitFor(`document.querySelector('[role="menu"]')?.innerText.includes(${JSON.stringify(actionName)})`, `category menu item ${actionName}`);
+  await browser.clickText('[role="menuitem"]', actionName);
+}
+
+async function selectProductCategory(name) {
+  await browser.clickText('button', 'Chọn danh mục');
+  await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Chọn danh mục"', 'product category picker');
+  await browser.setField('Tìm theo tên hoặc đường dẫn danh mục', name);
+  await browser.clickText('button', 'Tìm kiếm');
+  await browser.waitFor(`Array.from(document.querySelectorAll("[role=dialog] tr")).some(row => row.innerText.includes(${JSON.stringify(name)}))`, `search result for category ${name}`);
+  await browser.evaluate(`(() => { const row = Array.from(document.querySelectorAll('[role="dialog"] tr')).find(item => item.innerText.includes(${JSON.stringify(name)})); const button = row && Array.from(row.querySelectorAll('button')).find(item => item.innerText.trim() === 'Chọn'); if (!button) throw new Error('Selectable category row not found: ' + ${JSON.stringify(name)}); button.click(); })()`);
+  await browser.waitFor('!document.querySelector("[role=dialog]")', 'product category selected');
 }
 
 try {
@@ -278,13 +295,10 @@ try {
   await browser.waitFor('location.pathname === "/admin/catalog/categories" && document.querySelector("h1")?.innerText === "Danh mục"', 'clean route to create forward history entry');
   await browser.evaluate('history.back()');
   await browser.waitFor('location.pathname === "/admin/catalog/products/new" && document.querySelector("h1")?.innerText === "Tạo sản phẩm"', 'browser Back to clean product form');
-  await browser.waitFor('Array.from(document.querySelectorAll("#product-category option")).some(option => option.textContent.trim() === "Sofa")', 'leaf category options');
-  const leafValue = await browser.evaluate('Array.from(document.querySelectorAll("#product-category option")).find(option => option.textContent.trim() === "Sofa")?.value');
-  if (!leafValue) throw new Error('Seeded leaf category option was not available.');
+  assert.equal(await browser.evaluate('document.querySelector("#product-code")?.innerText.trim()'), 'Tự tạo khi lưu', 'New product code is assigned by the server.');
   await browser.setField('Tên sản phẩm', 'Sản phẩm admin browser test');
-  await browser.setField('Mã sản phẩm', `BROWSER-${Date.now()}`);
   await browser.setField('Slug', `san-pham-browser-${Date.now()}`);
-  await browser.setField('Danh mục lá', leafValue);
+  await selectProductCategory('Sofa');
   await browser.setField('Mô tả', 'Mô tả thử nghiệm trong database riêng.');
   await browser.evaluate('history.back()');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Rời trang khi còn thay đổi?"', 'real browser Back intercepted while product form is dirty');
@@ -302,11 +316,11 @@ try {
   await browser.clickText('a', 'Tạo sản phẩm');
   await browser.waitFor('location.pathname === "/admin/catalog/products/new" && document.querySelector("h1")?.innerText === "Tạo sản phẩm"', 'new product form after discarded draft');
   assert.equal(await browser.evaluate('document.querySelector("#product-name")?.value'), '', 'Discarding via browser Back must remove the draft.');
-  await browser.waitFor('Array.from(document.querySelectorAll("#product-category option")).some(option => option.textContent.trim() === "Sofa")', 'leaf category options after discard');
+  assert.equal(await browser.evaluate('document.querySelector("#product-code")?.innerText.trim()'), 'Tự tạo khi lưu', 'Discarded product code draft must not be retained.');
   await browser.setField('Tên sản phẩm', 'Sản phẩm admin browser test');
-  await browser.setField('Mã sản phẩm', `BROWSER-${Date.now()}`);
+  assert.equal(await browser.evaluate('document.querySelector("#product-code")?.innerText.trim()'), 'Tự tạo khi lưu', 'New product code is assigned by the server.');
   await browser.setField('Slug', `san-pham-browser-${Date.now()}`);
-  await browser.setField('Danh mục lá', leafValue);
+  await selectProductCategory('Sofa');
   await browser.setField('Mô tả', 'Mô tả thử nghiệm trong database riêng.');
   await browser.clickText('a', 'Quay lại sản phẩm');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Rời trang khi còn thay đổi?"', 'unsaved product-page navigation confirmation');
@@ -349,27 +363,33 @@ try {
   await browser.evaluate('history.forward()');
   await browser.waitFor(`location.pathname === ${JSON.stringify(savedProductPath)} && Array.from(document.querySelectorAll("h2")).some(heading => heading.innerText === "Biến thể SKU") && !document.querySelector("[role=dialog]")`, 'Forward after successful product save proceeds without confirmation');
 
-  const sku = `BROWSER-SKU-${Date.now()}`;
+  const productCode = await browser.evaluate('document.querySelector("#product-code")?.innerText.trim()');
+  assert.match(productCode, /^SP\d{6,}$/u, 'Saved product has a generated code.');
+  const sku = `${productCode}-V001`;
   await browser.clickText('button', 'Thêm SKU');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Thêm biến thể SKU"', 'variant create dialog');
-  await browser.setField('SKU', 'BẢN NHÁP SKU');
+  assert.equal(await browser.evaluate('document.querySelector("#variant-sku")?.innerText.trim()'), 'Tự tạo khi lưu', 'New SKU is assigned by the server.');
+  await browser.evaluate('document.querySelector("#variant-attribute-value-1").value = "BẢN NHÁP SKU"; document.querySelector("#variant-attribute-value-1").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-1").dispatchEvent(new Event("change", { bubbles: true }))');
   await browser.evaluate('document.querySelector("[role=dialog] button[aria-label=\\"Đóng hộp thoại\\"]").click()');
   await browser.waitFor('document.querySelector("[role=dialog]")?.innerText.includes("Thay đổi chưa lưu")', 'variant unsaved changes confirmation');
   await browser.clickText('button', 'Tiếp tục chỉnh sửa');
-  assert.equal(await browser.evaluate('document.querySelector("#variant-sku")?.value'), 'BẢN NHÁP SKU', 'Variant dialog must preserve values when continuing an unsaved draft.');
-  await browser.setField('SKU', sku);
+  assert.equal(await browser.evaluate('document.querySelector("#variant-attribute-value-1")?.value'), 'BẢN NHÁP SKU', 'Variant dialog must preserve values when continuing an unsaved draft.');
   await browser.setField('Giá (VND)', '0');
-  await browser.evaluate('document.querySelector("#variant-attribute-value-0").value = "Gỗ sồi"; document.querySelector("#variant-attribute-value-0").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-0").dispatchEvent(new Event("change", { bubbles: true }))');
+  await browser.evaluate('document.querySelector("#variant-attribute-value-0").value = "Nâu"; document.querySelector("#variant-attribute-value-0").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-0").dispatchEvent(new Event("change", { bubbles: true }))');
+  await browser.evaluate('document.querySelector("#variant-attribute-value-1").value = "Gỗ sồi"; document.querySelector("#variant-attribute-value-1").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-1").dispatchEvent(new Event("change", { bubbles: true }))');
+  await browser.evaluate('document.querySelector("#variant-attribute-value-2").value = "2 chỗ"; document.querySelector("#variant-attribute-value-2").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-2").dispatchEvent(new Event("change", { bubbles: true }))');
+  await browser.clickText('button', 'Thêm thuộc tính');
+  await browser.evaluate('document.querySelector("#variant-attribute-key-3").value = "Họa tiết"; document.querySelector("#variant-attribute-key-3").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-key-3").dispatchEvent(new Event("change", { bubbles: true })); document.querySelector("#variant-attribute-value-3").value = "Vân tự nhiên"; document.querySelector("#variant-attribute-value-3").dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#variant-attribute-value-3").dispatchEvent(new Event("change", { bubbles: true }))');
   await browser.clickText('button', 'Thêm biến thể');
   await browser.waitFor('!document.querySelector("[role=dialog]")', 'variant added and dialog closed');
-  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(sku)}) && document.body.innerText.includes("0 ₫")`, 'variant created at zero VND');
+  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(sku)}) && document.body.innerText.includes("0 ₫") && document.body.innerText.includes("Chất liệu: Gỗ sồi") && document.body.innerText.includes("Họa tiết: Vân tự nhiên")`, 'generated SKU and labeled custom attributes created at zero VND');
   await browser.clickText('button', 'Sửa');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Sửa biến thể SKU"', 'variant edit dialog');
-  await browser.setField('SKU', `${sku}-UPDATED`);
+  assert.equal(await browser.evaluate('document.querySelector("#variant-sku")?.innerText.trim()'), sku, 'Existing SKU remains read-only in the edit form.');
   await browser.setField('Giá (VND)', '125000');
   await browser.clickText('button', 'Lưu biến thể');
   await browser.waitFor('!document.querySelector("[role=dialog]")', 'variant edit saved');
-  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(`${sku}-UPDATED`)})`, 'variant update');
+  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(sku)}) && document.body.innerText.includes("125.000 ₫")`, 'variant update retains immutable SKU');
   await browser.evaluate('window.scrollTo(0, 0)');
   const desktop = await browser.evaluate('JSON.stringify({ viewport: innerWidth, document: document.documentElement.scrollWidth })').then(JSON.parse);
   assert.equal(desktop.viewport, 1280);
@@ -388,10 +408,10 @@ try {
   assert.ok(mobileVariantDialog.dialog.left >= 0 && mobileVariantDialog.dialog.right <= mobileVariantDialog.viewport.width && mobileVariantDialog.dialog.bottom <= mobileVariantDialog.viewport.height, `Mobile variant dialog must fit the viewport: ${JSON.stringify(mobileVariantDialog)}`);
   assert.ok(mobileVariantDialog.documentWidth <= mobileVariantDialog.viewport.width);
   assert.equal(mobileVariantDialog.animation, 'none', 'Dialog must not animate for reduced-motion users.');
-  await browser.setField('SKU', 'BẢN NHÁP HỦY');
+  await browser.setField('Giá (VND)', '777');
   await browser.evaluate('history.back()');
   await browser.waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'browser Back guard while variant dialog is open');
-  assert.equal(await browser.evaluate('location.pathname.startsWith("/admin/catalog/products/") && document.querySelector("#variant-sku")?.value === "BẢN NHÁP HỦY"'), true, 'Back guard must preserve the variant dialog and SKU draft.');
+  assert.equal(await browser.evaluate('location.pathname.startsWith("/admin/catalog/products/") && document.querySelector("#variant-price")?.value === "777"'), true, 'Back guard must preserve the variant dialog draft.');
   await browser.clickText('button', 'Quay lại');
   await browser.waitFor('Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Thêm biến thể SKU") && !Array.from(document.querySelectorAll("[data-slot=dialog-title]")).some(title => title.innerText === "Rời trang khi còn thay đổi?")', 'continue editing in the still-open variant dialog');
   await browser.evaluate('history.back()');
@@ -399,10 +419,10 @@ try {
   await browser.clickText('button', 'Bỏ thay đổi và rời trang');
   await browser.waitFor('location.pathname === "/admin/catalog/products" && !document.querySelector("[role=dialog]")', 'discard variant dialog and perform requested browser Back');
   await browser.evaluate('history.forward()');
-  await browser.waitFor(`location.pathname === ${JSON.stringify(savedProductPath)} && document.body.innerText.includes(${JSON.stringify(`${sku}-UPDATED`)})`, 'Forward to saved product after discarded variant draft');
+  await browser.waitFor(`location.pathname === ${JSON.stringify(savedProductPath)} && document.body.innerText.includes(${JSON.stringify(sku)})`, 'Forward to saved product after discarded variant draft');
   await browser.clickText('button', 'Thêm SKU');
   await browser.waitFor('document.querySelector("[role=dialog] [data-slot=dialog-title]")?.innerText === "Thêm biến thể SKU"', 'reopened mobile variant dialog');
-  await browser.setField('SKU', 'BẢN NHÁP HỦY');
+  await browser.setField('Giá (VND)', '888');
   await browser.evaluate('document.querySelector("[role=dialog] button[aria-label=\\"Đóng hộp thoại\\"]").click()');
   await browser.waitFor('document.querySelector("[role=dialog]")?.innerText.includes("Thay đổi chưa lưu")', 'mobile variant discard confirmation after navigation return');
   await browser.clickText('button', 'Bỏ thay đổi');
@@ -420,7 +440,7 @@ try {
   const hasNoOpenUploadDialog = await browser.evaluate('Array.from(document.querySelectorAll("input[type=file]")).length === 0');
   assert.equal(hasNoOpenUploadDialog, true);
 
-  console.log('ADMIN category tree, product/file-image upload, zero-price variant create/update, authorization-gated routes and desktop/mobile layout smoke passed.');
+  console.log('ADMIN category tree, product/file-image upload, generated immutable SKU, optional labeled/custom attributes, zero-price variant create/update, authorization-gated routes and desktop/mobile layout smoke passed.');
 } finally {
   browser.close();
   await rm(imageTestDirectory, { recursive: true, force: true });

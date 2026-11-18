@@ -21,7 +21,7 @@ const payment = {
   refunds: [],
 };
 const refund = {
-  id: '680000000000000000000020', status: 'PENDING_REVIEW', reason: 'PAYMENT_AFTER_CANCELLATION',
+  id: '680000000000000000000020', status: 'PENDING_REVIEW', reason: 'PAYMENT_AFTER_CANCELLATION', demoOnly: false,
   targetAmountVnd: '100', amountRefundedVnd: '0', remainingAmountVnd: '100', version: 0,
   createdAt: '2026-11-03T12:17:00.000Z', refundedAt: null,
   order: { id: '680000000000000000000021', orderCode: 'TEST_ONLY-CANCELLED-ORDER', status: 'CANCELLED', version: 2 },
@@ -145,7 +145,7 @@ try {
   assert.ok(state.body.includes('Thanh toán'), `payment queue route should render; actual content: ${state.body}`);
   assert.equal(state.path, '/admin/payments');
   assert.ok(state.body.includes('TEST_ONLY-ORDER-ADMIN-001'), `payment fixture was not rendered: ${state.body}`);
-  assert.ok(state.body.includes('Đang xác minh'));
+  assert.ok(state.body.includes('Chờ xác minh'));
   const initialRequests = requestLog.length;
   const initialUrl = await browser.evaluate('location.href');
 
@@ -167,27 +167,27 @@ try {
   await browser.clickText('button', 'Xóa bộ lọc');
   await browser.waitFor('location.search === ""', 'clear all applied payment filters');
   await waitForRequest('/api/admin/payments?page=1');
-  await browser.clickText('a', 'Mở thanh toán');
+  await browser.clickText('a', 'Chi tiết');
   await browser.waitFor('location.pathname.startsWith("/admin/payments/")', 'payment detail');
   await browser.command('Page.reload');
-  await browser.waitFor('document.body.innerText.includes("Khoản tiền nhận")', 'direct payment detail reload');
+  await browser.waitFor('document.body.innerText.includes("Khoản tiền đã nhận")', 'direct payment detail reload');
   await browser.evaluate('history.back()');
   await browser.waitFor('location.pathname === "/admin/payments"', 'payment detail Back returns to queue');
   await browser.evaluate('history.forward()');
   await browser.waitFor('location.pathname.startsWith("/admin/payments/")', 'payment detail Forward restores detail');
-  await browser.waitFor('document.body.innerText.includes("Khoản tiền nhận")', 'receipt review list');
+  await browser.waitFor('document.body.innerText.includes("Khoản tiền đã nhận")', 'receipt review list');
   assert.ok((await browser.evaluate('document.body.innerText')).includes('Chưa rõ kết quả'));
   const clickReceipt = async (receiptId) => browser.evaluate(`(() => {
-    const input = document.querySelector('input[aria-label="Chọn receipt ${receiptId}"]');
+    const input = document.querySelector('input[aria-label="Chọn khoản nhận ${receiptId}"]');
     if (!input) throw new Error('TEST_ONLY receipt checkbox missing: ${receiptId}');
     input.click();
   })()`);
   await clickReceipt('680000000000000000000013');
-  assert.ok((await browser.evaluate('document.body.innerText')).includes('Thiếu 50 ₫'));
+  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("[aria-live] dt")).find((item) => item.innerText.trim() === "Tổng khoản nhận được chọn")?.nextElementSibling?.innerText.trim()'), '50 ₫');
   await clickReceipt('680000000000000000000015');
-  assert.ok((await browser.evaluate('document.body.innerText')).includes('Khớp số tiền'));
+  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("[aria-live] dt")).find((item) => item.innerText.trim() === "Tổng khoản nhận được chọn")?.nextElementSibling?.innerText.trim()'), '100 ₫');
   await clickReceipt('680000000000000000000016');
-  assert.ok((await browser.evaluate('document.body.innerText')).includes('Thừa 25 ₫'));
+  assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("[aria-live] dt")).find((item) => item.innerText.trim() === "Phần dư")?.nextElementSibling?.innerText.trim()'), '25 ₫');
   await browser.waitFor('Array.from(document.querySelectorAll("button")).some((button) => button.innerText.trim() === "Gửi quyết định đối soát" && !button.disabled)', 'reconciliation action enabled');
   await browser.clickText('button', 'Gửi quyết định đối soát');
   await waitForRequest('/reconciliations');
@@ -217,12 +217,12 @@ try {
   await waitForRequest('/api/admin/refunds?page=2');
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-CANCELLED-ORDER")', 'refund queue page two result');
   await browser.setViewport(360, 800);
-  let mobileQueue = JSON.parse(await browser.evaluate('JSON.stringify({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, labels: Array.from(document.querySelectorAll("dt")).map((item) => item.innerText.trim()), body: document.body.innerText })'));
+  let mobileQueue = JSON.parse(await browser.evaluate('JSON.stringify((() => { const table = document.querySelector("main table"); const container = table?.parentElement; return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth, tableWidth: table?.getBoundingClientRect().width ?? 0, containerWidth: container?.clientWidth ?? 0, overflow: container ? getComputedStyle(container).overflowX : "", body: document.body.innerText }; })())'));
   assert.equal(mobileQueue.width, 360);
   assert.ok(mobileQueue.scrollWidth <= 360);
-  assert.ok(mobileQueue.labels.includes('Đơn hàng') && mobileQueue.labels.includes('Trạng thái hoàn'), JSON.stringify(mobileQueue));
+  assert.ok(mobileQueue.tableWidth > mobileQueue.containerWidth && /auto|scroll/.test(mobileQueue.overflow), `Refund queue keeps its table in a local horizontal scroller on mobile: ${JSON.stringify(mobileQueue)}`);
   await browser.setViewport(1280, 800);
-  const detailLink = await browser.evaluate('Array.from(document.querySelectorAll("a")).find((item) => item.href.includes("/admin/refunds/") && item.innerText.trim().length)?.href ?? null');
+  const detailLink = await browser.evaluate(`Array.from(document.querySelectorAll("a")).find((item) => new URL(item.href).pathname === ${JSON.stringify(`/admin/refunds/${refund.id}`)})?.href ?? null`);
   assert.ok(detailLink, 'refund detail navigation should be available.');
   await browser.navigate(detailLink);
   await browser.waitFor('location.pathname.startsWith("/admin/refunds/")', 'refund detail route');
@@ -235,7 +235,7 @@ try {
     [], 'refund UI must not offer cancelled-order reopening or stock restoration.');
   await browser.navigate(`${applicationUrl}/admin/refunds`);
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-CANCELLED-ORDER")', 'refund queue before history detail');
-  const historyDetailLink = await browser.evaluate('Array.from(document.querySelectorAll("a")).find((item) => item.href.includes("/admin/refunds/") && item.innerText.trim().length)?.href ?? null');
+  const historyDetailLink = await browser.evaluate(`Array.from(document.querySelectorAll("a")).find((item) => new URL(item.href).pathname === ${JSON.stringify(`/admin/refunds/${refund.id}`)})?.href ?? null`);
   assert.ok(historyDetailLink);
   await browser.navigate(historyDetailLink);
   await browser.waitFor('location.pathname.startsWith("/admin/refunds/")', 'refund history detail');
@@ -243,19 +243,19 @@ try {
   await browser.waitFor('location.pathname === "/admin/refunds"', 'refund detail Back returns to queue');
   await browser.evaluate('history.forward()');
   await browser.waitFor('location.pathname.startsWith("/admin/refunds/")', 'refund detail Forward restores detail');
-  await browser.waitFor('document.body.innerText.includes("Ghi nhận khoản hoàn đã chuyển")', 'refund detail data restored after history');
+  await browser.waitFor('document.body.innerText.includes("Ghi nhận lần hoàn thủ công")', 'refund detail data restored after history');
   await browser.setField('Số tiền đã chuyển (VND)', '10');
-  await browser.setField('Mã tham chiếu chuyển khoản', 'TEST_ONLY-REFUND-PARTIAL-01');
-  await browser.clickText('button', 'Xác nhận đã chuyển khoản');
+  await browser.setField('Mã giao dịch hoàn', 'TEST_ONLY-REFUND-PARTIAL-01');
+  await browser.clickText('button', 'Ghi nhận lần hoàn');
   await browser.waitFor('Boolean(document.querySelector("[role=dialog]"))', 'actual partial transfer confirmation');
-  await browser.clickText('button', 'Đã chuyển thực tế');
-  await browser.waitFor('document.body.innerText.includes("Đã hoàn một phần")', 'partial refund progress');
+  await browser.clickText('button', 'Ghi nhận đã hoàn thành công');
+  await browser.waitFor('document.body.innerText.includes("Hoàn một phần")', 'partial refund progress');
   assert.equal((await browser.evaluate('document.body.innerText')).includes('Đã hoàn đủ'), false);
   await browser.setField('Số tiền đã chuyển (VND)', '90');
-  await browser.setField('Mã tham chiếu chuyển khoản', 'TEST_ONLY-REFUND-FINAL-02');
-  await browser.clickText('button', 'Xác nhận đã chuyển khoản');
+  await browser.setField('Mã giao dịch hoàn', 'TEST_ONLY-REFUND-FINAL-02');
+  await browser.clickText('button', 'Ghi nhận lần hoàn');
   await browser.waitFor('Boolean(document.querySelector("[role=dialog]"))', 'final transfer confirmation');
-  await browser.clickText('button', 'Đã chuyển thực tế');
+  await browser.clickText('button', 'Ghi nhận đã hoàn thành công');
   await browser.waitFor('document.body.innerText.includes("Đã hoàn đủ")', 'refund fully confirmed after target');
   await browser.command('Page.reload');
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-CANCELLED-ORDER")', 'direct refund detail reload');
@@ -270,10 +270,10 @@ try {
   await browser.navigate(`${applicationUrl}/admin/payments`);
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-ORDER-ADMIN-001")', 'payment queue before mobile card check');
   await browser.setViewport(360, 800);
-  mobileQueue = JSON.parse(await browser.evaluate('JSON.stringify({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, labels: Array.from(document.querySelectorAll("dt")).map((item) => item.innerText.trim()) })'));
+  mobileQueue = JSON.parse(await browser.evaluate('JSON.stringify((() => { const table = document.querySelector("main table"); const container = table?.parentElement; return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth, tableWidth: table?.getBoundingClientRect().width ?? 0, containerWidth: container?.clientWidth ?? 0, overflow: container ? getComputedStyle(container).overflowX : "" }; })())'));
   assert.equal(mobileQueue.width, 360);
   assert.ok(mobileQueue.scrollWidth <= 360);
-  assert.ok(mobileQueue.labels.includes('Đơn hàng') && mobileQueue.labels.includes('Thanh toán'));
+  assert.ok(mobileQueue.tableWidth > mobileQueue.containerWidth && /auto|scroll/.test(mobileQueue.overflow), `Payment table stays in a local horizontal scroller on mobile: ${JSON.stringify(mobileQueue)}`);
 
   await browser.command('Network.deleteCookies', { name: 'auth.sid', url: applicationUrl });
   await browser.command('Network.setCookie', { name: 'auth.sid', value: staffCookie, url: applicationUrl, sameSite: 'Lax' });

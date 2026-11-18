@@ -5,6 +5,7 @@ import QuantityStepper from '../components/QuantityStepper';
 import FormMessage from '../components/FormMessage';
 import { catalogImageSrc, type CartLineDto } from '../api';
 import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
+import { formatVariantAttributes } from '../catalog/variant-attributes';
 
 function formatVnd(value: string | null): string {
   return value === null ? 'Chưa có giá hiện hành' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
@@ -61,6 +62,10 @@ export default function CartLine({
   const rowDisabled = disabled || saving || removePending;
   const warning = item.statusMessage ?? (item.availability.state === 'VARIANT_INACTIVE'
     ? 'Biến thể này hiện không còn được bán.'
+    : item.availability.state === 'VARIANT_ARCHIVED'
+      ? 'SKU này đã được lưu trữ.'
+      : item.availability.state === 'PRODUCT_ARCHIVED'
+        ? 'Sản phẩm đã được lưu trữ.'
     : item.availability.state === 'PRODUCT_DISCONTINUED'
       ? 'Sản phẩm này đã ngừng kinh doanh.'
       : item.availability.state === 'CATEGORY_UNAVAILABLE' || item.availability.state === 'VARIANT_MISSING'
@@ -89,7 +94,7 @@ export default function CartLine({
               ) : <p className="font-semibold text-ink">{item.productName}</p>}
               <p className="mt-1 text-sm text-secondary-text">SKU: {item.sku}</p>
               {Object.entries(item.variantAttributes).length > 0 && (
-                <p className="mt-1 text-sm text-secondary-text">{Object.values(item.variantAttributes).join(' · ')}</p>
+                <p className="mt-1 text-sm text-secondary-text">{formatVariantAttributes(item.variantAttributes, item.variantAttributeLabels)}</p>
               )}
             </div>
           </div>
