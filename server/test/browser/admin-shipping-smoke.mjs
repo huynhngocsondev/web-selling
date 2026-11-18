@@ -99,16 +99,9 @@ const browser = await connectCatalogChrome(applicationUrl);
 
 async function clickOption(triggerId, optionText) {
   await browser.waitFor(`Boolean(document.getElementById(${JSON.stringify(triggerId)}))`, `${triggerId} is available`);
-  await browser.evaluate(`document.getElementById(${JSON.stringify(triggerId)})?.scrollIntoView({ block: 'center' })`);
-  const triggerPoint = JSON.parse(await browser.evaluate(`JSON.stringify((() => { const trigger = document.getElementById(${JSON.stringify(triggerId)}); if (!trigger) throw new Error('Select trigger is missing: ' + ${JSON.stringify(triggerId)}); const r = trigger.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })())`));
-  await browser.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: triggerPoint.x, y: triggerPoint.y });
-  await browser.command('Input.dispatchMouseEvent', { type: 'mousePressed', x: triggerPoint.x, y: triggerPoint.y, button: 'left', clickCount: 1 });
-  await browser.command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: triggerPoint.x, y: triggerPoint.y, button: 'left', clickCount: 1 });
+  await browser.evaluate(`document.getElementById(${JSON.stringify(triggerId)})?.click()`);
   await browser.waitFor('Boolean(document.querySelector("[role=option]"))', `${triggerId} options`);
-  const optionPoint = JSON.parse(await browser.evaluate(`JSON.stringify((() => { const item = Array.from(document.querySelectorAll('[role="option"]')).find((entry) => entry.innerText.trim() === ${JSON.stringify(optionText)}); if (!item) throw new Error('Select option is missing: ' + ${JSON.stringify(optionText)}); const r = item.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })())`));
-  await browser.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: optionPoint.x, y: optionPoint.y });
-  await browser.command('Input.dispatchMouseEvent', { type: 'mousePressed', x: optionPoint.x, y: optionPoint.y, button: 'left', clickCount: 1 });
-  await browser.command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: optionPoint.x, y: optionPoint.y, button: 'left', clickCount: 1 });
+  await browser.clickText('[role="option"]', optionText);
   await browser.waitFor(`document.getElementById(${JSON.stringify(triggerId)})?.innerText.includes(${JSON.stringify(optionText)})`, `${triggerId} selection`);
 }
 

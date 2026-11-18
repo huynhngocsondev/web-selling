@@ -13,6 +13,7 @@ import {
 import FormField from '../components/FormField';
 import ListSearchForm from '../components/ListSearchForm';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
 import SectionHeading from '../components/SectionHeading';
 import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
@@ -253,7 +254,7 @@ export default function AdminShippingPage() {
                       <td className="px-4 py-4 text-secondary-text">{locality.sourceLocalityCode}</td>
                        <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}</td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${locality.rate?.isServed ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</span></td>
-                      <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditRate(locality)} className="min-h-11"><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button></td>
+                       <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={locality.name} primary={<Button type="button" variant="outline" onClick={() => openEditRate(locality)}><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button>} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -276,7 +277,7 @@ export default function AdminShippingPage() {
                 <tbody className="divide-y divide-line">{loading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải nhóm vận chuyển…</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được nhóm vận chuyển" message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} /></td></tr> : pageGroups.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy nhóm vận chuyển phù hợp.</td></tr> : pageGroups.map((group) => <tr key={group.id}>
                   <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
                   <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${group.isActive ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</span></td>
-                  <td className="px-4 py-3 text-right"><Button type="button" variant="outline" onClick={() => openEditGroup(group)} className="min-h-11"><Pencil aria-hidden="true" />Sửa</Button></td>
+                   <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={group.name} primary={<Button type="button" variant="outline" onClick={() => openEditGroup(group)}><Pencil aria-hidden="true" />Sửa</Button>} /></td>
                 </tr>)}</tbody>
               </table>
             </div>

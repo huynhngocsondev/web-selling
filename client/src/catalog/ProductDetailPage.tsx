@@ -8,6 +8,7 @@ import QuantityStepper from '../components/QuantityStepper';
 import { useCart } from '../cart/CartProvider';
 import { BrokenImageFallback, CatalogError, CatalogImage, CatalogLoading } from './CatalogStates';
 import FavoriteButton from './FavoriteButton';
+import { formatVariantAttributes } from './variant-attributes';
 import { recordCustomerRecentlyViewed } from '../api';
 import { getBrowserGuestHistoryStorage, recordGuestView } from '../recently-viewed/guest-history';
 
@@ -52,7 +53,7 @@ export default function ProductDetailPage() {
     try {
       const result = await getCatalogProduct(slug);
       setProduct(result);
-      setSelectedVariantId(result.variants.find((variant) => variant.isActive)?.id ?? '');
+      setSelectedVariantId(result.variants.find((variant) => variant.isActive && variant.isArchived !== true)?.id ?? '');
       setImageIndex(0);
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.');
@@ -78,7 +79,8 @@ export default function ProductDetailPage() {
     if (storage) recordGuestView(storage, product.id);
   }, [product, authStatus, user?.id, user?.role]);
 
-  const selectedVariant = product?.variants.find((variant) => variant.id === selectedVariantId);
+  const visibleVariants = product?.variants.filter((variant) => variant.isArchived !== true) ?? [];
+  const selectedVariant = visibleVariants.find((variant) => variant.id === selectedVariantId);
   const selectedImage = product?.images[imageIndex];
   const addStockDetails = cart.addFailure?.variantId === selectedVariantId && isCartStockErrorDetails(cart.addFailure.details)
     ? cart.addFailure.details
@@ -89,7 +91,7 @@ export default function ProductDetailPage() {
       ? `Tồn kho chưa được xác nhận. Trong giỏ hiện có ${addStockDetails.quantityInCart}; chưa thể xác định lượng có thể thêm.`
     : null;
   const canAddToCart = Boolean(
-    selectedVariant?.isActive && product?.businessStatus === 'ACTIVE' &&
+    selectedVariant?.isActive && selectedVariant.isArchived !== true && product?.isArchived !== true && product?.businessStatus === 'ACTIVE' &&
     (authStatus === 'signed-out' || (authStatus === 'signed-in' && user?.role === 'CUSTOMER')),
   );
 
@@ -135,7 +137,7 @@ export default function ProductDetailPage() {
         </nav>
         {loading ? <div className="mt-6"><CatalogLoading>Đang tải sản phẩm…</CatalogLoading></div> : error ? (
           <div className="mt-6"><CatalogError message={error} onRetry={() => setReload((value) => value + 1)} /></div>
-        ) : !product ? (
+        ) : !product || product.isArchived === true ? (
           <div className="mt-6 rounded-md border border-border bg-surface p-6" role="status">Không tìm thấy sản phẩm công khai này.</div>
         ) : (
           <article className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-12">
@@ -165,12 +167,12 @@ export default function ProductDetailPage() {
               <p className="mt-5 text-3xl font-semibold tracking-tight text-forest" aria-live="polite">
                 {selectedVariant ? formatVnd(selectedVariant.priceVnd) : <>{product.hasPriceRange && <span className="text-base font-normal text-secondary-text">Từ </span>}{formatVnd(product.startingPriceVnd)}</>}
               </p>
-              {product.variants.length > 0 && (
+              {visibleVariants.length > 0 && (
                 <fieldset className="mt-8 border-t border-line pt-5">
                   <legend className="text-sm font-semibold">Chọn biến thể</legend>
                   <div className="mt-3 grid gap-2">
-                    {product.variants.map((variant) => {
-                      const details = Object.values(variant.attributes).join(' · ');
+                    {visibleVariants.map((variant) => {
+                      const details = formatVariantAttributes(variant.attributes, variant.attributeLabels);
                       return (
                         <label key={variant.id} className={`flex min-h-14 items-center justify-between gap-3 border px-4 py-3 ${variant.isActive ? 'border-line bg-surface has-[:checked]:border-forest has-[:checked]:bg-surface-muted' : 'border-border bg-surface-muted text-secondary-text'}`}>
                           <span className="flex items-center gap-3">

@@ -10,6 +10,7 @@ export interface CartItemRecord {
   productNameSnapshot: string;
   productSlugSnapshot: string;
   variantAttributesSnapshot: Map<string, string>;
+  variantAttributeLabelsSnapshot?: Map<string, string>;
   priceAtAddVnd: bigint;
   addedAt: Date;
   updatedAt: Date;
@@ -54,6 +55,11 @@ const cartItemSchema = new Schema<CartItemRecord>({
     type: Map,
     of: { type: String, trim: true },
     required: true,
+    default: {},
+  },
+  variantAttributeLabelsSnapshot: {
+    type: Map,
+    of: { type: String, trim: true },
     default: {},
   },
   priceAtAddVnd: {

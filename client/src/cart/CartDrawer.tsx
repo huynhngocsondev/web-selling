@@ -5,6 +5,7 @@ import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet';
 import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
+import { formatVariantAttributes } from '../catalog/variant-attributes';
 import { catalogImageSrc } from '../api';
 import { useCart } from './CartProvider';
 
@@ -72,7 +73,7 @@ export default function CartDrawer() {
                     <div className="min-w-0">
                       <p className="line-clamp-2 text-sm font-semibold leading-5 text-ink">{item.productName}</p>
                       <p className="mt-1 text-xs text-secondary-text">SKU: {item.sku}</p>
-                      {Object.values(item.variantAttributes).length > 0 && <p className="mt-1 text-xs text-secondary-text">{Object.values(item.variantAttributes).join(' · ')}</p>}
+                      {Object.values(item.variantAttributes).length > 0 && <p className="mt-1 text-xs text-secondary-text">{formatVariantAttributes(item.variantAttributes, item.variantAttributeLabels)}</p>}
                       <p className="mt-2 text-sm text-ink">{item.quantity} × {item.unitPriceVnd === null ? 'Chưa có giá hiện hành' : formatVnd(item.unitPriceVnd)}</p>
                       {changedPrice && <p className="mt-2 text-xs text-error-text">Giá hiện tại đã thay đổi so với lúc thêm vào giỏ.</p>}
                       {item.statusMessage && <p className="mt-1 text-xs text-error-text">{item.statusMessage}</p>}

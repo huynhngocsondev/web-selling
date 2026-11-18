@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
 import InventoryBalance from '../models/InventoryBalance.js';
+import { normalizeStoredVariantAttributes } from '../catalog/variant-attributes.js';
 import InventoryMovement from '../models/InventoryMovement.js';
 import InventoryReceipt from '../models/InventoryReceipt.js';
 import InventoryIssue from '../models/InventoryIssue.js';
@@ -144,6 +145,7 @@ export async function listInventoryBalances(query: BalanceQuery) {
       sku: variant.sku,
       productName: product.name,
       attributes: normalizeAttributes(variant.attributes as Map<string, string> | Record<string, string>),
+      attributeLabels: normalizeStoredVariantAttributes(variant.attributes as Map<string, string> | Record<string, string>, variant.attributeLabels as Map<string, string> | Record<string, string>).attributeLabels,
       variantActive: variant.isActive,
       openingStatus: balance.openingStatus,
       onHand: pending ? null : balance.onHand.toString(),

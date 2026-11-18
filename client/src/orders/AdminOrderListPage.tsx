@@ -4,6 +4,7 @@ import { ClipboardList } from 'lucide-react';
 import { AuthApiError, getAdminOrders, type OrderListResponse, type OrderStatus } from '../api';
 import AdminStatusBadge from '../components/AdminStatusBadge';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -82,7 +83,7 @@ export default function AdminOrderListPage() {
             <td className="px-1.5 py-4 text-xs text-ink">{formatTimestamp(order.createdAt)}</td>
             <td className="px-1.5 py-4"><AdminStatusBadge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status)}</AdminStatusBadge></td>
             <td className="px-1.5 py-4">{order.paymentSummary ? <AdminStatusBadge tone={paymentStatusTone(order.paymentSummary.status)}>{paymentStatusLabel(order.paymentSummary.status)}</AdminStatusBadge> : <AdminStatusBadge>Chưa có thông tin</AdminStatusBadge>}</td>
-            <td className="px-1.5 py-3 text-right"><Button asChild variant="outline" className="min-h-11 px-2"><Link to={`/admin/orders/${encodeURIComponent(order.id)}${location.search}`}>Mở đơn</Link></Button></td>
+             <td className="px-1.5 py-3 text-right"><AdminTableActions recordLabel={`Đơn hàng ${order.orderCode}`} primary={<Button asChild variant="outline"><Link to={`/admin/orders/${encodeURIComponent(order.id)}${location.search}`}>Chi tiết</Link></Button>} /></td>
           </tr>)}</tbody>
         </table></div>
         {!loading && !error && data && <ListPagination page={data.page} pageSize={data.limit} totalItems={data.totalItems} label="đơn hàng quản trị" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}

@@ -65,8 +65,21 @@ export interface CatalogCategory {
   name: string;
   parentId: string | null;
   isActive?: boolean;
+  isArchived?: boolean;
+  lastArchivedAt?: string | null;
+  lastArchivedBy?: string | null;
+  lastRestoredAt?: string | null;
+  lastRestoredBy?: string | null;
   canReceiveChild?: boolean;
   children: CatalogCategory[];
+}
+
+export interface AdminSelectableProductCategory {
+  id: string;
+  name: string;
+  parentId: string;
+  parentName: string;
+  path: string;
 }
 
 export interface CatalogImage {
@@ -78,8 +91,14 @@ export interface CatalogVariant {
   id: string;
   sku: string;
   attributes: Record<string, string>;
+  attributeLabels?: Record<string, string>;
   priceVnd: string;
   isActive: boolean;
+  isArchived?: boolean;
+  lastArchivedAt?: string;
+  lastArchivedBy?: string;
+  lastRestoredAt?: string;
+  lastRestoredBy?: string;
   shippingGroupId?: string | null;
 }
 
@@ -292,6 +311,11 @@ export interface CatalogProductSummary {
   slug: string;
   categoryId: string;
   businessStatus: 'ACTIVE' | 'DISCONTINUED';
+  isArchived?: boolean;
+  lastArchivedAt?: string;
+  lastArchivedBy?: string;
+  lastRestoredAt?: string;
+  lastRestoredBy?: string;
   images: CatalogImage[];
   startingPriceVnd: string | null;
   hasPriceRange: boolean;
@@ -319,6 +343,7 @@ export interface InventoryBalanceItem {
   sku: string;
   productName: string;
   attributes: Record<string, string>;
+  attributeLabels?: Record<string, string>;
   variantActive: boolean;
   openingStatus: InventoryOpeningStatus;
   onHand: string | null;
@@ -783,6 +808,11 @@ function isCatalogCategory(value: unknown): value is CatalogCategory {
   return typeof item.id === 'string' && typeof item.name === 'string' &&
     (item.parentId === undefined || item.parentId === null || typeof item.parentId === 'string') &&
     (item.isActive === undefined || typeof item.isActive === 'boolean') &&
+    (item.isArchived === undefined || typeof item.isArchived === 'boolean') &&
+    (item.lastArchivedAt === undefined || item.lastArchivedAt === null || isIsoDate(item.lastArchivedAt)) &&
+    (item.lastArchivedBy === undefined || item.lastArchivedBy === null || isObjectIdString(item.lastArchivedBy)) &&
+    (item.lastRestoredAt === undefined || item.lastRestoredAt === null || isIsoDate(item.lastRestoredAt)) &&
+    (item.lastRestoredBy === undefined || item.lastRestoredBy === null || isObjectIdString(item.lastRestoredBy)) &&
     (item.canReceiveChild === undefined || typeof item.canReceiveChild === 'boolean') &&
     Array.isArray(item.children) && item.children.every(isCatalogCategory);
 }
@@ -798,8 +828,14 @@ function isCatalogVariant(value: unknown): value is CatalogVariant {
   const variant = value as Record<string, unknown>;
   return typeof variant.id === 'string' && typeof variant.sku === 'string' &&
     typeof variant.priceVnd === 'string' && typeof variant.isActive === 'boolean' &&
+    (variant.isArchived === undefined || typeof variant.isArchived === 'boolean') &&
+    (variant.lastArchivedAt === undefined || isIsoDate(variant.lastArchivedAt)) &&
+    (variant.lastArchivedBy === undefined || isObjectIdString(variant.lastArchivedBy)) &&
+    (variant.lastRestoredAt === undefined || isIsoDate(variant.lastRestoredAt)) &&
+    (variant.lastRestoredBy === undefined || isObjectIdString(variant.lastRestoredBy)) &&
     (variant.shippingGroupId === undefined || variant.shippingGroupId === null || typeof variant.shippingGroupId === 'string') &&
-    typeof variant.attributes === 'object' && variant.attributes !== null && !Array.isArray(variant.attributes);
+    typeof variant.attributes === 'object' && variant.attributes !== null && !Array.isArray(variant.attributes) &&
+    (variant.attributeLabels === undefined || (isRecord(variant.attributeLabels) && Object.values(variant.attributeLabels).every((label) => typeof label === 'string')));
 }
 
 function isCatalogProduct(value: unknown): value is CatalogProduct {
@@ -809,6 +845,11 @@ function isCatalogProduct(value: unknown): value is CatalogProduct {
     typeof product.productCode === 'string' && typeof product.slug === 'string' &&
     typeof product.categoryId === 'string' &&
     (product.businessStatus === 'ACTIVE' || product.businessStatus === 'DISCONTINUED') &&
+    (product.isArchived === undefined || typeof product.isArchived === 'boolean') &&
+    (product.lastArchivedAt === undefined || isIsoDate(product.lastArchivedAt)) &&
+    (product.lastArchivedBy === undefined || isObjectIdString(product.lastArchivedBy)) &&
+    (product.lastRestoredAt === undefined || isIsoDate(product.lastRestoredAt)) &&
+    (product.lastRestoredBy === undefined || isObjectIdString(product.lastRestoredBy)) &&
     Array.isArray(product.images) && product.images.every(isCatalogImage) &&
     (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
     typeof product.hasPriceRange === 'boolean' &&
@@ -822,6 +863,7 @@ function isCatalogProductSummary(value: unknown): value is CatalogProductSummary
     typeof product.productCode === 'string' && typeof product.slug === 'string' &&
     typeof product.categoryId === 'string' &&
     (product.businessStatus === 'ACTIVE' || product.businessStatus === 'DISCONTINUED') &&
+    (product.isArchived === undefined || typeof product.isArchived === 'boolean') &&
     Array.isArray(product.images) && product.images.every(isCatalogImage) &&
     (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
     typeof product.hasPriceRange === 'boolean';
@@ -856,7 +898,8 @@ function isInventoryBalanceItem(value: unknown): value is InventoryBalanceItem {
       typeof item.variantActive !== 'boolean' ||
       (item.openingStatus !== 'OPENING_PENDING' && item.openingStatus !== 'OPENING_RECORDED') ||
       typeof item.attributes !== 'object' || item.attributes === null || Array.isArray(item.attributes) ||
-      !Object.values(item.attributes as Record<string, unknown>).every((attribute) => typeof attribute === 'string')) return false;
+      !Object.values(item.attributes as Record<string, unknown>).every((attribute) => typeof attribute === 'string') ||
+      (item.attributeLabels !== undefined && (!isRecord(item.attributeLabels) || !Object.values(item.attributeLabels).every((label) => typeof label === 'string')))) return false;
   if (item.openingStatus === 'OPENING_PENDING') {
     return item.onHand === null && item.reserved === null && item.available === null;
   }
@@ -1125,8 +1168,17 @@ export async function getAdminCatalogCategories(): Promise<CatalogCategory[]> {
   return body.categories;
 }
 
+export async function getAdminSelectableProductCategories(filters: { q?: string; page?: number; limit?: 10 | 20 | 50 } = {}): Promise<CatalogPage<AdminSelectableProductCategory>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/admin/catalog/categories/selectable${suffix}`, (value): value is CatalogPage<AdminSelectableProductCategory> =>
+    isCatalogPage(value, isAdminSelectableProductCategory));
+}
+
 export async function getAdminCatalogProducts(filters: {
   q?: string;
+  view?: 'active' | 'archived';
   categoryId?: string;
   businessStatus?: 'ACTIVE' | 'DISCONTINUED';
   variantActive?: boolean;
@@ -1149,7 +1201,143 @@ export async function getAdminCatalogProduct(id: string): Promise<CatalogProduct
   return body.product;
 }
 
-export async function saveAdminCategory(input: { name?: string; parentId?: string | null; isActive?: boolean }, id?: string): Promise<CatalogCategory> {
+function isAdminSelectableProductCategory(value: unknown): value is AdminSelectableProductCategory {
+  return isRecord(value) && isObjectIdString(value.id) && typeof value.name === 'string' &&
+    isObjectIdString(value.parentId) && typeof value.parentName === 'string' && typeof value.path === 'string';
+}
+
+export interface CatalogLifecycleEventDto {
+  id: string;
+  targetType: 'PRODUCT' | 'VARIANT' | 'CATEGORY';
+  targetId: string;
+  action: 'ARCHIVE' | 'RESTORE';
+  actorId: string;
+  actorDisplayName: string | null;
+  actorEmail?: string | null;
+  occurredAt: string;
+}
+
+export interface AdminArchivedVariant extends CatalogVariant {
+  productId: string;
+  productName: string | null;
+  productCode: string | null;
+  productBusinessStatus: 'ACTIVE' | 'DISCONTINUED' | null;
+  productIsArchived: boolean;
+  lifecycleEvents: Array<Pick<CatalogLifecycleEventDto, 'id' | 'action' | 'actorId' | 'actorDisplayName' | 'occurredAt'>>;
+}
+
+export interface AdminArchivedCategory extends CatalogCategory {
+  parentName: string | null;
+  lifecycleEvents: Array<Pick<CatalogLifecycleEventDto, 'id' | 'action' | 'actorId' | 'actorDisplayName' | 'occurredAt'>>;
+}
+
+export interface AdminCategoryArchivePreview {
+  root: { id: string; name: string };
+  categories: Array<{
+    id: string;
+    name: string;
+    parentId: string | null;
+    isArchived: boolean;
+    isActive: boolean;
+    willArchive: boolean;
+    isTarget: boolean;
+  }>;
+  blockers: Array<{
+    productId: string;
+    name: string;
+    productCode: string;
+    categoryId: string;
+    categoryName: string;
+  }>;
+}
+
+function isCatalogLifecycleEvent(value: unknown): value is CatalogLifecycleEventDto {
+  if (!isRecord(value)) return false;
+  return isObjectIdString(value.id) && ['PRODUCT', 'VARIANT', 'CATEGORY'].includes(String(value.targetType)) &&
+    isObjectIdString(value.targetId) && ['ARCHIVE', 'RESTORE'].includes(String(value.action)) &&
+    isObjectIdString(value.actorId) && (value.actorDisplayName === null || typeof value.actorDisplayName === 'string') &&
+    (value.actorEmail === undefined || value.actorEmail === null || typeof value.actorEmail === 'string') && isIsoDate(value.occurredAt);
+}
+
+function isLifecycleEventListItem(value: unknown): value is AdminArchivedVariant['lifecycleEvents'][number] {
+  if (!isRecord(value)) return false;
+  return isObjectIdString(value.id) && ['ARCHIVE', 'RESTORE'].includes(String(value.action)) &&
+    isObjectIdString(value.actorId) && (value.actorDisplayName === null || typeof value.actorDisplayName === 'string') && isIsoDate(value.occurredAt);
+}
+
+function isAdminArchivedVariant(value: unknown): value is AdminArchivedVariant {
+  if (!isRecord(value) || !isCatalogVariant(value)) return false;
+  return isObjectIdString(value.productId) && (value.productName === null || typeof value.productName === 'string') &&
+    (value.productCode === null || typeof value.productCode === 'string') &&
+    (value.productBusinessStatus === null || value.productBusinessStatus === 'ACTIVE' || value.productBusinessStatus === 'DISCONTINUED') &&
+    typeof value.productIsArchived === 'boolean' && Array.isArray(value.lifecycleEvents) && value.lifecycleEvents.every(isLifecycleEventListItem);
+}
+
+function isAdminArchivedCategory(value: unknown): value is AdminArchivedCategory {
+  if (!isCatalogCategory(value) || !isRecord(value)) return false;
+  return (value.parentName === null || typeof value.parentName === 'string') && Array.isArray(value.lifecycleEvents) && value.lifecycleEvents.every(isLifecycleEventListItem);
+}
+
+function isAdminCategoryArchivePreview(value: unknown): value is AdminCategoryArchivePreview {
+  if (!isRecord(value) || !isRecord(value.root) || !Array.isArray(value.categories) || !Array.isArray(value.blockers)) return false;
+  return isObjectIdString(value.root.id) && typeof value.root.name === 'string' &&
+    value.categories.every((category) => isRecord(category) && isObjectIdString(category.id) && typeof category.name === 'string' &&
+      (category.parentId === null || isObjectIdString(category.parentId)) && typeof category.isArchived === 'boolean' &&
+      typeof category.isActive === 'boolean' && typeof category.willArchive === 'boolean' && typeof category.isTarget === 'boolean') &&
+    value.blockers.every((blocker) => isRecord(blocker) && isObjectIdString(blocker.productId) && typeof blocker.name === 'string' &&
+      typeof blocker.productCode === 'string' && isObjectIdString(blocker.categoryId) && typeof blocker.categoryName === 'string');
+}
+
+export async function getAdminCategoryArchivePreview(id: string): Promise<AdminCategoryArchivePreview> {
+  return catalogRequest(`/api/admin/catalog/categories/${encodeURIComponent(id)}/archive-preview`, isAdminCategoryArchivePreview);
+}
+
+export async function getAdminArchivedVariants(filters: { view?: 'active' | 'archived'; q?: string; productId?: string; page?: number; limit?: number } = {}): Promise<CatalogPage<AdminArchivedVariant>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries({ ...filters, view: filters.view ?? 'archived' })) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/admin/catalog/variants${suffix}`, (value): value is CatalogPage<AdminArchivedVariant> => isCatalogPage(value, isAdminArchivedVariant));
+}
+
+export async function getAdminArchivedCategories(filters: { q?: string; page?: number; limit?: number } = {}): Promise<CatalogPage<AdminArchivedCategory>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/admin/catalog/categories/archived${suffix}`, (value): value is CatalogPage<AdminArchivedCategory> => isCatalogPage(value, isAdminArchivedCategory));
+}
+
+export async function getAdminCatalogLifecycleEvents(filters: { targetType?: 'PRODUCT' | 'VARIANT' | 'CATEGORY'; targetId?: string; page?: number; limit?: number } = {}): Promise<CatalogPage<CatalogLifecycleEventDto>> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/admin/catalog/lifecycle-events${suffix}`, (value): value is CatalogPage<CatalogLifecycleEventDto> => isCatalogPage(value, isCatalogLifecycleEvent));
+}
+
+export async function archiveAdminCatalogRecord(target: 'products' | 'variants' | 'categories', id: string): Promise<void> {
+  await catalogMutation(`/api/admin/catalog/${target}/${encodeURIComponent(id)}/archive`, 'POST', {}, (value): value is { lifecycleEvent: CatalogLifecycleEventDto } =>
+    isRecord(value) && isCatalogLifecycleEvent(value.lifecycleEvent));
+}
+
+export async function archiveAdminCategoryBranch(id: string): Promise<{ categoryIds: string[] }> {
+  const body = await catalogMutation(`/api/admin/catalog/categories/${encodeURIComponent(id)}/archive`, 'POST', {},
+    (value): value is { lifecycleEvents: CatalogLifecycleEventDto[] } => isRecord(value) && Array.isArray(value.lifecycleEvents) &&
+      value.lifecycleEvents.length > 0 && value.lifecycleEvents.every(isCatalogLifecycleEvent));
+  return { categoryIds: body.lifecycleEvents.map((event) => event.targetId) };
+}
+
+export async function restoreAdminCatalogRecord(target: 'products' | 'variants', id: string): Promise<void> {
+  await catalogMutation(`/api/admin/catalog/${target}/${encodeURIComponent(id)}/restore`, 'POST', {}, (value): value is { lifecycleEvent: CatalogLifecycleEventDto } =>
+    isRecord(value) && isCatalogLifecycleEvent(value.lifecycleEvent));
+}
+
+export async function restoreAdminCategory(id: string, targetParentId?: string): Promise<void> {
+  await catalogMutation(`/api/admin/catalog/categories/${encodeURIComponent(id)}/restore`, 'POST', targetParentId ? { targetParentId } : {},
+    (value): value is { lifecycleEvent: CatalogLifecycleEventDto } => isRecord(value) && isCatalogLifecycleEvent(value.lifecycleEvent));
+}
+
+export async function saveAdminCategory(input: { name?: string; parentId?: string | null }, id?: string): Promise<CatalogCategory> {
   const body = await catalogMutation(id ? `/api/admin/catalog/categories/${encodeURIComponent(id)}` : '/api/admin/catalog/categories', id ? 'PATCH' : 'POST', input,
     (value): value is { category: CatalogCategory } => Boolean(value && typeof value === 'object' && isCatalogCategory((value as { category?: unknown }).category)));
   return body.category;

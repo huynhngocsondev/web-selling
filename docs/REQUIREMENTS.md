@@ -44,6 +44,8 @@ Nguồn: mục 2.
 
 **Dữ liệu catalog demo — 2026-11-06:** theo xác nhận của chủ dự án về quyền sử dụng, 18 sản phẩm demo hiện có trong `furniture_dev` dùng ảnh tham khảo nguồn Nhà Xinh, đã được lưu ngoài repository và phục vụ qua API cục bộ. Ứng dụng không hotlink ảnh ở runtime. Ảnh có thể không khớp chính xác với mẫu hàng theo tên; không mở rộng R-02 thành yêu cầu dùng nguồn ảnh này cho production.
 
+**Owner decision — 2026-11-18, Spec 011 product editor:** khi tạo product, backend tự cấp productCode `SP` + tối thiểu sáu chữ số qua counter nguyên tử; mã cũ giữ nguyên và không đổi khi update, mã của record archived vẫn được giữ chỗ. Slug tạo mới gợi ý từ tên tiếng Việt, Admin được sửa; backend chuẩn hóa và xử lý trùng bằng hậu tố, kể cả archived/concurrent. Update tên giữ nguyên slug; chỉ đổi slug tường minh mới validate uniqueness.
+
 Ví dụ gốc: Sofa Milano có biến thể Vải - Xám, SKU SOF-MIL-VAI-XAM, giá 8.000.000 VND và tồn 10; biến thể Da - Đen, SKU SOF-MIL-DA-DEN, giá 11.000.000 VND và tồn 5. Đây là dữ liệu minh họa, không phải danh mục bắt buộc.
 
 ## R-03 Kho

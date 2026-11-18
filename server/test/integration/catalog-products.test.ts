@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
 import { createCategory } from '../../src/catalog/catalog-service.js';
+import Category from '../../src/models/Category.js';
+import Product from '../../src/models/Product.js';
+import CatalogIdentifierSequence from '../../src/models/CatalogIdentifierSequence.js';
 import ProductImageAsset from '../../src/models/ProductImageAsset.js';
 import { cleanupExpiredProductImages } from '../../src/catalog/product-image-service.js';
 import { catalogApiRequest, catalogImageUploadRequest, createCatalogUser, loginCatalogUser, startCatalogApiTest, stopCatalogApiTest, type CatalogTestSession } from '../helpers/catalog-api.js';
@@ -34,8 +37,134 @@ test.after(async () => {
   delete process.env.PRODUCT_IMAGE_UPLOAD_DIR;
 });
 
+test('Admin product creation allocates unique immutable codes and suffixes slugs across concurrent and archived records', async () => {
+  const suffix = Date.now().toString(36);
+  const root = await createCategory({ name: `Identity root ${suffix}` });
+  const leaf = await createCategory({ name: `Identity leaf ${suffix}`, parentId: root.id });
+  const payload = {
+    name: `Tủ gỗ Đà Lạt ${suffix}`,
+    productCode: 'CLIENT-PRODUCT-CODE-MUST-BE-IGNORED',
+    slug: `Tủ--gỗ Đà Lạt ${suffix}`,
+    categoryId: leaf.id,
+    images: [],
+  };
+  const [firstResponse, secondResponse] = await Promise.all([
+    catalogApiRequest('/api/admin/catalog/products', 'POST', payload, imageAdminSession),
+    catalogApiRequest('/api/admin/catalog/products', 'POST', payload, imageAdminSession),
+  ]);
+  assert.equal(firstResponse.status, 201, await firstResponse.clone().text());
+  assert.equal(secondResponse.status, 201, await secondResponse.clone().text());
+  const first = (await firstResponse.json() as { product: { id: string; productCode: string; slug: string } }).product;
+  const second = (await secondResponse.json() as { product: { id: string; productCode: string; slug: string } }).product;
+  assert.match(first.productCode, /^SP\d{6,}$/);
+  assert.match(second.productCode, /^SP\d{6,}$/);
+  assert.notEqual(first.productCode, payload.productCode);
+  assert.notEqual(second.productCode, payload.productCode);
+  assert.notEqual(first.productCode, second.productCode);
+  assert.deepEqual(new Set([first.slug, second.slug]), new Set([`tu-go-da-lat-${suffix}`, `tu-go-da-lat-${suffix}-2`]));
+
+  const rename = await catalogApiRequest(`/api/admin/catalog/products/${first.id}`, 'PATCH', { name: `Tủ Đà Lạt renamed ${suffix}` }, imageAdminSession);
+  assert.equal(rename.status, 200, await rename.clone().text());
+  const renamed = (await rename.json() as { product: { productCode: string; slug: string } }).product;
+  assert.equal(renamed.productCode, first.productCode);
+  assert.equal(renamed.slug, first.slug);
+
+  const codeChange = await catalogApiRequest(`/api/admin/catalog/products/${first.id}`, 'PATCH', { productCode: 'SP999999' }, imageAdminSession);
+  assert.equal(codeChange.status, 400);
+  assert.equal((await Product.findById(first.id).lean())?.productCode, first.productCode);
+
+  const archive = await catalogApiRequest(`/api/admin/catalog/products/${first.id}/archive`, 'POST', {}, imageAdminSession);
+  assert.equal(archive.status, 200);
+  await CatalogIdentifierSequence.updateOne({ _id: 'catalog-product-code' }, { $set: { value: Number(first.productCode.slice(2)) - 1 } });
+  const afterArchive = await catalogApiRequest('/api/admin/catalog/products', 'POST', { ...payload, productCode: first.productCode }, imageAdminSession);
+  assert.equal(afterArchive.status, 201, await afterArchive.clone().text());
+  const afterArchiveProduct = (await afterArchive.json() as { product: { productCode: string; slug: string } }).product;
+  assert.notEqual(afterArchiveProduct.productCode, first.productCode);
+  assert.equal(afterArchiveProduct.slug, `tu-go-da-lat-${suffix}-3`);
+});
+
+test('Admin category picker searches full parent paths before paging and excludes unavailable categories', async () => {
+  const suffix = Date.now().toString(36);
+  const root = await createCategory({ name: `Picker phòng khách ${suffix}` });
+  const leaves = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    createCategory({ name: `Sofa mẫu ${String(index + 1).padStart(2, '0')} ${suffix}`, parentId: root.id })));
+
+  const firstPage = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(root.name)}&page=1&limit=10`, 'GET', undefined, imageAdminSession);
+  assert.equal(firstPage.status, 200, await firstPage.clone().text());
+  const firstBody = await firstPage.json() as { items: Array<{ id: string; path: string }>; page: number; totalItems: number; totalPages: number };
+  assert.equal(firstBody.totalItems, 12);
+  assert.equal(firstBody.totalPages, 2);
+  assert.equal(firstBody.page, 1);
+  assert.equal(firstBody.items.length, 10);
+  assert.ok(firstBody.items.every((item) => item.path.startsWith(`${root.name} / `)));
+  const secondPage = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(root.name)}&page=2&limit=10`, 'GET', undefined, imageAdminSession);
+  const secondBody = await secondPage.json() as { items: Array<{ id: string }>; page: number; totalItems: number };
+  assert.equal(secondPage.status, 200);
+  assert.equal(secondBody.page, 2);
+  assert.equal(secondBody.totalItems, 12);
+  assert.equal(secondBody.items.length, 2);
+
+  const lastLeaf = leaves[11]!;
+  const fullSearch = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(lastLeaf.name)}&page=1&limit=10`, 'GET', undefined, imageAdminSession);
+  assert.equal(fullSearch.status, 200);
+  const fullSearchBody = await fullSearch.json() as { items: Array<{ id: string; name: string; path: string }>; totalItems: number };
+  assert.equal(fullSearchBody.totalItems, 1);
+  assert.equal(fullSearchBody.items[0]?.id, lastLeaf.id);
+  assert.equal(fullSearchBody.items[0]?.path, `${root.name} / ${lastLeaf.name}`);
+
+  const rootOnly = await createCategory({ name: `Picker root-only ${suffix}` });
+  const rootOnlyQuery = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(rootOnly.name)}`, 'GET', undefined, imageAdminSession);
+  assert.equal(((await rootOnlyQuery.json()) as { totalItems: number }).totalItems, 0);
+
+  const hiddenRoot = await createCategory({ name: `Picker hidden root ${suffix}` });
+  const hiddenLeaf = await createCategory({ name: `Picker hidden leaf ${suffix}`, parentId: hiddenRoot.id });
+  await Category.updateOne({ _id: hiddenRoot.id }, { $set: { isActive: false } });
+  const hiddenSearch = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(hiddenLeaf.name)}`, 'GET', undefined, imageAdminSession);
+  assert.equal(((await hiddenSearch.json()) as { totalItems: number }).totalItems, 0);
+  const staffResult = await catalogApiRequest('/api/admin/catalog/categories/selectable', 'GET', undefined, imageStaffSession);
+  assert.equal(staffResult.status, 403);
+
+  const archivedRoot = await createCategory({ name: `Picker archived root ${suffix}` });
+  const archivedLeaf = await createCategory({ name: `Picker archived leaf ${suffix}`, parentId: archivedRoot.id });
+  const archivedBranch = await catalogApiRequest(`/api/admin/catalog/categories/${archivedRoot.id}/archive`, 'POST', {}, imageAdminSession);
+  assert.equal(archivedBranch.status, 200);
+  const archivedSearch = await catalogApiRequest(`/api/admin/catalog/categories/selectable?q=${encodeURIComponent(archivedLeaf.name)}`, 'GET', undefined, imageAdminSession);
+  assert.equal(((await archivedSearch.json()) as { totalItems: number }).totalItems, 0);
+});
+
+test('Admin product create/update rechecks archived or no-longer-leaf categories without partial writes', async () => {
+  const suffix = Date.now().toString(36);
+  const archivedRoot = await createCategory({ name: `Stale archived root ${suffix}` });
+  const archivedLeaf = await createCategory({ name: `Stale archived leaf ${suffix}`, parentId: archivedRoot.id });
+  assert.equal((await catalogApiRequest(`/api/admin/catalog/categories/${archivedRoot.id}/archive`, 'POST', {}, imageAdminSession)).status, 200);
+  const archivedCreate = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
+    name: `Stale create ${suffix}`, slug: `stale-create-${suffix}`, categoryId: archivedLeaf.id,
+  }, imageAdminSession);
+  assert.equal(archivedCreate.status, 409);
+  assert.equal(await Product.exists({ slug: `stale-create-${suffix}` }), null);
+
+  const root = await createCategory({ name: `Stale child root ${suffix}` });
+  const selectedLeaf = await createCategory({ name: `Stale selected leaf ${suffix}`, parentId: root.id });
+  const legacyProduct = await Product.create({
+    name: `Legacy root product ${suffix}`, productCode: `LEGACY-${suffix}`, slug: `legacy-root-${suffix}`,
+    categoryId: selectedLeaf.id, businessStatus: 'DISCONTINUED', images: [],
+  });
+  const newlyAddedChild = new Category({ name: `Stale nested child ${suffix}`, parentId: selectedLeaf.id, isActive: true });
+  await newlyAddedChild.save();
+  await Category.updateOne({ _id: selectedLeaf.id }, { $set: { childCount: 1 } });
+
+  const staleUpdate = await catalogApiRequest(`/api/admin/catalog/products/${legacyProduct.id}`, 'PATCH', {
+    name: `Legacy root product renamed ${suffix}`, categoryId: selectedLeaf.id,
+  }, imageAdminSession);
+  assert.equal(staleUpdate.status, 409);
+  const unchangedProduct = await Product.findById(legacyProduct.id).lean();
+  assert.equal(unchangedProduct?.name, `Legacy root product ${suffix}`);
+  assert.equal(String(unchangedProduct?.categoryId), selectedLeaf.id);
+});
+
 test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejected', async () => {
-  const category = await createCategory({ name: 'Tủ' });
+  const categoryRoot = await createCategory({ name: 'Tủ' });
+  const category = await createCategory({ name: 'Tủ gỗ sồi', parentId: categoryRoot.id });
   const admin = await createCatalogUser('ADMIN', 'catalog-admin@example.test');
   const staff = await createCatalogUser('STAFF', 'catalog-staff@example.test');
   const customer = await createCatalogUser('CUSTOMER', 'catalog-customer@example.test');
@@ -43,7 +172,7 @@ test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejecte
   const staffSession = await loginCatalogUser(staff.email);
   const customerSession = await loginCatalogUser(customer.email);
   const input = {
-    name: 'Tủ gỗ sồi', productCode: 'CAB-OAK-01', slug: 'tu-go-soi', categoryId: category.id,
+    name: 'Tủ gỗ sồi', productCode: 'CLIENT-CODE-IGNORED', slug: 'tu-go-soi', categoryId: category.id,
     description: 'Mô tả tủ', images: [{ url: 'https://assets.example/cabinet.webp', altText: 'Tủ gỗ sồi màu sáng' }],
   };
 
@@ -58,19 +187,20 @@ test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejecte
   assert.equal(createdResponse.status, 201);
   const created = await createdResponse.json() as { product: { id: string; categoryId: string; productCode: string; slug: string } };
   assert.equal(created.product.categoryId, category.id);
-  assert.equal(created.product.productCode, input.productCode);
+  assert.match(created.product.productCode, /^SP\d{6,}$/);
+  assert.notEqual(created.product.productCode, input.productCode);
   const categoriesWithProduct = await catalogApiRequest('/api/admin/catalog/categories', 'GET', undefined, adminSession);
-  const categoriesWithProductBody = await categoriesWithProduct.json() as { categories: Array<{ id: string; canReceiveChild: boolean }> };
-  assert.equal(categoriesWithProductBody.categories.find((item) => item.id === category.id)?.canReceiveChild, false);
+  const categoriesWithProductBody = await categoriesWithProduct.json() as { categories: Array<{ id: string; children: Array<{ id: string; canReceiveChild: boolean }> }> };
+  assert.equal(categoriesWithProductBody.categories.find((item) => item.id === categoryRoot.id)?.children.find((child) => child.id === category.id)?.canReceiveChild, false);
 
-  const duplicateCode = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
-    ...input, name: 'Tủ khác', slug: 'tu-khac',
-  }, adminSession);
-  assert.equal(duplicateCode.status, 409);
   const duplicateSlug = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
-    ...input, name: 'Tủ khác', productCode: 'CAB-OAK-02',
+    ...input, name: 'Tủ khác', productCode: 'CLIENT-SECOND-CODE',
   }, adminSession);
-  assert.equal(duplicateSlug.status, 409);
+  assert.equal(duplicateSlug.status, 201, await duplicateSlug.clone().text());
+  const duplicateSlugBody = await duplicateSlug.json() as { product: { productCode: string; slug: string } };
+  assert.match(duplicateSlugBody.product.productCode, /^SP\d{6,}$/);
+  assert.notEqual(duplicateSlugBody.product.productCode, created.product.productCode);
+  assert.equal(duplicateSlugBody.product.slug, 'tu-go-soi-2');
 
   const updatedResponse = await catalogApiRequest(`/api/admin/catalog/products/${created.product.id}`, 'PATCH', {
     businessStatus: 'DISCONTINUED', description: 'Đã cập nhật mô tả',
@@ -80,24 +210,32 @@ test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejecte
   assert.equal(updateBody.product.businessStatus, 'DISCONTINUED');
   assert.equal(updateBody.product.description, 'Đã cập nhật mô tả');
 
-  const targetCategory = await createCategory({ name: 'Tủ chuyển đến' });
+  const rename = await catalogApiRequest(`/api/admin/catalog/products/${created.product.id}`, 'PATCH', { name: 'Tủ gỗ sồi mới' }, adminSession);
+  assert.equal(rename.status, 200);
+  const renameBody = await rename.json() as { product: { productCode: string; slug: string } };
+  assert.equal(renameBody.product.productCode, created.product.productCode);
+  assert.equal(renameBody.product.slug, 'tu-go-soi');
+  const codeChange = await catalogApiRequest(`/api/admin/catalog/products/${created.product.id}`, 'PATCH', { productCode: 'SP999999' }, adminSession);
+  assert.equal(codeChange.status, 400);
+
+  const targetRoot = await createCategory({ name: 'Tủ đích' });
+  const targetCategory = await createCategory({ name: 'Tủ chuyển đến', parentId: targetRoot.id });
   const moved = await catalogApiRequest(`/api/admin/catalog/products/${created.product.id}`, 'PATCH', { categoryId: targetCategory.id }, adminSession);
   assert.equal(moved.status, 200);
   const categoriesAfterMove = await catalogApiRequest('/api/admin/catalog/categories', 'GET', undefined, adminSession);
   const categoriesAfterMoveBody = await categoriesAfterMove.json() as { categories: Array<{ id: string; canReceiveChild: boolean }> };
-  assert.equal(categoriesAfterMoveBody.categories.find((item) => item.id === category.id)?.canReceiveChild, true);
+  assert.equal(categoriesAfterMoveBody.categories.find((item) => item.id === categoryRoot.id)?.canReceiveChild, true);
 
   const adminList = await catalogApiRequest('/api/admin/catalog/products?businessStatus=DISCONTINUED', 'GET', undefined, adminSession);
   assert.equal(adminList.status, 200);
   const listBody = await adminList.json() as { items: Array<{ id: string }> };
-  assert.equal(listBody.items.length, 1);
-  assert.equal(listBody.items[0]?.id, created.product.id);
+  assert.ok(listBody.items.some((item) => item.id === created.product.id));
   const limitedList = await catalogApiRequest('/api/admin/catalog/products?limit=10', 'GET', undefined, adminSession);
   assert.equal(limitedList.status, 200);
   assert.equal(((await limitedList.json()) as { pageSize: number }).pageSize, 10);
   assert.equal((await catalogApiRequest('/api/admin/catalog/products?limit=999', 'GET', undefined, adminSession)).status, 400);
 
-  const accentlessSearch = await catalogApiRequest('/api/admin/catalog/products?q=tu+go+soi&page=999', 'GET', undefined, adminSession);
+  const accentlessSearch = await catalogApiRequest('/api/admin/catalog/products?q=tu+go+soi+moi&page=999', 'GET', undefined, adminSession);
   assert.equal(accentlessSearch.status, 200);
   const searchedBody = await accentlessSearch.json() as { items: Array<{ id: string }>; page: number; totalItems: number };
   assert.equal(searchedBody.totalItems, 1);
@@ -131,7 +269,8 @@ test('product images upload securely, become public when attached, and reject un
 
   assert.equal((await catalogApiRequest(image.url)).status, 404);
 
-  const category = await createCategory({ name: 'Sofa ảnh' });
+  const categoryRoot = await createCategory({ name: 'Sofa ảnh' });
+  const category = await createCategory({ name: 'Sofa ảnh mẫu', parentId: categoryRoot.id });
   const product = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
     name: 'Sofa ảnh mẫu', productCode: 'SOFA-IMAGE-01', slug: 'sofa-anh-mau', categoryId: category.id,
     images: [{ url: image.url, altText: 'Sofa màu nâu' }],
@@ -169,7 +308,8 @@ test('expired unattached product images are cleaned while attached images are pr
   assert.equal(attached.status, 201);
   const unattachedImage = await unattached.json() as { url: string };
   const attachedImage = await attached.json() as { url: string };
-  const category = await createCategory({ name: 'Sofa ảnh hết hạn' });
+  const categoryRoot = await createCategory({ name: 'Sofa ảnh hết hạn' });
+  const category = await createCategory({ name: 'Sofa ảnh hết hạn leaf', parentId: categoryRoot.id });
   const product = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
     name: 'Sofa ảnh giữ lại', productCode: 'SOFA-IMAGE-02', slug: 'sofa-anh-giu-lai', categoryId: category.id,
     images: [{ url: attachedImage.url, altText: 'Sofa đã gắn' }],
