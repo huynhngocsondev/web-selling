@@ -6,16 +6,21 @@ import Payment from '../../src/models/Payment.js';
 import CustomerReturnRequest from '../../src/models/CustomerReturnRequest.js';
 import { createDeliveredReturnRequest, reviewDeliveredReturnRequest, inspectDeliveredReturnRequest } from '../../src/orders/return-request-service.js';
 import ReturnRefundObligation from '../../src/models/ReturnRefundObligation.js';
+import { createRefundEvidenceFixture } from '../helpers/refund-evidence-fixture.js';
 import ReturnEvidence from '../../src/models/ReturnEvidence.js';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
+import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
 import { postSellableReturnReceipt, setAfterReturnStockLineTestHook } from '../../src/inventory/return-receipt-service.js';
+import { handleReturnedGoods } from '../../src/inventory/return-handling-service.js';
+import ReturnInventoryHandling from '../../src/models/ReturnInventoryHandling.js';
 import { recordReturnRefundTransfer, setAfterReturnRefundEventTestHook } from '../../src/payments/return-refund-service.js';
 import PaymentEvent from '../../src/models/PaymentEvent.js';
 import RefundCase from '../../src/models/RefundCase.js';
 import { recordRefundTransfer } from '../../src/payments/refund-service.js';
 import { addCheckoutCartLine, checkoutApiRequest, createCheckoutUser, createCheckoutVariant, loginCheckoutUser, startCheckoutApiTest, stopCheckoutApiTest, type CheckoutTestSession } from '../helpers/checkout-api.js';
 import { seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
+import { getCustomerOrder } from '../../src/orders/order-query-service.js';
 
 let admin: CheckoutTestSession; let customer: CheckoutTestSession; let customerId = ''; let adminId = ''; let localityId = ''; let groupId = '';
 before(async () => {
@@ -64,13 +69,19 @@ test('MoMo return obligation can only be recorded as a manual external refund wi
   await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, idempotencyKey: 'TEST-MOMO-INSPECT',
     lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
   const obligation = await ReturnRefundObligation.findOne({ requestId: created.id }).lean(); assert.ok(obligation);
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
   const result = await recordReturnRefundTransfer({ adminId, obligationId: String(obligation._id), expectedVersion: 0,
-    amountVnd: BigInt(String(obligation.targetAmountVnd)), transferReference: 'TEST_MOMO_MANUAL_REFUND', successEvidence: 'TEST_ONLY verified external transfer',
+    amountVnd: BigInt(String(obligation.targetAmountVnd)), refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_MOMO_MANUAL_REFUND', evidenceIds,
     idempotencyKey: 'TEST-MOMO-REFUND-TRANSFER', actualTransferConfirmed: true, now: new Date() });
   assert.equal(result.status, 'REFUNDED');
   const evidence = await PaymentEvent.findOne({ returnRefundObligationId: obligation._id, eventKind: 'RETURN_REFUND_TRANSFER_CONFIRMED' }).lean();
-  assert.equal(evidence?.refundSuccessEvidence, 'TEST_ONLY verified external transfer');
+  assert.equal(evidence?.refundMethod, 'BANK_TRANSFER');
+  assert.deepEqual(evidence?.refundEvidenceIds.map(String), evidenceIds);
   assert.equal((await CustomerReturnRequest.findById(created.id))?.status, 'COMPLETED');
+  const customerOrder = await getCustomerOrder(f.customerId, f.orderId);
+  assert.equal(customerOrder.refundTotals?.targetAmountVnd, String(obligation.targetAmountVnd));
+  assert.equal(customerOrder.refundTotals?.refundedAmountVnd, String(obligation.targetAmountVnd));
+  assert.equal(customerOrder.refundTotals?.remainingAmountVnd, '0');
 });
 test('accepts exact 168-hour boundary, snapshots server price and replays without another request', async () => {
   const f = await delivered(); const at = new Date(f.deliveredAt.getTime() + 168 * 60 * 60 * 1000);
@@ -245,8 +256,9 @@ test('manual shipping allocation is bounded, justified and audited; remaining fu
   const obligation = await ReturnRefundObligation.findOne({ requestId: first.id }).exec(); assert.ok(obligation);
   assert.equal(obligation.shippingAmountVnd, manual); assert.equal(obligation.shippingAdjustmentReason, input.manualShippingReason);
   assert.equal(String(obligation.shippingAdjustmentBy), adminId);
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
   await recordReturnRefundTransfer({ adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: obligation.targetAmountVnd,
-    transferReference: 'TEST_MANUAL_FEE_TRANSFER', idempotencyKey: 'TEST-MANUAL-FEE-TRANSFER', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now: new Date() });
+    refundMethod: 'BANK_TRANSFER', evidenceIds, transferReference: 'TEST_MANUAL_FEE_TRANSFER', idempotencyKey: 'TEST-MANUAL-FEE-TRANSFER', actualTransferConfirmed: true, now: new Date() });
   const updated = await Order.findById(f.orderId).exec(); assert.ok(updated);
   const second = await createDeliveredReturnRequest(f.customerId, f.orderId, { ...request(f, 'TEST-FEE-SECOND'), expectedOrderVersion: updated.version }, f.deliveredAt);
   await reviewDeliveredReturnRequest(adminId, second.id, { expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
@@ -281,6 +293,38 @@ test('stock receipt line failure rolls back receipt and balance before a safe re
   assert.equal(await InventoryReceipt.countDocuments({ returnRequestId: created.id }), 0);
   assert.equal((await postSellableReturnReceipt(adminId, created.id, input)).idempotent, false);
 });
+test('warehouse may record all-unsellable return without zero-line receipt and exact replay', async () => {
+  const f = await delivered(); const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f), f.deliveredAt);
+  await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
+  await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
+  const before = await InventoryBalance.findOne({ variantId: f.variantId }).lean(); assert.ok(before);
+  const input = { lines: [{ orderItemId: f.itemId, receivedQty: '1', sellableQty: '0', unsellableQty: '1', note: 'TEST: khung bị cong' }] };
+  const actor = { id: new mongoose.Types.ObjectId(adminId), role: 'ADMIN' as const };
+  const [first, concurrent] = await Promise.all([handleReturnedGoods(actor, created.id, input), handleReturnedGoods(actor, created.id, input)]);
+  const replay = await handleReturnedGoods(actor, created.id, input);
+  assert.equal(first.id, concurrent.id); assert.equal(first.id, replay.id); assert.equal(replay.idempotent, true); assert.equal(first.receiptId, null);
+  assert.equal(await InventoryReceipt.countDocuments({ returnRequestId: created.id }), 0);
+  assert.equal(await InventoryReceipt.countDocuments({ returnHandlingId: first.id }), 0);
+  assert.equal(await InventoryMovement.countDocuments({ operationKey: new RegExp(`return-handling:${first.id}`) }), 0);
+  assert.deepEqual(await InventoryBalance.findOne({ variantId: f.variantId }).lean(), before);
+  assert.equal(String((await ReturnInventoryHandling.findById(first.id).lean())?.lines[0]?.unsellableQty), '1');
+  await assert.rejects(handleReturnedGoods(actor, created.id, { lines: [{ ...input.lines[0], note: 'changed' }] }));
+  assert.equal(await ReturnRefundObligation.countDocuments({ requestId: created.id }), 1);
+});
+
+test('warehouse posts sellable return quantity once and keeps non-sellable quantity out of stock', async () => {
+  const f = await delivered(); const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f), f.deliveredAt);
+  await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
+  await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
+  const before = await InventoryBalance.findOne({ variantId: f.variantId }).lean(); assert.ok(before);
+  const input = { lines: [{ orderItemId: f.itemId, receivedQty: '1', sellableQty: '1', unsellableQty: '0', note: '' }] };
+  const actor = { id: new mongoose.Types.ObjectId(adminId), role: 'ADMIN' as const };
+  const result = await handleReturnedGoods(actor, created.id, input);
+  const after = await InventoryBalance.findOne({ variantId: f.variantId }).lean(); assert.ok(after);
+  assert.equal(BigInt(String(after.onHand)), BigInt(String(before.onHand)) + 1n);
+  assert.equal(await InventoryReceipt.countDocuments({ returnHandlingId: result.id, status: 'POSTED' }), 1);
+  assert.equal(await InventoryMovement.countDocuments({ operationKey: new RegExp(`return-handling:${result.id}`) }), 1);
+});
 test('manual refund records evidence once and final eligible return allocates shipping once', async () => {
   const f = await delivered();
   async function inspect(key: string, version: number) {
@@ -291,8 +335,9 @@ test('manual refund records evidence once and final eligible return allocates sh
     return { created, obligation };
   }
   const first = await inspect('TEST-RETURN-FIRST', f.version);
+  const firstEvidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(first.obligation._id), adminId });
   const transfer = { adminId, obligationId: String(first.obligation._id), expectedVersion: 0, amountVnd: 12_500_000n,
-    transferReference: 'TEST_TRANSFER_FIRST', idempotencyKey: 'TEST-REFUND-FIRST', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now: new Date() };
+    refundMethod: 'BANK_TRANSFER' as const, evidenceIds: firstEvidenceIds, transferReference: 'TEST_TRANSFER_FIRST', idempotencyKey: 'TEST-REFUND-FIRST', actualTransferConfirmed: true, now: new Date() };
   await assert.rejects(recordReturnRefundTransfer({ ...transfer, actualTransferConfirmed: false }));
   assert.equal(await PaymentEvent.countDocuments({ returnRefundObligationId: first.obligation._id }), 0);
   assert.equal((await ReturnRefundObligation.findById(first.obligation._id))?.amountRefundedVnd, 0n);
@@ -305,7 +350,8 @@ test('manual refund records evidence once and final eligible return allocates sh
   const second = await inspect('TEST-RETURN-SECOND', order.version);
   assert.equal(second.obligation.shippingAmountVnd, order.shippingFeeVnd);
   assert.equal(second.obligation.targetAmountVnd, 12_500_000n + order.shippingFeeVnd);
-  await assert.rejects(recordReturnRefundTransfer({ ...transfer, obligationId: String(second.obligation._id), idempotencyKey: 'TEST-REFUND-SECOND', expectedVersion: 0 }));
+  const secondEvidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(second.obligation._id), adminId });
+  await assert.rejects(recordReturnRefundTransfer({ ...transfer, evidenceIds: secondEvidenceIds, obligationId: String(second.obligation._id), idempotencyKey: 'TEST-REFUND-SECOND', expectedVersion: 0 }));
 });
 test('failure after writing a refund event rolls back event, ledger, order fence and request', async () => {
   const f = await delivered(); const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f), f.deliveredAt);
@@ -313,8 +359,9 @@ test('failure after writing a refund event rolls back event, ledger, order fence
   await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
   const obligation = await ReturnRefundObligation.findOne({ requestId: created.id }).exec(); assert.ok(obligation);
   const before = await Order.findById(f.orderId).lean();
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
   const input = { adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: obligation.targetAmountVnd,
-    transferReference: 'TEST_TRANSFER_ROLLBACK', idempotencyKey: 'TEST-REFUND-ROLLBACK', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now: new Date() };
+    refundMethod: 'BANK_TRANSFER' as const, evidenceIds, transferReference: 'TEST_TRANSFER_ROLLBACK', idempotencyKey: 'TEST-REFUND-ROLLBACK', actualTransferConfirmed: true, now: new Date() };
   let reached = false; const restore = setAfterReturnRefundEventTestHook(() => { reached = true; throw new Error('TEST_ONLY failure after event'); });
   try { await assert.rejects(recordReturnRefundTransfer(input), /TEST_ONLY failure after event/); } finally { restore(); }
   assert.equal(reached, true); assert.deepEqual(await Order.findById(f.orderId).lean(), before);
@@ -328,10 +375,12 @@ test('concurrent different refund transfers cannot exceed the obligation or reco
   await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
   await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
   const obligation = await ReturnRefundObligation.findOne({ requestId: created.id }).exec(); assert.ok(obligation);
-  const input = { adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: 8_000_000n, actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now: new Date() };
+  const evidenceA = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
+  const evidenceB = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
+  const input = { adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: 8_000_000n, refundMethod: 'BANK_TRANSFER' as const, actualTransferConfirmed: true, now: new Date() };
   const outcomes = await Promise.allSettled([
-    recordReturnRefundTransfer({ ...input, transferReference: 'TEST_RACE_TRANSFER_A', idempotencyKey: 'TEST-REFUND-RACE-A' }),
-    recordReturnRefundTransfer({ ...input, transferReference: 'TEST_RACE_TRANSFER_B', idempotencyKey: 'TEST-REFUND-RACE-B' }),
+    recordReturnRefundTransfer({ ...input, evidenceIds: evidenceA, transferReference: 'TEST_RACE_TRANSFER_A', idempotencyKey: 'TEST-REFUND-RACE-A' }),
+    recordReturnRefundTransfer({ ...input, evidenceIds: evidenceB, transferReference: 'TEST_RACE_TRANSFER_B', idempotencyKey: 'TEST-REFUND-RACE-B' }),
   ]);
   assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 1);
   const saved = await ReturnRefundObligation.findById(obligation._id).exec(); assert.ok(saved);
@@ -347,9 +396,11 @@ test('legacy and return refund writers cannot concurrently count the same transf
   const legacy = await RefundCase.create({ orderId: otherOrder.orderId, paymentId: otherPayment._id, targetAmountVnd: 100n, amountRefundedVnd: 0n,
     reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, receiptEventIds: [] });
   const transferReference = 'TEST_CROSS_LEDGER_REFERENCE'; const now = new Date();
+  const returnEvidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
+  const caseEvidenceIds = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(legacy._id), adminId });
   const outcomes = await Promise.allSettled([
-    recordReturnRefundTransfer({ adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: 100n, transferReference, idempotencyKey: 'TEST-CROSS-RETURN', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now }),
-    recordRefundTransfer({ adminId, refundCaseId: String(legacy._id), expectedVersion: 0, amountVnd: 100n, transferReference, idempotencyKey: 'TEST-CROSS-LEGACY', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now }),
+    recordReturnRefundTransfer({ adminId, obligationId: String(obligation._id), expectedVersion: 0, amountVnd: 100n, refundMethod: 'BANK_TRANSFER', evidenceIds: returnEvidenceIds, transferReference, idempotencyKey: 'TEST-CROSS-RETURN', actualTransferConfirmed: true, now }),
+    recordRefundTransfer({ adminId, refundCaseId: String(legacy._id), expectedVersion: 0, amountVnd: 100n, refundMethod: 'BANK_TRANSFER', evidenceIds: caseEvidenceIds, transferReference, idempotencyKey: 'TEST-CROSS-LEGACY', actualTransferConfirmed: true, now }),
   ]);
   assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 1);
   assert.equal(await PaymentEvent.countDocuments({ bankReference: transferReference, eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED'] } }), 1);
@@ -360,8 +411,9 @@ test('a historical manual refund reference cannot be reused in a different legac
     reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, receiptEventIds: [] });
   await PaymentEvent.create({ provider: 'ADMIN_MANUAL', source: 'ADMIN_MANUAL_REFUND', eventKind: 'REFUND_TRANSFER_CONFIRMED',
     bankReference: 'TEST_HISTORICAL_TRANSFER', amountVnd: 100n, actorId: adminId, processingStatus: 'PROCESSED' });
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(legacy._id), adminId });
   await assert.rejects(recordRefundTransfer({ adminId, refundCaseId: String(legacy._id), expectedVersion: 0, amountVnd: 100n,
-    transferReference: 'TEST_HISTORICAL_TRANSFER', idempotencyKey: 'TEST-HISTORICAL-REFUND', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt', now: new Date() }));
+    refundMethod: 'BANK_TRANSFER', evidenceIds, transferReference: 'TEST_HISTORICAL_TRANSFER', idempotencyKey: 'TEST-HISTORICAL-REFUND', actualTransferConfirmed: true, now: new Date() }));
   assert.equal((await RefundCase.findById(legacy._id))?.amountRefundedVnd, 0n);
 });
 test('real API supports COD partial return, review, inspection, stock and manual refund with role and CSRF checks', async () => {
@@ -376,16 +428,23 @@ test('real API supports COD partial return, review, inspection, stock and manual
   assert.equal((await checkoutApiRequest(endpoint, 'GET', undefined, strangerSession)).status, 404);
   const employee = await createCheckoutUser('STAFF'); const staffSession = await loginCheckoutUser(employee.email);
   const base = `/api/admin/return-requests/${created.id}`;
+  const initialDetail = await checkoutApiRequest(base, 'GET', undefined, admin);
+  assert.equal(initialDetail.status, 200);
+  const initialBody = await initialDetail.json() as { request: { workflowStages: Array<{ state: string }> } };
+  assert.deepEqual(initialBody.request.workflowStages.map((step) => step.state), ['pending', 'pending', 'pending', 'pending']);
   const review = { idempotencyKey: 'TEST-HTTP-REVIEW-ONE', expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] };
   assert.equal((await checkoutApiRequest(`${base}/review`, 'POST', review, staffSession)).status, 403);
   assert.equal((await checkoutApiRequest(`${base}/review`, 'POST', review, admin)).status, 200);
   const inspect = { idempotencyKey: 'TEST-HTTP-INSPECT-ONE', expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] };
   assert.equal((await checkoutApiRequest(`${base}/inspect`, 'POST', inspect, admin)).status, 200);
-  assert.equal((await checkoutApiRequest(`${base}/stock-receipt`, 'POST', { lines: [{ orderItemId: f.itemId, sellableQty: '1' }] }, admin)).status, 200);
+  assert.equal((await checkoutApiRequest(`/api/admin/inventory/return-handling/${created.id}`, 'POST',
+    { lines: [{ orderItemId: f.itemId, receivedQty: '1', sellableQty: '1', unsellableQty: '0', note: '' }] }, admin)).status, 200);
   const details = await checkoutApiRequest(base, 'GET', undefined, admin); assert.equal(details.status, 200);
-  const { request: result } = await details.json() as { request: { refund: { id: string; targetAmountVnd: string; version: number } } };
+  const { request: result } = await details.json() as { request: { workflowStages: Array<{ state: string }>; refund: { id: string; targetAmountVnd: string; version: number } } };
+  assert.deepEqual(result.workflowStages.map((step) => step.state), ['complete', 'complete', 'complete', 'pending']);
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: result.refund.id, adminId });
   const refund = { obligationId: result.refund.id, amountVnd: result.refund.targetAmountVnd, expectedVersion: result.refund.version,
-    transferReference: 'TEST_API_RETURN_TRANSFER', idempotencyKey: 'TEST-HTTP-REFUND-ONE', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt' };
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_API_RETURN_TRANSFER', evidenceIds, idempotencyKey: 'TEST-HTTP-REFUND-ONE', actualTransferConfirmed: true };
   assert.equal((await checkoutApiRequest(`${base}/refund-transfers`, 'POST', refund, staffSession)).status, 403);
   assert.equal((await checkoutApiRequest(`${base}/refund-transfers`, 'POST', refund, admin)).status, 200);
   assert.equal((await checkoutApiRequest(`${base}/refund-transfers`, 'POST', refund, admin)).status, 200);

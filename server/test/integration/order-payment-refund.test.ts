@@ -17,6 +17,7 @@ import {
 } from '../helpers/checkout-api.js';
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 import { recordRefundTransfer } from '../../src/payments/refund-service.js';
+import { createRefundEvidenceFixture } from '../helpers/refund-evidence-fixture.js';
 
 after(stopCheckoutApiTest);
 let shippingFixture: Awaited<ReturnType<typeof seedTestOnlyShippingFixture>>;
@@ -83,9 +84,10 @@ async function createRefundFixture(label: string, targetAmountVnd = 25n) {
 
 test('partial actual transfer and out-of-order completion update refund ledger once; duplicate replay is idempotent', async () => {
   const fixture = await createRefundFixture('PARTIAL-001');
+  const evidenceA = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
   const first = await recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 10n,
-    transferReference: 'TEST_ONLY_TRANSFER_002', idempotencyKey: 'TEST_ONLY_REFUND_EVENT_002',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_TRANSFER_002', evidenceIds: evidenceA, idempotencyKey: 'TEST_ONLY_REFUND_EVENT_002',
     expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
   });
   assert.equal(first.status, 'PARTIALLY_REFUNDED');
@@ -93,9 +95,10 @@ test('partial actual transfer and out-of-order completion update refund ledger o
   assert.equal((await RefundCase.findById(fixture.refundCaseId).lean().exec())?.status, 'PARTIALLY_REFUNDED');
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CANCELLED');
 
+  const evidenceB = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
   const completed = await recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 15n,
-    transferReference: 'TEST_ONLY_TRANSFER_001', idempotencyKey: 'TEST_ONLY_REFUND_EVENT_001',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_TRANSFER_001', evidenceIds: evidenceB, idempotencyKey: 'TEST_ONLY_REFUND_EVENT_001',
     expectedVersion: 1, now: new Date(Date.now() + 1), actualTransferConfirmed: true,
   });
   assert.equal(completed.status, 'REFUNDED');
@@ -104,7 +107,7 @@ test('partial actual transfer and out-of-order completion update refund ledger o
 
   const replay = await recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 15n,
-    transferReference: 'TEST_ONLY_TRANSFER_001', idempotencyKey: 'TEST_ONLY_REFUND_EVENT_001',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_TRANSFER_001', evidenceIds: evidenceB, idempotencyKey: 'TEST_ONLY_REFUND_EVENT_001',
     expectedVersion: 0, now: new Date(Date.now() + 2), actualTransferConfirmed: true,
   });
   assert.equal(replay.status, 'REPLAY');
@@ -114,14 +117,15 @@ test('partial actual transfer and out-of-order completion update refund ledger o
 
 test('unconfirmed transfers and amounts above the remaining target are rejected without ledger writes', async () => {
   const fixture = await createRefundFixture('INVALID-001');
+  const evidence = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
   await assert.rejects(recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 1n,
-    transferReference: 'TEST_ONLY_NOT_SENT', idempotencyKey: 'TEST_ONLY_REFUND_NOT_SENT',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_NOT_SENT', evidenceIds: evidence, idempotencyKey: 'TEST_ONLY_REFUND_NOT_SENT',
     expectedVersion: 0, now: new Date(), actualTransferConfirmed: false,
   }), { code: 'REFUND_TRANSFER_NOT_CONFIRMED' });
   await assert.rejects(recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: fixture.targetAmountVnd + 1n,
-    transferReference: 'TEST_ONLY_TOO_MUCH', idempotencyKey: 'TEST_ONLY_REFUND_TOO_MUCH',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_TOO_MUCH', evidenceIds: evidence, idempotencyKey: 'TEST_ONLY_REFUND_TOO_MUCH',
     expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
   }), { code: 'REFUND_AMOUNT_EXCEEDS_TARGET' });
   assert.equal((await RefundCase.findById(fixture.refundCaseId).lean().exec())?.amountRefundedVnd, 0);
@@ -130,15 +134,16 @@ test('unconfirmed transfers and amounts above the remaining target are rejected 
 
 test('the same actual transfer reference cannot be counted again under a different idempotency key', async () => {
   const fixture = await createRefundFixture('DUPLICATE-REFERENCE');
+  const evidence = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
   const first = await recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 10n,
-    transferReference: 'TEST_ONLY_SAME_ACTUAL_TRANSFER', idempotencyKey: 'TEST_ONLY_REFUND_REFERENCE_1',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_SAME_ACTUAL_TRANSFER', evidenceIds: evidence, idempotencyKey: 'TEST_ONLY_REFUND_REFERENCE_1',
     expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
   });
   assert.equal(first.status, 'PARTIALLY_REFUNDED');
   const replay = await recordRefundTransfer({
     refundCaseId: fixture.refundCaseId, adminId, amountVnd: 10n,
-    transferReference: 'TEST_ONLY_SAME_ACTUAL_TRANSFER', idempotencyKey: 'TEST_ONLY_REFUND_REFERENCE_2',
+    refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_SAME_ACTUAL_TRANSFER', evidenceIds: evidence, idempotencyKey: 'TEST_ONLY_REFUND_REFERENCE_2',
     expectedVersion: 1, now: new Date(), actualTransferConfirmed: true,
   });
   assert.equal(replay.status, 'REPLAY');
@@ -150,7 +155,7 @@ test('refund event endpoint denies guest/CUSTOMER/STAFF and requires CSRF for AD
   const fixture = await createRefundFixture('ACCESS-001');
   const eventsBefore = await PaymentEvent.countDocuments({ eventKind: 'REFUND_TRANSFER_CONFIRMED' });
   const path = `/api/admin/refunds/${fixture.refundCaseId}/events`;
-  const body = { amountVnd: '1', transferReference: 'TEST_ONLY_TRANSFER', idempotencyKey: 'TEST_ONLY_REFUND_ACCESS', expectedVersion: 0 };
+  const body = { amountVnd: '1', refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_TRANSFER', evidenceIds: [new mongoose.Types.ObjectId().toString()], actualTransferConfirmed: true, idempotencyKey: 'TEST_ONLY_REFUND_ACCESS', expectedVersion: 0 };
   assert.equal((await checkoutApiRequest(path, 'POST', body)).status, 401);
   assert.equal((await checkoutApiRequest(path, 'POST', body, customerSession)).status, 403);
   assert.equal((await checkoutApiRequest(path, 'POST', body, staffSession)).status, 403);
@@ -167,10 +172,12 @@ test('two legacy cases on the same payment cannot concurrently refund more than 
   const fixture = await createRefundFixture('PAYMENT-CAP-RACE', 25n);
   const second = await RefundCase.create({ orderId: fixture.orderId, paymentId: fixture.paymentId, receiptEventIds: [], targetAmountVnd: 25n,
     amountRefundedVnd: 0n, reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, eventIds: [], version: 0 });
-  const common = { adminId, amountVnd: 20n, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true };
+  const evidenceA = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
+  const evidenceB = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(second._id), adminId });
+  const common = { adminId, amountVnd: 20n, refundMethod: 'BANK_TRANSFER' as const, evidenceIds: evidenceA, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true };
   const outcomes = await Promise.allSettled([
     recordRefundTransfer({ ...common, refundCaseId: fixture.refundCaseId, transferReference: 'TEST_CAP_REF_A', idempotencyKey: 'TEST-CAP-RACE-A' }),
-    recordRefundTransfer({ ...common, refundCaseId: String(second._id), transferReference: 'TEST_CAP_REF_B', idempotencyKey: 'TEST-CAP-RACE-B' }),
+    recordRefundTransfer({ ...common, evidenceIds: evidenceB, refundCaseId: String(second._id), transferReference: 'TEST_CAP_REF_B', idempotencyKey: 'TEST-CAP-RACE-B' }),
   ]);
   assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 0, 'Overallocated historical obligations must fail closed.');
   for (const outcome of outcomes) {
@@ -187,8 +194,10 @@ test('concurrent legacy refunds within collection cap commit both and replay wit
   await Payment.updateOne({ _id: fixture.paymentId }, { $set: { verifiedReceivedAmountVnd: 50n } });
   const second = await RefundCase.create({ orderId: fixture.orderId, paymentId: fixture.paymentId, receiptEventIds: [], targetAmountVnd: 25n,
     amountRefundedVnd: 0n, reason: 'PD05_SURPLUS', status: 'PENDING_REVIEW', createdBy: adminId, eventIds: [], version: 0 });
+  const evidenceA = await createRefundEvidenceFixture({ kind: 'CASE', targetId: fixture.refundCaseId, adminId });
+  const evidenceB = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(second._id), adminId });
   const inputs = [fixture.refundCaseId, String(second._id)].map((refundCaseId, index) => ({
-    refundCaseId, adminId, amountVnd: 25n, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
+    refundCaseId, adminId, amountVnd: 25n, refundMethod: 'BANK_TRANSFER' as const, evidenceIds: index === 0 ? evidenceA : evidenceB, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true,
     transferReference: `TEST_VALID_CAP_${index}`, idempotencyKey: `TEST-VALID-CAP-${index}`,
   }));
   const results = await Promise.all(inputs.map(recordRefundTransfer));

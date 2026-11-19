@@ -94,6 +94,7 @@ export interface CatalogVariant {
   attributeLabels?: Record<string, string>;
   priceVnd: string;
   isActive: boolean;
+  availability?: 'AVAILABLE' | 'OUT_OF_STOCK' | 'STOCK_NOT_CONFIRMED';
   isArchived?: boolean;
   lastArchivedAt?: string;
   lastArchivedBy?: string;
@@ -282,6 +283,7 @@ export interface OrderSnapshot {
   statusHistory: Array<{ status: OrderStatus; at: string; actorId: string | null; reason: string | null }>;
   paymentSummary: CustomerPaymentSummaryDto | null;
   refundSummary: CustomerRefundSummaryDto | null;
+  refundTotals?: { dataState: 'NONE' | 'AVAILABLE' | 'INCOMPLETE'; targetAmountVnd: string | null; refundedAmountVnd: string | null; remainingAmountVnd: string | null };
   shippingEligible?: boolean;
   paidCancellationPending?: boolean;
   completionEligible?: boolean;
@@ -319,6 +321,7 @@ export interface CatalogProductSummary {
   images: CatalogImage[];
   startingPriceVnd: string | null;
   hasPriceRange: boolean;
+  availability?: 'AVAILABLE' | 'OUT_OF_STOCK' | 'STOCK_NOT_CONFIRMED';
 }
 
 export interface CatalogProduct extends CatalogProductSummary {
@@ -664,6 +667,9 @@ export interface AdminPaymentPage {
   totalPages: number;
 }
 
+export type RefundWorkflowStepState = 'complete' | 'pending' | 'rejected' | 'not-applicable' | 'missing';
+export interface RefundWorkflowStageDto { state: RefundWorkflowStepState }
+
 export interface AdminRefundDto {
   id: string;
   status: string;
@@ -673,14 +679,71 @@ export interface AdminRefundDto {
   amountRefundedVnd: string;
   remainingAmountVnd: string;
   version: number;
+  createdAt?: string;
+  refundedAt?: string | null;
   order: { id: string; orderCode: string; status: OrderStatus; version: number };
+  customerName?: string | null;
   payment: { id: string; method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY'; providerId?: string | null; demoOnly?: boolean; status: string };
   receiptEventIds: string[];
   transfers: Array<Record<string, unknown>>;
+  workflowStages: RefundWorkflowStageDto[];
 }
 
 export interface AdminRefundPage {
   refunds: AdminRefundDto[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface RefundEvidenceUploadDto {
+  id: string;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  sizeBytes: number;
+}
+
+export interface AdminRefundRecordDto {
+  kind: 'CASE' | 'RETURN';
+  id: string;
+  status: string;
+  reason: string;
+  demoOnly: boolean;
+  targetAmountVnd: string | null;
+  amountRefundedVnd: string | null;
+  remainingAmountVnd: string | null;
+  createdAt: string | null;
+  order: { id: string; orderCode: string; status: OrderStatus } | null;
+  customerName: string | null;
+  requestId: string | null;
+}
+
+export interface AdminRefundRecordPage {
+  refunds: AdminRefundRecordDto[];
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface AdminRefundWorkspaceRecordDto {
+  kind: 'CASE' | 'RETURN' | 'UNLINKED_RETURN_OBLIGATION';
+  id: string;
+  requestId: string | null;
+  obligationId: string | null;
+  status: string;
+  reason: string;
+  demoOnly: boolean;
+  targetAmountVnd: string | null;
+  amountRefundedVnd: string | null;
+  remainingAmountVnd: string | null;
+  createdAt: string | null;
+  order: { id: string; orderCode: string; status: OrderStatus } | null;
+  customerName: string | null;
+}
+
+export interface AdminRefundWorkspacePage {
+  records: AdminRefundWorkspaceRecordDto[];
   page: number;
   limit: number;
   totalItems: number;
@@ -866,7 +929,8 @@ function isCatalogProductSummary(value: unknown): value is CatalogProductSummary
     (product.isArchived === undefined || typeof product.isArchived === 'boolean') &&
     Array.isArray(product.images) && product.images.every(isCatalogImage) &&
     (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
-    typeof product.hasPriceRange === 'boolean';
+    typeof product.hasPriceRange === 'boolean' &&
+    (product.availability === undefined || ['AVAILABLE', 'OUT_OF_STOCK', 'STOCK_NOT_CONFIRMED'].includes(String(product.availability)));
 }
 
 function isObjectIdString(value: unknown): value is string {
@@ -1499,6 +1563,11 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
       Number.isFinite(Date.parse(value.paymentExpiresAt)) && value.paymentDueAt === null && value.verificationEndsAt === null;
   const paymentSummary = value.paymentSummary;
   const refundSummary = value.refundSummary;
+  const refundTotals = value.refundTotals;
+  const validRefundTotals = refundTotals === undefined || (isRecord(refundTotals) &&
+    ['NONE', 'AVAILABLE', 'INCOMPLETE'].includes(String(refundTotals.dataState)) &&
+    ['targetAmountVnd', 'refundedAmountVnd', 'remainingAmountVnd'].every((field) => refundTotals[field] === null ||
+      (typeof refundTotals[field] === 'string' && decimalIntegerPattern.test(refundTotals[field] as string))));
   const validPayment = paymentSummary === null || isCustomerPaymentSummaryDto(paymentSummary);
   const validRefund = refundSummary === null || isCustomerRefundSummaryDto(refundSummary);
   const hasLocalPaymentIdentity = isRecord(paymentSummary) &&
@@ -1508,7 +1577,7 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   const paymentDeadlinesMatch = paymentSummary === null ||
     (isCustomerPaymentSummaryDto(paymentSummary) && value.deadlinePolicyVersion === paymentSummary.deadlinePolicyVersion &&
       paymentSummary.paymentDueAt === value.paymentDueAt && paymentSummary.verificationEndsAt === value.verificationEndsAt);
-  return typeof value.id === 'string' && typeof value.orderCode === 'string' &&
+  return validRefundTotals && typeof value.id === 'string' && typeof value.orderCode === 'string' &&
     typeof value.status === 'string' && orderStatuses.has(value.status as OrderStatus) &&
     Number.isSafeInteger(value.version) && typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt)) &&
     (value.deliveredAt === undefined || value.deliveredAt === null || (typeof value.deliveredAt === 'string' && Number.isFinite(Date.parse(value.deliveredAt)))) &&
@@ -1626,7 +1695,14 @@ function isAdminRefundDto(value: unknown): value is AdminRefundDto {
     (value.payment.method !== 'LOCAL_SIMULATOR' || value.payment.providerId === 'LOCAL_SIMULATOR') &&
     (value.payment.method !== 'ADMIN_DEMO_FIXTURE' || (value.demoOnly && value.payment.providerId === 'ADMIN_DEMO_FIXTURE' && value.payment.demoOnly === true)) &&
     typeof value.payment.status === 'string' && Array.isArray(value.receiptEventIds) &&
-    value.receiptEventIds.every((id) => typeof id === 'string') && Array.isArray(value.transfers);
+    (value.customerName === undefined || value.customerName === null || typeof value.customerName === 'string') &&
+     value.receiptEventIds.every((id) => typeof id === 'string') && Array.isArray(value.transfers) &&
+     isRefundWorkflowStages(value.workflowStages);
+}
+
+function isRefundWorkflowStages(value: unknown): value is RefundWorkflowStageDto[] {
+  return Array.isArray(value) && value.length === 4 && value.every((stage) => isRecord(stage) &&
+    ['complete', 'pending', 'rejected', 'not-applicable', 'missing'].includes(String(stage.state)));
 }
 
 function isAdminRefundPage(value: unknown): value is AdminRefundPage {
@@ -1765,16 +1841,19 @@ export async function cancelCustomerOrder(orderId: string, expectedVersion: numb
 }
 
 export interface CustomerReturnRequestDto {
-  id: string; orderId: string; orderCode: string; customerId: string; type: 'RETURN_DELIVERED' | 'CANCEL_PAID_BEFORE_SHIPPING'; paymentMethod: string | null; reason: string | null; status: string; version: number; createdAt: string;
+  id: string; orderId: string; orderCode: string; customerId: string; customerName?: string | null; demoOnly?: boolean; type: 'RETURN_DELIVERED' | 'CANCEL_PAID_BEFORE_SHIPPING'; paymentMethod: string | null; reason: string | null; status: string; version: number; createdAt: string;
   lines: Array<{ orderItemId: string; sku: string; requestedQty: string; approvedQty: string; receivedQty: string; acceptedQty: string; unitPaidVnd: string;
     reason: string; description: string; explanation: string; visibleDefect: boolean; evidenceIds: string[]; decisionReason: string | null; inspectionReason: string | null; storeFault: boolean | null }>;
   history: Array<{ status: string; at: string; actorId: string; reason: string | null }>;
+  workflowStages: RefundWorkflowStageDto[];
   stockReceipt: { id: string; receiptCode: string; postedAt: string | null; lines: Array<{ orderItemId: string; quantity: string }> } | null;
-  refund: { id: string; status: string; version: number; targetAmountVnd: string; shippingAmountVnd: string; shippingAdjustmentReason: string | null; shippingAdjustmentBy: string | null; shippingAdjustmentAt: string | null; amountRefundedVnd: string; refundedAt: string | null;
-     transfers: Array<{ id: string; amountVnd: string | null; reference: string | null; successEvidence: string | null; actorId: string | null; confirmedAt: string | null }> } | null;
+  inventoryHandling?: { id: string; handledAt: string; receiptId: string | null; lines: Array<{ orderItemId: string; receivedQty: string; sellableQty: string; unsellableQty: string; note: string }> } | null;
+   refund: { id: string; status: string; version: number; targetAmountVnd: string; shippingAmountVnd: string; shippingAdjustmentReason: string | null; shippingAdjustmentBy: string | null; shippingAdjustmentAt: string | null; amountRefundedVnd: string; refundedAt: string | null;
+      lines: Array<{ orderItemId: string; quantity: string; amountVnd: string }>;
+       transfers: Array<{ id: string; amountVnd: string | null; reference: string | null; provider?: string | null; source?: string | null; demoOnly?: boolean; successEvidence: string | null; refundMethod?: 'BANK_TRANSFER' | 'CASH' | null; cashVoucherCode?: string | null; evidenceIds?: string[]; note?: string | null; actorId: string | null; confirmedAt: string | null }> } | null;
 }
 export async function getCustomerReturns(orderId: string) {
-  return authRequest<{ requests: CustomerReturnRequestDto[] }>(`/api/orders/${encodeURIComponent(orderId)}/return-requests`);
+  return authRequest<{ requests: CustomerReturnRequestDto[]; eligibility: { eligible: boolean; reason: string; lines: Array<{ orderItemId: string; deliveredQty: string; acceptedQty: string; activeQty: string; availableQty: string }> } }>(`/api/orders/${encodeURIComponent(orderId)}/return-requests`);
 }
 export async function createCustomerReturn(orderId: string, input: unknown) {
   return authRequest<{ id: string; idempotent: boolean }>(`/api/orders/${encodeURIComponent(orderId)}/return-requests`, { method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input) });
@@ -1784,12 +1863,30 @@ export async function uploadReturnEvidence(file: File) {
   return authRequest<{ id: string; contentType: string; sizeBytes: number }>('/api/return-evidence', { method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: form });
 }
 export function returnEvidenceUrl(id: string) { return authUrl(`/api/return-evidence/${encodeURIComponent(id)}`); }
-export async function getAdminReturns(query: { page: number; limit: number; q?: string; status?: string }) {
+export async function uploadAdminRefundEvidence(kind: 'CASE' | 'RETURN', targetId: string, files: File[]): Promise<RefundEvidenceUploadDto[]> {
+  const form = new FormData();
+  for (const file of files) form.append('files', file);
+  const csrfToken = await ensureCsrfToken();
+  const path = kind === 'CASE'
+    ? `/api/admin/refunds/${encodeURIComponent(targetId)}/evidence`
+    : `/api/admin/return-requests/${encodeURIComponent(targetId)}/refund-evidence`;
+  const body = await authRequest<unknown>(path, { method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: form });
+  if (!isRecord(body) || !Array.isArray(body.evidence) || !body.evidence.every((item) => isRecord(item) &&
+      typeof item.id === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(String(item.contentType)) &&
+      typeof item.sizeBytes === 'number' && Number.isSafeInteger(item.sizeBytes))) {
+    throw new AuthApiError('Ảnh chứng từ trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body.evidence as RefundEvidenceUploadDto[];
+}
+export function refundEvidenceUrl(id: string, download = false) {
+  return authUrl(`/api/refund-evidence/${encodeURIComponent(id)}${download ? '?download=1' : ''}`);
+}
+export async function getAdminReturns(query: { page: number; limit: number; q?: string; status?: string; from?: string; to?: string }) {
   const params = new URLSearchParams(); for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
   return authRequest<{ requests: CustomerReturnRequestDto[]; page: number; limit: number; totalItems: number; totalPages: number }>(`/api/admin/return-requests?${params}`);
 }
 export async function getAdminReturn(id: string) { return authRequest<{ request: CustomerReturnRequestDto }>(`/api/admin/return-requests/${encodeURIComponent(id)}`); }
-export async function actOnAdminReturn(id: string, action: 'review' | 'inspect' | 'stock-receipt' | 'refund-transfers' | 'paid-cancellation-review', body: unknown) {
+export async function actOnAdminReturn(id: string, action: 'review' | 'inspect' | 'refund-transfers' | 'paid-cancellation-review', body: unknown) {
   return authRequest<unknown>(`/api/admin/return-requests/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(body) });
 }
 
@@ -1913,6 +2010,103 @@ export async function getAdminRefunds(filters: { page?: number; limit?: number; 
   return body;
 }
 
+export interface ReturnHandlingQueueDto {
+  requests: Array<{ requestId: string; orderId: string; orderCode: string; lines: Array<{ orderItemId: string; sku: string; approvedQty: string; inspectedReceivedQty: string; legacySellableQty: string; remainingQty: string; productName: string | null }> }>;
+}
+export async function getReturnHandlingQueue(isStaff = false) {
+  return authRequest<ReturnHandlingQueueDto>(`/api/${isStaff ? 'staff' : 'admin'}/inventory/return-handling`);
+}
+export async function submitReturnHandling(requestId: string, lines: Array<{ orderItemId: string; receivedQty: string; sellableQty: string; unsellableQty: string; note: string }>, isStaff = false) {
+  return authRequest<{ handling: { id: string; receiptId: string | null; idempotent: boolean } }>(`/api/${isStaff ? 'staff' : 'admin'}/inventory/return-handling/${encodeURIComponent(requestId)}`,
+    { method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify({ lines }) });
+}
+
+function isAdminRefundRecord(value: unknown): value is AdminRefundRecordDto {
+  return isRecord(value) && (value.kind === 'CASE' || value.kind === 'RETURN') &&
+    typeof value.id === 'string' && typeof value.status === 'string' && typeof value.reason === 'string' &&
+    typeof value.demoOnly === 'boolean' &&
+    ['targetAmountVnd', 'amountRefundedVnd', 'remainingAmountVnd'].every((key) =>
+      value[key] === null || (typeof value[key] === 'string' && decimalIntegerPattern.test(value[key] as string))) &&
+    (value.createdAt === null || typeof value.createdAt === 'string') &&
+    (value.order === null || (isRecord(value.order) && typeof value.order.id === 'string' &&
+      typeof value.order.orderCode === 'string' && typeof value.order.status === 'string' &&
+      adminOrderStatusSet.has(value.order.status as OrderStatus))) &&
+    (value.customerName === null || typeof value.customerName === 'string') &&
+    (value.requestId === null || typeof value.requestId === 'string') &&
+    (value.kind !== 'RETURN' || typeof value.requestId === 'string');
+}
+
+export async function getAdminRefundRecords(filters: {
+  page: number; limit: number; q?: string; status?: string; kind?: 'CASE' | 'RETURN'; from?: string; to?: string;
+}): Promise<AdminRefundRecordPage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') params.set(key, String(value));
+  const body = await authRequest<unknown>(`/api/admin/refunds/records?${params}`);
+  if (!isRecord(body) || !Array.isArray(body.refunds) || !body.refunds.every(isAdminRefundRecord) ||
+      !Number.isSafeInteger(body.page) || !Number.isSafeInteger(body.limit) ||
+      !Number.isSafeInteger(body.totalItems) || !Number.isSafeInteger(body.totalPages)) {
+    throw new AuthApiError('Danh sách hồ sơ hoàn trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as AdminRefundRecordPage;
+}
+
+export async function getAdminRefundWorkspace(filters: {
+  page: number; limit: number; q?: string; status?: string; kind?: 'CASE' | 'RETURN'; from?: string; to?: string;
+}): Promise<AdminRefundWorkspacePage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') params.set(key, String(value));
+  const body = await authRequest<unknown>(`/api/admin/refunds/workspace?${params}`);
+  if (!isRecord(body) || !Array.isArray(body.records) || !body.records.every((record) =>
+      isRecord(record) && ['CASE', 'RETURN', 'UNLINKED_RETURN_OBLIGATION'].includes(String(record.kind)) &&
+      typeof record.id === 'string' && typeof record.status === 'string' && typeof record.reason === 'string' &&
+      typeof record.demoOnly === 'boolean' && (record.requestId === null || typeof record.requestId === 'string') &&
+      (record.obligationId === null || typeof record.obligationId === 'string') &&
+      (record.targetAmountVnd === null || (typeof record.targetAmountVnd === 'string' && decimalIntegerPattern.test(record.targetAmountVnd))) &&
+      (record.amountRefundedVnd === null || (typeof record.amountRefundedVnd === 'string' && decimalIntegerPattern.test(record.amountRefundedVnd))) &&
+      (record.remainingAmountVnd === null || (typeof record.remainingAmountVnd === 'string' && decimalIntegerPattern.test(record.remainingAmountVnd))) &&
+      (record.createdAt === null || typeof record.createdAt === 'string') &&
+      (record.customerName === null || typeof record.customerName === 'string') &&
+      (record.order === null || (isRecord(record.order) && typeof record.order.id === 'string' &&
+        typeof record.order.orderCode === 'string' && typeof record.order.status === 'string' &&
+        adminOrderStatusSet.has(record.order.status as OrderStatus)))) ||
+      !Number.isSafeInteger(body.page) || !Number.isSafeInteger(body.limit) ||
+      !Number.isSafeInteger(body.totalItems) || !Number.isSafeInteger(body.totalPages)) {
+    throw new AuthApiError('Danh sách trả hàng và hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as AdminRefundWorkspacePage;
+}
+
+export interface AdminUnlinkedRefundObligationDto {
+  id: string;
+  requestId: string;
+  status: string;
+  targetAmountVnd: string | null;
+  amountRefundedVnd: string | null;
+  createdAt: string | null;
+  demoOnly: boolean;
+  order: { id: string; orderCode: string; status: OrderStatus } | null;
+  customerName: string | null;
+  workflowStages: RefundWorkflowStageDto[];
+}
+
+export async function getAdminUnlinkedRefundObligation(id: string): Promise<AdminUnlinkedRefundObligationDto> {
+  const body = await authRequest<unknown>(`/api/admin/refunds/orphan-obligations/${encodeURIComponent(id)}`);
+  if (!isRecord(body) || !isRecord(body.obligation) || typeof body.obligation.id !== 'string' ||
+      typeof body.obligation.requestId !== 'string' || typeof body.obligation.status !== 'string' ||
+      typeof body.obligation.demoOnly !== 'boolean' ||
+      (body.obligation.targetAmountVnd !== null && (typeof body.obligation.targetAmountVnd !== 'string' || !decimalIntegerPattern.test(body.obligation.targetAmountVnd))) ||
+      (body.obligation.amountRefundedVnd !== null && (typeof body.obligation.amountRefundedVnd !== 'string' || !decimalIntegerPattern.test(body.obligation.amountRefundedVnd))) ||
+      (body.obligation.createdAt !== null && typeof body.obligation.createdAt !== 'string') ||
+      (body.obligation.customerName !== null && typeof body.obligation.customerName !== 'string') ||
+      !isRefundWorkflowStages(body.obligation.workflowStages) ||
+      (body.obligation.order !== null && (!isRecord(body.obligation.order) || typeof body.obligation.order.id !== 'string' ||
+        typeof body.obligation.order.orderCode !== 'string' || typeof body.obligation.order.status !== 'string' ||
+        !adminOrderStatusSet.has(body.obligation.order.status as OrderStatus)))) {
+    throw new AuthApiError('Chi tiết nghĩa vụ hoàn trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body.obligation as unknown as AdminUnlinkedRefundObligationDto;
+}
+
 export async function getAdminRefund(refundCaseId: string): Promise<AdminRefundDto> {
   const body = await authRequest<unknown>(`/api/admin/refunds/${encodeURIComponent(refundCaseId)}`);
   if (!isRecord(body) || !isAdminRefundDto(body.refund)) throw new AuthApiError('Chi tiết hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
@@ -1921,11 +2115,14 @@ export async function getAdminRefund(refundCaseId: string): Promise<AdminRefundD
 
 export async function recordAdminRefundTransfer(refundCaseId: string, input: {
   amountVnd: string;
-  transferReference: string;
-  successEvidence?: string;
+  refundMethod: 'BANK_TRANSFER' | 'CASH';
+  transferReference?: string;
+  evidenceIds: string[];
+  refundNote?: string;
+  actualTransferConfirmed: true;
   idempotencyKey: string;
   expectedVersion: number;
-}): Promise<{ refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number } }> {
+}): Promise<{ refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number; refundMethod: string; bankReference: string | null; cashVoucherCode: string | null } }> {
   const csrfToken = await ensureCsrfToken();
   const body = await authRequest<unknown>(`/api/admin/refunds/${encodeURIComponent(refundCaseId)}/events`, {
     method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input),
@@ -1935,7 +2132,7 @@ export async function recordAdminRefundTransfer(refundCaseId: string, input: {
       typeof body.refundCase.targetAmountVnd !== 'string' || !Number.isSafeInteger(body.refundCase.version)) {
     throw new AuthApiError('Kết quả xác nhận hoàn tiền trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   }
-  return body as { refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number } };
+  return body as { refundCase: { status: string; refundCaseId: string; amountRefundedVnd: string; targetAmountVnd: string; version: number; refundMethod: string; bankReference: string | null; cashVoucherCode: string | null } };
 }
 
 async function inventoryRequest<T>(path: string, validator: (value: unknown) => value is T): Promise<T> {

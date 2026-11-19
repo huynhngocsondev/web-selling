@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
-import { AuthApiError, cancelCustomerOrder, getCustomerOrder, getCustomerPaymentLink, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
+import { AuthApiError, cancelCustomerOrder, getCustomerOrder, getCustomerPaymentLink, refundEvidenceUrl, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
@@ -167,7 +167,7 @@ export default function OrderDetailPage() {
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Trạng thái thanh toán</dt><dd className="m-0 font-medium text-ink">{paymentStatusText(order.paymentSummary.status)}</dd></div>
                     <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'COD' ? 'Tiền mặt khi nhận hàng' : order.paymentSummary.method === 'VNPAY' ? 'VNPAY (lịch sử)' : order.paymentSummary.method === 'ADMIN_DEMO_FIXTURE' ? 'Mô phỏng — dữ liệu mẫu' : order.paymentSummary.method === 'MOMO' ? 'MoMo Sandbox' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Số tiền cần thanh toán</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.paymentSummary.amountDueVnd)}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền đã xác minh</dt><dd className="m-0 text-ink">{formatVnd(order.paymentSummary.verifiedReceivedAmountVnd)}</dd></div>
+                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền đã thu/xác minh</dt><dd className="m-0 text-ink">{formatVnd(order.paymentSummary.verifiedReceivedAmountVnd)}</dd></div>
                 </dl>
                  {order.simulationProviderId === 'LOCAL_SIMULATOR' && order.status === 'PENDING_PAYMENT' && !order.demoOnly && <Button asChild variant="outline" className="w-full"><Link to={`/payments/simulator/${encodeURIComponent(order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}
                   {order.paymentSummary.method === 'MOMO' && order.status === 'PENDING_PAYMENT' && order.paymentDueAt && now < Date.parse(order.paymentDueAt) && <>
@@ -187,7 +187,7 @@ export default function OrderDetailPage() {
                     </li>)}
                   </ul>
                 </div>}
-                {order.paymentSummary.receipts.length > 0 && <div className="border-t border-line pt-3">
+                 {order.paymentSummary.receipts.length > 0 && <div className="border-t border-line pt-3">
                   <h4 className="font-medium text-ink">Khoản tiền nhận được</h4>
                   {order.status === 'CANCELLED' && <p role="status" className="mt-2 rounded-sm border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy — khoản tiền cần ADMIN đối soát hoặc hoàn tiền. Đơn sẽ không được mở lại.</p>}
                   <ul className="mt-2 grid gap-3 p-0">
@@ -198,10 +198,20 @@ export default function OrderDetailPage() {
                       <p className="text-xs leading-5 text-secondary-text">Xác minh hoàn tất: {formatTimestamp(receipt.verifiedAt)}</p>
                     </li>)}
                   </ul>
-                </div>}
-              </div>}
-            </section>
-            <section aria-labelledby="order-refund-heading" className="mt-4 border-t border-line pt-4">
+                 </div>}
+               </div>}
+             </section>
+             {order.refundTotals && <section aria-labelledby="order-refund-summary-heading" className="mt-4 border-t border-line pt-4">
+               <h3 id="order-refund-summary-heading" className="font-semibold text-ink">Tóm tắt hoàn tiền</h3>
+               {order.refundTotals.dataState === 'INCOMPLETE'
+                 ? <p className="mt-2 text-sm text-secondary-text">Chưa có đủ dữ liệu để tính tổng hoàn tiền.</p>
+                 : <dl className="mt-2 grid gap-2 text-sm">
+                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 text-ink">{order.refundTotals.targetAmountVnd === null ? 'Chưa có dữ liệu' : formatVnd(order.refundTotals.targetAmountVnd)}</dd></div>
+                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 text-ink">{order.refundTotals.refundedAmountVnd === null ? 'Chưa có dữ liệu' : formatVnd(order.refundTotals.refundedAmountVnd)}</dd></div>
+                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn phải hoàn</dt><dd className="m-0 font-medium text-ink">{order.refundTotals.remainingAmountVnd === null ? 'Chưa có dữ liệu' : formatVnd(order.refundTotals.remainingAmountVnd)}</dd></div>
+                 </dl>}
+             </section>}
+             <section aria-labelledby="order-refund-heading" className="mt-4 border-t border-line pt-4">
               <h3 id="order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h3>
               {!order.refundSummary && <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có hồ sơ hoàn tiền.</p>}
               {order.refundSummary && <div className="mt-3 grid gap-3 text-sm">
@@ -215,7 +225,11 @@ export default function OrderDetailPage() {
                 </div>)}
                 {order.refundSummary.transfers.length > 0 && <ul className="grid gap-2 p-0">
                   {order.refundSummary.transfers.map((transfer) => <li key={transfer.id} className="list-none text-xs leading-5 text-secondary-text">
-                    {transfer.amountVnd ? formatVnd(transfer.amountVnd) : 'Chưa có số tiền'} · {transfer.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR' ? `Khoản hoàn mô phỏng, không dùng tiền thật: ${formatTimestamp(transfer.confirmedAt)}` : `Chuyển thực tế: ${formatTimestamp(transfer.confirmedAt)}`}
+                    <span>{transfer.amountVnd ? formatVnd(transfer.amountVnd) : 'Chưa có số tiền'} · {transfer.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR' ? `Khoản hoàn mô phỏng, không dùng tiền thật: ${formatTimestamp(transfer.confirmedAt)}` : `Đã hoàn: ${formatTimestamp(transfer.confirmedAt)}`}</span>
+                    {transfer.refundMethod && <span className="ml-1">{transfer.refundMethod === 'BANK_TRANSFER' ? '· Chuyển khoản' : '· Tiền mặt'}</span>}
+                    {transfer.cashVoucherCode && <span className="ml-1">· Phiếu {transfer.cashVoucherCode}</span>}
+                    {transfer.refundMethod === 'BANK_TRANSFER' && transfer.reference && <span className="ml-1">· Mã giao dịch {transfer.reference}</span>}
+                    {transfer.evidenceIds && transfer.evidenceIds.length > 0 && <span className="ml-2 inline-flex flex-wrap gap-x-3">{transfer.evidenceIds.map((id) => <a key={id} href={refundEvidenceUrl(id)} target="_blank" rel="noreferrer" className="text-forest underline underline-offset-4">Xem chứng từ</a>)}</span>}
                   </li>)}
                 </ul>}
               </div>}

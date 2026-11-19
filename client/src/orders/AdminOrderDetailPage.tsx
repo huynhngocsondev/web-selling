@@ -7,12 +7,28 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
-import AdminFinancialMetrics from '../components/AdminFinancialMetrics';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
 import OrderProgress from './OrderProgress';
 import FailedDeliveryReturnPanel from './FailedDeliveryReturnPanel';
+
+interface AdminFinancialRowItem {
+  label: string;
+  value: string;
+  emphasis?: boolean;
+}
+
+function AdminFinancialRows({ label, items }: { label: string; items: AdminFinancialRowItem[] }) {
+  return (
+    <dl aria-label={label} className="mt-3 grid divide-y divide-line text-sm">
+      {items.map((item) => <div key={item.label} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+        <dt className="min-w-0 text-secondary-text">{item.label}</dt>
+        <dd className={`m-0 whitespace-nowrap text-right tabular-nums ${item.emphasis ? 'font-semibold text-forest' : 'font-medium text-ink'}`}>{item.value}</dd>
+      </div>)}
+    </dl>
+  );
+}
 
 export default function AdminOrderDetailPage() {
   const location = useLocation();
@@ -171,7 +187,7 @@ export default function AdminOrderDetailPage() {
         <aside className="grid h-fit gap-5 border border-line bg-surface p-5 sm:p-6 xl:sticky xl:top-6">
           <section aria-labelledby="admin-order-summary-heading">
             <h2 id="admin-order-summary-heading" className="text-lg font-semibold text-ink">Phải thu</h2>
-            <AdminFinancialMetrics label="Phải thu theo snapshot lúc đặt" items={[
+            <AdminFinancialRows label="Phải thu theo snapshot lúc đặt" items={[
               { label: 'Tiền hàng', value: financialVnd(financialSummary.receivable.subtotalVnd) },
               { label: 'Phí giao', value: financialVnd(financialSummary.receivable.shippingFeeVnd) },
               { label: 'Tổng đơn', value: financialVnd(financialSummary.receivable.totalVnd), emphasis: true },
@@ -183,8 +199,8 @@ export default function AdminOrderDetailPage() {
             <dl className="mt-3 grid gap-3 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-right text-ink">{collection.method ? paymentMethodLabel(collection.method) : 'Chưa có dữ liệu'}</dd></div>
               <div className="flex items-start justify-between gap-3"><dt className="text-secondary-text">Trạng thái</dt><dd className="m-0 flex flex-wrap justify-end gap-2">{collection.status ? <AdminStatusBadge tone={paymentStatusTone(collection.status)}>{financialPaymentStatusLabel(collection.status, collection.method)}</AdminStatusBadge> : <AdminStatusBadge>Chưa có dữ liệu</AdminStatusBadge>}{needsPaymentReview && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã nhận</dt><dd className="m-0 text-right font-medium tabular-nums text-ink">{financialVnd(collection.receivedAmountVnd)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã phân bổ cho đơn</dt><dd className="m-0 text-right font-medium tabular-nums text-ink">{financialVnd(collection.allocatedAmountVnd)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã nhận</dt><dd className="m-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{financialVnd(collection.receivedAmountVnd)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã phân bổ cho đơn</dt><dd className="m-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{financialVnd(collection.allocatedAmountVnd)}</dd></div>
               {paymentSummary?.deadlinePolicyVersion === '008_V1' && <><div><dt className="text-secondary-text">Hạn thanh toán</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.verificationEndsAt)}</dd></div></>}
             </dl>
             {paymentReceiptTotal !== undefined && paymentSummary && paymentReceiptTotal > BigInt(paymentSummary.verifiedReceivedAmountVnd) && <p className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Khoản nhận chưa phân bổ: {formatVnd((paymentReceiptTotal - BigInt(paymentSummary.verifiedReceivedAmountVnd)).toString())}. Khoản này chưa được cộng vào số đã thanh toán cho đơn.</p>}
@@ -197,7 +213,7 @@ export default function AdminOrderDetailPage() {
 
           <section className="border-t border-line pt-4" aria-labelledby="admin-order-refund-heading">
             <h2 id="admin-order-refund-heading" className="font-semibold text-ink">Hoàn tiền</h2>
-            <AdminFinancialMetrics label="Tổng hoàn tiền đơn hàng" items={[
+            <AdminFinancialRows label="Tổng hoàn tiền đơn hàng" items={[
               { label: 'Cần hoàn', value: financialVnd(financialSummary.refund.targetAmountVnd) },
               { label: 'Đã hoàn', value: financialVnd(financialSummary.refund.refundedAmountVnd) },
               { label: 'Còn lại', value: financialVnd(financialSummary.refund.remainingAmountVnd), emphasis: financialSummary.refund.remainingAmountVnd !== '0' },
@@ -206,7 +222,7 @@ export default function AdminOrderDetailPage() {
             {financialSummary.refund.dataState === 'INCOMPLETE' && <p role="status" className="mt-3 text-sm text-secondary-text">Một số thông tin lịch sử hoàn tiền chưa có dữ liệu đầy đủ.</p>}
             {financialSummary.refund.records.length > 0 && <ul className="mt-3 grid gap-3 p-0">{financialSummary.refund.records.map((refund) => <li key={`${refund.kind}-${refund.id}`} className="list-none border-t border-line pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status ?? '')}>{refundRecordStatusLabel(refund.status, refund.kind)}</AdminStatusBadge>{(demoPayment || refund.demoOnly) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refund.kind === 'CASE' ? 'Hồ sơ hoàn tiền' : 'Nghĩa vụ hoàn trả hàng'}</span></div>
-              <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 tabular-nums text-ink">{financialVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 tabular-nums text-ink">{financialVnd(refund.refundedAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn lại</dt><dd className="m-0 font-medium tabular-nums text-ink">{financialVnd(refund.remainingAmountVnd)}</dd></div></dl>
+              <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.refundedAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn lại</dt><dd className="m-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{financialVnd(refund.remainingAmountVnd)}</dd></div></dl>
               {refund.kind === 'CASE' ? <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}?q=${encodeURIComponent(order.orderCode)}`}>Mở hồ sơ hoàn tiền</Link></Button> : refund.requestId ? <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/returns/${encodeURIComponent(refund.requestId)}?q=${encodeURIComponent(order.orderCode)}`}>Mở yêu cầu trả hàng</Link></Button> : <p className="mt-3 text-sm text-secondary-text">Chưa có dữ liệu liên kết tới yêu cầu trả hàng.</p>}
             </li>)}</ul>}
           </section>

@@ -34,6 +34,10 @@ const paymentEventSchema = new Schema({
   orderMemo: { type: String, default: null },
   bankReference: { type: String, default: null },
   refundSuccessEvidence: { type: String, default: null, maxlength: 2000, immutable: true },
+  refundMethod: { type: String, enum: ['BANK_TRANSFER', 'CASH'], default: null, immutable: true },
+  cashVoucherCode: { type: String, default: null, maxlength: 48, immutable: true },
+  refundEvidenceIds: { type: [Schema.Types.ObjectId], ref: 'RefundEvidence', default: [], immutable: true, validate: (ids: unknown[]) => ids.length <= 5 },
+  refundNote: { type: String, default: null, maxlength: 1000, immutable: true },
   amountVnd: { type: Schema.Types.BigInt, default: null, validate: (value: unknown) => value == null || nonNegativeInt64(value) },
   currency: { type: String, default: 'VND' },
   receivedAt: { type: Date, default: null },
@@ -86,6 +90,14 @@ paymentEventSchema.index(
 paymentEventSchema.index(
   { refundCaseId: 1, bankReference: 1 },
   { unique: true, name: 'uniq_refund_transfer_reference', partialFilterExpression: { eventKind: 'REFUND_TRANSFER_CONFIRMED', bankReference: { $type: 'string' } } },
+);
+paymentEventSchema.index(
+  { cashVoucherCode: 1 },
+  { unique: true, name: 'uniq_manual_cash_refund_voucher', partialFilterExpression: { cashVoucherCode: { $type: 'string' } } },
+);
+paymentEventSchema.index(
+  { bankReference: 1 },
+  { unique: true, name: 'uniq_manual_refund_bank_reference_global', partialFilterExpression: { refundMethod: { $type: 'string' }, bankReference: { $type: 'string' } } },
 );
 paymentEventSchema.index({ paymentId: 1, verifiedAt: -1 }, { name: 'payment_event_verified_history' });
 paymentEventSchema.index({ paymentId: 1, idempotencyKey: 1 }, {

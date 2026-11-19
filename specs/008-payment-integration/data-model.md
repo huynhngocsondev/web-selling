@@ -1,6 +1,6 @@
 # Data Model — COD, MoMo Sandbox và trả hàng
 
-**Trạng thái:** thiết kế đề xuất, chưa migration/implementation. Mọi quantity/amount domain là int64 dương/không âm theo ngữ cảnh, JSON decimal string. Model legacy giữ nguyên ý nghĩa và dữ liệu. Xem [contract](cod-vnpay-returns-contract.md), [spec](spec.md).
+**Trạng thái:** thiết kế và triển khai theo phần; xem `docs/STATUS.md`/tasks để biết evidence và phần provider còn mở. Mọi quantity/amount domain là int64 dương/không âm theo ngữ cảnh, JSON decimal string. Model legacy giữ nguyên ý nghĩa và dữ liệu. Xem [contract](cod-vnpay-returns-contract.md), [spec](spec.md).
 
 ## Order và Reservation
 
@@ -19,16 +19,27 @@
 
 Request liên kết orderId, customerId, paymentId; type `CANCEL_PAID_BEFORE_SHIPPING` hoặc `RETURN_DELIVERED`, version/idempotency/fingerprint, createdAt/submittedAt, status, lịch sử actor/time/reason và các dòng immutable orderItemId/SKU/giá đã trả cùng requested/approved/received/accepted quantities. Status nội bộ dự kiến `SUBMITTED`, `REVIEWING`, `WAITING_RETURN`, `INSPECTING`, `REFUND_PENDING`, `COMPLETED`, `REJECTED`; các trạng thái active được index unique partial theo order hoặc khóa guard tương đương. Rejected không tiêu hao lượng được phép gửi lại.
 
-Lượng từng dòng `0 <= accepted <= received <= approved <= requested <= delivered`, cộng lũy kế accepted và active requests không vượt delivered. Quyết định ADMIN theo dòng/số lượng ghi lý do; user input không được đặt giá hoặc refund status. Một request active được enforce tại database + conditional order/version, không chỉ truy vấn rồi insert.
+Lượng từng dòng `0 <= accepted <= received <= approved <= requested <= delivered`, cộng lũy kế accepted và active requests không vượt delivered. CUSTOMER eligibility = delivered quantity trừ accepted quantities trên request hoàn tất và requested quantities trên request hoạt động, mỗi request chỉ tính một lần; rejected không giữ lượng. Quyết định ADMIN theo dòng/số lượng ghi lý do; user input không được đặt giá hoặc refund status. Một request active được enforce tại database + conditional order/version, không chỉ truy vấn rồi insert.
 
 Ảnh: id, owner/customer, request/line association, random storage name, content type sau sniff, byte length, thời gian; không lộ path. Thư mục `RETURN_UPLOAD_DIR` local nằm ngoài Git. Cho phép JPEG/PNG/WebP, tối đa 5 ảnh mỗi dòng và 5 MiB/ảnh (giới hạn kỹ thuật), reject mismatched MIME/content, symlink/traversal, ghi file độc quyền và cleanup orphan. Chỉ owner/ADMIN đọc; không public static.
 
 ## Refund obligation/attempt/ledger
 
 - Nghĩa vụ gắn request, payment và từng line allocation, shipping-fee allocation, target, amount confirmed, version và history; legacy `RefundCase` tiếp tục tồn tại. Tổng line accepted/active/refunded không vượt paid snapshot tương ứng, shipping-refunded ≤ shipping snapshot, tổng obligation/confirmed không vượt amount actually collected; ranh giới order/payment-level CAS/fence chứ không chỉ `RefundCase.targetAmount`.
+- Khoản refund manual vẫn dùng event ledger hiện có cho cả `RefundCase` và `ReturnRefundObligation`; không hợp nhất hai luồng target. Event mới lưu `refundMethod` (`BANK_TRANSFER|CASH`), `bankReference` hoặc server-generated `cashVoucherCode`, tối đa năm `refundEvidenceIds`, ghi chú tùy chọn, actor/time và amount. Event legacy thiếu các trường này được serialize là null/empty, không suy phương thức từ payment method.
+- `RefundEvidence` là collection riêng với namespace/thư mục private riêng (`REFUND_EVIDENCE_UPLOAD_DIR`), distinct from customer `ReturnEvidence`. Record có customer/order, target CASE/RETURN, uploader ADMIN, storage key random, content type/size, `WRITING|READY|DELETING`, event attachment null/committed và timestamps. Evidence staging chỉ dùng được cho đúng target/uploader, một lần, trong 24 giờ; attachment và event/ledger commit trong cùng transaction. Staging orphan dọn sau 24 giờ; attached file immutable và không cleanup tự động.
+- Manual refund bank reference duy nhất được index toàn cục giữa CASE/RETURN cho events mới có `refundMethod`; cash voucher globally unique. Các index/history legacy không bị diễn giải lại. `RefundEvidence.paymentEventId` và event `refundEvidenceIds` phải khớp khi đọc customer evidence; customer scope thêm `order.customerId`.
 - Snapshot ghi line paid amount/discount allocation nếu có; chia theo số nguyên VND nhất quán, không dùng current catalog. Không tạo khuyến mãi mới. COD/VNPAY manual refund ghi success evidence/reference/actor/time sau chuyển thật bên ngoài; VNPAY refund attempt chỉ còn cho lịch sử, state `SUBMITTING`/`PENDING`/`UNKNOWN` giữ capacity và không được retry/override. Duyệt/accept chưa là hoàn.
 - Trả hết do lỗi cửa hàng, kể cả nhiều request: một lần cấp phần phí giao ban đầu còn lại sau khi lượng cuối được nhận/chấp nhận; partial default 0, ADMIN điều chỉnh với lý do trong giới hạn.
-- `RETURN_RECEIPT` hoặc chứng từ kho tương đương chỉ được tạo bởi workflow kho cho accepted sellable quantity, có orderItem/request/operationKey; hàng lỗi không tự cộng available, replay không tăng kho hai lần.
+- Hoàn tiền không phụ thuộc hàng trả có thể bán lại hay không. Việc ghi nhận vật lý chạy trong workspace Kho riêng, không phải action của financial return request.
+
+## ReturnInventoryHandling — xử lý hàng trả trong Kho
+
+- Một kết quả bất biến cho mỗi `CustomerReturnRequest` RETURN, unique theo `requestId`, ghi `orderId`, actor, thời gian, fingerprint/replay identity, receiptId optional và các line snapshots: orderItem/variant/SKU, actual received, sellable, unsellable, note. Mỗi line phải thỏa `received = sellable + unsellable`; unsellable > 0 cần note.
+- Kho ADMIN/STAFF chỉ nhận read DTO mã đơn/SKU/số lượng cần xử lý; không nhận thông tin khách hàng, thanh toán, hoàn tiền hoặc chứng từ. CUSTOMER không có quyền truy cập. Approval/inspection/refund DTO và action tài chính vẫn ở luồng ADMIN.
+- Capacity để ghi nhận mới là approved quantity trừ lượng đã được receipt legacy `returnRequestId` ghi nhận trước đây. Legacy receipt/movement không bị xóa hoặc diễn giải lại.
+- Handling record, optional posted `InventoryReceipt` khi có sellable quantity, balance increments, movements và Order version fence commit trong một Mongo transaction. All-unsellable kết quả vẫn persist nhưng không tạo phiếu nhập rỗng. Unique handling fence + fingerprint bảo vệ exact replay và từ chối payload khác; transaction/order fence chống race.
+- Receipt line ghi `returnHandlingId`, `returnOrderItemId` và movement operation key riêng; chỉ sellable quantity làm tăng onHand. Lỗi một dòng rollback toàn bộ; không ghi lượng reserved hay giải phóng reservation.
 
 ## Indexes và compatibility
 

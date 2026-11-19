@@ -5,8 +5,11 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import PaymentReconciliation from '../models/PaymentReconciliation.js';
 import RefundCase from '../models/RefundCase.js';
+import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
+import CustomerReturnRequest from '../models/CustomerReturnRequest.js';
+import User from '../models/User.js';
 import { orderNotFound } from '../orders/order-errors.js';
-import { clampAdminPaymentPage, parseAdminPaymentSearch, parseAdminRefundSearch } from './payment-search.js';
+import { clampAdminPaymentPage, parseAdminPaymentSearch, parseAdminRefundRecordSearch, parseAdminRefundSearch } from './payment-search.js';
 
 function eventDto(event: any) {
   return {
@@ -21,6 +24,10 @@ function eventDto(event: any) {
     orderMemo: event.orderMemo ?? null,
     bankReference: event.bankReference ?? (event.eventKind === 'PROVIDER_REFUND_CONFIRMED' ? event.providerTransactionId : null) ?? null,
     refundSuccessEvidence: event.refundSuccessEvidence ?? null,
+    refundMethod: event.refundMethod ?? null,
+    cashVoucherCode: event.cashVoucherCode ?? null,
+    refundEvidenceIds: (event.refundEvidenceIds ?? []).map(String),
+    refundNote: event.refundNote ?? null,
     amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
     currency: event.currency,
     receivedAt: event.receivedAt?.toISOString() ?? null,
@@ -159,6 +166,12 @@ async function refundAdminDto(refundCase: any) {
   if (!order || !payment) throw orderNotFound();
   const targetAmountVnd = BigInt(String(refundCase.targetAmountVnd));
   const amountRefundedVnd = BigInt(String(refundCase.amountRefundedVnd));
+  const workflowStages = [
+    { state: 'not-applicable' },
+    { state: 'not-applicable' },
+    { state: 'complete' },
+    { state: refundCase.status === 'REFUNDED' ? 'complete' : 'pending' },
+  ];
   return {
     id: String(refundCase._id),
     status: refundCase.status,
@@ -170,7 +183,9 @@ async function refundAdminDto(refundCase: any) {
     version: refundCase.version,
     createdAt: refundCase.createdAt.toISOString(),
     refundedAt: refundCase.refundedAt?.toISOString() ?? null,
+    workflowStages,
     order: { id: String(order._id), orderCode: order.orderCode, status: order.status, version: order.version },
+    customerName: (await User.findById(order.customerId).select('_id displayName').lean().exec())?.displayName ?? null,
     payment: { id: String(payment._id), method: payment.method, providerId: payment.providerId ?? null, demoOnly: payment.demoOnly === true, status: payment.status },
     receiptEventIds: refundCase.receiptEventIds.map(String),
     transfers: transfers.map(eventDto),
@@ -206,4 +221,104 @@ export async function getAdminRefund(refundCaseId: string) {
   const refundCase = await RefundCase.findById(refundCaseId).lean().exec();
   if (!refundCase) throw orderNotFound();
   return refundAdminDto(refundCase);
+}
+
+export async function listAdminRefundRecords(query: Record<string, unknown> = {}) {
+  const parsed = parseAdminRefundRecordSearch(query);
+  const orderFilter: Record<string, unknown> = {};
+  if (parsed.orderCodePattern) orderFilter.orderCode = parsed.orderCodePattern;
+  const orders = parsed.orderCodePattern ? await Order.find(orderFilter).select('_id customerId').lean().exec() : [];
+  const nameMatches = parsed.orderCodePattern
+    ? await User.find({ role: 'CUSTOMER', displayName: parsed.orderCodePattern }).select('_id').lean().exec()
+    : [];
+  const customerIds = nameMatches.map((user) => user._id);
+  const matchedOrders = customerIds.length
+    ? await Order.find({ customerId: { $in: customerIds } }).select('_id').lean().exec()
+    : [];
+  const orderIds = [...orders, ...matchedOrders].map((order) => order._id);
+  const noMatches = Boolean(parsed.orderCodePattern) && orderIds.length === 0;
+  const caseFilter: Record<string, unknown> = {};
+  const obligationFilter: Record<string, unknown> = {};
+  if (parsed.status === 'PENDING_REVIEW') caseFilter.status = 'PENDING_REVIEW';
+  else if (parsed.status === 'PENDING') obligationFilter.status = 'PENDING';
+  else if (parsed.status) {
+    caseFilter.status = parsed.status;
+    obligationFilter.status = parsed.status;
+  }
+  if (parsed.createdAt) {
+    caseFilter.createdAt = parsed.createdAt;
+    obligationFilter.createdAt = parsed.createdAt;
+  }
+  if (noMatches) {
+    caseFilter.orderId = { $in: [] };
+    obligationFilter.orderId = { $in: [] };
+  } else if (parsed.orderCodePattern) {
+    caseFilter.orderId = { $in: orderIds };
+    obligationFilter.orderId = { $in: orderIds };
+  }
+  if (parsed.kind === 'CASE') obligationFilter._id = { $in: [] };
+  if (parsed.kind === 'RETURN') caseFilter._id = { $in: [] };
+
+  const [caseCount, obligationCount] = await Promise.all([
+    RefundCase.countDocuments(caseFilter).exec(),
+    ReturnRefundObligation.countDocuments(obligationFilter).exec(),
+  ]);
+  const totalItems = caseCount + obligationCount;
+  const totalPages = Math.ceil(totalItems / parsed.limit);
+  const page = Math.min(parsed.page, Math.max(totalPages, 1));
+  const offset = (page - 1) * parsed.limit;
+  const candidateCount = offset + parsed.limit;
+  const [cases, obligations] = await Promise.all([
+    RefundCase.find(caseFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateCount).lean().exec(),
+    ReturnRefundObligation.find(obligationFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateCount).lean().exec(),
+  ]);
+  const merged = [
+    ...cases.map((entry) => ({ kind: 'CASE' as const, id: entry._id, createdAt: entry.createdAt, source: entry })),
+    ...obligations.map((entry) => ({ kind: 'RETURN' as const, id: entry._id, createdAt: entry.createdAt, source: entry })),
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || String(b.id).localeCompare(String(a.id)))
+    .slice(offset, offset + parsed.limit);
+
+  const orderIdsForPage = merged.map((entry) => entry.source.orderId);
+  const [pageOrders, pageRequests] = await Promise.all([
+    Order.find({ _id: { $in: orderIdsForPage } }).select('_id orderCode status customerId demoOnly').lean().exec(),
+    CustomerReturnRequest.find({ _id: { $in: merged.filter((entry) => entry.kind === 'RETURN').map((entry) => (entry.source as any).requestId) } })
+      .select('_id type reason lines').lean().exec(),
+  ]);
+  const pageCustomers = await User.find({ _id: { $in: pageOrders.map((order) => order.customerId) }, role: 'CUSTOMER' })
+    .select('_id displayName').lean().exec();
+  const orderById = new Map(pageOrders.map((order) => [String(order._id), order]));
+  const customerById = new Map(pageCustomers.map((user) => [String(user._id), user.displayName]));
+  const requestById = new Map(pageRequests.map((request) => [String(request._id), request]));
+  const refunds = merged.map((entry) => {
+    const source = entry.source as any;
+    const order = orderById.get(String(source.orderId));
+    const targetAmount = typeof source.targetAmountVnd === 'bigint' && source.targetAmountVnd >= 0n
+      ? source.targetAmountVnd : null;
+    const amountRefunded = typeof source.amountRefundedVnd === 'bigint' && source.amountRefundedVnd >= 0n
+      ? source.amountRefundedVnd : null;
+    const request = entry.kind === 'RETURN' ? requestById.get(String(source.requestId)) : null;
+    const reason = entry.kind === 'CASE'
+      ? source.reason
+      : request?.type === 'CANCEL_PAID_BEFORE_SHIPPING'
+        ? `Hủy đơn đã thanh toán${request.reason ? `: ${request.reason}` : ''}`
+        : request?.type === 'RETURN_DELIVERED'
+          ? [...new Set((request.lines ?? []).map((line: any) => line.reason))].join(', ')
+          : 'Chưa có dữ liệu';
+    return {
+      kind: entry.kind,
+      id: String(source._id),
+      status: source.status,
+      reason,
+      demoOnly: source.demoOnly === true || order?.demoOnly === true,
+      targetAmountVnd: targetAmount?.toString() ?? null,
+      amountRefundedVnd: amountRefunded?.toString() ?? null,
+      remainingAmountVnd: targetAmount !== null && amountRefunded !== null && amountRefunded <= targetAmount
+        ? (targetAmount - amountRefunded).toString() : null,
+      createdAt: source.createdAt?.toISOString?.() ?? null,
+      order: order ? { id: String(order._id), orderCode: order.orderCode, status: order.status } : null,
+      customerName: order ? customerById.get(String(order.customerId)) ?? null : null,
+      requestId: entry.kind === 'RETURN' ? String(source.requestId) : null,
+    };
+  });
+  return { refunds, page, limit: parsed.limit, totalItems, totalPages };
 }

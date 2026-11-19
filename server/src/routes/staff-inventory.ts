@@ -3,9 +3,22 @@ import { requireAuth, requireRole } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import { cancelIssue, cancelReceipt, createIssue, createReceipt, getIssue, getReceipt, listInventoryBalances, listInventoryMovements, listIssues, listReceipts, postIssue, postReceipt, updateIssue, updateReceipt } from '../inventory/inventory-service.js';
 import { inventoryInvalid, sendInventoryError } from '../inventory/inventory-errors.js';
+import { listReturnHandlingQueue, handleReturnedGoods } from '../inventory/return-handling-service.js';
+import { sendCheckoutError } from '../checkout/checkout-errors.js';
 
 const staffInventoryRouter = Router();
 staffInventoryRouter.use(requireAuth, requireRole('STAFF'));
+
+staffInventoryRouter.get('/return-handling', async (_request, response) => {
+  try { response.status(200).json(await listReturnHandlingQueue()); } catch (error) { sendCheckoutError(response, error); }
+});
+staffInventoryRouter.post('/return-handling/:requestId', requireCsrf, async (request, response) => {
+  try {
+    const requestId = request.params.requestId;
+    if (typeof requestId !== 'string') throw inventoryInvalid('Yêu cầu kho không hợp lệ.');
+    response.status(200).json({ handling: await handleReturnedGoods({ id: request.authUser!._id, role: request.authUser!.role }, requestId, request.body) });
+  } catch (error) { sendCheckoutError(response, error); }
+});
 
 staffInventoryRouter.get('/balances', async (request, response) => {
   try {

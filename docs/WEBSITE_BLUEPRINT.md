@@ -2,7 +2,7 @@
 
 **Cập nhật 2026-11-13:** checkout mới COD + MoMo Sandbox `captureWallet`; VNPAY không còn checkout mới nhưng history/admin lookup/manual refund cần thiết được giữ. CUSTOMER order detail và ADMIN refund workspace tiếp tục hỗ trợ cancellation/return/line quantity. Xem `specs/008-payment-integration/plan.md` và `docs/STATUS.md` để phân biệt implementation với provider gates.
 
-**Trạng thái implementation:** `/checkout` chọn COD/MoMo theo capability; `/orders/:id` hỗ trợ hủy và yêu cầu trả; `/admin/orders/:id` giao/thu; `/admin/refunds/returns` xử lý return. MoMo handoff/IPN/Return đã có code và TEST_ONLY fixture, nhưng official provider contract chưa xác minh nên capability mặc định đóng; chưa có Sandbox transaction. VNPAY checkout cũ bị gỡ nhưng history/admin lookup/manual refund được giữ. Xem `docs/STATUS.md` để biết evidence và blockers.
+**Trạng thái implementation:** `/checkout` chọn COD/MoMo theo capability; `/orders/:id` hỗ trợ hủy và yêu cầu trả; `/admin/orders/:id` giao/thu. Theo chỉ dẫn mới nhất 2026-11-19, `/admin/refunds` đang được hợp nhất thành một danh sách phân trang và chi tiết hồ sơ liên tục cho yêu cầu trả, CASE và nghĩa vụ lịch sử thiếu liên kết; workflow ghi hiện có được giữ. CASE vẫn độc lập; RETURN chỉ ghép nghĩa vụ theo `requestId` khớp. Xem `docs/STATUS.md` để biết phần đã triển khai và kiểm chứng. MoMo provider contract chưa xác minh nên capability mặc định đóng; chưa có Sandbox transaction. VNPAY checkout mới bị gỡ, history/admin lookup/manual refund được giữ.
 
 **Cập nhật:** 2026-10-28
 **Mục đích:** Bản đồ mục tiêu cho cấu trúc màn hình, layout, điều hướng và các hành trình xuyên suốt. Đây là tài liệu định hướng tổng thể; không tự biến đề xuất hoặc dữ liệu còn thiếu thành yêu cầu nghiệp vụ.
@@ -41,6 +41,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - Dùng cho `/`, `/products`, `/products/:slug`, `/account` và các trang CUSTOMER sau này.
 - Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront.
 - Main content dùng danh mục và dữ liệu sản phẩm từ API; ảnh catalog demo được phục vụ từ storage cục bộ qua API theo xác nhận của chủ dự án. Không mặc định ảnh tham khảo là đúng mẫu sản phẩm hoặc nguồn ảnh production. Footer là thông tin chung, không chứa chỉ số giả.
+- Catalog Nhà Xinh local theo owner request 2026-11-19 dùng URL ảnh nguồn HTTPS trực tiếp đã ghi trong manifest, không tải qua cơ chế né bảo vệ. Zero/unconfirmed stock không ẩn sản phẩm; trạng thái hiện theo biến thể và cart/checkout vẫn bị backend chặn nếu tồn chưa xác nhận hoặc không đủ.
 - Hero trang chủ dùng ba ảnh nội thất chủ dự án cung cấp, tự chuyển 5 giây/lần; chỉ có một dấu chọn cho mỗi ảnh, không có mũi tên hay nền capsule. Dấu ảnh đang chọn dài ra trên nền trong suốt, thanh sáng chạy hết trước khi chuyển. Reduced motion tắt tự chạy và animation tiến trình; nội dung, CTA và hành trình catalog không đổi.
 - Mobile: điều hướng thu gọn thành menu có nhãn và dùng được bằng bàn phím; nội dung không tràn ngang ở 360 px.
 - Guest/CUSTOMER cart entry đã hoạt động theo feature 006. Chỉ hiển thị checkout entry sau khi feature order/checkout triển khai đầy đủ khả năng đặt hàng và payment handoff đã chốt; không trình bày thao tác không hoạt động.
@@ -266,6 +267,16 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Loading / empty / error / quyền:** chỉ ADMIN tạo/post tồn đầu kỳ và điều chỉnh/đảo; STAFF chỉ đọc movement. Search, status/type và date trong từng list là draft; submit toàn form mới lọc. Conflict không được trình bày thành success.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI**; browser/API checks gồm opening-once, issue/receipt reversals, held-stock conflict và physical confirmation.
 
+#### Kho xử lý hàng trả — `/admin/inventory/returns`, `/staff/inventory/returns`
+
+- **Mục đích / vai trò:** ADMIN/STAFF xử lý hàng trả trong workspace Kho riêng; STAFF không nhận quyền xem hoặc thao tác hồ sơ tài chính.
+- **Layout:** AdminLayout hoặc StaffInventoryLayout theo vai trò; mục “Hàng trả” nối từ điều hướng Kho tương ứng.
+- **Nội dung / hành động:** hàng đợi chỉ có mã đơn, SKU và lượng được duyệt/còn có thể xử lý; người kho nhập thực nhận, bán lại được, không bán lại được và ghi chú. Chỉ lượng bán được tạo receipt/movement; kết quả toàn bộ không bán lại vẫn được lưu mà không lập receipt rỗng. Hồ sơ/phiếu cũ được hiển thị và trừ khỏi hạn mức; không ghi movement lặp.
+- **Đi vào / đi tiếp:** từ điều hướng Kho, hoặc liên kết từ hồ sơ tài chính ADMIN; kết quả tài chính tiếp tục độc lập với việc hàng bán lại được.
+- **Data/API:** `/api/admin/inventory/return-handling` và `/api/staff/inventory/return-handling`, kiểm tra role tại backend; API không trả payment/refund/customer evidence.
+- **Loading / empty / error / quyền:** CUSTOMER bị từ chối; ADMIN và STAFF có thể đọc/ghi kho theo role. Ghi nhận là một lần mỗi request; transaction bao gồm kết quả kho, receipt nếu có, balance, movement và fence.
+- **Trạng thái:** đã triển khai cùng return eligibility backend và summary tài chính CUSTOMER; kiểm tra cụ thể được ghi trong `docs/STATUS.md`.
+
 #### 3.20 Đơn hàng quản trị — `/admin/orders`, `/admin/orders/:orderId`
 
 - **Mục đích / vai trò:** ADMIN quản lý order theo quyết định feature 007; STAFF không có order access trong feature này; CUSTOMER chỉ xem đơn của mình.
@@ -288,15 +299,16 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Trạng thái:** **ADMIN API/WORKSPACE ĐÃ CÓ MỘT PHẦN**: `/admin/payments`, detail, filter/page, reconciliation endpoint và capability gate; `/admin/refunds` list/detail và ghi nhận chuyển hoàn thực tế. Không có bank feed provider/configuration và không nạp receipt thật; reconciliation chỉ xử lý các receipt đã lưu/được xác minh. Provider/sandbox acceptance vẫn bị gate.
 - `ADMIN_DEMO_FIXTURE` là namespace lưu trữ riêng cho sample records ở Admin workspaces; không được trả về checkout capability, không phải LOCAL_SIMULATOR, và không được đối soát/settle như tiền thật. `demoOnly` dùng để khóa mutation và hiển thị marker trên order/payment/refund/receipt/transfer.
 
-#### 3.22 Đối soát và hoàn tiền — `/admin/refunds`
+#### 3.22 Trả hàng và hoàn tiền — `/admin/refunds`
 
+- **Chỉ dẫn chủ dự án mới nhất — 2026-11-19:** thay thiết kế hai tab bằng một danh sách ADMIN phân trang server-side, mặc định tất cả/mới nhất trước; filter là draft tới khi bấm Tìm kiếm và applied query nằm trong URL. RETURN request và nghĩa vụ chỉ là cùng một hồ sơ khi `requestId` khớp đúng record; CASE vẫn là hồ sơ riêng kể cả cùng order. Nghĩa vụ không tìm được request khớp hiện thành record lịch sử thiếu liên kết; không đoán theo order/amount.
 - **Bổ sung 2026-11-13:** `/admin/refunds/:id` và `/admin/refunds/returns/:id` giữ panel chỉ đọc lịch sử attempt VNPAY/amount đang giữ; không có provider-send mới. Attempt VNPAY `SUBMITTING`/`PENDING`/`UNKNOWN` tiếp tục giữ capacity. Manual COD/MoMo refunds yêu cầu transaction reference + evidence sau chuyển tiền ngoài ứng dụng; không có MoMo refund API. VNPAY history/manual lookup giữ nguyên.
 
 - **Mục đích / vai trò:** người được phân công đối soát tiền nhận sau khi order hết hạn và theo dõi hoàn tiền thủ công (R-08/D-02).
 - **Layout:** AdminLayout; danh sách hồ sơ và detail audit trail.
-- **Nội dung / hành động:** list/detail ưu tiên ba số cần hoàn/đã hoàn/còn lại, lý do, order, payment/receipt nguồn và transfer history; form preview có transaction reference/evidence. COD/MoMo refund chuyển ngoài hệ thống rồi ADMIN ghi nhận; VNPAY stored transactions giữ manual lookup/refund history. Hiển thị riêng order `CANCELLED`, khoản nhận ghi nhận và trạng thái đối soát/hoàn. Demo marker giữ nguyên; không ghi nhận tiền mô phỏng như khoản chuyển thật, không mở lại đơn/giữ hàng.
+- **Nội dung / hành động:** danh sách thống nhất có tìm kiếm, trạng thái/ngày/loại, phân trang và URL applied-state. Chi tiết dùng bốn bước theo trạng thái backend: xét duyệt; nhận/kiểm tra; xác nhận nghĩa vụ; ghi nhận hoàn tiền. Hủy trước giao đánh dấu nhận/kiểm tra không áp dụng; CASE không tạo return request giả; hồ sơ lịch sử thiếu liên kết chỉ đọc. Bảng lượng tách yêu cầu/duyệt/thực nhận/chấp nhận/nhập kho bán được/lượng phân bổ hoàn tiền. Dữ liệu thiếu hiện “Chưa có dữ liệu”. COD/MoMo refund chuyển ngoài hệ thống rồi ADMIN ghi nhận; VNPAY history/manual lookup giữ nguyên; không gọi provider refund API. Demo marker giữ nguyên; không ghi nhận tiền mô phỏng như khoản chuyển thật, không mở lại đơn/giữ hàng.
 - **Đi vào / đi tiếp:** payment queue hoặc order; kết thúc khi người có quyền xác nhận hoàn thật.
-- **Data/API:** Hiện có ADMIN-only `GET /api/admin/refunds`, `GET /api/admin/refunds/:refundCaseId` và `POST /api/admin/refunds/:refundCaseId/events` để ghi nhận refund transfer đã thực sự chuyển; dữ liệu target/transfer lấy từ refund case và payment events.
+- **Data/API:** ADMIN-only `GET /api/admin/refunds/workspace` thống nhất phân trang request/CASE/orphan obligation; `GET /api/admin/return-requests/:id`, `/api/admin/refunds/:refundCaseId`, và các mutation hiện có giữ workflow. Manual transfer chỉ ghi nhận sau khi chuyển thực tế.
 - **Loading / empty / error / quyền — owner decision feature 008:** chỉ ADMIN tạo/xử lý hồ sơ đối soát-hoàn và xác nhận refund đã thực sự chuyển. Có thể theo dõi hoàn thủ công phần dư sau overpayment; partial/pending không phải REFUNDED cho tới khi ADMIN xác nhận toàn bộ khoản mục tiêu đã thực sự chuyển. Order CANCELLED không tự mở lại hoặc giữ hàng.
 - **Trạng thái:** **ADMIN REFUND API/WORKSPACE ĐÃ CÓ MỘT PHẦN**: case target, tiến độ partial/full và transfer history được lưu riêng; chỉ ADMIN có mutation, `REFUNDED` yêu cầu đủ tiền thực tế. Không có tự động chuyển tiền hoặc provider payout integration.
 

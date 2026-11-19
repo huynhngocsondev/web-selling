@@ -17,6 +17,7 @@ import {
   type CheckoutTestSession,
 } from '../helpers/checkout-api.js';
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
+import { createRefundEvidenceFixture } from '../helpers/refund-evidence-fixture.js';
 
 after(stopCheckoutApiTest);
 let customerSession: CheckoutTestSession;
@@ -124,7 +125,8 @@ test('ADMIN refund list/detail apply validated status/reason/page and remain rol
 
 test('ADMIN refund event write is CSRF-protected; duplicate/idempotent and stale writes keep the ledger bounded', async () => {
   const path = `/api/admin/refunds/${refundCaseId}/events`;
-  const request = { amountVnd: '10', transferReference: 'TEST_ONLY_ADMIN_TRANSFER', idempotencyKey: 'TEST_ONLY_ADMIN_REFUND_KEY', expectedVersion: 0 };
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'CASE', targetId: refundCaseId, adminId });
+  const request = { amountVnd: '10', refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_ADMIN_TRANSFER', evidenceIds, actualTransferConfirmed: true, idempotencyKey: 'TEST_ONLY_ADMIN_REFUND_KEY', expectedVersion: 0 };
   assert.equal((await checkoutApiRequest(path, 'POST', request, customerSession)).status, 403);
   assert.equal((await checkoutApiRequest(path, 'POST', request, staffSession)).status, 403);
   const missingCsrf = await fetch(`${getCheckoutApiTestBaseUrl()}${path}`, {

@@ -30,9 +30,22 @@ import {
   updateAdjustment,
 } from '../inventory/inventory-service.js';
 import { inventoryInvalid, sendInventoryError } from '../inventory/inventory-errors.js';
+import { listReturnHandlingQueue, handleReturnedGoods } from '../inventory/return-handling-service.js';
+import { sendCheckoutError } from '../checkout/checkout-errors.js';
 
 const adminInventoryRouter = Router();
 adminInventoryRouter.use(requireAuth, requireRole('ADMIN'));
+
+adminInventoryRouter.get('/return-handling', async (_request, response) => {
+  try { response.status(200).json(await listReturnHandlingQueue()); } catch (error) { sendCheckoutError(response, error); }
+});
+adminInventoryRouter.post('/return-handling/:requestId', requireCsrf, async (request, response) => {
+  try {
+    const requestId = request.params.requestId;
+    if (typeof requestId !== 'string') throw inventoryInvalid('Yêu cầu kho không hợp lệ.');
+    response.status(200).json({ handling: await handleReturnedGoods({ id: request.authUser!._id, role: request.authUser!.role }, requestId, request.body) });
+  } catch (error) { sendCheckoutError(response, error); }
+});
 
 adminInventoryRouter.get('/balances', async (request, response) => {
   try {

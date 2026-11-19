@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes } from 'react-router';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
 import LoginRoute from './auth/LoginRoute';
 import RegisterRoute from './auth/RegisterRoute';
@@ -28,6 +28,7 @@ import InventoryReceiptEditorPage from './inventory/InventoryReceiptEditorPage';
 import InventoryIssueListPage from './inventory/InventoryIssueListPage';
 import InventoryIssueEditorPage from './inventory/InventoryIssueEditorPage';
 import InventoryAdjustmentPage from './inventory/InventoryAdjustmentPage';
+import ReturnHandlingPage from './inventory/ReturnHandlingPage';
 import RequireCartAccess from './cart/RequireCartAccess';
 import CartPage from './cart/CartPage';
 import CheckoutPage from './checkout/CheckoutPage';
@@ -39,6 +40,19 @@ import AdminOrderDetailPage from './orders/AdminOrderDetailPage';
 import AdminPaymentsPage from './payments/AdminPaymentsPage';
 import AdminRefundsPage from './payments/AdminRefundsPage';
 import AdminReturnsPage from './payments/AdminReturnsPage';
+import AdminUnlinkedRefundObligationPage from './payments/AdminUnlinkedRefundObligationPage';
+
+function LegacyAdminRefundListRoute() {
+  const location = useLocation();
+  const next = new URLSearchParams(location.search);
+  for (const field of ['q', 'status', 'from', 'to', 'page', 'limit']) {
+    const oldValue = next.get(`returns_${field}`);
+    if (oldValue && !next.has(`refunds_${field}`)) next.set(`refunds_${field}`, oldValue);
+    next.delete(`returns_${field}`);
+  }
+  next.delete('tab');
+  return <Navigate to={`/admin/refunds${next.size ? `?${next.toString()}` : ''}`} replace />;
+}
 import LocalPaymentSimulatorPage from './payments/LocalPaymentSimulatorPage';
 import MomoReturnPage from './payments/MomoReturnPage';
 import WishlistPage from './pages/WishlistPage';
@@ -103,6 +117,7 @@ export default function App() {
               <Route path="issues/new" element={<InventoryIssueEditorPage />} />
               <Route path="issues/:issueId" element={<InventoryIssueEditorPage />} />
               <Route path="movements" element={<InventoryMovementPage />} />
+              <Route path="returns" element={<ReturnHandlingPage />} />
             </Route>
           </Route>
         </Route>
@@ -118,8 +133,9 @@ export default function App() {
               <Route path="payments" element={<AdminPaymentsPage />} />
               <Route path="payments/:paymentId" element={<AdminPaymentsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
-              <Route path="refunds/returns" element={<AdminReturnsPage />} />
+              <Route path="refunds/returns" element={<LegacyAdminRefundListRoute />} />
               <Route path="refunds/returns/:returnId" element={<AdminReturnsPage />} />
+              <Route path="refunds/orphan-obligations/:obligationId" element={<AdminUnlinkedRefundObligationPage />} />
               <Route path="refunds/:refundCaseId" element={<AdminRefundsPage />} />
               <Route path="inventory" element={<InventoryBalancePage />} />
               <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
@@ -129,6 +145,7 @@ export default function App() {
               <Route path="inventory/issues/new" element={<InventoryIssueEditorPage />} />
               <Route path="inventory/issues/:issueId" element={<InventoryIssueEditorPage />} />
               <Route path="inventory/movements" element={<InventoryMovementPage />} />
+              <Route path="inventory/returns" element={<ReturnHandlingPage />} />
               <Route path="inventory/opening" element={<InventoryOpeningPage />} />
               <Route path="inventory/adjustments" element={<InventoryAdjustmentPage />} />
               <Route path="catalog" element={<AdminCatalogGate />}>

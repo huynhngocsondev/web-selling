@@ -64,6 +64,11 @@ export default function ProductCard({ product, presentation = 'default', onFavor
             {product.hasPriceRange && <span className="font-normal text-secondary-text">Từ </span>}
             {formatVnd(product.startingPriceVnd)}
           </p>
+          {product.availability && product.availability !== 'AVAILABLE' && (
+            <p className="pt-1 text-sm font-medium text-secondary-text">
+              {product.availability === 'OUT_OF_STOCK' ? 'Hết hàng' : 'Chưa ghi nhận tồn kho'}
+            </p>
+          )}
         </div>
       </Link>
       <div className="absolute inset-x-3 top-3 z-10 flex items-start justify-between">

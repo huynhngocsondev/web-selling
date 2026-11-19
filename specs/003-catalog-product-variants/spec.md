@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-18
 
-**Status**: Implemented
+**Status**: Implemented; local storefront availability display updated by owner request 2026-11-19
 
 **Input**: User description: "Quản lý danh mục, sản phẩm và biến thể SKU; ADMIN quản lý dữ liệu tương ứng; khách xem danh sách/chi tiết, chọn biến thể và xem giá; làm rõ quyền STAFF, trạng thái ngừng hoạt động, tìm kiếm/lọc/phân trang và ảnh; không triển khai giỏ hàng, checkout, thanh toán, nhập/xuất hoặc giữ tồn kho; không hiển thị tồn kho giả; giữ nguyên D-01 đến D-04."
 
@@ -16,7 +16,7 @@ Khách duyệt catalog sản phẩm nội thất, mở chi tiết một sản ph
 
 **Why this priority**: R-02 trực tiếp yêu cầu khách xem sản phẩm, chọn biến thể và xem thông tin giá tương ứng.
 
-**Independent Test**: Dùng một sản phẩm có hai biến thể khác thuộc tính và giá; mở danh sách/chi tiết, chọn từng biến thể và xác nhận giá đúng. Không có số lượng tồn hoặc nút thêm giỏ hàng.
+**Independent Test**: Dùng sản phẩm có các biến thể khác thuộc tính/giá và balance available, out-of-stock, hoặc chưa xác nhận; mở danh sách/chi tiết, chọn biến thể, xác nhận giá/trạng thái đúng. Không lộ số lượng; add-to-cart chỉ xuất hiện với biến thể AVAILABLE và tiếp tục qua backend stock gate.
 
 **Acceptance Scenarios**:
 
@@ -26,6 +26,8 @@ Khách duyệt catalog sản phẩm nội thất, mở chi tiết một sản ph
 4. **Given** khách chọn một biến thể có giá bằng 0 hoặc lớn hơn 0, **When** biến thể được chọn, **Then** giao diện hiển thị đúng giá hiện hành của biến thể đó; giá khởi điểm của sản phẩm vẫn tuân theo AC3.
 5. **Given** khách tìm kiếm/lọc catalog, **When** có hoặc không có kết quả phù hợp, **Then** tìm kiếm theo tên/mã sản phẩm/SKU, lọc category, sort theo tên/giá khởi điểm, phân trang 12 sản phẩm mỗi trang và có empty state dễ hiểu.
 6. **Given** khách chọn một category cha, **When** catalog tải sản phẩm, **Then** kết quả gồm sản phẩm đủ điều kiện trong các category lá hậu duệ; chọn category con chỉ trả sản phẩm thuộc category đó.
+7. **Given** sản phẩm có variant active nhưng balance bằng 0 hoặc tồn chưa được xác nhận, **When** khách mở list/detail, **Then** sản phẩm vẫn đọc được, status nói rõ hết hàng/chưa xác nhận, không có số lượng và không có CTA thêm giỏ.
+8. **Given** variant có quantity khả dụng dương được Kho ghi nhận, **When** khách mở detail và thêm giỏ, **Then** CTA được phép hiển thị nhưng cart backend vẫn kiểm tra lại quantity và từ chối thao tác vượt tồn.
 
 ---
 
@@ -95,12 +97,13 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 - **FR-003**: Hệ thống MUST quản lý biến thể thuộc sản phẩm, với SKU duy nhất toàn hệ thống, thuộc tính mô tả, giá không âm và trạng thái hoạt động riêng. Giá 0 MUST được chấp nhận.
 - **FR-004**: Chỉ ADMIN MUST được tạo/cập nhật danh mục, sản phẩm và biến thể; backend MUST xác thực quyền ở mọi thao tác ghi. STAFF và CUSTOMER không có quyền ghi catalog.
 - **FR-005**: Khách MUST xem danh sách/chi tiết sản phẩm, chọn biến thể và thấy đúng giá của biến thể đang chọn. Giá khởi điểm MUST là giá thấp nhất trong các biến thể được phép hiển thị; khi mức giá khác nhau, giao diện MUST ghi “Từ …”. Sort theo giá MUST dùng cùng mức giá thấp nhất này.
-- **FR-006**: Variant inactive MUST NOT được chọn để mua; UI MUST hiển thị lựa chọn này disabled. Sản phẩm discontinued MUST NOT xuất hiện trong list; direct detail khi toàn bộ category path còn active được xem với nhãn ngừng kinh doanh. Nếu bất kỳ category nào trong path bị disabled, storefront và direct product URL MUST ẩn nhánh/product. Effective visibility MUST NOT ghi đè status riêng của child category hoặc product; re-enable ancestor chỉ làm hiện lại mục đủ điều kiện theo status riêng. Feature không cung cấp thao tác mua.
+- **FR-006**: Variant inactive MUST NOT được chọn để mua; UI MUST hiển thị lựa chọn này disabled. Sản phẩm discontinued MUST NOT xuất hiện trong list; direct detail khi toàn bộ category path còn active được xem với nhãn ngừng kinh doanh. Nếu bất kỳ category nào trong path bị disabled, storefront và direct product URL MUST ẩn nhánh/product. Effective visibility MUST NOT ghi đè status riêng của child category hoặc product; re-enable ancestor chỉ làm hiện lại mục đủ điều kiện theo status riêng.
 - **FR-007**: Customer catalog MUST search theo tên/mã sản phẩm/SKU; lọc category; sort tên/giá khởi điểm; phân trang 12 sản phẩm mỗi trang. Chọn category cha MUST gồm sản phẩm đủ điều kiện trong các category con; chọn category con MUST chỉ gồm sản phẩm thuộc nhánh đó. ADMIN list MUST hỗ trợ search theo tên/mã/SKU, lọc category/trạng thái và phân trang 12 mục. Bộ lọc trạng thái chỉ dành cho quản trị; API công khai MUST chỉ trả dữ liệu được phép hiển thị theo FR-006.
 - **FR-008**: ADMIN MUST thêm ảnh sản phẩm bằng cách chọn file JPEG, PNG hoặc WebP tối đa 5 MiB, nhập alt text, sắp xếp và gỡ ảnh. Backend MUST kiểm tra nội dung ảnh và chỉ cho ADMIN tải lên; file MUST được lưu local ngoài Git và phục vụ công khai cho storefront. Gỡ tham chiếu MUST NOT xóa file đã lưu. Ảnh cũ dùng URL HTTP(S) tiếp tục được giữ. Customer detail MUST hiển thị alt text và ảnh dự phòng trung tính khi tải lỗi.
 - **FR-009**: UI MUST có loading, empty, validation/error và lỗi kết nối bằng tiếng Việt; hoạt động với bàn phím, label/accessibility name, visible focus, liên kết lỗi, reduced-motion và responsive ở desktop/mobile.
-- **FR-010**: Feature MUST NOT triển khai giỏ hàng, checkout, thanh toán, giữ tồn, nhập kho, xuất kho hay nghiệp vụ reservation. UI MUST NOT hiển thị tồn kho giả, mặc định 0 hoặc nhãn còn hàng suy diễn.
+- **FR-010**: Feature MUST NOT triển khai nghiệp vụ ghi tồn, nhập kho, xuất kho, giữ tồn hoặc reservation. Catalog chỉ đọc availability từ balance backend; UI MUST NOT hiển thị số lượng, mặc định available, hoặc nhãn còn hàng suy diễn.
 - **FR-011**: UI MUST tái sử dụng hệ thống thiết kế hiện có; UI không thay backend authorization. Catalog đọc công khai; chỉ ADMIN có control ghi, còn thao tác ghi từ STAFF/CUSTOMER MUST bị backend từ chối.
+- **FR-012 — owner extension 2026-11-19**: Public catalog MUST NOT ẩn sản phẩm chỉ vì tồn bằng 0 hoặc chưa được xác nhận. API MUST trả trạng thái khả dụng theo biến thể (`AVAILABLE`, `OUT_OF_STOCK`, `STOCK_NOT_CONFIRMED`) nhưng MUST NOT trả số lượng. Giá niêm yết/sort chỉ dựa trên variant active. UI MUST hiện phân biệt hết hàng với tồn chưa xác nhận; chỉ `AVAILABLE` mới cho phép thao tác thêm giỏ. Backend cart/checkout tiếp tục xác minh tồn, và feature catalog MUST NOT ghi/create inventory balance hoặc bỏ stock gate.
 
 ### Truy vết yêu cầu nghiệp vụ R-xx
 
@@ -121,10 +124,12 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 2. **Q2 — Hiển thị trạng thái ngừng hoạt động**: Discontinued bị ẩn khỏi danh sách nhưng direct detail vẫn xem được với trạng thái ngừng kinh doanh; variant inactive hiện disabled trong bộ chọn. Category cha disabled ẩn toàn bộ nhánh trên storefront và chặn direct product URL; các trạng thái riêng của category con/sản phẩm không bị ghi đè. Khi bật lại cha, chỉ mục đủ điều kiện theo trạng thái riêng mới hiện.
 3. **Q3 — Cấu trúc, khám phá và ảnh**: Category cây tối đa hai cấp, không self-parent/vòng lặp; chỉ ADMIN quản lý cây; product chỉ gắn một category leaf; không thêm child cho category đang có product, phải chuyển product sang leaf khác trước; không xóa cứng. ProductCode và product slug duy nhất giữa sản phẩm; SKU duy nhất giữa biến thể. Search tên/mã/SKU; khách lọc category, Admin lọc category/trạng thái; sort tên/giá khởi điểm; 12 mục/trang. Ảnh có alt text/fallback trung tính; quyết định chủ dự án 2026-11-06 cho phép ADMIN chọn file ảnh, lưu local ngoài Git và phục vụ storefront công khai. Gỡ ảnh khỏi sản phẩm không xóa file.
 
+4. **Q4 — Availability storefront (2026-11-19)**: Hết hàng hoặc tồn chưa xác nhận không ẩn sản phẩm; chỉ trả trạng thái, không trả quantity. Giỏ/checkout tiếp tục chặn theo tồn backend. Chủ dự án yêu cầu hiển thị catalog Nhà Xinh trên storefront local từ URL ảnh nguồn đã thu thập, ghi nguồn; phạm vi này không xác nhận quyền sử dụng production.
+
 ### Confirmed feature boundary
 
-- Catalog đọc công khai vì không trả dữ liệu cá nhân; thao tác ghi yêu cầu ADMIN đã xác thực.
-- Ảnh sản phẩm được upload vào thư mục local đã cấu hình ngoài repository; không đưa cart, checkout, payment, inventory hoặc reservation vào feature.
+- Catalog đọc công khai vì không trả dữ liệu cá nhân; thao tác ghi yêu cầu ADMIN đã xác thực. Availability là projection đọc-only; stock writes vẫn thuộc feature Kho.
+- Ảnh sản phẩm có thể là local asset hoặc URL nguồn được chủ dự án chấp thuận cho phạm vi sử dụng cụ thể. Catalog đọc availability nhưng không ghi tồn. Add-to-cart nối vào feature 006; checkout, payment, inventory writes, reservation vẫn thuộc feature tương ứng.
 - Không có ảnh sản phẩm được cấp cho đặc tả này; chỉ dùng URL/asset được chủ dự án duyệt, không commit ảnh minh họa như ảnh thật.
 
 ## Success Criteria *(mandatory)*
@@ -135,14 +140,15 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 - **SC-002**: 100% thao tác chọn biến thể hiển thị đúng giá của biến thể đang chọn; khi các biến thể được phép hiển thị có giá khác nhau, giá khởi điểm và sort theo giá đều dùng mức thấp nhất và UI ghi “Từ …”.
 - **SC-003**: 100% thao tác catalog trái quyền bị backend từ chối theo ma trận quyền được chủ dự án xác nhận.
 - **SC-004**: Các màn hình catalog/admin đạt 100% kịch bản UI đã chốt ở 1280px và 360px, không tràn ngang; empty/loading/error, label, keyboard/focus có thể kiểm tra.
-- **SC-005**: Số lần feature hiển thị tồn kho giả hoặc đưa người dùng vào cart/checkout/payment/inventory flow bằng 0.
-- **SC-006**: Chỉ ảnh được phép sử dụng được trình bày; mỗi ảnh có alt, lỗi tải ảnh có fallback và gỡ tham chiếu không xóa file nguồn. List/detail không báo trạng thái sẵn hàng dựa trên dữ liệu tồn kho không thuộc feature.
+- **SC-005**: Số lần feature hiển thị tồn kho giả hoặc bỏ qua stock gate bằng 0; catalog detail chỉ đưa tới cart khi server trả trạng thái `AVAILABLE`.
+- **SC-006**: Mỗi ảnh được gắn có alt và nguồn; lỗi tải ảnh có fallback, gỡ tham chiếu không xóa file nguồn. Availability chỉ dựa vào dữ liệu kho backend, không tự suy diễn.
+- **SC-007 — owner extension 2026-11-19**: Catalog products vẫn đọc được dù hết hàng/chưa xác nhận tồn; API không lộ quantity; unknown/out-of-stock không tạo CTA thêm giỏ; `AVAILABLE` không bỏ qua stock validation backend. Trong owner-directed local Nhà Xinh demo, ảnh tham khảo dùng HTTPS URL trực tiếp và attribution; không tuyên bố quyền production.
 
 ## Assumptions
 
 - R-02 là nguồn trực tiếp cho catalog; R-01 là nguồn cho vai trò. Các quy tắc cây category, status inheritance, slug/code/SKU uniqueness và ảnh được ghi theo xác nhận mới nhất của chủ dự án; các đề xuất DATABASE khác không tự trở thành requirement.
 - Tài khoản/role lấy từ feature `002-auth-access`; không tạo luồng xác thực mới.
 - Giá là giá hiện hành của biến thể. Không tính subtotal, phí giao hàng hay tổng phải trả.
-- Không có tồn kho đáng tin cậy trong scope này; không hiển thị số lượng hoặc nhãn “còn hàng”.
+- Catalog chỉ đọc trạng thái tồn do inventory backend quản lý; không đọc/ghi tồn theo cách thay thế nghiệp vụ Kho; không hiển thị số lượng. `OPENING_PENDING` hoặc thiếu balance là chưa xác nhận, không phải hàng có thể mua.
 - Guest đọc catalog không cần đăng nhập; không làm giỏ/checkout và không xem dữ liệu cá nhân.
 - Giữ nguyên D-01 đến D-04 và các quyết định nghiệp vụ đã chốt.

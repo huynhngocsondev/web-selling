@@ -91,7 +91,9 @@ export default function ProductDetailPage() {
       ? `Tồn kho chưa được xác nhận. Trong giỏ hiện có ${addStockDetails.quantityInCart}; chưa thể xác định lượng có thể thêm.`
     : null;
   const canAddToCart = Boolean(
-    selectedVariant?.isActive && selectedVariant.isArchived !== true && product?.isArchived !== true && product?.businessStatus === 'ACTIVE' &&
+    selectedVariant?.isActive && product?.businessStatus === 'ACTIVE' &&
+    selectedVariant.availability === 'AVAILABLE' &&
+    selectedVariant?.isArchived !== true && product?.isArchived !== true &&
     (authStatus === 'signed-out' || (authStatus === 'signed-in' && user?.role === 'CUSTOMER')),
   );
 
@@ -167,6 +169,11 @@ export default function ProductDetailPage() {
               <p className="mt-5 text-3xl font-semibold tracking-tight text-forest" aria-live="polite">
                 {selectedVariant ? formatVnd(selectedVariant.priceVnd) : <>{product.hasPriceRange && <span className="text-base font-normal text-secondary-text">Từ </span>}{formatVnd(product.startingPriceVnd)}</>}
               </p>
+              {selectedVariant && selectedVariant.availability && selectedVariant.availability !== 'AVAILABLE' && (
+                <p className="mt-3 inline-flex rounded-sm bg-status-inactive px-3 py-2 text-sm font-semibold text-status-inactive-ink" role="status">
+                  {selectedVariant.availability === 'OUT_OF_STOCK' ? 'Hết hàng' : 'Chưa ghi nhận tồn kho — hiện chưa thể mua'}
+                </p>
+              )}
               {visibleVariants.length > 0 && (
                 <fieldset className="mt-8 border-t border-line pt-5">
                   <legend className="text-sm font-semibold">Chọn biến thể</legend>
@@ -211,7 +218,7 @@ export default function ProductDetailPage() {
                 <h2 className="text-base font-semibold">Thông tin sản phẩm</h2>
                 <p className="mt-3 whitespace-pre-line text-sm leading-7 text-secondary-text">{product.description || 'Chưa có mô tả cho sản phẩm này.'}</p>
               </div>
-              <p className="mt-6 text-sm text-secondary-text">Giá được hiển thị theo biến thể. Trang này không đặt hàng hoặc hiển thị số lượng tồn.</p>
+              <p className="mt-6 text-sm text-secondary-text">Giá và tình trạng còn hàng được hiển thị theo biến thể. Số lượng cụ thể không hiển thị.</p>
             </section>
           </article>
         )}

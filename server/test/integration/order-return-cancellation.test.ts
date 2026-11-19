@@ -4,6 +4,7 @@ import Order from '../../src/models/Order.js';
 import Payment from '../../src/models/Payment.js';
 import CustomerReturnRequest from '../../src/models/CustomerReturnRequest.js';
 import ReturnRefundObligation from '../../src/models/ReturnRefundObligation.js';
+import { createRefundEvidenceFixture } from '../helpers/refund-evidence-fixture.js';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
 import InventoryIssue from '../../src/models/InventoryIssue.js';
@@ -119,7 +120,8 @@ test('ADMIN approval cancels, releases allocated stock and creates one pending o
   const obligation = await ReturnRefundObligation.findOne({ requestId: id }).exec(); assert.ok(obligation);
   assert.equal(obligation.targetAmountVnd, 2100n); assert.equal(obligation.amountRefundedVnd, 0n); assert.equal(obligation.status, 'PENDING');
   assert.equal(await ReturnRefundObligation.countDocuments({ requestId: id }), 1);
-  const refund = { obligationId: String(obligation._id), expectedVersion: 0, amountVnd: '1000', transferReference: 'TEST_ONLY_PAID_CANCEL_REFUND', idempotencyKey: 'TEST-PAID-CANCEL-REFUND', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt' };
+  const refundEvidence = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId: actorId });
+  const refund = { obligationId: String(obligation._id), expectedVersion: 0, amountVnd: '1000', refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_PAID_CANCEL_REFUND', evidenceIds: refundEvidence, idempotencyKey: 'TEST-PAID-CANCEL-REFUND', actualTransferConfirmed: true };
   assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, actualTransferConfirmed: false }, admin)).status, 400);
   assert.equal((await ReturnRefundObligation.findById(obligation._id))?.amountRefundedVnd, 0n);
   assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', refund, staff)).status, 403);
@@ -129,7 +131,8 @@ test('ADMIN approval cancels, releases allocated stock and creates one pending o
   assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, amountVnd: '1001' }, admin)).status, 409);
   assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, idempotencyKey: 'TEST-PAID-CANCEL-REFUND-DUP', expectedVersion: 1 }, admin)).status, 409);
   assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, amountVnd: '1101', transferReference: 'TEST_ONLY_PAID_REFUND_OVER', idempotencyKey: 'TEST-PAID-CANCEL-OVER', expectedVersion: 1 }, admin)).status, 409);
-  assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, amountVnd: '1100', transferReference: 'TEST_ONLY_PAID_CANCEL_FINAL', idempotencyKey: 'TEST-PAID-CANCEL-FINAL', expectedVersion: 1 }, admin)).status, 200);
+  const finalEvidence = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId: actorId });
+  assert.equal((await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { ...refund, amountVnd: '1100', transferReference: 'TEST_ONLY_PAID_CANCEL_FINAL', evidenceIds: finalEvidence, idempotencyKey: 'TEST-PAID-CANCEL-FINAL', expectedVersion: 1 }, admin)).status, 200);
   assert.equal((await ReturnRefundObligation.findById(obligation._id))?.status, 'REFUNDED');
   assert.equal((await Order.findById(f.orderId))?.status, 'CANCELLED'); assert.equal((await Payment.findOne({ orderId: f.orderId }))?.status, 'PAID');
 });
@@ -154,8 +157,9 @@ test('delivered VNPAY PAID fixture supports return and explicit manual refund wi
   const inspect = await checkoutApiRequest(`/api/admin/return-requests/${id}/inspect`, 'POST', { idempotencyKey: 'TEST-VNPAY-INSPECT', expectedVersion: 1,
     lines: [{ orderItemId: f.orderItemIds[0], receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] }, admin); assert.equal(inspect.status, 200);
   const obligation = await ReturnRefundObligation.findOne({ requestId: id }).exec(); assert.ok(obligation); assert.equal(obligation.targetAmountVnd, 1000n);
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId: actorId });
   const refund = await checkoutApiRequest(`/api/admin/return-requests/${id}/refund-transfers`, 'POST', { obligationId: String(obligation._id), expectedVersion: 0,
-    amountVnd: '1000', transferReference: 'TEST_ONLY_VNPAY_MANUAL_RETURN', idempotencyKey: 'TEST-VNPAY-MANUAL-RETURN', actualTransferConfirmed: true, successEvidence: 'TEST_ONLY verified transfer receipt' }, admin);
+    amountVnd: '1000', refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_VNPAY_MANUAL_RETURN', evidenceIds, idempotencyKey: 'TEST-VNPAY-MANUAL-RETURN', actualTransferConfirmed: true }, admin);
   assert.equal(refund.status, 200); assert.equal((await Order.findById(f.orderId))?.status, 'COMPLETED');
   assert.equal((await Payment.findOne({ orderId: f.orderId }))?.status, 'PAID'); assert.equal((await ReturnRefundObligation.findById(obligation._id))?.status, 'REFUNDED');
 });

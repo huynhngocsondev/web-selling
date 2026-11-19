@@ -118,6 +118,8 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     const paid = await createFixtureOrder({ orderCode: 'FINANCE-COD-PAID', status: 'COMPLETED', paymentStatus: 'PAID', collectedVnd: 1_100n });
     const empty = await createFixtureOrder({ orderCode: 'FINANCE-REFUND-EMPTY' });
     const returned = await createFixtureOrder({ orderCode: 'FINANCE-RETURN-REFUND', status: 'COMPLETED', paymentStatus: 'PAID', collectedVnd: 1_100n });
+    returned.customer.displayName = 'TEST_ONLY Return Customer Search';
+    await returned.customer.save();
     const overlap = await createFixtureOrder({ orderCode: 'FINANCE-REFUND-OVERLAP', status: 'CANCELLED', paymentStatus: 'PAID', collectedVnd: 1_100n });
     const missingHistory = await createFixtureOrder({ orderCode: 'FINANCE-HISTORY-MISSING' });
     unpaidOrderId = String(unpaid.order._id);
@@ -192,6 +194,13 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       lines: [{ orderItemId: overlap.order.items[0]!._id, quantity: 1n, amountVnd: 400n }],
       shippingAmountVnd: 0n, status: 'PARTIALLY_REFUNDED', refundEventIds: [sharedTransferId], version: 1,
     });
+    const orphanOrder = await createFixtureOrder({ orderCode: 'FINANCE-ORPHAN-OBLIGATION' });
+    const orphanObligation = await ReturnRefundObligation.create({
+      requestId: new Types.ObjectId(), orderId: orphanOrder.order._id, paymentId: orphanOrder.payment._id,
+      targetAmountVnd: 400n, amountRefundedVnd: 0n,
+      lines: [{ orderItemId: orphanOrder.order.items[0]!._id, quantity: 1n, amountVnd: 400n }],
+      shippingAmountVnd: 0n, status: 'PENDING', refundEventIds: [], version: 0,
+    });
     await PaymentEvent.create({
       _id: sharedTransferId, eventKind: 'REFUND_TRANSFER_CONFIRMED', provider: 'ADMIN_MANUAL',
       providerAccountScope: 'TEST_ONLY_REFUND_SCOPE', providerEventId: 'TEST_ONLY-OVERLAP-REFUND-EVENT-001',
@@ -251,6 +260,112 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     assert.equal(overlapBody.order.financialSummary.refund.targetAmountVnd, '400');
     assert.equal(overlapBody.order.financialSummary.refund.refundedAmountVnd, '100');
     assert.equal(overlapBody.order.financialSummary.refund.records.length, 2);
+
+    const refundRecordsResponse = await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=10', 'GET', undefined, adminSession);
+    assert.equal(refundRecordsResponse.status, 200);
+    const refundRecordsBody = await refundRecordsResponse.json() as { refunds: Array<Record<string, any>>; page: number; totalItems: number };
+    assert.equal(refundRecordsBody.totalItems, 6, 'CASE and RETURN obligations remain distinct records, including an orphan legacy obligation');
+    assert.equal(refundRecordsBody.refunds.filter((record) => record.kind === 'CASE').length, 3);
+    assert.equal(refundRecordsBody.refunds.filter((record) => record.kind === 'RETURN').length, 3);
+    assert.equal(refundRecordsBody.refunds.filter((record) => record.order?.id === overlapOrderId).length, 2);
+    const listedReturnObligation = refundRecordsBody.refunds.find((record) => record.kind === 'RETURN' && record.requestId === String(returnRequest._id));
+    assert.ok(listedReturnObligation);
+    assert.equal(listedReturnObligation.order.orderCode, 'TEST_ONLY-FINANCE-RETURN-REFUND');
+    assert.equal(listedReturnObligation.customerName, returned.customer.displayName);
+    const incompleteCase = refundRecordsBody.refunds.find((record) => record.kind === 'CASE' && record.id === String(missingRefund._id));
+    assert.ok(incompleteCase);
+    assert.equal(incompleteCase.targetAmountVnd, null);
+    assert.equal(incompleteCase.remainingAmountVnd, null);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=10', 'GET')).status, 401);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=10', 'GET', undefined, customerSession)).status, 403);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=10', 'GET', undefined, staffSession)).status, 403);
+
+    const onlyReturns = await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=10&kind=RETURN', 'GET', undefined, adminSession);
+    assert.equal(onlyReturns.status, 200);
+    const onlyReturnsBody = await onlyReturns.json() as { refunds: Array<Record<string, unknown>>; totalItems: number };
+    assert.equal(onlyReturnsBody.totalItems, 3);
+    assert.ok(onlyReturnsBody.refunds.every((record) => record.kind === 'RETURN'));
+    const byCustomerName = await checkoutApiRequest(
+      `/api/admin/refunds/records?page=1&limit=10&q=${encodeURIComponent('Return Customer')}`,
+      'GET', undefined, adminSession,
+    );
+    assert.equal(byCustomerName.status, 200);
+    const byCustomerBody = await byCustomerName.json() as { refunds: Array<Record<string, any>>; totalItems: number };
+    assert.equal(byCustomerBody.totalItems, 1);
+    assert.equal(byCustomerBody.refunds[0]?.customerName, returned.customer.displayName);
+
+    const pageOne = await checkoutApiRequest('/api/admin/refunds/records?page=1&limit=2', 'GET', undefined, adminSession);
+    const pageTwo = await checkoutApiRequest('/api/admin/refunds/records?page=2&limit=2', 'GET', undefined, adminSession);
+    const pageOneBody = await pageOne.json() as { refunds: Array<Record<string, unknown>> };
+    const pageTwoBody = await pageTwo.json() as { refunds: Array<Record<string, unknown>> };
+    assert.equal(pageOneBody.refunds.length, 2);
+    assert.equal(pageTwoBody.refunds.length, 2);
+    assert.equal(new Set([...pageOneBody.refunds, ...pageTwoBody.refunds].map((record) => `${record.kind}:${record.id}`)).size, 4);
+
+    const workspaceResponse = await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=50', 'GET', undefined, adminSession);
+    assert.equal(workspaceResponse.status, 200);
+    const workspaceBody = await workspaceResponse.json() as { records: Array<Record<string, any>>; totalItems: number };
+    const unifiedReturn = workspaceBody.records.filter((record) => record.kind === 'RETURN' && record.requestId === String(returnRequest._id));
+    assert.equal(unifiedReturn.length, 1, 'a return request and obligation with a verified requestId form one workspace record');
+    assert.ok(unifiedReturn[0].obligationId);
+    assert.equal(workspaceBody.records.filter((record) => record.kind === 'CASE' && record.order?.id === overlapOrderId).length, 1,
+      'CASE remains independent even when the order also has a return workflow');
+    const orphanRecord = workspaceBody.records.find((record) => record.kind === 'UNLINKED_RETURN_OBLIGATION' && record.id === String(orphanObligation._id));
+    assert.ok(orphanRecord, 'a broken historical requestId remains visible as an incomplete row');
+    assert.equal(orphanRecord.requestId, null);
+    const orphanDetailResponse = await checkoutApiRequest(`/api/admin/refunds/orphan-obligations/${orphanObligation._id}`, 'GET', undefined, adminSession);
+    assert.equal(orphanDetailResponse.status, 200);
+    const orphanDetail = await orphanDetailResponse.json() as { obligation: Record<string, any> };
+    assert.deepEqual(orphanDetail.obligation.workflowStages.slice(0, 3).map((step: any) => step.state), ['missing', 'missing', 'missing']);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10', 'GET')).status, 401);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10', 'GET', undefined, customerSession)).status, 403);
+    assert.equal((await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10', 'GET', undefined, staffSession)).status, 403);
+    const workspaceReturnsResponse = await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10&kind=RETURN', 'GET', undefined, adminSession);
+    assert.equal(workspaceReturnsResponse.status, 200);
+    const workspaceReturns = await workspaceReturnsResponse.json() as { records: Array<Record<string, any>> };
+    assert.ok(workspaceReturns.records.every((record) => record.kind !== 'CASE'));
+    const workspaceSearchResponse = await checkoutApiRequest(
+      `/api/admin/refunds/workspace?page=1&limit=10&kind=RETURN&q=${encodeURIComponent('Return Customer Search')}`,
+      'GET', undefined, adminSession,
+    );
+    assert.equal(workspaceSearchResponse.status, 200);
+    const workspaceSearch = await workspaceSearchResponse.json() as { totalItems: number; records: Array<Record<string, any>> };
+    assert.equal(workspaceSearch.totalItems, 1);
+    assert.equal(workspaceSearch.records[0]?.requestId, String(returnRequest._id));
+    for (const [recordId, expectedKind] of [
+      [String(partialCase._id), 'CASE'],
+      [String(orphanObligation._id), 'UNLINKED_RETURN_OBLIGATION'],
+    ] as const) {
+      const byRecordId = await checkoutApiRequest(
+        `/api/admin/refunds/workspace?page=1&limit=10&q=${encodeURIComponent(recordId)}`,
+        'GET', undefined, adminSession,
+      );
+      assert.equal(byRecordId.status, 200);
+      const byRecordIdBody = await byRecordId.json() as { totalItems: number; records: Array<Record<string, any>> };
+      assert.equal(byRecordIdBody.totalItems, 1, `search by record ID finds ${expectedKind}`);
+      assert.equal(byRecordIdBody.records[0]?.kind, expectedKind);
+    }
+    const unifiedPage1 = await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10', 'GET', undefined, adminSession);
+    const unifiedPage1Body = await unifiedPage1.json() as { records: Array<Record<string, any>> };
+    assert.equal(new Set(unifiedPage1Body.records.map((record) => `${record.kind}:${record.id}`)).size, unifiedPage1Body.records.length);
+
+    await RefundCase.create(Array.from({ length: 11 }, (_, index) => ({
+      orderId: paid.order._id, paymentId: paid.payment._id, receiptEventIds: [],
+      targetAmountVnd: 100n, amountRefundedVnd: 0n, reason: 'PD05_SURPLUS',
+      status: 'PENDING_REVIEW', createdBy: admin._id, eventIds: [], version: 0,
+      notes: `TEST_ONLY unified pagination ${index}`,
+    })));
+    const unifiedPageOneResponse = await checkoutApiRequest('/api/admin/refunds/workspace?page=1&limit=10', 'GET', undefined, adminSession);
+    const unifiedPageTwoResponse = await checkoutApiRequest('/api/admin/refunds/workspace?page=2&limit=10', 'GET', undefined, adminSession);
+    assert.equal(unifiedPageOneResponse.status, 200);
+    assert.equal(unifiedPageTwoResponse.status, 200);
+    const unifiedPageOne = await unifiedPageOneResponse.json() as { records: Array<Record<string, any>>; totalItems: number };
+    const unifiedPageTwo = await unifiedPageTwoResponse.json() as { records: Array<Record<string, any>>; totalItems: number };
+    assert.equal(unifiedPageOne.totalItems, unifiedPageTwo.totalItems);
+    assert.equal(unifiedPageOne.records.length, 10);
+    assert.ok(unifiedPageTwo.records.length > 0);
+    assert.equal(new Set([...unifiedPageOne.records, ...unifiedPageTwo.records].map((record) => `${record.kind}:${record.id}`)).size,
+      unifiedPageOne.records.length + unifiedPageTwo.records.length, 'server-side merge pagination must not duplicate a record across pages');
 
     const emptyResponse = await checkoutApiRequest(`/api/admin/orders/${emptyOrderId}`, 'GET', undefined, adminSession);
     assert.equal(emptyResponse.status, 200);

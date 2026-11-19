@@ -8,6 +8,7 @@ const secondCustomerCookie = 'TEST_ONLY_PAYMENT_ACCESS_OTHER_CUSTOMER';
 const adminCookie = 'TEST_ONLY_PAYMENT_ACCESS_ADMIN';
 const staffCookie = 'TEST_ONLY_PAYMENT_ACCESS_STAFF';
 const orderId = '690000000000000000000001';
+const returnRequestId = '690000000000000000000007';
 let adminSessionRevoked = false;
 let customerSessionExpired = false;
 const protectedRequests = [];
@@ -73,9 +74,35 @@ const api = createServer(async (req, res) => {
     json(res, 200, { orders: [order], page: 1, limit: 10, totalItems: 1, totalPages: 1 });
     return;
   }
-  if (req.url.startsWith('/api/admin/payments') || req.url.startsWith('/api/admin/refunds')) {
+  if (req.url.startsWith('/api/admin/payments') || req.url.startsWith('/api/admin/refunds') || req.url.startsWith('/api/admin/return-requests')) {
     protectedRequests.push(req.url);
     if (!admin) { json(res, 403, { error: { code: 'FORBIDDEN', message: 'Không có quyền.' } }); return; }
+    if (req.url.startsWith('/api/admin/refunds/records')) {
+      json(res, 200, {
+        refunds: [{
+          kind: 'CASE', id: '690000000000000000000008', status: 'PENDING_REVIEW',
+          reason: 'PAYMENT_AFTER_CANCELLATION', demoOnly: false, targetAmountVnd: '100',
+          amountRefundedVnd: '0', remainingAmountVnd: '100', createdAt: '2026-11-18T16:00:00.000Z',
+          order: { id: orderId, orderCode: 'TEST_ONLY-ACCESS-ORDER', status: 'CANCELLED' },
+          customerName: 'TEST_ONLY customer', requestId: null,
+        }],
+        page: 1, limit: 10, totalItems: 1, totalPages: 1,
+      });
+      return;
+    }
+    if (req.url.startsWith('/api/admin/return-requests?')) {
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      const requests = query.get('q') === 'NOT_APPLIED' ? [] : [{
+        id: returnRequestId, orderId, orderCode: 'TEST_ONLY-ACCESS-ORDER', customerId: 'TEST_ONLY_CUSTOMER',
+        customerName: 'TEST_ONLY customer', demoOnly: false, type: 'RETURN_DELIVERED', paymentMethod: 'COD',
+        reason: null, status: 'SUBMITTED', version: 1, createdAt: '2026-11-18T16:00:00.000Z',
+        lines: [], history: [], stockReceipt: null, refund: null,
+      }];
+      json(res, 200, {
+        requests, page: 1, limit: 10, totalItems: requests.length, totalPages: requests.length ? 1 : 0,
+      });
+      return;
+    }
     json(res, 200, { payments: [], refunds: [], page: 1, limit: 20, totalItems: 0, totalPages: 0 });
     return;
   }
@@ -152,12 +179,35 @@ try {
   await browser.command('Network.deleteCookies', { name: 'auth.sid', url: applicationUrl });
   await browser.command('Network.setCookie', { name: 'auth.sid', value: adminCookie, url: applicationUrl, sameSite: 'Lax' });
   await browser.navigate(`${applicationUrl}/admin/refunds`);
-  await browser.waitFor('document.body.innerText.includes("Hồ sơ hoàn tiền")', 'ADMIN refund route');
+  await browser.waitFor('document.body.innerText.includes("Hoàn tiền") && document.body.innerText.includes("TEST_ONLY-ACCESS-ORDER")', 'ADMIN refund tab and paginated CASE record');
+  assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('a')).some(link => link.getAttribute('href')?.startsWith(${JSON.stringify(`/admin/refunds/${'690000000000000000000008'}`)}) && link.innerText.includes('Mở'))`), true,
+    'CASE list row opens the existing case detail');
+  await browser.clickText('button', 'Yêu cầu trả hàng');
+  await browser.waitFor('document.body.innerText.includes("Yêu cầu trả hàng") && document.body.innerText.includes("TEST_ONLY-ACCESS-ORDER")', 'independent return request tab');
+  assert.ok(protectedRequests.some((url) => url.startsWith('/api/admin/return-requests?')), 'return tab requests its independent paginated endpoint');
+  await browser.clickText('button', 'Hoàn tiền');
+  await browser.waitFor('document.body.innerText.includes("Hoàn tiền") && document.body.innerText.includes("TEST_ONLY-ACCESS-ORDER")', 'switch back to refund tab');
+  await browser.navigate(`${applicationUrl}/admin/refunds?tab=returns&returns_q=TEST_ONLY`);
+  await browser.waitFor('location.search.includes("returns_q=TEST_ONLY") && document.body.innerText.includes("TEST_ONLY-ACCESS-ORDER")', 'direct URL restores return-tab filter');
+  const beforeDraft = protectedRequests.length;
+  await browser.setField('Mã yêu cầu, đơn hoặc khách hàng', 'NOT_APPLIED');
+  assert.equal(protectedRequests.length, beforeDraft, 'editing filter draft does not issue a request');
+  assert.ok((await browser.evaluate('location.search')).includes('returns_q=TEST_ONLY'), 'editing draft does not change applied URL');
+  await browser.clickText('button', 'Tìm kiếm');
+  await browser.waitFor('location.search.includes("returns_q=NOT_APPLIED")', 'apply return filter draft');
+  await browser.waitFor('document.body.innerText.includes("Chưa có yêu cầu phù hợp")', 'applied return filter result');
+  assert.ok(protectedRequests.some((url) => url.includes('q=NOT_APPLIED')), 'applied return filter reaches its list endpoint');
+  await browser.clickText('button', 'Xóa bộ lọc');
+  await browser.waitFor('!location.search.includes("returns_q=")', 'clear return filter');
+  await browser.evaluate('history.back()');
+  await browser.waitFor('location.search.includes("returns_q=NOT_APPLIED")', 'Back restores applied return filter');
+  await browser.evaluate('history.forward()');
+  await browser.waitFor('!location.search.includes("returns_q=")', 'Forward restores cleared return tab state');
   assert.ok(protectedRequests.length > 0, 'ADMIN must request its protected DTO after authorization.');
   for (const route of ['/admin/payments', '/admin/refunds']) {
     await browser.navigate(`${applicationUrl}${route}`);
     await browser.waitFor(`location.pathname === ${JSON.stringify(route)}`, `ADMIN direct route ${route}`);
-    const expectedHeading = route === '/admin/payments' ? 'Thanh toán và đối soát' : 'Hồ sơ hoàn tiền';
+    const expectedHeading = route === '/admin/payments' ? 'Thanh toán và đối soát' : 'Hoàn tiền';
     await browser.waitFor(`document.body?.innerText.includes(${JSON.stringify(expectedHeading)})`, `ADMIN page loaded ${route}`);
     for (const width of [360, 768, 1280]) {
       await browser.setViewport(width, 800);

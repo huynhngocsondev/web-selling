@@ -23,13 +23,14 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
   if (/^\/admin\/orders\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Đơn hàng', to: '/admin/orders' }, { label: 'Chi tiết đơn' }];
   if (pathname === '/admin/payments') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán' }];
   if (/^\/admin\/payments\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Thanh toán', to: '/admin/payments' }, { label: 'Chi tiết thanh toán' }];
-  if (pathname === '/admin/refunds') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền' }];
-  if (pathname === '/admin/refunds/returns') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Yêu cầu trả hàng' }];
-  if (/^\/admin\/refunds\/returns\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Yêu cầu trả hàng', to: '/admin/refunds/returns' }, { label: 'Chi tiết yêu cầu' }];
-  if (/^\/admin\/refunds\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Hoàn tiền', to: '/admin/refunds' }, { label: 'Chi tiết hồ sơ hoàn' }];
+  if (pathname === '/admin/refunds') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Trả hàng và hoàn tiền' }];
+  if (/^\/admin\/refunds\/returns\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Trả hàng và hoàn tiền', to: '/admin/refunds' }, { label: 'Chi tiết yêu cầu' }];
+  if (/^\/admin\/refunds\/orphan-obligations\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Trả hàng và hoàn tiền', to: '/admin/refunds' }, { label: 'Nghĩa vụ thiếu liên kết' }];
+  if (/^\/admin\/refunds\/[^/]+$/.test(pathname)) return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Trả hàng và hoàn tiền', to: '/admin/refunds' }, { label: 'Chi tiết hồ sơ hoàn' }];
   if (pathname === '/admin/catalog/categories') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Danh mục' }];
   if (pathname === '/admin/catalog/products') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm' }];
   if (pathname === '/admin/inventory') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho' }];
+  if (pathname === '/admin/inventory/returns') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Hàng trả' }];
   if (pathname === '/admin/inventory/movements') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Lịch sử kho' }];
   if (pathname === '/admin/inventory/opening') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Tồn đầu kỳ' }];
   if (pathname === '/admin/inventory/receipts') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Phiếu nhập' }];

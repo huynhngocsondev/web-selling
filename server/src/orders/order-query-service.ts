@@ -13,7 +13,7 @@ import { ORDER_STATUSES, type OrderStatus } from './order-validation.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
 import { expireDueOrdersForOwner, expirePendingOrder } from './order-expiry-service.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
-import { buildAdminOrderFinancialSummary } from './order-financial-summary.js';
+import { buildAdminOrderFinancialSummary, summarizeRefundRecords } from './order-financial-summary.js';
 
 interface OrderListQuery {
   page?: unknown;
@@ -107,6 +107,9 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
   const refundCases = includeRefundSummary
     ? await RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
     : [];
+  const returnObligations = includeRefundSummary
+    ? await ReturnRefundObligation.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
+    : [];
   const reconciliationCases = payment
     ? await PaymentReconciliation.find({ paymentId: payment._id }).sort({ createdAt: 1, _id: 1 }).lean().exec()
     : [];
@@ -117,6 +120,7 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
           { orderId: order._id },
           { claimedOrderId: order._id },
           { refundCaseId: { $in: refundCases.map((refund) => refund._id) } },
+          { returnRefundObligationId: { $in: returnObligations.map((refund) => refund._id) } },
           { reconciliationId: { $in: reconciliationCases.map((reconciliation) => reconciliation._id) } },
         ],
       }).sort({ createdAt: 1, _id: 1 }).lean().exec()
@@ -193,12 +197,35 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
         refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
         amountVnd: event.amountVnd === null || event.amountVnd === undefined ? null : String(event.amountVnd),
         reference: event.bankReference,
+        refundMethod: event.refundMethod ?? null,
+        cashVoucherCode: event.cashVoucherCode ?? null,
+        evidenceIds: (event.refundEvidenceIds ?? []).map(String),
+        note: event.refundNote ?? null,
         confirmedAt: event.verifiedAt?.toISOString() ?? null,
         actorId: event.actorId ? String(event.actorId) : null,
         demoOnly: event.demoOnly === true,
       })),
     };
   })() : null;
+  const refundTotals = includeRefundSummary ? summarizeRefundRecords({
+    orderId: String(order._id),
+    paymentId: payment ? String(payment._id) : null,
+    refundCases: refundCases.map((refund) => ({ id: String(refund._id), orderId: String(refund.orderId), paymentId: refund.paymentId ? String(refund.paymentId) : null,
+      status: refund.status, targetAmountVnd: refund.targetAmountVnd, amountRefundedVnd: refund.amountRefundedVnd,
+      eventIds: (refund.eventIds ?? []).map(String), demoOnly: refund.demoOnly === true })),
+    returnRefundObligations: returnObligations.map((obligation) => ({ id: String(obligation._id), requestId: obligation.requestId ? String(obligation.requestId) : null,
+      orderId: String(obligation.orderId), paymentId: obligation.paymentId ? String(obligation.paymentId) : null, status: obligation.status,
+      targetAmountVnd: obligation.targetAmountVnd, amountRefundedVnd: obligation.amountRefundedVnd,
+      refundEventIds: (obligation.refundEventIds ?? []).map(String), demoOnly: order.demoOnly === true || payment?.demoOnly === true })),
+    transferEvents: paymentEvents.filter((event) => ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(event.eventKind)).map((event) => ({
+      id: String(event._id), orderId: event.orderId ? String(event.orderId) : null, paymentId: event.paymentId ? String(event.paymentId) : null,
+      eventKind: event.eventKind, processingStatus: event.processingStatus, currency: event.currency, amountVnd: event.amountVnd,
+      verifiedAt: event.verifiedAt ?? null, refundCaseId: event.refundCaseId ? String(event.refundCaseId) : null,
+      returnRefundObligationId: event.returnRefundObligationId ? String(event.returnRefundObligationId) : null,
+      provider: event.provider ?? null, providerAccountScope: event.providerAccountScope ?? null, providerTransactionId: event.providerTransactionId ?? null,
+      bankReference: event.bankReference ?? null, demoOnly: event.demoOnly === true,
+    })),
+  }) : null;
   return {
     id: String(order._id),
     orderCode: order.orderCode,
@@ -269,6 +296,7 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
     })),
     paymentSummary,
     refundSummary,
+    ...(refundTotals ? { refundTotals } : {}),
   };
 }
 

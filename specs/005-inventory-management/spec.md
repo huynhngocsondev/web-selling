@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-19
 
-**Status**: Implemented; verification and current limitations are recorded in `docs/STATUS.md` and [quickstart.md](quickstart.md).
+**Status**: Implemented; return-goods handling is an order-linked inventory workflow added 2026-11-19; verification and limitations are recorded in `docs/STATUS.md` and [quickstart.md](quickstart.md).
 
 **Input**: User description: “Theo dõi tồn kho theo SKU; phân biệt tồn thực tế, lượng giữ và lượng có thể bán; lập phiếu nhập, phiếu xuất và lịch sử; xác nhận phiếu an toàn khi retry/cạnh tranh; không cho tồn âm hoặc xuất phần hàng đã giữ. Làm rõ tồn đầu kỳ, sửa sai, hủy phiếu và quyền ADMIN/STAFF. Chưa tạo/giải phóng giữ hàng theo checkout khi feature đơn hàng chưa có; mô tả ranh giới tích hợp tương lai. Tích hợp giao diện vào điều hướng quản trị mà không tự cho STAFF vào `/admin`; giữ D-01–D-04, không thêm đa kho hoặc nghiệp vụ ngoài tài liệu.”
 
@@ -112,7 +112,8 @@ Người có quyền tra lịch sử theo SKU, loại biến động và thời 
 - **FR-010**: Giao diện kho MUST tìm kiếm theo SKU và có bộ lọc giúp tra cứu số dư/phiếu/lịch sử; MUST có trạng thái loading, empty, error và retry phù hợp, không hiện tồn giả.
 - **FR-011**: Màn hình kho của ADMIN MUST nối vào AdminLayout tại `/admin/inventory`; STAFF dùng khu vực riêng tại `/staff/inventory`, không dùng AdminLayout hoặc quyền `/admin`. Cả hai màn hình tái sử dụng tokens, shared table/card/form/button/message; responsive desktop/mobile, hỗ trợ bàn phím, focus-visible và reduced motion theo UI Guidelines.
 - **FR-012**: Feature này MUST NOT tự tạo, gia hạn hay giải phóng giữ hàng khi checkout/đơn hàng chưa có. Giữ hàng tương lai phải theo đúng SKU và các nguyên tắc số dư; khi xuất cho một đơn đã giữ hàng, chỉ được tiêu thụ phần giữ của chính đơn đó và không trừ tồn thực tế lần hai. Cơ chế đặt/hết hạn/giải phóng giữ hàng thuộc feature đơn hàng/checkout.
-- **FR-013**: Feature MUST NOT thêm nhiều kho, quản lý giá vốn, nhà cung cấp/đơn mua, barcode, chuyển kho, cart/checkout/order/payment/refund hoặc nghiệp vụ khác chưa được xác nhận. D-01–D-04 MUST giữ nguyên.
+- **FR-013**: Feature MUST NOT thêm nhiều kho, quản lý giá vốn, nhà cung cấp/đơn mua, barcode, chuyển kho, cart/checkout, payment/refund workflow hoặc nghiệp vụ khác chưa được xác nhận. D-01–D-04 MUST giữ nguyên. FR-014 là integration hẹp cho xử lý hàng vật lý của return workflow hiện có, không mở order-management workflow trong Kho.
+- **FR-014 — technical integration for return goods:** Khu Kho ADMIN/STAFF MUST read only return lines and quantities needed for warehouse work, and record actual received, sellable, unsellable and note independently of financial return/refund workflow. Per line, sellable + unsellable equals actual received; processed amount is bounded by approved quantity not already represented by legacy posted receipts. Only positive sellable amount posts inventory. An all-unsellable result is retained without a zero-line receipt. Handling/result, optional receipt, balances and movements commit once in a transaction and cannot be replayed or raced into duplicate stock. STAFF receives no payment/refund/customer financial DTOs; CUSTOMER has no inventory access.
 
 ### Key Entities *(include if data is involved)*
 
@@ -145,6 +146,7 @@ Người có quyền tra lịch sử theo SKU, loại biến động và thời 
 - Chủ dự án chọn phiếu tồn đầu kỳ riêng theo số lượng kiểm kê thực tế, do ADMIN xác nhận; lưu nguồn kiểm kê/người/thời điểm và bắt đầu với lượng giữ bằng 0.
 - Chủ dự án chọn vòng đời nháp → ghi sổ; chỉ ghi sổ thay đổi tồn; nháp có thể hủy; phiếu đã ghi sổ bất biến, không hủy/sửa/xóa trực tiếp; sai lệch dùng phiếu điều chỉnh/đảo có người và lý do, do ADMIN ghi sổ.
 - Chủ dự án xác nhận STAFF chỉ hủy phiếu nháp do chính mình tạo; ADMIN có thể hủy mọi phiếu nháp chưa ghi sổ.
+- Tích hợp kỹ thuật bổ sung 2026-11-19: xử lý hàng trả được đặt trong Kho; quyết định phân loại bán lại không điều kiện hóa số tiền hoàn. Phiếu nhập cũ giữ nguyên; lượng đã ghi sổ cũ được trừ trước khi xử lý lượng còn lại.
 - D-01–D-04 giữ nguyên; feature kho không thay đổi thanh toán, phí giao hàng, thời hạn thanh toán hay quyền khách hủy đơn.
 
 ### Đề xuất trong tài liệu, chưa phải yêu cầu đã duyệt
