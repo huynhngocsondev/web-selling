@@ -1,5 +1,12 @@
 # Trạng thái và việc tiếp theo
 
+## Post-merge verification — 2026-11-19
+
+- PR #12 (`feat: complete returns workflows and local storefront catalog`) đã merge vào `main`; merge commit `ca4574717b4fbe715cd16bf711c09c3fdaeab9a4`. Commit feature branch `c94d090` đã push lên origin.
+- Sau merge: root typecheck PASS; client tests **59/59 PASS**; root build PASS (JS bundle **1,082.72 kB**, advisory limit 500 kB); `git diff --check` PASS. Merge conflict resolution retained catalog availability with archive/restore lifecycle, unified Admin refund workspace with Spec 011 UI work, and both new client tests.
+- **Browser UI verification chưa đạt:** tab mới tại `http://localhost:5173/` chỉ hiện “Đang kiểm tra phiên đăng nhập…”; tab `/admin/refunds` và một số tab `/` báo 502. Không có lỗi console trên tab mới; Browser network inspection/evaluate gặp lỗi/timeout, vì vậy chưa xác định được nguyên nhân client-side. Kiểm tra từ Node trên cùng máy xác nhận Vite `/` HTTP 200, API health HTTP 200, `/api/auth/csrf` HTTP 200, `/api/auth/me` unauthenticated HTTP 401 trong 23 ms, categories/products HTTP 200. Browser vẫn chưa render storefront; không xác nhận card, ảnh, danh mục, trang chi tiết, responsive hoặc đường dẫn trực tiếp. Cần khôi phục Browser/auth bootstrap và chạy lại trang chủ, danh mục, list/detail desktop/mobile. Không báo visual test là PASS.
+- Bước kế tiếp: xử lý tình trạng app local/browser, sau đó test trực quan các route storefront bằng API thật; cập nhật số card/ảnh đã render và lỗi còn lại. Không sửa tồn kho hoặc bypass auth/stock gate để làm test.
+
 ## Storefront activation cho catalog Nhà Xinh local — 2026-11-19
 
 - Theo yêu cầu chủ dự án, hoàn thiện các record đã nhập sẵn trên `furniture_dev`; không reset, không import/insert sản phẩm mới. Guarded command `npm run catalog:activate-nhaxinh-storefront --workspace=server` xác nhận loopback MongoDB `rs0`/`furniture_dev`, đúng 30 productCode/slug/SKU và 7 danh mục; đổi 7 categories + 30 variants sang active và gắn 57 URL HTTPS Nhà Xinh trực tiếp từ manifest. Alt text ghi nguồn; không tải file hoặc né cơ chế truy cập. Đây là owner-directed local demo; quyền tái sử dụng production vẫn chưa được xác minh.
