@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Category from '../../src/models/Category.js';
 import Product from '../../src/models/Product.js';
+import InventoryBalance from '../../src/models/InventoryBalance.js';
+import Variant from '../../src/models/Variant.js';
 import {
   createCategory,
   createProduct,
@@ -16,7 +18,7 @@ import { catalogApiRequest, startCatalogApiTest, stopCatalogApiTest } from '../h
 test.before(startCatalogApiTest);
 test.after(stopCatalogApiTest);
 
-test('public catalog enforces inherited visibility, search, paging, price and stock-free DTOs', async () => {
+test('public catalog visibility is independent from stock and reports status without exposing quantities', async () => {
   const root = await createCategory({ name: 'Sofa' });
   const leaf = await createCategory({ name: 'Sofa vải', parentId: root.id });
   const active = await createProduct({
@@ -25,6 +27,12 @@ test('public catalog enforces inherited visibility, search, paging, price and st
   });
   await createVariant(active.id, { sku: 'SOF-MIL-ACTIVE', attributes: { material: 'Vải' }, priceVnd: '8000000' });
   await createVariant(active.id, { sku: 'SOF-MIL-INACTIVE', attributes: { material: 'Da' }, priceVnd: '7000000', isActive: false });
+  const activeVariant = await Variant.findOne({ sku: 'SOF-MIL-ACTIVE' }).lean().exec();
+  assert.ok(activeVariant);
+  await InventoryBalance.updateOne(
+    { variantId: activeVariant._id },
+    { $set: { openingStatus: 'OPENING_RECORDED', onHand: 0n, reserved: 0n } },
+  ).exec();
   const discontinued = await createProduct({
     name: 'Sofa cũ', productCode: 'SOF-OLD', slug: 'sofa-cu', categoryId: leaf.id, businessStatus: 'DISCONTINUED',
   });
@@ -58,8 +66,9 @@ test('public catalog enforces inherited visibility, search, paging, price and st
   assert.equal(firstPage.totalItems, 13);
   assert.equal(firstPage.totalPages, 2);
   const productFrom = firstPage.items.find((item) => item.slug === 'sofa-milano');
-  assert.equal(productFrom?.startingPriceVnd, '7000000');
-  assert.equal(productFrom?.hasPriceRange, true);
+  assert.equal(productFrom?.startingPriceVnd, '8000000');
+  assert.equal(productFrom?.hasPriceRange, false);
+  assert.equal(productFrom?.availability, 'OUT_OF_STOCK');
   assert.equal('variants' in (productFrom ?? {}), false);
   assert.equal(JSON.stringify(firstPage).match(/onHand|reserved|stockQuantity|inventoryBalance/gi), null);
 
@@ -78,8 +87,16 @@ test('public catalog enforces inherited visibility, search, paging, price and st
 
   const directDiscontinued = await catalogApiRequest(`/api/catalog/products/${discontinued.slug}`);
   assert.equal(directDiscontinued.status, 200);
-  const directBody = await directDiscontinued.json() as { product: { businessStatus: string; variants: Array<{ isActive: boolean }> } };
+  const directBody = await directDiscontinued.json() as { product: { businessStatus: string; availability: string; variants: Array<{ isActive: boolean; availability?: string }> } };
   assert.equal(directBody.product.businessStatus, 'DISCONTINUED');
+  assert.equal(directBody.product.availability, 'STOCK_NOT_CONFIRMED');
+
+  const activeDetail = await catalogApiRequest(`/api/catalog/products/${active.slug}`);
+  const activeDetailBody = await activeDetail.json() as { product: { availability: string; variants: Array<{ sku: string; availability?: string }> } };
+  assert.equal(activeDetailBody.product.availability, 'OUT_OF_STOCK');
+  assert.equal(activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-ACTIVE')?.availability, 'OUT_OF_STOCK');
+  assert.equal(activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-INACTIVE')?.availability, undefined);
+  assert.equal(JSON.stringify(activeDetailBody).match(/onHand|reserved|stockQuantity|inventoryBalance/gi), null);
 
   await updateCategory(root.id, { isActive: false });
   const hiddenCategories = await catalogApiRequest('/api/catalog/categories');

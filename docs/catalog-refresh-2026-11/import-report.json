@@ -1,0 +1,813 @@
+{
+  "importedAt": "2026-11-19T11:58:45.192Z",
+  "database": "furniture_dev",
+  "productsImported": 30,
+  "categoriesCreatedInactive": 7,
+  "variantsCreatedInactive": 30,
+  "inventoryBalanceDocumentsCreated": 0,
+  "authorizedImagesAttached": 0,
+  "ordersOrTransactionsCreated": 0,
+  "products": [
+    {
+      "productId": "6afee3c01e34b4a8151b00a6",
+      "name": "Sofa Penny 3 Chỗ",
+      "productCode": "NX-3119984",
+      "sku": "NX-3119984-01",
+      "slug": "sofa-penny-3-cho",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-penny-3-cho/",
+      "sourceCode": "3*119984",
+      "publishedPriceVnd": "23715001",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Màu xám",
+        "Vải Tana 902; chân kim loại sơn",
+        "Dài 2400 mm; rộng 880 mm; cao 850 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Penny 3 Chỗ có các đặc điểm: Sofa 3 chỗ; Màu xám; Vải Tana 902; chân kim loại sơn; Dài 2400 mm; rộng 880 mm; cao 850 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/09/sofa-penny-2.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/09/sofa-penny-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00a8",
+      "name": "Sofa Cabo 3 Chỗ",
+      "productCode": "NX-3119982",
+      "sku": "NX-3119982-01",
+      "slug": "sofa-cabo-3-cho",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-cabo-3-cho/",
+      "sourceCode": "3*119982",
+      "publishedPriceVnd": "35200000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Màu xanh lá",
+        "Khung gỗ, chân kim loại, vải Tana 500",
+        "Dài 2200 mm; rộng 950 mm; cao 750 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Cabo 3 Chỗ có các đặc điểm: Sofa 3 chỗ; Màu xanh lá; Khung gỗ, chân kim loại, vải Tana 500; Dài 2200 mm; rộng 950 mm; cao 750 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/09/sofa-cabo-xanh-la-2-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/09/sofa-cabo-xanh-la.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00aa",
+      "name": "Sofa 3 Chỗ Flow Beige",
+      "productCode": "NX-3120099",
+      "sku": "NX-3120099-01",
+      "slug": "sofa-3-cho-flow-beige",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-flow-beige/",
+      "sourceCode": "3*120099",
+      "publishedPriceVnd": "22015001",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Màu be",
+        "Chân kim loại, khung ván ép, vải Tana Beige 902",
+        "Dài 2200 mm; rộng 900 mm; cao 730 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa 3 Chỗ Flow Beige có các đặc điểm: Sofa 3 chỗ; Màu be; Chân kim loại, khung ván ép, vải Tana Beige 902; Dài 2200 mm; rộng 900 mm; cao 730 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/08/sofa-flow-be-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/08/sofa-flow-be-2.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00ac",
+      "name": "Sofa Coastal Góc Phải 2M9 (Màu Powder Blue Vact7502)",
+      "productCode": "NX-3114624",
+      "sku": "NX-3114624-01",
+      "slug": "sofa-coastal-goc-phai-2m9-vact-7502",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-coastal-goc-phai-2m9-vact-7502/",
+      "sourceCode": "3*114624",
+      "publishedPriceVnd": "35920000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa góc phải",
+        "Kích thước tên mẫu 2,9 m",
+        "Màu Powder Blue; vải VACT7502"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Coastal Góc Phải 2M9 (Màu Powder Blue Vact7502) có các đặc điểm: Sofa góc phải; Kích thước tên mẫu 2,9 m; Màu Powder Blue; vải VACT7502. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2025/07/SOFA-COASTAL-GP-VAI-VACT-7502.webp",
+        "https://nhaxinh.com/wp-content/uploads/2025/07/SOFA-COASTAL-GP-VAI-VACT-7502-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00ae",
+      "name": "Sofa Combo 3 Chỗ",
+      "productCode": "NX-3119980",
+      "sku": "NX-3119980-01",
+      "slug": "sofa-combo-3-cho",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-combo-3-cho/",
+      "sourceCode": "3*119980",
+      "publishedPriceVnd": "21165000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Màu xám",
+        "Khung gỗ beech, chân kim loại, vải Tana 907",
+        "Dài 2100 mm; rộng 860 mm; cao 720 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Combo 3 Chỗ có các đặc điểm: Sofa 3 chỗ; Màu xám; Khung gỗ beech, chân kim loại, vải Tana 907; Dài 2100 mm; rộng 860 mm; cao 720 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/09/Sofa-Combo-3-cho.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/09/sofa-combo-2.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00b0",
+      "name": "Sofa Loveseats Vintage Mansion",
+      "productCode": "NX-3120275",
+      "sku": "NX-3120275-01",
+      "slug": "sofa-loveseats-vintage-mansion",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-loveseats-vintage-mansion/",
+      "sourceCode": "3*120275",
+      "publishedPriceVnd": "41650000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa loveseat; tên và giá xác minh được; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Loveseats Vintage Mansion có các đặc điểm: Sofa loveseat; tên và giá xác minh được; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/07/Sofa-Loveseats-Vintage-Mansion-2.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/07/Sofa-Loveseat-Fern-vai-linen-VACT6333-mau-beige-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00b2",
+      "name": "Sofa Penny 3 Chỗ 2M4 (Vải Light Grey Mb2032-21)",
+      "productCode": "NX-3113198",
+      "sku": "NX-3113198-01",
+      "slug": "sofa-penny-3-cho-vai-mb2032-21",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-penny-3-cho-vai-mb2032-21/",
+      "sourceCode": "3*113198",
+      "publishedPriceVnd": "22865000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Kích thước tên mẫu 2,4 m",
+        "Vải Light Grey MB2032-21"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Penny 3 Chỗ 2M4 (Vải Light Grey Mb2032-21) có các đặc điểm: Sofa 3 chỗ; Kích thước tên mẫu 2,4 m; Vải Light Grey MB2032-21. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/01/Sofa-Penny-3-cho-–-vai-MB2032-21.webp",
+        "https://nhaxinh.com/wp-content/uploads/2024/01/Sofa-Penny-3-cho-vai-MB2032-21-1-1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00b4",
+      "name": "Sofa Elegance 3 Chỗ 2M2 (Vải Xanh A3+So)",
+      "productCode": "NX-3102657",
+      "sku": "NX-3102657-01",
+      "slug": "sofa-3-cho-elegance-mau-tu-nhien-vai-xanh",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-elegance-mau-tu-nhien-vai-xanh/",
+      "sourceCode": "3*102657",
+      "publishedPriceVnd": "63854000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Kích thước tên mẫu 2,2 m",
+        "Vải xanh A3+SO"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Elegance 3 Chỗ 2M2 (Vải Xanh A3+So) có các đặc điểm: Sofa 3 chỗ; Kích thước tên mẫu 2,2 m; Vải xanh A3+SO. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/11/Sofa-3-cho-Elegance-mau-tu-nhien-vai-xanhSofa-3-cho-Elegance-mau-tu-nhien-vai-xanh.webp",
+        "https://nhaxinh.com/wp-content/uploads/2021/11/sofa-ban-nuoc-phong-khach-elegance8.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00b6",
+      "name": "Sofa Bridge 3 Chỗ 2M1 (Da Black S2+Na)",
+      "productCode": "NX-373906",
+      "sku": "NX-373906-01",
+      "slug": "sofa-bridge-3-cho-hien-dai-da-den",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-bridge-3-cho-hien-dai-da-den/",
+      "sourceCode": "3*73906",
+      "publishedPriceVnd": "119900001",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Sofa 3 chỗ",
+        "Kích thước tên mẫu 2,1 m",
+        "Da màu đen S2+NA"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Sofa Bridge 3 Chỗ 2M1 (Da Black S2+Na) có các đặc điểm: Sofa 3 chỗ; Kích thước tên mẫu 2,1 m; Da màu đen S2+NA. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Sofa",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/Sofa-Bridge-3-cho-hien-dai-da-den-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/500-73906-nha-xinh-phong-khach-sofa3cho-bridge2.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00b8",
+      "name": "Armchair Flow Green",
+      "productCode": "NX-3120104",
+      "sku": "NX-3120104-01",
+      "slug": "armchair-flow-green",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-flow-green/",
+      "sourceCode": "3*120104",
+      "publishedPriceVnd": "11815001",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Armchair kèm một gối",
+        "Màu xanh lá",
+        "Chân kim loại, khung ván ép, lò xo túi, vải Tana Green 500",
+        "Dài 800 mm; rộng 750 mm; cao 670 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Armchair Flow Green có các đặc điểm: Armchair kèm một gối; Màu xanh lá; Chân kim loại, khung ván ép, lò xo túi, vải Tana Green 500; Dài 800 mm; rộng 750 mm; cao 670 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Armchair",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/08/armchair-flow-vai-tana-green-500-2.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/08/armchair-flow-vai-tana-green-500-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00ba",
+      "name": "Armchair Xoay Bolero Vải Nhiều Màu",
+      "productCode": "NX-3119640",
+      "sku": "NX-3119640-01",
+      "slug": "armchair-xoay-bolero-vai-nhieu-mau",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-xoay-bolero-vai-nhieu-mau/",
+      "sourceCode": "3*119640",
+      "publishedPriceVnd": "18000000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Armchair xoay; vải nhiều màu theo tên sản phẩm; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Armchair Xoay Bolero Vải Nhiều Màu có các đặc điểm: Armchair xoay; vải nhiều màu theo tên sản phẩm; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Armchair",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2025/11/armchair-xoay-bolero.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00bc",
+      "name": "Armchair Maxine (Màu Light Beige)",
+      "productCode": "NX-386824",
+      "sku": "NX-386824-01",
+      "slug": "armchair-co-tay-maxine",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-co-tay-maxine/",
+      "sourceCode": "3*86824",
+      "publishedPriceVnd": "15330000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Armchair có tay; màu Light Beige"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Armchair Maxine (Màu Light Beige) có các đặc điểm: Armchair có tay; màu Light Beige. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Armchair",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/armchair-co-tay-maxine.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/armchair-co-tay-maxine-1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00be",
+      "name": "Armchair Oriental (Màu Cream Vact 10389)",
+      "productCode": "NX-3113321",
+      "sku": "NX-3113321-01",
+      "slug": "ghe-easy-chair-oriental-vact10389",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-easy-chair-oriental-vact10389/",
+      "sourceCode": "3*113321",
+      "publishedPriceVnd": "13515000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Armchair; màu Cream; vải VACT10389"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Armchair Oriental (Màu Cream Vact 10389) có các đặc điểm: Armchair; màu Cream; vải VACT10389. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Armchair",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/05/easy-chair-oriental-vact10389-4.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2024/04/easy-chair-oriental-vact10389.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00c0",
+      "name": "Armchair Dream (Màu Velvet Red)",
+      "productCode": "NX-3117793",
+      "sku": "NX-3117793-01",
+      "slug": "armchair-dream-red",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-dream-red/",
+      "sourceCode": "3*117793",
+      "publishedPriceVnd": "19530000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Armchair; màu Velvet Red"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Armchair Dream (Màu Velvet Red) có các đặc điểm: Armchair; màu Velvet Red. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Armchair",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2025/05/ARMCHAIR-DREAM-07-RED-2.webp",
+        "https://nhaxinh.com/wp-content/uploads/2025/05/ARMCHAIR-3.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00c2",
+      "name": "Bàn Ăn Victoria II 1M8",
+      "productCode": "NX-3120300",
+      "sku": "NX-3120300-01",
+      "slug": "ban-an-victoria-ii-1m8",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-victoria-ii-1m8/",
+      "sourceCode": "3*120300",
+      "publishedPriceVnd": "29325000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn ăn; kích thước tên mẫu 1,8 m"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Ăn Victoria II 1M8 có các đặc điểm: Bàn ăn; kích thước tên mẫu 1,8 m. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/05/ban-an-victoria-II-1m8-3-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/05/ban-an-victoria-II-1m8-2-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00c4",
+      "name": "Bàn Ăn Orientale Walnut 8 Chỗ 2,3M",
+      "productCode": "NX-3113661",
+      "sku": "NX-3113661-01",
+      "slug": "ban-an-8-cho-orientale-walnut",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-8-cho-orientale-walnut/",
+      "sourceCode": "3*113661",
+      "publishedPriceVnd": "67150000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn ăn 8 chỗ; kích thước tên mẫu 2,3 m; hoàn thiện Walnut theo tên sản phẩm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Ăn Orientale Walnut 8 Chỗ 2,3M có các đặc điểm: Bàn ăn 8 chỗ; kích thước tên mẫu 2,3 m; hoàn thiện Walnut theo tên sản phẩm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/08/Ban-an-8-cho-Orientale-Walnut-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2024/08/ban-an-8-cho-orientale-walnut.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00c6",
+      "name": "Bàn Ăn Napoli 8 Chỗ 2,3M",
+      "productCode": "NX-3114446",
+      "sku": "NX-3114446-01",
+      "slug": "ban-an-8-cho-napoli",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-8-cho-napoli/",
+      "sourceCode": "3*114446",
+      "publishedPriceVnd": "45900000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn ăn 8 chỗ; kích thước tên mẫu 2,3 m"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Ăn Napoli 8 Chỗ 2,3M có các đặc điểm: Bàn ăn 8 chỗ; kích thước tên mẫu 2,3 m. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/11/Ban-an-8-cho-Napoli-aks.webp",
+        "https://nhaxinh.com/wp-content/uploads/2024/11/ban-an-8-cho-Napoli-1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00c8",
+      "name": "Bàn Ăn Mây Mới 8 Chỗ 2,2M",
+      "productCode": "NX-3113341",
+      "sku": "NX-3113341-01",
+      "slug": "ban-an-may-moi-8-cho",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-may-moi-8-cho/",
+      "sourceCode": "3*113341",
+      "publishedPriceVnd": "16915000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn ăn 8 chỗ; kích thước tên mẫu 2,2 m"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Ăn Mây Mới 8 Chỗ 2,2M có các đặc điểm: Bàn ăn 8 chỗ; kích thước tên mẫu 2,2 m. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/07/ban-an-may-moi-8-cho.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2024/07/ban-an-may-moi-8-cho-1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00ca",
+      "name": "Ghế Ăn Flow 1",
+      "productCode": "NX-3120102",
+      "sku": "NX-3120102-01",
+      "slug": "ghe-an-flow-1",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-flow-1/",
+      "sourceCode": "3*120102",
+      "publishedPriceVnd": "5015000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Ghế ăn; màu be; chân kim loại bọc vải Tana Beige 902",
+        "Dài 600 mm; rộng 640 mm; cao 830 mm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Ghế Ăn Flow 1 có các đặc điểm: Ghế ăn; màu be; chân kim loại bọc vải Tana Beige 902; Dài 600 mm; rộng 640 mm; cao 830 mm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Ghế ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/08/ghe-an-flow-1-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2026/08/ghe-an-flow-1-2.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00cc",
+      "name": "Ghế Ăn Arco Chân Gỗ",
+      "productCode": "NX-3115492",
+      "sku": "NX-3115492-01",
+      "slug": "ghe-an-arco-chan-go",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-arco-chan-go/",
+      "sourceCode": "3*115492",
+      "publishedPriceVnd": "3960000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Ghế ăn; chân gỗ theo tên sản phẩm; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Ghế Ăn Arco Chân Gỗ có các đặc điểm: Ghế ăn; chân gỗ theo tên sản phẩm; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Ghế ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2024/11/Ghe-an-Arco-chan-go-1.webp",
+        "https://nhaxinh.com/wp-content/uploads/2024/11/ghe-an-arco-chan-go.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00ce",
+      "name": "Ghế Ăn Urban Desire",
+      "productCode": "NX-3104687",
+      "sku": "NX-3104687-01",
+      "slug": "ghe-an-urban-desire",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-urban-desire/",
+      "sourceCode": "3*104687",
+      "publishedPriceVnd": "12264000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Ghế ăn; trang xác nhận tên và giá nhưng không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Ghế Ăn Urban Desire có các đặc điểm: Ghế ăn; trang xác nhận tên và giá nhưng không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Ghế ăn",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/12/104687-ghe-an-urban-desire-brown-1.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/12/104687-ghe-an-urban-desire-brown-2.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00d0",
+      "name": "Giường Leman 1M8 Vải Vact7464",
+      "productCode": "NX-3111430",
+      "sku": "NX-3111430-01",
+      "slug": "giuong-leman-1m8-vai-vact7464",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-leman-1m8-vai-vact7464/",
+      "sourceCode": "3*111430",
+      "publishedPriceVnd": "23555000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Giường; kích thước tên mẫu 1,8 m; vải VACT7464"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Giường Leman 1M8 Vải Vact7464 có các đặc điểm: Giường; kích thước tên mẫu 1,8 m; vải VACT7464. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Giường",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2023/06/Giuong-Leman-1m8-vai-VACT7464.webp",
+        "https://nhaxinh.com/wp-content/uploads/2023/06/giuong-leman-1m8-111430-1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00d2",
+      "name": "Giường Pop 1M8 Vải Madeira Cement",
+      "productCode": "NX-3117654",
+      "sku": "NX-3117654-01",
+      "slug": "giuong-pop-1-8m-vai-madeira-cement",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-pop-1-8m-vai-madeira-cement/",
+      "sourceCode": "3*117654",
+      "publishedPriceVnd": "22040501",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Giường; kích thước tên mẫu 1,8 m; vải Madeira Cement"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Giường Pop 1M8 Vải Madeira Cement có các đặc điểm: Giường; kích thước tên mẫu 1,8 m; vải Madeira Cement. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Giường",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2025/05/Giuong-Pop-1.8m-Vai-MADEIRA-CEMENT-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00d4",
+      "name": "Giường Maxine 1M8",
+      "productCode": "NX-3116800",
+      "sku": "NX-3116800-01",
+      "slug": "giuong-ngu-go-maxine-1m8",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-go-maxine-1m8/",
+      "sourceCode": "3*116800",
+      "publishedPriceVnd": "33270000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Giường Maxine; kích thước tên mẫu 1,8 m"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Giường Maxine 1M8 có các đặc điểm: Giường Maxine; kích thước tên mẫu 1,8 m. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Giường",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/Giuong-ngu-go-Maxine-1m8.webp",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/3_91088_21-scaled.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00d6",
+      "name": "Tủ Tivi Victoria II",
+      "productCode": "NX-3120286",
+      "sku": "NX-3120286-01",
+      "slug": "tu-tivi-victoria-ii",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tivi-victoria-ii/",
+      "sourceCode": "3*120286",
+      "publishedPriceVnd": "31025000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Tủ tivi Victoria II; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Tủ Tivi Victoria II có các đặc điểm: Tủ tivi Victoria II; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Tủ tivi",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2026/07/tu-tv-victoria-II-1.webp"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00d8",
+      "name": "Tủ Tivi Brem",
+      "productCode": "NX-382953",
+      "sku": "NX-382953-01",
+      "slug": "tu-tivi-brem",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tivi-brem/",
+      "sourceCode": "3*82953",
+      "publishedPriceVnd": "7929000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Tủ tivi Brem; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Tủ Tivi Brem có các đặc điểm: Tủ tivi Brem; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Tủ tivi",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/Tu-tivi-Brem.webp",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/nha-xinh-ke-sach-bem-lifestyle-5002.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00da",
+      "name": "Tủ Tv Bridge Gỗ Sồi 1M8 Màu Tự Nhiên",
+      "productCode": "NX-386677",
+      "sku": "NX-386677-01",
+      "slug": "tu-tv-bridge-go-soi-1m8-mau-tu-nhien",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tv-bridge-go-soi-1m8-mau-tu-nhien/",
+      "sourceCode": "3*86677",
+      "publishedPriceVnd": "50320000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Tủ tivi; gỗ sồi; kích thước tên mẫu 1,8 m; màu tự nhiên"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Tủ Tv Bridge Gỗ Sồi 1M8 Màu Tự Nhiên có các đặc điểm: Tủ tivi; gỗ sồi; kích thước tên mẫu 1,8 m; màu tự nhiên. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Tủ tivi",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/tu-tivi-bridge-mau-go-tu-nhien-1m8.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/tu-tivi-bridge3.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00dc",
+      "name": "Bàn Nước Thin",
+      "productCode": "NX-394330",
+      "sku": "NX-394330-01",
+      "slug": "ban-nuoc-thin",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-thin/",
+      "sourceCode": "3*94330",
+      "publishedPriceVnd": "26920000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn nước Thin; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Nước Thin có các đặc điểm: Bàn nước Thin; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn nước",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/94330-1000x666-1.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/94330-1000x666-2.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00de",
+      "name": "Bàn Nước Iron",
+      "productCode": "NX-363459",
+      "sku": "NX-363459-01",
+      "slug": "ban-nuoc-iron",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-iron/",
+      "sourceCode": "3*63459",
+      "publishedPriceVnd": "4224000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn nước Iron; trang không nêu thêm thông số kỹ thuật trong phần đọc được"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Nước Iron có các đặc điểm: Bàn nước Iron; trang không nêu thêm thông số kỹ thuật trong phần đọc được. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn nước",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/Ban-nuoc-Iron.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/ban_nuoc_iron_23657ct_1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    },
+    {
+      "productId": "6afee3c01e34b4a8151b00e0",
+      "name": "Bàn Nước Tròn Opal Mặt Đá Tròn Ø900",
+      "productCode": "NX-373373",
+      "sku": "NX-373373-01",
+      "slug": "ban-nuoc-opal-mat-da-tron",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-opal-mat-da-tron/",
+      "sourceCode": "3*73373",
+      "publishedPriceVnd": "7185000",
+      "priceCheckedAt": "2026-11-19",
+      "facts": [
+        "Bàn nước mặt đá tròn; đường kính Ø900 theo tên sản phẩm"
+      ],
+      "rewrittenDescription": "Theo thông tin đã đối chiếu, Bàn Nước Tròn Opal Mặt Đá Tròn Ø900 có các đặc điểm: Bàn nước mặt đá tròn; đường kính Ø900 theo tên sản phẩm. Mức giá tham khảo được lưu trong biến thể nội bộ. Sản phẩm hiện chưa được mở bán: danh mục và biến thể đang tắt; ảnh chưa được gắn do chưa xác minh quyền sử dụng.",
+      "category": "Bàn nước",
+      "categoryActive": false,
+      "variantActive": false,
+      "productBusinessStatus": "ACTIVE",
+      "attachedImageCount": 0,
+      "sourceImageReferenceUrls": [
+        "https://nhaxinh.com/wp-content/uploads/2021/10/Ban-nuoc-tron-Opal-mat-da-tron-O900.jpg",
+        "https://nhaxinh.com/wp-content/uploads/2021/10/73373-500-ban-nuoc-opal1.jpg"
+      ],
+      "authorizedImageCount": 0,
+      "authorization": "UNVERIFIED_NOT_IMPORTED"
+    }
+  ]
+}

@@ -117,8 +117,8 @@ test('manual payment demo seed targets guarded _test, labels fixtures and is ide
     assert.equal(orderDto.refundSummary?.transfers[0]?.demoOnly, true);
     await assert.rejects(recordRefundTransfer({
       refundCaseId: String(partialRefund._id), adminId: String(admin._id), amountVnd: 1n,
-      transferReference: 'TEST_ONLY_DEMO_ATTEMPT', idempotencyKey: 'TEST_ONLY_DEMO_REFUND_ATTEMPT',
-      expectedVersion: partialRefund.version, now: new Date(), actualTransferConfirmed: true, successEvidence: 'TEST_ONLY demo transfer evidence',
+      refundMethod: 'CASH', evidenceIds: [new Types.ObjectId().toString()], idempotencyKey: 'TEST_ONLY_DEMO_REFUND_ATTEMPT',
+      expectedVersion: partialRefund.version, now: new Date(), actualTransferConfirmed: true,
     }), { code: 'REFUND_DEMO_ONLY' });
     assert.equal(await PaymentEvent.countDocuments({ refundCaseId: partialRefund._id, eventKind: 'REFUND_TRANSFER_CONFIRMED' }), 1);
     const demoVariantBeforeReplay = await Variant.findOne({ sku: 'DEMO-PAYMENT-SIM-001-V1' }).lean().exec();

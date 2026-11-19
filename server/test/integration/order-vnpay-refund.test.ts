@@ -18,6 +18,7 @@ const CustomerReturnRequest = (await import('../../src/models/CustomerReturnRequ
 const { recordReturnRefundTransfer } = await import('../../src/payments/return-refund-service.js');
 const { verifyVnpayRefundResult } = await import('../../src/payments/vnpay-refund-service.js');
 const { recordRefundTransfer } = await import('../../src/payments/refund-service.js');
+const { createRefundEvidenceFixture } = await import('../helpers/refund-evidence-fixture.js');
 const { signVnpayPipeFields } = await import('../../src/payments/providers/vnpay-legacy-refund-contract.js');
 let adminId = ''; let customerId = ''; let admin: import('../helpers/checkout-api.js').CheckoutTestSession;
 let staff: import('../helpers/checkout-api.js').CheckoutTestSession;
@@ -79,9 +80,10 @@ async function signed(attemptId: string, patch: Record<string, string> = {}) {
   raw.vnp_SecureHash = signVnpayPipeFields(names.map((name) => raw[name]!), 'TEST_ONLY_REFUND_SECRET'); return raw;
 }
 
-function manual(f: Awaited<ReturnType<typeof fixture>>, successEvidence = 'TEST_ONLY verified transfer receipt') {
-  return recordRefundTransfer({ refundCaseId: String(f.entry._id), adminId, amountVnd: 100n, transferReference: `TEST_MANUAL_${f.entry.id}`,
-    successEvidence, idempotencyKey: `TEST-MANUAL-${f.entry.id}`, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true });
+async function manual(f: Awaited<ReturnType<typeof fixture>>) {
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(f.entry._id), adminId });
+  return recordRefundTransfer({ refundCaseId: String(f.entry._id), adminId, amountVnd: 100n, refundMethod: 'BANK_TRANSFER', evidenceIds, transferReference: `TEST_MANUAL_${f.entry.id}`,
+    idempotencyKey: `TEST-MANUAL-${f.entry.id}`, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true });
 }
 
 test('new VNPAY refund submission is unavailable even with the legacy enable flag', async () => {
@@ -127,33 +129,36 @@ test('unverified historical outcomes retain the hold; confirmed failure releases
   const invalidSignature = { ...await signed(String(old._id)), vnp_SecureHash: '0'.repeat(128) };
   assert.equal((await verifyVnpayRefundResult(String(old._id), invalidSignature)).status, 'UNKNOWN');
   assert.equal((await verifyVnpayRefundResult(String(old._id), await signed(String(old._id), { vnp_TransactionStatus: '09' }))).status, 'FAILED_CONFIRMED');
-  await assert.rejects(manual(f, ''), /bằng chứng/i);
+  await assert.rejects(recordRefundTransfer({ refundCaseId: String(f.entry._id), adminId, amountVnd: 100n, refundMethod: 'BANK_TRANSFER', evidenceIds: [], transferReference: `TEST_MANUAL_${f.entry.id}`,
+    idempotencyKey: `TEST-MANUAL-${f.entry.id}`, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true }), /thông tin/i);
   const completed = await manual(f);
   assert.equal(completed.status, 'REFUNDED');
   const event = await PaymentEvent.findOne({ refundCaseId: f.entry._id, eventKind: 'REFUND_TRANSFER_CONFIRMED' });
-  assert.equal(event?.refundSuccessEvidence, 'TEST_ONLY verified transfer receipt');
+  assert.equal(event?.refundMethod, 'BANK_TRANSFER');
+  assert.equal(event?.refundEvidenceIds.length, 1);
   assert.equal((await RefundAttempt.findById(old._id))?.status, 'FAILED_CONFIRMED');
 });
 
 test('manual VNPAY refund replay is idempotent and same evidence is required', async () => {
   const f = await fixture();
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'CASE', targetId: String(f.entry._id), adminId });
   const input = { refundCaseId: String(f.entry._id), adminId, amountVnd: 100n, transferReference: `TEST_MANUAL_${f.entry.id}`,
-    successEvidence: 'TEST_ONLY verified transfer receipt', idempotencyKey: `TEST-MANUAL-${f.entry.id}`, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true };
-  await assert.rejects(recordRefundTransfer({ ...input, successEvidence: '' }), /bằng chứng/i);
+    refundMethod: 'BANK_TRANSFER' as const, evidenceIds, idempotencyKey: `TEST-MANUAL-${f.entry.id}`, expectedVersion: 0, now: new Date(), actualTransferConfirmed: true };
   const first = await recordRefundTransfer(input); assert.equal(first.status, 'REFUNDED');
   const replay = await recordRefundTransfer(input); assert.equal(replay.status, 'REPLAY');
-  await assert.rejects(recordRefundTransfer({ ...input, successEvidence: 'different evidence' }), { code: 'REFUND_IDEMPOTENCY_KEY_REUSED' });
+  await assert.rejects(recordRefundTransfer({ ...input, evidenceIds: [new Types.ObjectId().toString()] }), { code: 'REFUND_IDEMPOTENCY_KEY_REUSED' });
   assert.equal(await PaymentEvent.countDocuments({ refundCaseId: f.entry._id, eventKind: 'REFUND_TRANSFER_CONFIRMED' }), 1);
   assert.equal(await RefundAttempt.countDocuments({ paymentId: f.payment._id }), 0);
 });
 
 test('manual return refund requires evidence and exposes it in the return history event', async () => {
   const f = await returnFixture();
+  const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(f.obligation._id), adminId });
   const input = { adminId, obligationId: String(f.obligation._id), expectedVersion: 0, amountVnd: 100n, transferReference: 'TEST_RETURN_MANUAL',
-    idempotencyKey: 'TEST-RETURN-MANUAL', actualTransferConfirmed: true, now: new Date() };
-  await assert.rejects(recordReturnRefundTransfer({ ...input, successEvidence: '' }), /bằng chứng/i);
-  const completed = await recordReturnRefundTransfer({ ...input, successEvidence: 'TEST_ONLY verified return transfer' });
+    refundMethod: 'BANK_TRANSFER' as const, evidenceIds, idempotencyKey: 'TEST-RETURN-MANUAL', actualTransferConfirmed: true, now: new Date() };
+  const completed = await recordReturnRefundTransfer(input);
   assert.equal(completed.status, 'REFUNDED');
   const event = await PaymentEvent.findOne({ returnRefundObligationId: f.obligation._id, eventKind: 'RETURN_REFUND_TRANSFER_CONFIRMED' });
-  assert.equal(event?.refundSuccessEvidence, 'TEST_ONLY verified return transfer');
+  assert.equal(event?.refundMethod, 'BANK_TRANSFER');
+  assert.equal(event?.refundEvidenceIds.length, 1);
 });

@@ -120,19 +120,36 @@ const apiStub = createServer(async (request, response) => {
     if (failNextDetail > 0) { failNextDetail -= 1; response.writeHead(503); response.end(JSON.stringify({ error: { code: 'ORDERING_UNAVAILABLE', message: 'Thử lại sau.' } })); return; }
     response.writeHead(200); response.end(JSON.stringify({ order: orderDto() })); return;
   }
+  if (pathname === '/api/admin/refunds/workspace' && request.method === 'GET') {
+    response.writeHead(admin ? 200 : staff ? 403 : 401);
+    response.end(JSON.stringify(admin ? { records: [
+      { kind: 'CASE', id: caseId, requestId: null, obligationId: null, status: 'PENDING_REVIEW', reason: 'PD05_SURPLUS', demoOnly: false,
+        targetAmountVnd: '1000000', amountRefundedVnd: '0', remainingAmountVnd: '1000000', createdAt: baseOrder.createdAt,
+        order: { id: orderId, orderCode: baseOrder.orderCode, status: baseOrder.status }, customerName: 'TEST_ONLY Customer' },
+      { kind: 'RETURN', id: requestId, requestId, obligationId: returnId, status: 'REFUND_PENDING', reason: 'DEFECTIVE_PRODUCT', demoOnly: false,
+        targetAmountVnd: '500000', amountRefundedVnd: '0', remainingAmountVnd: '500000', createdAt: baseOrder.createdAt,
+        order: { id: orderId, orderCode: baseOrder.orderCode, status: baseOrder.status }, customerName: 'TEST_ONLY Customer' },
+      { kind: 'UNLINKED_RETURN_OBLIGATION', id: returnId, requestId: null, obligationId: returnId, status: 'PENDING',
+        reason: 'Không tìm thấy yêu cầu trả hàng được liên kết', demoOnly: false, targetAmountVnd: null, amountRefundedVnd: null,
+        remainingAmountVnd: null, createdAt: baseOrder.createdAt, order: null, customerName: null },
+    ], page: 1, limit: 10, totalItems: 3, totalPages: 1 } : { error: { code: admin ? 'FORBIDDEN' : 'AUTHENTICATION_REQUIRED', message: 'Bạn không có quyền xem dữ liệu này.' } }));
+    return;
+  }
   if (pathname === `/api/admin/refunds/${caseId}` && request.method === 'GET') {
     response.writeHead(admin ? 200 : 403);
     response.end(JSON.stringify({ refund: {
       id: caseId, status: 'PENDING_REVIEW', reason: 'PD05_SURPLUS', demoOnly: false, targetAmountVnd: '1000000', amountRefundedVnd: '0', remainingAmountVnd: '1000000', version: 0,
       order: { id: orderId, orderCode: baseOrder.orderCode, status: baseOrder.status, version: baseOrder.version },
-      payment: { id: paymentId, method: 'COD', providerId: null, demoOnly: false, status: 'UNPAID' }, receiptEventIds: [], transfers: [],
+       payment: { id: paymentId, method: 'COD', providerId: null, demoOnly: false, status: 'UNPAID' }, receiptEventIds: [], transfers: [],
+       workflowStages: [{ state: 'not-applicable' }, { state: 'not-applicable' }, { state: 'complete' }, { state: 'pending' }],
     } })); return;
   }
   if (pathname === `/api/admin/return-requests/${requestId}` && request.method === 'GET') {
     response.writeHead(admin ? 200 : 403);
     response.end(JSON.stringify({ request: {
       id: requestId, orderId, orderCode: baseOrder.orderCode, customerId: '670000000000000000000108', type: 'RETURN_DELIVERED', paymentMethod: 'COD', reason: null, status: 'REFUND_PENDING', version: 0, createdAt: baseOrder.createdAt,
-      lines: [], history: [], stockReceipt: null, refund: null,
+       lines: [], history: [], stockReceipt: null, refund: null,
+       workflowStages: [{ state: 'complete' }, { state: 'complete' }, { state: 'complete' }, { state: 'pending' }],
     } })); return;
   }
   response.writeHead(admin ? 404 : 401);
@@ -152,6 +169,23 @@ async function assertNoOverflow(width) {
   assert.ok(result.scroll <= width, `Admin financial detail overflowed: ${JSON.stringify(result)}`);
 }
 
+async function assertFinancialRows() {
+  const rows = JSON.parse(await browser.evaluate(`JSON.stringify(
+    ['Phải thu theo snapshot lúc đặt', 'Tổng hoàn tiền đơn hàng'].map((label) => {
+      const list = document.querySelector('[aria-label="' + label + '"]');
+      return { count: list?.children.length ?? 0, styles: Array.from(list?.children ?? []).map((row) => ({
+        display: getComputedStyle(row).display,
+        valueWhiteSpace: getComputedStyle(row.querySelector('dd')).whiteSpace,
+      })) };
+    })
+  )`));
+  for (const group of rows) {
+    assert.equal(group.count, 3, 'each order financial total group contains three label/value rows');
+    assert.ok(group.styles.every((row) => row.display === 'flex' && row.valueWhiteSpace === 'nowrap'),
+      'financial labels and unbroken VND amounts use aligned rows');
+  }
+}
+
 async function assertOrderDetailLoaded() {
   await browser.waitFor(`location.pathname === ${JSON.stringify(`/admin/orders/${orderId}`)} && document.body.innerText.includes('Phải thu')`, 'Admin financial order detail');
 }
@@ -167,6 +201,7 @@ try {
   await assertOrderDetailLoaded();
   await browser.waitFor('document.body.innerText.includes("Tiền mặt khi nhận hàng") && document.body.innerText.includes("Chưa thu") && document.body.innerText.includes("0 ₫")', 'COD unpaid received state');
   await browser.waitFor('document.body.innerText.includes("Mở hồ sơ hoàn tiền") && document.body.innerText.includes("Mở yêu cầu trả hàng")', 'CASE and RETURN refund record links');
+  await assertFinancialRows();
   await browser.pressKey('Tab', 'Tab', 9);
   assert.equal(await browser.evaluate('document.activeElement !== document.body && document.activeElement.matches(":focus-visible")'), true, 'Admin detail exposes visible keyboard focus');
   assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('a')).some(link => link.getAttribute('href') === ${JSON.stringify(`/admin/refunds/${caseId}?q=${baseOrder.orderCode}`)})`), true, 'CASE record link remains Admin-only and preserves order query');
@@ -180,11 +215,21 @@ try {
   await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(`Đơn: ${baseOrder.orderCode}`)})`, 'RETURN detail data and link back to the order');
   await browser.clickText('a', baseOrder.orderCode);
   await assertOrderDetailLoaded();
+  await browser.navigate(`${applicationUrl}/admin/refunds`);
+  await browser.waitFor('document.body.innerText.includes("Trả hàng và hoàn tiền") && document.body.innerText.includes("Nghĩa vụ hoàn thiếu liên kết")', 'unified refund/return register');
+  await browser.waitFor('document.body.innerText.includes("Còn lại") && document.body.innerText.includes("Đã hoàn")', 'refund money columns');
+  assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('a')).some(link => link.getAttribute('href')?.startsWith(${JSON.stringify(`/admin/refunds/returns/${requestId}`)}))`), true, 'RETURN row links to the request detail');
+  assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('a')).some(link => link.getAttribute('href')?.startsWith(${JSON.stringify(`/admin/refunds/orphan-obligations/${returnId}`)}))`), true, 'dangling obligation row opens its read-only detail');
+  await browser.navigate(`${applicationUrl}/admin/refunds?refunds_kind=RETURN&refunds_page=1&refunds_limit=10`);
+  await browser.waitFor('document.body.innerText.includes("Mở hồ sơ")', 'URL-backed applied filter state on the unified register');
+  await browser.command('Page.reload');
+  await browser.waitFor('document.body.innerText.includes("Trả hàng và hoàn tiền")', 'direct/reload of the unified register');
   await assertNoOverflow(1280);
   await browser.setViewport(768, 900);
   await assertNoOverflow(768);
   await browser.setViewport(360, 800);
   await assertNoOverflow(360);
+  await assertFinancialRows();
 
   await fetch('http://127.0.0.1:3001/__test/orders/fail-next-detail', { method: 'POST' });
   await browser.command('Page.reload');
@@ -211,7 +256,7 @@ try {
   await browser.navigate(`${applicationUrl}/admin/orders/${orderId}`);
   await browser.waitFor('document.body.innerText.includes("Bạn không có quyền mở trang này")', 'STAFF blocked from Admin order detail route');
   assert.equal(await browser.evaluate('document.body.innerText.includes("Phải thu")'), false, 'financial block is not shown to STAFF');
-  console.log('Admin financial browser smoke passed with API TEST_ONLY stubs: direct/reload, COD unpaid/paid, empty/incomplete/error+retry, CASE/RETURN paths, STAFF route guard, and 1280/768/360 widths.');
+  console.log('Admin financial browser smoke passed with API TEST_ONLY stubs: direct/reload, COD unpaid/paid, empty/incomplete/error+retry, CASE/RETURN paths, STAFF route guard, aligned financial rows, and 1280/768/360 widths.');
 } finally {
   await browser.close();
   apiStub.closeAllConnections();

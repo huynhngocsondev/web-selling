@@ -187,7 +187,7 @@ customerOrdersRouter.get('/:orderId/return-requests', async (request, response) 
   try {
     const orderId = request.params.orderId;
     if (typeof orderId !== 'string') throw orderInvalid();
-    response.status(200).json({ requests: await listCustomerReturnRequests(String(request.authUser!._id), orderId) });
+    response.status(200).json(await listCustomerReturnRequests(String(request.authUser!._id), orderId));
   } catch (error) { sendOrderError(response, error); }
 });
 

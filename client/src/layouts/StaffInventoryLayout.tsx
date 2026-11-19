@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Boxes, History, LogOut, PackageMinus, PackagePlus } from 'lucide-react';
+import { ArrowLeft, Boxes, History, LogOut, PackageCheck, PackageMinus, PackagePlus } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button';
 const navigation = [
   { to: '/staff/inventory', label: 'Tồn kho', icon: <Boxes aria-hidden="true" className="size-4" />, end: true },
   { to: '/staff/inventory/receipts', label: 'Phiếu nhập', icon: <PackagePlus aria-hidden="true" className="size-4" /> },
+  { to: '/staff/inventory/returns', label: 'Hàng trả', icon: <PackageCheck aria-hidden="true" className="size-4" /> },
   { to: '/staff/inventory/issues', label: 'Phiếu xuất', icon: <PackageMinus aria-hidden="true" className="size-4" /> },
   { to: '/staff/inventory/movements', label: 'Lịch sử', icon: <History aria-hidden="true" className="size-4" /> },
 ];

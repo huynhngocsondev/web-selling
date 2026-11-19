@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, CreditCard, LayoutDashboard, PackageSearch, RefreshCw, Tags, Truck, UsersRound, type LucideIcon } from 'lucide-react';
+import { Boxes, ClipboardList, CreditCard, LayoutDashboard, PackageCheck, PackageSearch, RefreshCw, Tags, Truck, UsersRound, type LucideIcon } from 'lucide-react';
 
 export interface AdminNavItem {
   to: string;
@@ -27,6 +27,7 @@ export const adminSections: AdminNavItem[] = [
   adminCategories,
   adminProducts,
   { to: '/admin/inventory', label: 'Kho', icon: Boxes, description: 'Tra cứu tồn theo SKU, lập phiếu và xem lịch sử kho.' },
+  { to: '/admin/inventory/returns', label: 'Hàng trả', icon: PackageCheck, description: 'Ghi nhận hàng trả thực nhận và phân loại theo khả năng bán lại.' },
   { to: '/admin/shipping', label: 'Vận chuyển', icon: Truck, description: 'Quản lý khu vực giao hàng và nhóm vận chuyển.' },
   { to: '/admin/orders', label: 'Đơn hàng', icon: ClipboardList, description: 'Theo dõi đơn hàng và các bước xử lý.' },
   { to: '/admin/payments', label: 'Thanh toán', icon: CreditCard, description: 'Tra cứu thanh toán và các khoản cần đối soát.' },

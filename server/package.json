@@ -21,6 +21,7 @@
     "import:locality-catalogue": "node --import tsx src/cli/import-locality-catalogue.ts",
     "payment-demo:seed": "node --import tsx src/cli/payment-demo-seed.ts",
     "admin-financial-demo:seed": "node --import tsx src/cli/admin-financial-demo-seed.ts",
+    "catalog:activate-nhaxinh-storefront": "tsx src/cli/activate-nhaxinh-storefront-catalog.ts",
     "payment-demo:bootstrap-admin": "node --import tsx src/cli/payment-demo-bootstrap-admin.ts",
     "test:integration:core": "npm run test:integration:auth && npm run test:integration:catalog",
     "test:integration:auth": "node --import tsx ./test/helpers/run-core-auth-tests.ts",

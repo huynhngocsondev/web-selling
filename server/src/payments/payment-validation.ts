@@ -88,25 +88,37 @@ export function parseAdminReconciliationRequest(value: unknown): {
 
 export function parseAdminRefundTransferRequest(value: unknown): {
   amountVnd: string;
-  transferReference: string;
-  successEvidence?: string;
+  refundMethod: 'BANK_TRANSFER' | 'CASH';
+  transferReference?: string;
+  evidenceIds: string[];
+  refundNote?: string;
+  actualTransferConfirmed: true;
   idempotencyKey: string;
   expectedVersion: number;
 } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw checkoutInvalid('Thông tin xác nhận hoàn tiền không hợp lệ.');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some((key) => !['amountVnd', 'transferReference', 'successEvidence', 'idempotencyKey', 'expectedVersion'].includes(key)) ||
+  if (Object.keys(input).some((key) => !['amountVnd', 'refundMethod', 'transferReference', 'evidenceIds', 'refundNote', 'actualTransferConfirmed', 'idempotencyKey', 'expectedVersion'].includes(key)) ||
       typeof input.amountVnd !== 'string' || !/^[1-9]\d*$/.test(input.amountVnd) ||
-      typeof input.transferReference !== 'string' || !input.transferReference.trim() || input.transferReference.length > 120 ||
-      (input.successEvidence !== undefined && (typeof input.successEvidence !== 'string' || input.successEvidence.trim().length > 2000)) ||
+      (input.refundMethod !== 'BANK_TRANSFER' && input.refundMethod !== 'CASH') ||
+      (input.refundMethod === 'BANK_TRANSFER' && (typeof input.transferReference !== 'string' || !input.transferReference.trim() || input.transferReference.length > 120)) ||
+      (input.refundMethod === 'CASH' && input.transferReference !== undefined) ||
+      !Array.isArray(input.evidenceIds) || input.evidenceIds.length < 1 || input.evidenceIds.length > 5 ||
+      input.evidenceIds.some((id) => typeof id !== 'string' || !/^[a-f\d]{24}$/i.test(id)) ||
+      new Set(input.evidenceIds).size !== input.evidenceIds.length ||
+      (input.refundNote !== undefined && (typeof input.refundNote !== 'string' || input.refundNote.trim().length > 1000)) ||
+      input.actualTransferConfirmed !== true ||
       typeof input.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(input.idempotencyKey) ||
       typeof input.expectedVersion !== 'number' || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
-    throw checkoutInvalid('Số tiền, mã chuyển khoản hoặc phiên bản hồ sơ không hợp lệ.');
+    throw checkoutInvalid('Phương thức, số tiền, mã giao dịch, ảnh chứng từ hoặc phiên bản hồ sơ không hợp lệ.');
   }
   return {
     amountVnd: input.amountVnd,
-    transferReference: input.transferReference.trim(),
-    ...(typeof input.successEvidence === 'string' ? { successEvidence: input.successEvidence.trim() } : {}),
+    refundMethod: input.refundMethod,
+    ...(typeof input.transferReference === 'string' ? { transferReference: input.transferReference.trim() } : {}),
+    evidenceIds: input.evidenceIds as string[],
+    ...(typeof input.refundNote === 'string' && input.refundNote.trim() ? { refundNote: input.refundNote.trim() } : {}),
+    actualTransferConfirmed: true,
     idempotencyKey: input.idempotencyKey,
     expectedVersion: input.expectedVersion,
   };

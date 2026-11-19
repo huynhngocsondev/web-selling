@@ -13,6 +13,7 @@ import { createReceiptSettlementProcessor } from './payments/payment-event-servi
 import { startPaymentRecoveryWorker, stopPaymentRecoveryWorker } from './payments/payment-recovery-worker.js';
 import { connectWithRetry } from './database-retry.js';
 import { cleanupExpiredReturnEvidence } from './orders/return-evidence-service.js';
+import { cleanupExpiredRefundEvidence } from './payments/refund-evidence-service.js';
 import { cleanupExpiredProductImages } from './catalog/product-image-service.js';
 import { startMomoRecoveryWorker, stopMomoRecoveryWorker } from './payments/providers/momo-recovery.js';
 
@@ -74,8 +75,11 @@ async function initializeDatabaseBackedServices(): Promise<void> {
       } else {
         console.log('Order readiness ready; transaction-required writes enabled.');
         if (!shuttingDown) {
-          if (process.env.RETURN_UPLOAD_DIR?.trim()) {
-            const cleanup = () => { void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.')); };
+          if (process.env.RETURN_UPLOAD_DIR?.trim() || process.env.REFUND_EVIDENCE_UPLOAD_DIR?.trim()) {
+            const cleanup = () => {
+              if (process.env.RETURN_UPLOAD_DIR?.trim()) void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.'));
+              if (process.env.REFUND_EVIDENCE_UPLOAD_DIR?.trim()) void cleanupExpiredRefundEvidence().catch(() => console.warn('Refund evidence cleanup unavailable.'));
+            };
             cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
           }
           startOrderExpiryWorker();

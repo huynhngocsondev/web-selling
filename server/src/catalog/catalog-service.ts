@@ -223,6 +223,50 @@ function variantDto(variant: VariantRecord, includeShippingGroup = false) {
   };
 }
 
+type PublicAvailability = 'AVAILABLE' | 'OUT_OF_STOCK' | 'STOCK_NOT_CONFIRMED';
+
+async function publicAvailabilityByVariant(variants: VariantRecord[]): Promise<Map<string, PublicAvailability>> {
+  const active = variants.filter((variant) => variant.isActive);
+  if (!active.length) return new Map();
+  const balances = await InventoryBalance.find({ variantId: { $in: active.map((variant) => variant._id) } })
+    .select('variantId onHand reserved openingStatus')
+    .lean<Array<{ variantId: Types.ObjectId; onHand: bigint; reserved: bigint; openingStatus: 'OPENING_PENDING' | 'OPENING_RECORDED' }>>()
+    .exec();
+  const byVariant = new Map(balances.map((balance) => [String(balance.variantId), balance]));
+  return new Map(active.map((variant) => {
+    const balance = byVariant.get(String(variant._id));
+    if (!balance || balance.openingStatus !== 'OPENING_RECORDED') {
+      return [String(variant._id), 'STOCK_NOT_CONFIRMED'];
+    }
+    return [String(variant._id), balance.onHand > balance.reserved ? 'AVAILABLE' : 'OUT_OF_STOCK'];
+  }));
+}
+
+function publicVariantDto(variant: VariantRecord, availability: PublicAvailability | undefined) {
+  return {
+    ...variantDto(variant),
+    ...(variant.isActive ? { availability: availability ?? 'STOCK_NOT_CONFIRMED' as const } : {}),
+  };
+}
+
+function summarizeAvailability(variants: VariantRecord[], availability: Map<string, PublicAvailability>): PublicAvailability {
+  const active = variants.filter((variant) => variant.isActive);
+  if (!active.length) return 'STOCK_NOT_CONFIRMED';
+  const states = active.map((variant) => availability.get(String(variant._id)) ?? 'STOCK_NOT_CONFIRMED');
+  if (states.includes('AVAILABLE')) return 'AVAILABLE';
+  if (states.includes('STOCK_NOT_CONFIRMED')) return 'STOCK_NOT_CONFIRMED';
+  return 'OUT_OF_STOCK';
+}
+
+function publicProductDetail(product: ProductRecord, variants: VariantRecord[], availability: Map<string, PublicAvailability>) {
+  const activeVariants = variants.filter((variant) => variant.isActive);
+  return {
+    ...productDto(product, activeVariants, false),
+    availability: summarizeAvailability(activeVariants, availability),
+    variants: variants.map((variant) => publicVariantDto(variant, availability.get(String(variant._id)))),
+  };
+}
+
 function productDto(product: ProductRecord, variants: VariantRecord[] = [], includeShippingGroup = false) {
   const startingPrice = minimumDisplayedPrice(variants);
   const hasPriceRange = new Set(variants.map((variant) => variant.priceVnd.toString())).size > 1;
@@ -241,8 +285,9 @@ function productDto(product: ProductRecord, variants: VariantRecord[] = [], incl
   };
 }
 
-function publicProductSummary(product: ProductRecord, variants: VariantRecord[]) {
-  const startingPrice = minimumDisplayedPrice(variants);
+function publicProductSummary(product: ProductRecord, variants: VariantRecord[], availability: Map<string, PublicAvailability>) {
+  const activeVariants = variants.filter((variant) => variant.isActive);
+  const startingPrice = minimumDisplayedPrice(activeVariants);
   return {
     id: String(product._id),
     name: product.name,
@@ -252,7 +297,8 @@ function publicProductSummary(product: ProductRecord, variants: VariantRecord[])
     businessStatus: product.businessStatus,
     images: product.images.map((image) => ({ url: image.url, altText: image.altText })),
     startingPriceVnd: serializeVnd(startingPrice),
-    hasPriceRange: new Set(variants.map((variant) => variant.priceVnd.toString())).size > 1,
+    hasPriceRange: new Set(activeVariants.map((variant) => variant.priceVnd.toString())).size > 1,
+    availability: summarizeAvailability(activeVariants, availability),
   };
 }
 
@@ -360,8 +406,11 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   const totalItems = eligibleProducts.length;
   const page = clampPage(requestedPage, totalItems, PAGE_SIZE);
   const start = (page - 1) * PAGE_SIZE;
-  const items = eligibleProducts.slice(start, start + PAGE_SIZE)
-    .map((product) => publicProductSummary(product, variants.get(String(product._id)) ?? []));
+  const pageProducts = eligibleProducts.slice(start, start + PAGE_SIZE);
+  const pageVariants = pageProducts.flatMap((product) => variants.get(String(product._id)) ?? []);
+  const availability = await publicAvailabilityByVariant(pageVariants);
+  const items = pageProducts
+    .map((product) => publicProductSummary(product, variants.get(String(product._id)) ?? [], availability));
   return { items, page, pageSize: PAGE_SIZE, totalItems, totalPages: Math.ceil(totalItems / PAGE_SIZE) };
 }
 
@@ -372,7 +421,9 @@ export async function getPublicProduct(slug: string) {
   const categories = await loadCategories();
   if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
   const variantsByProduct = await queryVariantsForProducts([product._id]);
-  return { product: productDto(product, variantsByProduct.get(String(product._id)) ?? [], false) };
+  const variants = variantsByProduct.get(String(product._id)) ?? [];
+  const availability = await publicAvailabilityByVariant(variants);
+  return { product: publicProductDetail(product, variants, availability) };
 }
 
 export async function getPublicProductById(productIdValue: string) {
@@ -382,7 +433,9 @@ export async function getPublicProductById(productIdValue: string) {
   const categories = await loadCategories();
   if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
   const variantsByProduct = await queryVariantsForProducts([product._id]);
-  return { product: productDto(product, variantsByProduct.get(String(product._id)) ?? [], false) };
+  const variants = variantsByProduct.get(String(product._id)) ?? [];
+  const availability = await publicAvailabilityByVariant(variants);
+  return { product: publicProductDetail(product, variants, availability) };
 }
 
 export async function listAdminCategories() {

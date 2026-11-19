@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -164,8 +165,8 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     await assert.rejects(transitionAdminOrder(String(admin._id), String(paid._id), paid.version, 'SHIPPING'), { code: 'ORDER_DEMO_ONLY' });
     await assert.rejects(recordRefundTransfer({
       refundCaseId: String(partial._id), adminId: String(admin._id), amountVnd: 1n,
-      transferReference: 'DEMO_ONLY_ATTEMPT', idempotencyKey: 'DEMO_ONLY_ATTEMPT_01',
-      expectedVersion: partial.version, now: new Date(), actualTransferConfirmed: true, successEvidence: 'TEST_ONLY demo transfer evidence',
+      refundMethod: 'CASH', evidenceIds: [new mongoose.Types.ObjectId().toString()], idempotencyKey: 'DEMO_ONLY_ATTEMPT_01',
+      expectedVersion: partial.version, now: new Date(), actualTransferConfirmed: true,
     }), { code: 'REFUND_DEMO_ONLY' });
     await assert.rejects(reconcilePaymentReceipts({
       orderId: String(partial.orderId), paymentId: String(partial.paymentId), adminId: String(admin._id),

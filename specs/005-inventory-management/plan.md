@@ -197,3 +197,7 @@ server/test/
 ## Complexity Tracking
 
 No constitution violations, new package dependency, external service or multi-warehouse layer is planned.
+
+## Return-goods integration addendum — 2026-11-19
+
+The later order/return feature adds only an inventory handling surface at `/admin/inventory/returns` and `/staff/inventory/returns`; it does not move return approval, refund obligations, financial DTOs or refund actions into inventory. A `ReturnInventoryHandling` record uniquely fences one handled return request and snapshots actual received/sellable/unsellable quantities and notes. `InventoryReceipt.returnHandlingId` distinguishes new posted receipts from the legacy `returnRequestId` link. Existing posted receipts stay immutable and their quantities are deducted from the amount available for new handling. A handling transaction writes its record, optional positive-sellable receipt, balances, movements and order-version fence atomically. All-unsellable results create no receipt/movement; exact replay returns the stored result, altered replay conflicts. ADMIN/STAFF share the warehouse-only routes under their own role namespaces.

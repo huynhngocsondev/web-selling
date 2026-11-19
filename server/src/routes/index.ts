@@ -19,6 +19,7 @@ import momoRouter from './momo.js';
 import adminRefundAttemptsRouter from './admin-refund-attempts.js';
 import customerWishlistRouter from './customer-wishlist.js';
 import customerRecentlyViewedRouter from './customer-recently-viewed.js';
+import refundEvidenceRouter from './refund-evidence.js';
 
 export const apiRouter = Router();
 
@@ -36,6 +37,7 @@ apiRouter.use('/checkout', checkoutRouter);
 apiRouter.use('/admin/shipping', adminShippingRouter);
 apiRouter.use('/orders', customerOrdersRouter);
 apiRouter.use('/return-evidence', returnEvidenceRouter);
+apiRouter.use('/refund-evidence', refundEvidenceRouter);
 apiRouter.use('/admin/orders', adminOrdersRouter);
 apiRouter.use('/admin/payments', adminPaymentsRouter);
 apiRouter.use('/admin/refunds', adminRefundsRouter);

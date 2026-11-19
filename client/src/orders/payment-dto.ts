@@ -62,6 +62,10 @@ export interface CustomerRefundTransferDto {
   demoOnly?: boolean;
   amountVnd: string | null;
   reference: string | null;
+  refundMethod?: 'BANK_TRANSFER' | 'CASH' | null;
+  cashVoucherCode?: string | null;
+  evidenceIds?: string[];
+  note?: string | null;
   confirmedAt: string | null;
   actorId: string | null;
 }
@@ -158,5 +162,9 @@ export function isCustomerRefundSummaryDto(value: unknown): value is CustomerRef
     (transfer.refundCaseId === null || typeof transfer.refundCaseId === 'string') &&
     (transfer.amountVnd === null || isDecimal(transfer.amountVnd)) &&
     (transfer.reference === null || typeof transfer.reference === 'string') &&
+    (transfer.refundMethod === undefined || transfer.refundMethod === null || transfer.refundMethod === 'BANK_TRANSFER' || transfer.refundMethod === 'CASH') &&
+    (transfer.cashVoucherCode === undefined || transfer.cashVoucherCode === null || typeof transfer.cashVoucherCode === 'string') &&
+    (transfer.evidenceIds === undefined || Array.isArray(transfer.evidenceIds) && transfer.evidenceIds.every((id) => typeof id === 'string')) &&
+    (transfer.note === undefined || transfer.note === null || typeof transfer.note === 'string') &&
     isNullableTimestamp(transfer.confirmedAt) && (transfer.actorId === null || typeof transfer.actorId === 'string'));
 }

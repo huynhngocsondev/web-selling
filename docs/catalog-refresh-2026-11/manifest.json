@@ -1,0 +1,155 @@
+{
+  "task": "development-reset-and-catalog-refresh-from-nhaxinh",
+  "observedAt": "2026-11-19",
+  "state": "CATALOG_ACTIVE_ON_LOCAL_STOREFRONT_BUT_UNSELLABLE_UNTIL_STOCK_IS_RECORDED",
+  "environment": {
+    "nodeEnv": "development",
+    "frontendOrigin": "http://localhost:5173",
+    "backendOrigin": "http://localhost:3000",
+    "mongoHost": "127.0.0.1",
+    "mongoPort": 27017,
+    "database": "furniture_dev",
+    "topology": "replicaSet",
+    "replicaSet": "rs0",
+    "verifiedBy": [
+      "Frontend browser requests to the live backend catalog API",
+      "Backend .env target parsed without printing URI or secrets",
+      "Direct MongoDB hello command and collection reads"
+    ]
+  },
+  "backup": {
+    "createdAt": "2026-11-19T11:10:18.281Z",
+    "path": "C:\\Users\\Acer\\AppData\\Local\\Webselling\\Backups\\furniture_dev-pre-reset-20261119-1795086617230",
+    "database": "furniture_dev",
+    "replicaSet": "rs0",
+    "collections": 37,
+    "documents": 691,
+    "indexDefinitions": 133,
+    "storageFiles": 27,
+    "storageBytes": 6501031,
+    "validated": true,
+    "databaseArchive": "Each collection has an Extended JSON gzip archive; document counts and ID digests validated.",
+    "storageChecksums": "All copied image/evidence files validated against SHA-256.",
+    "restoreHelper": "C:\\Users\\Acer\\AppData\\Local\\Webselling\\Backups\\furniture_dev-pre-reset-20261119-1795086617230\\restore-backup.mjs",
+    "restoreInstructions": "docs/catalog-refresh-2026-11/rollback.md"
+  },
+  "reset": {
+    "completedAt": "2026-11-19T11:20:06.048Z",
+    "documentsBefore": 691,
+    "documentsDeleted": 654,
+    "deletedByGroup": {
+      "accountsAndSessions": 20,
+      "catalog": 143,
+      "customerActivity": 97,
+      "ordersAndReturns": 26,
+      "inventory": 193,
+      "paymentsAndRefunds": 67,
+      "shippingAndFences": 108
+    },
+    "retained": {
+      "activeInitialAdmin": 1,
+      "administrativeLocalities": 34,
+      "currentLocalityCatalogVersions": 1,
+      "productCodeSequences": 1,
+      "catalogIdentifierSequences": 0,
+      "collectionCount": 37,
+      "indexDefinitions": 133
+    },
+    "uploadFilesDeletedAfterBackup": {
+      "PRODUCT_IMAGE_UPLOAD_DIR": 18,
+      "RETURN_UPLOAD_DIR": 4,
+      "REFUND_EVIDENCE_UPLOAD_DIR": 5
+    },
+    "checks": {
+      "businessCollectionsEmpty": true,
+      "adminRecordAndCredentialsMatchBackup": true,
+      "allSessionsRevoked": true,
+      "localityCatalogPreserved": true,
+      "indexNamesPreserved": true,
+      "configuredUploadDirectoriesEmpty": true,
+      "paymentOrRefundApiCalled": false,
+      "demoSeedRun": false
+    },
+    "verificationSideEffects": {
+      "emptyGuestCartCreatedByStorefrontSmoke": 1,
+      "emptyGuestCartDeletedAfterSmoke": 1,
+      "cartDocumentsRemaining": 0
+    },
+    "detailedResult": "C:\\Users\\Acer\\AppData\\Local\\Webselling\\Backups\\furniture_dev-pre-reset-20261119-1795086617230\\reset-result.ejson"
+  },
+  "catalogImport": {
+    "sourceWebsite": "https://nhaxinh.com",
+    "exampleSourcePage": "https://nhaxinh.com/danh-muc/phong-khach/sofa/",
+    "sourceCheckedAt": "2026-11-19",
+    "productsImported": 30,
+    "categoriesCreatedInactive": 7,
+    "variantsCreatedInactive": 30,
+    "inventoryBalanceDocumentsCreated": 0,
+    "ordersOrTransactionsCreated": 0,
+    "pricesMissing": 0,
+    "imageStatus": {
+      "authorizedImagesAttached": 0,
+      "productsMissingAuthorizedImages": 30,
+      "productsWithTwoDistinctSourceImageReferences": 27,
+      "productsWithOnlyOneDistinctSourceImageReference": 3,
+      "rights": "UNVERIFIED"
+    },
+    "storefrontEligibleProducts": 0,
+    "adminCatalogServiceCount": 30,
+    "adminHttpRequiresSession": true,
+    "adminUiVerifiedWithAuthenticatedSession": false,
+    "importReport": "docs/catalog-refresh-2026-11/import-report.json",
+    "sourceData": "docs/catalog-refresh-2026-11/products.json",
+    "idempotentImporter": "server/src/cli/import-nhaxinh-source-catalog.ts",
+    "assetReuseRights": "UNVERIFIED",
+    "status": "IMPORTED_UNLISTED_PENDING_AUTHORIZED_IMAGES_AND_REVIEW",
+    "priceMeaning": "Current published price observed on the individual source page at check time; sale prices recorded as currently displayed. Existing source options were simple products; each has one inactive internal SKU and no fabricated stock.",
+    "visibilityGuardAtImport": "At import completion all seven categories and thirty variants were inactive, and no product image was attached. Public catalog query returned zero."
+  },
+  "storefrontActivation": {
+    "completedAt": "2026-11-19",
+    "operation": "Guarded activation on furniture_dev loopback rs0; no reset, product insertion or inventory write.",
+    "products": 30,
+    "activeCategories": 7,
+    "activeVariants": 30,
+    "sourceImagesAttachedAsExternalHttpsReferences": 57,
+    "productsWithTwoDistinctSourceImages": 27,
+    "productsWithOnlyOneDistinctSourceImage": [
+      "armchair-xoay-bolero-vai-nhieu-mau",
+      "giuong-pop-1-8m-vai-madeira-cement",
+      "tu-tivi-victoria-ii"
+    ],
+    "imageRights": "Owner directed local demo display; third-party production reuse rights remain unverified.",
+    "inventoryChanged": 0,
+    "openingPendingBalancesObserved": 30,
+    "ordersCreated": 0,
+    "publicApi": {
+      "categories": 7,
+      "products": 30,
+      "directProductDetails": 30,
+      "pricesPresent": 30,
+      "variantAvailability": "STOCK_NOT_CONFIRMED"
+    },
+    "sourceImageHeadChecks": {
+      "uniqueUrls": 57,
+      "httpSuccess": 57
+    },
+    "browserStorefront": "Render could not be verified: local browser stayed at auth session loading; public API was separately queried from browser and returned catalog data."
+  },
+  "preImportBackup": {
+    "createdAt": "2026-11-19T11:49:37.148Z",
+    "path": "C:\\Users\\Acer\\AppData\\Local\\Webselling\\Backups\\furniture_dev-pre-catalog-import-20261119",
+    "collections": 37,
+    "documents": 39,
+    "indexDefinitions": 133,
+    "storageFiles": 0,
+    "validated": true,
+    "validation": "All collection archive hashes, document counts and sorted _id digests verified before import."
+  },
+  "rollback": {
+    "status": "AVAILABLE",
+    "fullRestoreReplacesDatabase": true,
+    "guardedRestoreHelper": "C:\\Users\\Acer\\AppData\\Local\\Webselling\\Backups\\furniture_dev-pre-reset-20261119-1795086617230\\restore-backup.mjs",
+    "instructions": "docs/catalog-refresh-2026-11/rollback.md"
+  }
+}
