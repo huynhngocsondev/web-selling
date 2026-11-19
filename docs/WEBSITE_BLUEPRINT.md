@@ -190,13 +190,13 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 #### 3.12 Quản lý danh mục — `/admin/catalog/categories`
 
-- **Mục đích / vai trò:** ADMIN tạo/sửa/reparent/bật-tắt cây hai cấp.
-- **Layout:** AdminLayout; cây bên cạnh form rộng trên desktop, thu gọn theo mobile.
-- **Nội dung / hành động:** root/child, trạng thái riêng, child eligibility; không hard-delete; chuyển sản phẩm khỏi root trước khi tạo child nếu root còn sản phẩm.
-- **Đi vào / đi tiếp:** dashboard sidebar hoặc link quản lý; qua sản phẩm hoặc dashboard.
-- **Data/API:** `GET/POST/PATCH /api/admin/catalog/categories` đã có; public categories API hiện có.
-- **Loading / empty / error / quyền:** chỉ ADMIN, CSRF cho write; conflict làm mới cây; disable ancestor không ghi đè trạng thái con.
-- **Trạng thái:** **ĐÃ TRIỂN KHAI** trong AdminLayout; catalog API và cây hiện có được giữ nguyên.
+- **Mục đích / vai trò:** ADMIN tạo/sửa/reparent cây hai cấp và quản lý vòng đời bằng Lưu trữ/Khôi phục.
+- **Layout:** AdminLayout; danh sách cây căn cột trên desktop, có indentation cho danh mục con và chuyển thành block có nhãn trên mobile.
+- **Nội dung / hành động:** danh sách chính và tab Đã lưu trữ với tìm kiếm/phân trang. Không có thao tác Ẩn/Bật, badge “Đang ẩn” hoặc filter trạng thái ẩn. Alert hướng dẫn chuyển category legacy hidden vào archive. Lưu trữ danh mục cha preview toàn nhánh; một xác nhận lưu trữ tất cả node đủ điều kiện. Sản phẩm đang bán ở bất kỳ cấp nào chặn cả nhánh và có link mở danh sách sản phẩm theo category để chuyển. Restore từng node, không cascade.
+- **Đi vào / đi tiếp:** dashboard sidebar hoặc link quản lý; từ blocker mở `/admin/catalog/products` theo category đã chọn; từ cây qua sản phẩm hoặc dashboard.
+- **Data/API:** Admin categories tree/list, archived paged list, branch archive preview, atomic branch archive and individual restore dưới `/api/admin/catalog`; public categories API loại category archived hoặc `isActive=false`.
+- **Loading / empty / error / quyền:** chỉ ADMIN, CSRF cho write; preview là thông tin, backend recheck khi xác nhận; blocker/transaction error không đổi trạng thái nhánh; category legacy hidden giữ `isActive=false` qua archive/restore và không tự public.
+- **Trạng thái:** **ĐÃ TRIỂN KHAI TRÊN LOCAL BRANCH** theo refinement Spec 011 ngày 2026-11-17; tests/evidence trong `specs/011-catalog-archive-restore/` và `docs/STATUS.md`. Chưa nghiệm thu/commit/merge.
 
 #### 3.13 Danh sách sản phẩm — `/admin/catalog/products`
 
@@ -212,10 +212,10 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** ADMIN quản lý mẫu sản phẩm, ảnh tham chiếu và biến thể/SKU.
 - **Layout:** AdminLayout với nội dung rộng, section rõ theo sản phẩm/ảnh/biến thể.
-- **Nội dung / hành động:** tên, mã, slug, leaf category, mô tả, status, chọn file ảnh/alt/sắp xếp/gỡ, SKU/thuộc tính/giá/status. File ảnh được kiểm tra và tải lên khi lưu sản phẩm; không hiển thị kho.
+- **Nội dung / hành động:** tên; productCode read-only, backend tự cấp khi tạo và giữ nguyên khi sửa; slug được gợi ý từ tên nhưng ADMIN có thể sửa; picker danh mục leaf dùng API search/paging và hiển thị full path; mô tả/status/ảnh; SKU/thuộc tính/giá/status riêng trong bảng biến thể. File ảnh được kiểm tra và tải lên khi lưu sản phẩm; không hiển thị kho.
 - **Đi vào / đi tiếp:** danh sách sản phẩm; lưu quay về editor hoặc list.
-- **Data/API:** admin product/variant endpoints và ADMIN product-image upload; public catalog image serving.
-- **Loading / empty / error / quyền:** field errors và duplicate 409; transaction conflict hiển thị retry; ẩn các thao tác với role khác.
+- **Data/API:** admin product create allocates productCode atomically, updates preserve code, create slug deduplication and paged `/api/admin/catalog/categories/selectable`; product/variant endpoints và ADMIN product-image upload; public catalog image serving.
+- **Loading / empty / error / quyền:** field errors and identifier conflicts; slug create suffix resolves duplicate, slug edit validates uniqueness; category picker search-submit/pagination/stale-category errors hold draft. Transaction conflict hiển thị retry; ẩn các thao tác với role khác.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI TRONG MÃ HIỆN TẠI** trong AdminLayout; upload ảnh sản phẩm file local ngoài Git theo quyết định chủ dự án 2026-11-06. Chưa xác minh production.
 
 #### 3.15 Quản lý tài khoản CUSTOMER/STAFF — `/admin/accounts`

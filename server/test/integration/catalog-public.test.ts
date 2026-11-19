@@ -11,7 +11,6 @@ import {
   getPublicProduct,
   listPublicProducts,
   listAdminProducts,
-  updateCategory,
 } from '../../src/catalog/catalog-service.js';
 import { catalogApiRequest, startCatalogApiTest, stopCatalogApiTest } from '../helpers/catalog-api.js';
 
@@ -98,7 +97,7 @@ test('public catalog visibility is independent from stock and reports status wit
   assert.equal(activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-INACTIVE')?.availability, undefined);
   assert.equal(JSON.stringify(activeDetailBody).match(/onHand|reserved|stockQuantity|inventoryBalance/gi), null);
 
-  await updateCategory(root.id, { isActive: false });
+  await Category.updateOne({ _id: root.id }, { $set: { isActive: false } });
   const hiddenCategories = await catalogApiRequest('/api/catalog/categories');
   assert.equal((await hiddenCategories.json() as { categories: unknown[] }).categories.length, 0);
   assert.equal((await catalogApiRequest(`/api/catalog/products/${active.slug}`)).status, 404);
@@ -108,7 +107,7 @@ test('public catalog visibility is independent from stock and reports status wit
   assert.equal(storedChild?.isActive, true);
   assert.equal(storedProduct?.businessStatus, 'ACTIVE');
 
-  await updateCategory(root.id, { isActive: true });
+  await Category.updateOne({ _id: root.id }, { $set: { isActive: true } });
   const visibleAgain = await catalogApiRequest(`/api/catalog/products/${active.slug}`);
   assert.equal(visibleAgain.status, 200);
   const rawChild = await getPublicProduct(active.slug).catch((error: unknown) => error);

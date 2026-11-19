@@ -247,6 +247,34 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Panel độc lập chứa form/list dùng Surface, border và padding chung. Không bọc mọi đoạn text thành card; card dành cho nhóm nội dung hoặc hành động cần vùng làm việc riêng.
 - Helper text hướng người dùng bằng hành động khả thi, ví dụ “Chuyển sản phẩm sang danh mục lá khác trước khi thêm nhánh con.” Không hiển thị chi tiết kỹ thuật như “backend kiểm tra lại khi lưu”.
 
+### Admin row action menus — owner refinement 2026-11-18
+
+- Mọi cột `Thao tác` trong bảng Admin dùng chung `AdminTableActions`: giữ một thao tác chính nhìn thấy trực tiếp; đưa các thao tác phụ còn hợp lệ vào nút `⋯`. Nếu dòng chỉ có một thao tác, hiển thị trực tiếp và không thêm menu; nếu không có action hợp lệ thì hiển thị `—`.
+- Cột căn phải; nút chính và menu trigger cùng một hàng, không wrap, gap 6–8px. Desktop control cao 32px, chữ 13–14px, icon 16px; mobile hit area tối thiểu 40px và card giữ action group riêng.
+- Dropdown dùng Radix `DropdownMenu` trong Portal, canh phải sát trigger và collision handling để tự lật khi gần mép; không đặt trong overflow container. Giữ chiều cao dòng cố định. Bàn phím dùng menu semantics, phím mũi tên, Enter/Space và Escape; Escape/focus close trả focus về trigger.
+- Menu action gọi lại handler/dialog hiện có. Khi mở dialog từ menu, truyền trigger menu vào dialog để giữ focus-return; dialog lỗi/pending/confirm không đổi. Sau mutation giữ filter/query/page và chỉ clamp page khi dữ liệu không còn đủ.
+- Hành động nguy hiểm nằm cuối menu, có separator và semantic error color. Chỉ render thao tác phù hợp trạng thái/role; không tạo menu thừa cho dòng một thao tác.
+
+### Catalog tree and text tabs — owner refinement 2026-11-18
+
+- Cây danh mục dùng ChevronRight khi nhánh đóng và ChevronDown khi mở, icon 16px cùng màu chữ. Chevron là nút nền trong suốt, không viền/bóng/khung; có label theo tên danh mục, `aria-expanded` và focus-visible. Dùng button native để hỗ trợ Enter/Space; danh mục lá giữ placeholder cùng chiều rộng chevron và indentation cấp cha–con.
+- Có thể mở nhiều nhánh cùng lúc; giữ expanded IDs qua lần nạp lại dữ liệu trong cùng màn hình. Search tự mở nhánh chứa kết quả; khi xóa search, trở về trạng thái mở/thu trước search.
+- Tab catalog là một hàng tab chữ 14px theo font Admin, không nền/khung từng tab; tab active đậm màu Forest và gạch chân 2px, inactive dùng Secondary Text, một đường Line mảnh kéo hết thanh tab. Giữ khoảng cách dọc quanh thanh gọn, không thêm padding/margin cao; mỗi tab vẫn giữ hit area tối thiểu 44px. Mobile cho cuộn ngang cục bộ nếu hẹp.
+- Dùng `role=tablist`/`role=tab`, `aria-selected`, panel liên kết, roving tabindex và ArrowLeft/ArrowRight/Home/End. Chọn tab cập nhật URL như hành vi hiện có; direct/reload/Back/Forward khôi phục đúng tab, filter và page.
+
+### Admin category lifecycle — owner refinement 2026-11-17
+
+- `/admin/catalog/categories` chỉ có danh sách chính và tab “Đã lưu trữ”; không có action Ẩn/Bật, badge “Đang ẩn” hoặc filter trạng thái ẩn. Category visibility cũ vẫn được backend giữ và dùng để ngăn storefront công khai dữ liệu legacy; đây không phải control quản trị ở màn hình này.
+- “Lưu trữ” trên danh mục cha mở preview toàn nhánh, nêu các danh mục con bị ảnh hưởng. Sản phẩm đang bán ở bất kỳ cấp nào hiển thị tên/mã và danh mục đang chặn, kèm link có nhãn rõ để mở danh sách sản phẩm theo danh mục đó. Confirm bị khóa khi còn blocker hoặc preview chưa tải xong.
+- Dùng một xác nhận để gửi archive whole branch. Backend recheck; nếu có thay đổi, hiển thị blocker mới và không giả thành công. Khi thành công, mọi danh mục chưa archived trong nhánh cùng audit được lưu nguyên tử.
+- Dữ liệu category từng ẩn giữ ngoài storefront qua rà soát, archive và restore. Legacy branch bị product chặn phải nêu cách chuyển sản phẩm trước khi thử lại; không tự bật lại `isActive`.
+
+### Admin product actions — owner refinement 2026-11-18
+
+- Product/SKU list giữ “Sửa” hoặc “Khôi phục” làm action chính; Lịch sử, bật/tắt và Lưu trữ vào menu `⋯`. “Lưu trữ” ở cuối menu với separator và semantic error color. “Khôi phục” vẫn là action chính xác nhận, không nằm sau menu khi đó là thao tác thường dùng duy nhất.
+- Bảng sản phẩm dùng `table-fixed` với tỷ lệ cột chia hết bề ngang, gồm cột Thao tác vừa đủ cho action group; không để Trạng thái hoặc Thao tác hút phần lớn khoảng trống.
+- Category root menu có “Thêm danh mục con”, “Xem lịch sử” và cuối menu “Lưu trữ”; category leaf chỉ hiện thao tác được phép. Category archived hiển thị “Khôi phục” trực tiếp và “Xem lịch sử” trong menu.
+
 ### Search, filters and pagination on lists
 
 - Dùng shared `client/src/components/ListPagination.tsx` cho summary “Hiển thị X–Y trên N kết quả” và điều hướng trang. Control có label, hỗ trợ bàn phím, trạng thái disabled rõ; nếu có page-size selector thì dùng lựa chọn được contract của danh sách cho phép.
@@ -265,7 +293,10 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Form trong dialog phải có title/description, label và error gắn đúng field, trạng thái đang lưu để chống submit lặp, giữ draft khi validation/API lỗi, và xác nhận bỏ nội dung khi người dùng đóng dialog đang có thay đổi.
 - Focus trap do Radix quản lý. Khi đóng, focus trở lại trigger còn hiển thị; nếu thao tác làm trigger biến mất hoặc đổi chế độ responsive, chuyển focus tới heading/điểm thao tác thay thế đang hiển thị. Không chọn bản trigger đang bị ẩn trong desktop/mobile tree đồng thời render.
 - Dialog xác nhận phải nêu tên/mã đối tượng và tác động cụ thể. Hủy phiếu nói rõ số dư có đổi không; ghi sổ nêu các SKU/số lượng và phần tồn/lượng giữ chịu ảnh hưởng; đổi trạng thái nêu tài khoản, vai trò và hệ quả đăng nhập.
+- Theo owner refinement 2026-11-18, mọi action “Khôi phục” trong catalog phải mở dialog xác nhận nêu đúng product/SKU/category và trạng thái sau khôi phục. Chỉ nút xác nhận mới gửi mutation; Hủy/Escape/đóng không thay đổi dữ liệu. Giữ pending/error trong dialog và focus-return đúng trigger hoặc heading khi trigger biến mất.
 - Sản phẩm và SKU được tổ chức trên trang sản phẩm riêng, phân nhóm thông tin sản phẩm, ảnh và biến thể; chỉ form thêm/sửa ảnh hoặc SKU ngắn mở dialog. Phiếu nhập/xuất nhiều dòng ở trang riêng, tách phần thông tin phiếu khỏi danh sách dòng.
+- Product editor: productCode là output/read-only, không giả thành ô nhập. Tạo mới hiển thị “Tự tạo khi lưu”; productCode khác SKU và SKU tiếp tục nằm trong bảng Biến thể. Slug là trường text có thể sửa; trên product mới cập nhật gợi ý theo tên tới khi ADMIN sửa slug bằng tay, còn product cũ giữ slug khi tên thay đổi.
+- Category picker trong product editor dùng Dialog và API paging; trường “Danh mục” luôn mở bằng nút “Chọn danh mục”, cả khi đã có lựa chọn; full path đã chọn hiển thị riêng và không đổi nhãn nút. Mỗi hàng có tên, đường dẫn cha/con đầy đủ và action “Chọn”. Search theo tên/path là draft tới nút Tìm kiếm/Enter; phân trang giữ applied query và không xóa selection trên form. Hủy/Escape không áp lựa chọn draft, trả focus về nút mở. Kết quả lỗi/stale được hiển thị trong form, không giả success.
 - Product editor nhận file JPEG/PNG/WebP tối đa 5 MiB cho ảnh mới; preview và alt text được giữ trong draft, chỉ gửi ảnh khi lưu sản phẩm. Ảnh đã lưu được storefront tải công khai; gỡ tham chiếu không xóa file nguồn.
 - Mọi dialog dùng sizing/cuộn trong `DialogContent`, responsive từ 360px và không chạy animation khi `prefers-reduced-motion: reduce`. Khi form hoặc dialog còn thay đổi chưa lưu, chặn liên kết nội bộ và Back/Forward bằng cùng `UnsavedNavigationDialog`: “Tiếp tục chỉnh sửa” giữ route, dialog và draft; “Bỏ thay đổi” thực hiện đúng đích điều hướng vừa yêu cầu. Reload/đóng tab dùng browser warning.
 - Với declarative `BrowserRouter`, dùng shared history guard cho POP Back/Forward; không giả định `useBlocker` hoạt động trong declarative mode. Guard không tạo entry giả hoặc sửa stack; POP bị chặn được phục hồi ở entry hiện tại. Khi người dùng xác nhận rời, phát tiếp đúng một lần POP đã yêu cầu. Không áp guard cho điều hướng chủ động từ logout, phiên hết hạn hoặc thiếu quyền.

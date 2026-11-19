@@ -6,6 +6,7 @@ export class CatalogError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'CatalogError';
@@ -31,14 +32,22 @@ export function catalogUnavailable(message = 'Danh mục hiện chưa sẵn sàn
 export function sendCatalogError(response: Response, error: unknown): void {
   if (error instanceof CatalogError) {
     response.status(error.status).json({
-      error: { code: error.code, message: error.message },
+      error: { code: error.code, message: error.message, ...(error.details ?? {}), ...(error.details ? { details: error.details } : {}) },
     });
     return;
   }
 
   if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
+    const keyPattern = 'keyPattern' in error && error.keyPattern && typeof error.keyPattern === 'object'
+      ? error.keyPattern as Record<string, unknown>
+      : {};
+    const duplicateField = ['sku', 'productCode', 'slug'].find((field) => field in keyPattern);
     response.status(409).json({
-      error: { code: 'CATALOG_DUPLICATE', message: 'Mã sản phẩm, slug hoặc SKU đã được sử dụng.' },
+      error: {
+        code: duplicateField ? 'CATALOG_IDENTIFIER_CONFLICT' : 'CATALOG_DUPLICATE',
+        message: duplicateField ? `Không thể khôi phục vì ${duplicateField} đã được sử dụng.` : 'Mã sản phẩm, slug hoặc SKU đã được sử dụng.',
+        ...(duplicateField ? { field: duplicateField } : {}),
+      },
     });
     return;
   }

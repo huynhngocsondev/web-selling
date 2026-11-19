@@ -6,6 +6,8 @@ export interface CategoryNode {
   name: string;
   parentId: Types.ObjectId | string | null;
   isActive: boolean;
+  isArchived?: boolean;
+  lifecycleVersion?: number;
   childCount?: number;
   directProductCount?: number;
 }
@@ -33,13 +35,27 @@ export function isCategoryPathActive(categoryId: Types.ObjectId | string, catego
   let current = byId.get(String(categoryId));
   let steps = 0;
   while (current && steps < 2) {
-    if (!current.isActive) return false;
+    if (!current.isActive || current.isArchived === true) return false;
     const parentId = idOf(current.parentId);
     if (!parentId) return true;
     current = byId.get(parentId);
     steps += 1;
   }
   return false;
+}
+
+export function isCategoryPathArchived(categoryId: Types.ObjectId | string, categories: CategoryNode[]): boolean {
+  const byId = new Map(categories.map((category) => [idOf(category._id)!, category]));
+  let current = byId.get(String(categoryId));
+  let steps = 0;
+  while (current && steps < 2) {
+    if (current.isArchived === true) return true;
+    const parentId = idOf(current.parentId);
+    if (!parentId) return false;
+    current = byId.get(parentId);
+    steps += 1;
+  }
+  return true;
 }
 
 export function eligibleLeafIds(categoryId: Types.ObjectId | string, categories: CategoryNode[]): string[] {

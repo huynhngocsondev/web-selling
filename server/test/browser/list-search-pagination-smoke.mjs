@@ -101,6 +101,11 @@ function orderRow(index) {
     shippingAddress: { recipientName: 'TEST_ONLY Customer', phone: '0000000000', streetAddress: 'TEST_ONLY', localityId: id(13000), localityCode: '01', localityName: 'TEST_ONLY', catalogVersionId: id(14000) },
     shippingRateSnapshot: { localityId: id(13000), localityCode: '01', localityName: 'TEST_ONLY', catalogVersionId: id(14000), baseFeeVnd: '0', groupSurchargeVnd: '0', totalShippingFeeVnd: '0', rateRevision: 0, groupRevisions: [], assignmentRevisions: [] },
     items: [], statusHistory: [{ status, at: baseDate, actorId: null, reason: null }], paymentSummary: null, refundSummary: null,
+    financialSummary: {
+      receivable: { subtotalVnd: '10000', shippingFeeVnd: '0', totalVnd: '10000' },
+      collection: { paymentId: null, method: null, status: null, receivedAmountVnd: null, allocatedAmountVnd: null, providerId: null, demoOnly: false, dataState: 'AVAILABLE' },
+      refund: { dataState: 'NONE', targetAmountVnd: '0', refundedAmountVnd: '0', remainingAmountVnd: '0', records: [] },
+    },
   };
 }
 const orders = Array.from({ length: 23 }, (_, index) => orderRow(index));
@@ -199,16 +204,9 @@ async function inspect(route, heading, width = 1280) {
 
 async function submitSearch(label, viaEnter = false) {
   if (viaEnter) {
-    await browser.evaluate(`Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control?.focus()`);
-    const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
-    await browser.command('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
-    await browser.command('Input.dispatchKeyEvent', { type: 'char', text: '\r', unmodifiedText: '\r', ...key });
-    await browser.command('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    await browser.evaluate(`(() => { const field = Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control; if (!field) throw new Error('Search field not found: ' + ${JSON.stringify(label)}); field.focus(); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); })()`);
   } else {
-    const point = JSON.parse(await browser.evaluate(`JSON.stringify((() => { const field = Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control; const button = field?.form?.querySelector('button[type=submit]'); if (!button) throw new Error('Search button not found for ' + ${JSON.stringify(label)}); const rect = button.getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; })())`));
-    await browser.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
-    await browser.command('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
-    await browser.command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+    await browser.evaluate(`(() => { const field = Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control; const button = field?.form?.querySelector('button[type=submit]'); if (!button) throw new Error('Search button not found for ' + ${JSON.stringify(label)}); button.focus(); button.click(); })()`);
   }
 }
 
@@ -217,6 +215,19 @@ async function chooseOption(triggerId, label) {
   await browser.waitFor('Boolean(document.querySelector("[role=option]"))', `${triggerId} options`);
   await browser.clickText('[role=option]', label);
   await browser.waitFor(`document.getElementById(${JSON.stringify(triggerId)})?.innerText.includes(${JSON.stringify(label)})`, `${triggerId} selection`);
+}
+
+async function openAdminRowMenu(recordLabel) {
+  const accessibleName = `Thao tác khác cho ${recordLabel}`;
+  await browser.evaluate(`(() => { const button = Array.from(document.querySelectorAll('button')).find(item => item.getAttribute('aria-label') === ${JSON.stringify(accessibleName)} && item.getClientRects().length > 0); if (!button) throw new Error('Admin row menu not found: ' + ${JSON.stringify(accessibleName)}); button.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const options = { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', isPrimary: true }; button.dispatchEvent(new PointerEvent('pointerdown', options)); button.dispatchEvent(new PointerEvent('pointerup', options)); button.dispatchEvent(new MouseEvent('click', options)); })()`);
+  await browser.waitFor('Boolean(document.querySelector("[role=menu]"))', `open menu for ${recordLabel}`);
+}
+
+async function selectAdminRowMenuAction(recordLabel, actionLabel) {
+  await openAdminRowMenu(recordLabel);
+  await browser.waitFor(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(item => item.innerText.trim() === ${JSON.stringify(actionLabel)})`, `menu action ${actionLabel}`);
+  await browser.clickText('[role="menuitem"]', actionLabel);
+  await browser.waitFor('!document.querySelector("[role=menu]")', 'row menu closes after action');
 }
 
 async function pressEnterOn(id) {
@@ -418,8 +429,16 @@ try {
     const mobile = await inspect(`${route}?${queryKey}=needle`, heading, 360);
     assert.equal(mobile.width, 360);
     assert.ok(mobile.scrollWidth <= 360, `${route} mobile overflow`);
-    const mobileTable = await browser.evaluate(`(() => { const table = document.querySelector('main table'); const container = table?.parentElement; return { visible: !!table && table.getBoundingClientRect().width > 0, scrollable: !!container && container.scrollWidth > container.clientWidth, overflow: container ? getComputedStyle(container).overflowX : '' }; })()`);
-    assert.ok(mobileTable.visible && mobileTable.scrollable && /auto|scroll/.test(mobileTable.overflow), `${route} must show a horizontally scrollable table on mobile: ${JSON.stringify(mobileTable)}`);
+    if (route === '/admin/catalog/products') {
+      const mobileProductActions = JSON.parse(await browser.evaluate(`JSON.stringify((() => { const group = Array.from(document.querySelectorAll('[role="group"]')).find(item => item.getAttribute('aria-label') === 'Thao tác Needle Sofa' && item.getClientRects().length > 0); const buttons = group ? Array.from(group.querySelectorAll('a,button')).map(button => { const rect = button.getBoundingClientRect(); return { label: button.getAttribute('aria-label') ?? button.innerText.trim(), left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height }; }) : []; return { visible: !!group, buttons, viewportWidth: innerWidth }; })())`));
+      assert.equal(mobileProductActions.visible, true, 'Product management renders its mobile card action group.');
+      assert.equal(mobileProductActions.buttons.length, 2, `Mobile active product row shows a primary action and ellipsis menu: ${JSON.stringify(mobileProductActions)}`);
+      assert.equal(new Set(mobileProductActions.buttons.map(button => button.top)).size, 1, 'Mobile primary action and menu stay on the same row.');
+      assert.ok(mobileProductActions.buttons.every(button => button.left >= 0 && button.right <= mobileProductActions.viewportWidth && button.height >= 40), `Mobile product actions fit and have usable hit targets: ${JSON.stringify(mobileProductActions)}`);
+    } else {
+      const mobileTable = await browser.evaluate(`(() => { const table = document.querySelector('main table'); const container = table?.parentElement; return { visible: !!table && table.getBoundingClientRect().width > 0, scrollable: !!container && container.scrollWidth > container.clientWidth, overflow: container ? getComputedStyle(container).overflowX : '' }; })()`);
+      assert.ok(mobileTable.visible && mobileTable.scrollable && /auto|scroll/.test(mobileTable.overflow), `${route} must show a horizontally scrollable table on mobile: ${JSON.stringify(mobileTable)}`);
+    }
     assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('label')).find((item) => item.innerText.trim() === ${JSON.stringify(label)})?.control?.value`), 'needle', `${route} loads the applied search into its draft from the URL`);
   }
 
@@ -462,6 +481,19 @@ try {
       await browser.waitFor('new URLSearchParams(location.search).get("pendingSize") === "20" && new URLSearchParams(location.search).get("draftSize") === "20"', 'independent opening list sizes');
       for (let attempt = 0; attempt < 100 && !listRequests.slice(requestStart).some((item) => item.path === '/api/admin/inventory/opening-balances' && item.params.limit === '20'); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 25));
       assert.ok(listRequests.slice(requestStart).some((item) => item.path === '/api/admin/inventory/opening-balances' && item.params.limit === '20'));
+      await browser.navigate(`${applicationUrl}/admin/inventory/opening`);
+      await browser.waitFor('document.body.innerText.includes("OPEN-TEST-1")', 'opening draft row for menu action');
+      await selectAdminRowMenuAction('Phiếu OPEN-TEST-1', 'Hủy bản nháp');
+      await browser.waitFor('document.body.innerText.includes("Hủy bản nháp tồn đầu kỳ?")', 'opening cancel menu opens existing confirmation');
+      await browser.clickText('button', 'Quay lại');
+      await browser.waitFor('!document.body.innerText.includes("Hủy bản nháp tồn đầu kỳ?")', 'opening cancel confirmation dismisses without mutation');
+    } else if (route === '/admin/inventory/adjustments') {
+      await browser.navigate(`${applicationUrl}/admin/inventory/adjustments`);
+      await browser.waitFor('document.body.innerText.includes("ADJ-TEST-1")', 'adjustment draft row for menu action');
+      await selectAdminRowMenuAction('Phiếu ADJ-TEST-1', 'Hủy bản nháp');
+      await browser.waitFor('document.body.innerText.includes("Hủy phiếu đảo?")', 'adjustment cancel menu opens existing confirmation');
+      await browser.clickText('button', 'Quay lại');
+      await browser.waitFor('!document.body.innerText.includes("Hủy phiếu đảo?")', 'adjustment cancel confirmation dismisses without mutation');
     }
   }
 
@@ -504,6 +536,7 @@ try {
   assert.ok((await browser.evaluate('document.body.innerText')).includes('Needle Sofa'));
   await browser.command('Fetch.disable');
 
+  if (process.env.LIST_ADMIN_ONLY !== '1') {
   await setRole('CUSTOMER');
   const customer = await inspect('/orders', 'Đơn hàng của tôi');
   assert.ok(customer.scrollWidth <= customer.width);
@@ -551,8 +584,9 @@ try {
   const storefrontMobile = await inspect('/products?q=needle', 'Tìm món đồ hợp với không gian sống', 360);
   assert.equal(storefrontMobile.scrollWidth, 360);
   assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("input[type=search]"))[0]?.value'), 'needle', 'Storefront draft follows its URL on direct navigation.');
+  }
   assert.equal(writes, 0, 'List browser smoke does not call application mutation APIs.');
-  console.log('Admin/CUSTOMER list browser smoke passed at 1280px and 360px with TEST_ONLY API fixtures; request method writes were blocked.');
+  console.log(`${process.env.LIST_ADMIN_ONLY === '1' ? 'Admin' : 'Admin/CUSTOMER'} list browser smoke passed at 1280px and 360px with TEST_ONLY API fixtures; request method writes were blocked.`);
 } finally {
   await browser.close();
   apiStub.closeAllConnections();

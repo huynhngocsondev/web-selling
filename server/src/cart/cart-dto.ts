@@ -5,7 +5,9 @@ export const CART_AVAILABILITY_STATES = [
   'INSUFFICIENT_STOCK',
   'STOCK_NOT_INITIALIZED',
   'VARIANT_INACTIVE',
+  'VARIANT_ARCHIVED',
   'PRODUCT_DISCONTINUED',
+  'PRODUCT_ARCHIVED',
   'CATEGORY_UNAVAILABLE',
   'VARIANT_MISSING',
 ] as const;
@@ -19,6 +21,7 @@ export interface CartLineDto {
   productName: string;
   productSlug: string;
   variantAttributes: Record<string, string>;
+  variantAttributeLabels?: Record<string, string>;
   quantity: string;
   unitPriceVnd: string | null;
   lineTotalVnd: string | null;

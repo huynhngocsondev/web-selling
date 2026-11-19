@@ -5,6 +5,7 @@ import { AuthApiError, getInventoryIssues, type InventoryIssueVoucher, type Inve
 import { useAuth } from '../auth/AuthProvider';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -106,13 +107,13 @@ export default function InventoryIssueListPage() {
           <>
             <div className={isAdmin ? 'w-full overflow-x-auto border border-border bg-surface' : 'hidden overflow-x-auto border border-border bg-surface lg:block'}>
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
-                <thead className="bg-surface-muted text-xs font-semibold text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu / SKU</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3">Ngày xuất</th><th scope="col" className="px-4 py-3 text-right">Số dòng</th><th scope="col" className="px-4 py-3">Thao tác</th></tr></thead>
+                <thead className="bg-surface-muted text-xs font-semibold text-secondary-text"><tr><th scope="col" className="px-4 py-3">Mã phiếu / SKU</th><th scope="col" className="px-4 py-3">Trạng thái</th><th scope="col" className="px-4 py-3">Ngày xuất</th><th scope="col" className="px-4 py-3 text-right">Số dòng</th><th scope="col" className="px-4 py-3 text-right">Thao tác</th></tr></thead>
                 <tbody className="divide-y divide-border">{loading ? <tr><td colSpan={5} className="p-4"><LoadingStatus>Đang tải phiếu xuất…</LoadingStatus></td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được phiếu xuất" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : vouchers.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{query || status !== 'all' || from || to ? 'Không tìm thấy phiếu xuất phù hợp' : 'Chưa có phiếu xuất'}</td></tr> : vouchers.map((voucher) => <tr key={voucher.id}>
                   <th scope="row" className="px-4 py-4 font-semibold text-ink"><span className="block">{voucher.issueCode}</span><span className="mt-1 block font-normal text-secondary-text">{voucher.lines.map((line) => line.skuSnapshot).join(', ')}</span></th>
                   <td className="px-4 py-4"><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{statusLabels[voucher.status]}</span></td>
                   <td className="px-4 py-4">{dateLabel(voucher.issuedAt)}</td>
                   <td className="px-4 py-4 text-right tabular-nums">{voucher.lines.length}</td>
-                  <td className="px-4 py-4"><Link to={`${basePath}/${encodeURIComponent(voucher.id)}${location.search}`} className="inline-flex min-h-10 items-center text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Mở phiếu</Link></td>
+                  <td className="px-4 py-4 text-right"><AdminTableActions recordLabel={`Phiếu xuất ${voucher.issueCode}`} primary={<Button asChild variant="outline"><Link to={`${basePath}/${encodeURIComponent(voucher.id)}${location.search}`}>Mở phiếu</Link></Button>} /></td>
                 </tr>)}</tbody>
               </table>
             </div>
@@ -120,7 +121,7 @@ export default function InventoryIssueListPage() {
               {vouchers.map((voucher) => <li key={voucher.id} className="grid gap-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-ink">{voucher.issueCode}</p><p className="mt-1 text-sm text-secondary-text">{dateLabel(voucher.issuedAt)}</p></div><span className="inline-flex min-h-8 items-center border border-line px-2.5 text-xs font-medium text-ink">{statusLabels[voucher.status]}</span></div>
                 <dl className="grid gap-2 text-sm"><div><dt className="text-xs text-secondary-text">SKU</dt><dd className="mt-0.5 break-words">{voucher.lines.map((line) => line.skuSnapshot).join(', ')}</dd></div><div><dt className="text-xs text-secondary-text">Số dòng</dt><dd className="mt-0.5">{voucher.lines.length}</dd></div></dl>
-                <Link to={`${basePath}/${encodeURIComponent(voucher.id)}${location.search}`} className="inline-flex min-h-11 items-center font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Mở phiếu</Link>
+                <AdminTableActions recordLabel={`Phiếu xuất ${voucher.issueCode}`} primary={<Button asChild variant="outline"><Link to={`${basePath}/${encodeURIComponent(voucher.id)}${location.search}`}>Mở phiếu</Link></Button>} />
               </li>)}
             </ul>}
           </>

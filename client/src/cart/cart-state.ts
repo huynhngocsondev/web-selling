@@ -5,7 +5,9 @@ export type CartAvailabilityState =
   | 'INSUFFICIENT_STOCK'
   | 'STOCK_NOT_INITIALIZED'
   | 'VARIANT_INACTIVE'
+  | 'VARIANT_ARCHIVED'
   | 'PRODUCT_DISCONTINUED'
+  | 'PRODUCT_ARCHIVED'
   | 'CATEGORY_UNAVAILABLE'
   | 'VARIANT_MISSING';
 
@@ -16,6 +18,7 @@ export interface CartLineDto {
   productName: string;
   productSlug: string;
   variantAttributes: Record<string, string>;
+  variantAttributeLabels?: Record<string, string>;
   quantity: string;
   unitPriceVnd: string | null;
   lineTotalVnd: string | null;
@@ -44,7 +47,9 @@ const availabilityStates = new Set<CartAvailabilityState>([
   'INSUFFICIENT_STOCK',
   'STOCK_NOT_INITIALIZED',
   'VARIANT_INACTIVE',
+  'VARIANT_ARCHIVED',
   'PRODUCT_DISCONTINUED',
+  'PRODUCT_ARCHIVED',
   'CATEGORY_UNAVAILABLE',
   'VARIANT_MISSING',
 ]);
@@ -93,6 +98,7 @@ function isCartLine(value: unknown): value is CartLineDto {
     validImage &&
     typeof item.sku === 'string' && typeof item.productName === 'string' && typeof item.productSlug === 'string' &&
     isStringRecord(item.variantAttributes) && isPositiveInt64(item.quantity) &&
+    (item.variantAttributeLabels === undefined || isStringRecord(item.variantAttributeLabels)) &&
     isNonNegativeInt64(item.priceAtAddVnd) && currentPriceValid && lineTotalValid &&
     typeof (availability as Record<string, unknown>).state === 'string' &&
     (item.statusMessage === null || typeof item.statusMessage === 'string');

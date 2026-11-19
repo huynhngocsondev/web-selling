@@ -68,9 +68,16 @@ const productSchema = new Schema({
     default: 'ACTIVE',
     required: true,
   },
+  isArchived: { type: Boolean, default: false, required: true },
+  lastArchivedAt: { type: Date, default: null },
+  lastArchivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  lastRestoredAt: { type: Date, default: null },
+  lastRestoredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  lifecycleVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger, required: true },
 }, { timestamps: true });
 
 productSchema.index({ categoryId: 1, businessStatus: 1 });
+productSchema.index({ isArchived: 1, name: 1, _id: 1 });
 
 export type ProductDocument = InferSchemaType<typeof productSchema>;
 const Product = model('Product', productSchema);

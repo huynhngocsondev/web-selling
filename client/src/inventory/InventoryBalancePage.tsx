@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { AuthApiError, getAdminInventoryBalances, getStaffInventoryBalances, type InventoryBalanceItem, type InventoryOpeningStatus } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
+import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -13,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import ListPagination from '../components/ListPagination';
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
+import { formatVariantAttributes } from '../catalog/variant-attributes';
 
 interface BalanceFilters {
   q: string;
@@ -24,8 +26,8 @@ function quantity(value: string | null): string {
   return value === null ? '—' : value;
 }
 
-function attributesText(attributes: Record<string, string>): string {
-  return Object.entries(attributes).map(([key, value]) => `${key}: ${value}`).join(' · ') || 'Không có thuộc tính';
+function attributesText(attributes: Record<string, string>, labels: Record<string, string> = {}): string {
+  return formatVariantAttributes(attributes, labels) || 'Không có thuộc tính';
 }
 
 function OpeningStatus({ item }: { item: InventoryBalanceItem }) {
@@ -150,18 +152,18 @@ export default function InventoryBalancePage() {
                     <th scope="col" className="px-4 py-3 text-right">Tồn thực tế</th>
                     <th scope="col" className="px-4 py-3 text-right">Đang giữ</th>
                     <th scope="col" className="px-4 py-3 text-right">Có thể bán</th>
-                    {isAdmin && <th scope="col" className="px-4 py-3">Thao tác</th>}
+                    {isAdmin && <th scope="col" className="px-4 py-3 text-right">Thao tác</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {loading ? <tr><td colSpan={6} className="p-4"><LoadingStatus>Đang tải số dư kho…</LoadingStatus></td></tr> : error ? <tr><td colSpan={6} className="p-4"><FormMessage title="Chưa tải được số dư kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : items.length === 0 ? <tr><td colSpan={6} className="p-4 text-secondary-text">Không tìm thấy SKU phù hợp.</td></tr> : items.map((item) => (
                     <tr key={item.variantId}>
-                      <th scope="row" className="px-4 py-4 font-medium text-ink"><span className="block">{item.sku}</span><span className="mt-1 block font-normal text-secondary-text">{item.productName} · {attributesText(item.attributes)}</span></th>
+                      <th scope="row" className="px-4 py-4 font-medium text-ink"><span className="block">{item.sku}</span><span className="mt-1 block font-normal text-secondary-text">{item.productName} · {attributesText(item.attributes, item.attributeLabels)}</span></th>
                       <td className="px-4 py-4"><OpeningStatus item={item} /></td>
                       <td className="px-4 py-4 text-right tabular-nums">{quantity(item.onHand)}</td>
                       <td className="px-4 py-4 text-right tabular-nums">{quantity(item.reserved)}</td>
                       <td className="px-4 py-4 text-right font-semibold tabular-nums">{quantity(item.available)}</td>
-                      {isAdmin && <td className="px-4 py-4">{item.openingStatus === 'OPENING_PENDING' && <Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}&pendingQ=${encodeURIComponent(item.sku)}`} className="inline-flex min-h-10 items-center text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Ghi số đếm</Link>}</td>}
+                       {isAdmin && <td className="px-4 py-4 text-right"><AdminTableActions recordLabel={`SKU ${item.sku}`} primary={item.openingStatus === 'OPENING_PENDING' ? <Button asChild variant="outline"><Link to={`/admin/inventory/opening?variantId=${encodeURIComponent(item.variantId)}&pendingQ=${encodeURIComponent(item.sku)}`}>Ghi số đếm</Link></Button> : null} /></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -170,7 +172,7 @@ export default function InventoryBalancePage() {
             {!isAdmin && <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
               {items.map((item) => (
                 <li key={item.variantId} className="grid gap-3 p-4">
-                  <div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {attributesText(item.attributes)}</p></div>
+                  <div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{item.productName} · {attributesText(item.attributes, item.attributeLabels)}</p></div>
                   <div><span className="text-xs font-medium text-secondary-text">Tồn đầu kỳ</span><div className="mt-1"><OpeningStatus item={item} /></div></div>
                   <dl className="grid grid-cols-3 gap-2 text-right text-sm">
                     <div><dt className="text-xs text-secondary-text">Tồn thực tế</dt><dd className="mt-1 font-medium tabular-nums">{quantity(item.onHand)}</dd></div>

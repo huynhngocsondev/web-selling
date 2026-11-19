@@ -156,7 +156,7 @@ try {
   await assertNoOverflow(1280);
   assert.equal(await browser.evaluate('Array.from(document.querySelectorAll("nav a")).some((link) => link.innerText.trim() === "Đơn hàng")'), true);
 
-  await browser.clickText('a', 'Mở đơn');
+  await browser.clickText('a', 'Chi tiết');
   await browser.waitFor('location.pathname === ' + JSON.stringify(`/admin/orders/${orderId}`), 'Admin order detail route');
   await browser.command('Page.reload');
   await browser.waitFor('document.body.innerText.includes("TEST_ONLY-ADMIN-ORDER-01")', 'direct Admin order detail reload');

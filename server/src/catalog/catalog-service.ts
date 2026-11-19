@@ -1,14 +1,15 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
+import CatalogIdentifierSequence from '../models/CatalogIdentifierSequence.js';
 import Variant from '../models/Variant.js';
 import { compareDisplayedPrices, minimumDisplayedPrice } from './catalog-display.js';
 import {
   assertCategoryCanReceiveChild,
-  assertCategoryCanReceiveProduct,
   assertConcurrentGuard,
   assertNoCategoryCycle,
   eligibleLeafIds,
+  isCategoryPathArchived,
   isCategoryPathActive,
   type CategoryNode,
 } from './category-tree.js';
@@ -29,6 +30,14 @@ import ShippingGroup from '../models/ShippingGroup.js';
 import { advanceShippingConfigFence } from '../shipping/shipping-fence.js';
 import { clampPage, diacriticInsensitiveRegex } from '../search-query.js';
 import { attachProductImageAssets, productImageAssetId } from './product-image-service.js';
+import { formatProductCode, normalizeProductSlug, productSlugCandidate, slugifyProductName } from './product-identifiers.js';
+import { normalizeStoredVariantAttributes, normalizeVariantAttributeMaps, normalizeVariantAttributeRows } from './variant-attributes.js';
+import {
+  listAdminArchivedCategories,
+  listAdminLifecycleEvents,
+  listAdminVariants,
+  touchCategoryLifecycleFences,
+} from './catalog-lifecycle-service.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
@@ -37,17 +46,20 @@ const MAX_PAGE = 1_000_000;
 interface ImageInput { url: string; altText: string }
 interface ProductInput {
   name: string;
-  productCode: string;
+  productCode?: string;
   slug: string;
   categoryId: string;
   description?: string;
   businessStatus?: 'ACTIVE' | 'DISCONTINUED';
   images?: ImageInput[];
 }
-interface CategoryInput { name: string; parentId?: string | null; isActive?: boolean }
+interface CategoryInput { name: string; parentId?: string | null }
 interface VariantInput {
-  sku: string;
+  sku?: string;
   attributes?: Record<string, string>;
+  attributeLabels?: Record<string, string>;
+  attributeRows?: Array<{ key?: string; label: string; value: string }>;
+  attributeIdentity?: string;
   priceVnd: string;
   isActive?: boolean;
   shippingGroupId?: string | null;
@@ -57,6 +69,11 @@ interface CategoryDto {
   name: string;
   parentId: string | null;
   isActive: boolean;
+  isArchived: boolean;
+  lastArchivedAt: string | null;
+  lastArchivedBy: string | null;
+  lastRestoredAt: string | null;
+  lastRestoredBy: string | null;
   canReceiveChild: boolean;
   children: CategoryDto[];
 }
@@ -64,6 +81,11 @@ interface CategoryDto {
 interface CategoryRecord extends CategoryNode {
   childCount: number;
   directProductCount: number;
+  lastArchivedAt?: Date | null;
+  lastArchivedBy?: Types.ObjectId | null;
+  lastRestoredAt?: Date | null;
+  lastRestoredBy?: Types.ObjectId | null;
+  lifecycleVersion?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -76,6 +98,12 @@ interface ProductRecord {
   description: string;
   images: ImageInput[];
   businessStatus: 'ACTIVE' | 'DISCONTINUED';
+  isArchived: boolean;
+  lastArchivedAt?: Date | null;
+  lastArchivedBy?: Types.ObjectId | null;
+  lastRestoredAt?: Date | null;
+  lastRestoredBy?: Types.ObjectId | null;
+  lifecycleVersion?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -84,8 +112,15 @@ interface VariantRecord {
   productId: Types.ObjectId;
   sku: string;
   attributes: Map<string, string> | Record<string, string>;
+  attributeLabels?: Map<string, string> | Record<string, string>;
   priceVnd: bigint;
   isActive: boolean;
+  isArchived: boolean;
+  lastArchivedAt?: Date | null;
+  lastArchivedBy?: Types.ObjectId | null;
+  lastRestoredAt?: Date | null;
+  lastRestoredBy?: Types.ObjectId | null;
+  lifecycleVersion?: number;
   shippingGroupId?: Types.ObjectId | null;
 }
 
@@ -136,28 +171,17 @@ function readImages(value: unknown): ImageInput[] {
   });
 }
 
-function readAttributes(value: unknown): Record<string, string> {
-  if (value === undefined) return {};
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput('Thuộc tính biến thể không hợp lệ.');
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length > 20) throw invalidCatalogInput('Biến thể có quá nhiều thuộc tính.');
-  const attributes: Record<string, string> = {};
-  for (const [key, item] of entries) {
-    const normalizedKey = readText(key, 'Tên thuộc tính', 50);
-    attributes[normalizedKey] = readText(item, normalizedKey, 100);
-  }
-  return attributes;
-}
-
 function parseProductInput(value: unknown): ProductInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
   const businessStatus = input.businessStatus ?? 'ACTIVE';
   if (businessStatus !== 'ACTIVE' && businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
+  const name = readText(input.name, 'Tên sản phẩm');
+  const rawSlug = typeof input.slug === 'string' && input.slug.trim() ? input.slug : name;
   return {
-    name: readText(input.name, 'Tên sản phẩm'),
-    productCode: readText(input.productCode, 'Mã sản phẩm', 100),
-    slug: readText(input.slug, 'Slug', 160).toLowerCase(),
+    name,
+    ...(input.productCode === undefined ? {} : { productCode: readText(input.productCode, 'Mã sản phẩm', 100) }),
+    slug: slugifyProductName(readText(rawSlug, 'Slug', 300)),
     categoryId: requireObjectId(input.categoryId, 'Danh mục').toHexString(),
     description: readOptionalText(input.description, 'Mô tả'),
     businessStatus,
@@ -168,22 +192,32 @@ function parseProductInput(value: unknown): ProductInput {
 function parseCategoryInput(value: unknown, partial = false): Partial<CategoryInput> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
+  if (Object.hasOwn(input, 'isActive')) throw invalidCatalogInput('Trạng thái hiển thị danh mục chỉ thay đổi qua lưu trữ hoặc khôi phục.');
   const result: Partial<CategoryInput> = {};
   if (input.name !== undefined || !partial) result.name = readText(input.name, 'Tên danh mục');
   if (input.parentId !== undefined) {
     result.parentId = input.parentId === null ? null : requireObjectId(input.parentId, 'Danh mục cha').toHexString();
   }
-  if (input.isActive !== undefined) result.isActive = readBoolean(input.isActive, 'Trạng thái danh mục');
   return result;
 }
 
-function parseVariantInput(value: unknown, partial = false): Partial<VariantInput> {
+function parseVariantInput(value: unknown, partial = false, options: { autoAssignSku?: boolean } = {}): Partial<VariantInput> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
   const result: Partial<VariantInput> = {};
-  if (input.sku !== undefined || !partial) result.sku = readText(input.sku, 'SKU', 100);
+  if (!options.autoAssignSku && (input.sku !== undefined || !partial)) result.sku = readText(input.sku, 'SKU', 200);
   if (input.priceVnd !== undefined || !partial) result.priceVnd = String(parseVnd(input.priceVnd));
-  if (input.attributes !== undefined) result.attributes = readAttributes(input.attributes);
+  if (input.attributeRows !== undefined) {
+    const normalized = normalizeVariantAttributeRows(input.attributeRows);
+    result.attributes = normalized.attributes;
+    result.attributeLabels = normalized.attributeLabels;
+    result.attributeIdentity = normalized.identity;
+  } else if (input.attributes !== undefined || input.attributeLabels !== undefined) {
+    const normalized = normalizeVariantAttributeMaps(input.attributes, input.attributeLabels);
+    result.attributes = normalized.attributes;
+    result.attributeLabels = normalized.attributeLabels;
+    result.attributeIdentity = normalized.identity;
+  }
   if (input.isActive !== undefined) result.isActive = readBoolean(input.isActive, 'Trạng thái biến thể');
   if (input.shippingGroupId !== undefined) {
     result.shippingGroupId = input.shippingGroupId === null
@@ -203,6 +237,11 @@ function categoryDto(category: CategoryRecord): CategoryDto {
     name: category.name,
     parentId: category.parentId ? String(category.parentId) : null,
     isActive: category.isActive,
+    isArchived: category.isArchived === true,
+    lastArchivedAt: category.lastArchivedAt?.toISOString() ?? null,
+    lastArchivedBy: category.lastArchivedBy ? String(category.lastArchivedBy) : null,
+    lastRestoredAt: category.lastRestoredAt?.toISOString() ?? null,
+    lastRestoredBy: category.lastRestoredBy ? String(category.lastRestoredBy) : null,
     canReceiveChild: !category.parentId && category.directProductCount === 0,
     children: [],
   };
@@ -212,13 +251,26 @@ function variantAttributes(value: VariantRecord['attributes']): Record<string, s
   return value instanceof Map ? Object.fromEntries(value) : value;
 }
 
-function variantDto(variant: VariantRecord, includeShippingGroup = false) {
+function variantAttributeLabels(value: VariantRecord['attributeLabels'], attributes: Record<string, string>): Record<string, string> {
+  const stored = value instanceof Map ? Object.fromEntries(value) : value ?? {};
+  return normalizeStoredVariantAttributes(attributes, stored).attributeLabels;
+}
+
+function variantDto(variant: VariantRecord, includeShippingGroup = false, includeLifecycle = includeShippingGroup) {
   return {
     id: String(variant._id),
     sku: variant.sku,
     attributes: variantAttributes(variant.attributes),
+    attributeLabels: variantAttributeLabels(variant.attributeLabels, variantAttributes(variant.attributes)),
     priceVnd: serializeVnd(variant.priceVnd),
     isActive: variant.isActive,
+    ...(includeLifecycle ? {
+      isArchived: variant.isArchived === true,
+      ...(variant.lastArchivedAt ? { lastArchivedAt: variant.lastArchivedAt.toISOString() } : {}),
+      ...(variant.lastArchivedBy ? { lastArchivedBy: String(variant.lastArchivedBy) } : {}),
+      ...(variant.lastRestoredAt ? { lastRestoredAt: variant.lastRestoredAt.toISOString() } : {}),
+      ...(variant.lastRestoredBy ? { lastRestoredBy: String(variant.lastRestoredBy) } : {}),
+    } : {}),
     ...(includeShippingGroup ? { shippingGroupId: variant.shippingGroupId ? String(variant.shippingGroupId) : null } : {}),
   };
 }
@@ -267,7 +319,7 @@ function publicProductDetail(product: ProductRecord, variants: VariantRecord[], 
   };
 }
 
-function productDto(product: ProductRecord, variants: VariantRecord[] = [], includeShippingGroup = false) {
+function productDto(product: ProductRecord, variants: VariantRecord[] = [], includeShippingGroup = false, includeLifecycle = includeShippingGroup) {
   const startingPrice = minimumDisplayedPrice(variants);
   const hasPriceRange = new Set(variants.map((variant) => variant.priceVnd.toString())).size > 1;
   return {
@@ -277,11 +329,18 @@ function productDto(product: ProductRecord, variants: VariantRecord[] = [], incl
     slug: product.slug,
     categoryId: String(product.categoryId),
     businessStatus: product.businessStatus,
+    ...(includeLifecycle ? {
+      isArchived: product.isArchived === true,
+      ...(product.lastArchivedAt ? { lastArchivedAt: product.lastArchivedAt.toISOString() } : {}),
+      ...(product.lastArchivedBy ? { lastArchivedBy: String(product.lastArchivedBy) } : {}),
+      ...(product.lastRestoredAt ? { lastRestoredAt: product.lastRestoredAt.toISOString() } : {}),
+      ...(product.lastRestoredBy ? { lastRestoredBy: String(product.lastRestoredBy) } : {}),
+    } : {}),
     description: product.description,
     images: product.images.map((image) => ({ url: image.url, altText: image.altText })),
     startingPriceVnd: serializeVnd(startingPrice),
     hasPriceRange,
-    variants: variants.map((variant) => variantDto(variant, includeShippingGroup)),
+    variants: variants.map((variant) => variantDto(variant, includeShippingGroup, includeLifecycle)),
   };
 }
 
@@ -302,8 +361,10 @@ function publicProductSummary(product: ProductRecord, variants: VariantRecord[],
   };
 }
 
-async function loadCategories(): Promise<CategoryRecord[]> {
-  return Category.find().select('+childCount +directProductCount').lean<CategoryRecord[]>().exec();
+async function loadCategories(session?: ClientSession): Promise<CategoryRecord[]> {
+  let query = Category.find().select('+childCount +directProductCount');
+  if (session) query = query.session(session);
+  return query.lean<CategoryRecord[]>().exec();
 }
 
 async function requireIndexReadiness(): Promise<void> {
@@ -337,17 +398,20 @@ export async function listPublicCategories() {
     id: String(category._id),
     name: category.name,
     children: (byParent.get(String(category._id)) ?? [])
-      .filter((child) => child.isActive)
+      .filter((child) => child.isActive && child.isArchived !== true)
       .map((child) => ({ id: String(child._id), name: child.name, children: [] as unknown[] })),
   });
   return categories
-    .filter((category) => !category.parentId && category.isActive)
+    .filter((category) => !category.parentId && category.isActive && category.isArchived !== true)
     .map(build);
 }
 
-async function queryVariantsForProducts(productIds: Types.ObjectId[]): Promise<Map<string, VariantRecord[]>> {
+async function queryVariantsForProducts(productIds: Types.ObjectId[], options: { includeArchived?: boolean } = {}): Promise<Map<string, VariantRecord[]>> {
   if (productIds.length === 0) return new Map();
-  const variants = await Variant.find({ productId: { $in: productIds } }).sort({ sku: 1 }).lean<VariantRecord[]>().exec();
+  const variants = await Variant.find({
+    productId: { $in: productIds },
+    ...(options.includeArchived === false ? { isArchived: { $ne: true } } : {}),
+  }).sort({ sku: 1 }).lean<VariantRecord[]>().exec();
   const byProduct = new Map<string, VariantRecord[]>();
   for (const variant of variants) {
     const key = String(variant.productId);
@@ -364,8 +428,11 @@ function comparePrice(a: ProductRecord, b: ProductRecord, variants: Map<string, 
   return a.name.localeCompare(b.name, 'vi') || String(a._id).localeCompare(String(b._id));
 }
 
-async function searchProductIdsBySku(regex: RegExp): Promise<Types.ObjectId[]> {
-  return Variant.distinct('productId', { sku: regex }).exec() as Promise<Types.ObjectId[]>;
+async function searchProductIdsBySku(regex: RegExp, includeArchivedVariants = false): Promise<Types.ObjectId[]> {
+  return Variant.distinct('productId', {
+    sku: regex,
+    ...(includeArchivedVariants ? {} : { isArchived: { $ne: true } }),
+  }).exec() as Promise<Types.ObjectId[]>;
 }
 
 export async function listPublicProducts(query: Record<string, unknown>) {
@@ -389,7 +456,7 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   }
 
   const regex = readSearch(query.q);
-  const filters: Record<string, unknown>[] = [{ businessStatus: 'ACTIVE' }];
+  const filters: Record<string, unknown>[] = [{ businessStatus: 'ACTIVE' }, { isArchived: { $ne: true } }];
   if (categoryIds) filters.push({ categoryId: { $in: categoryIds.map((id) => new Types.ObjectId(id)) } });
   if (regex) {
     const skuProductIds = await searchProductIdsBySku(regex);
@@ -397,8 +464,8 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   }
 
   const products = await Product.find({ $and: filters }).lean<ProductRecord[]>().exec();
-  const eligibleProducts = products.filter((product) => isCategoryPathActive(product.categoryId, categories));
-  const variants = await queryVariantsForProducts(eligibleProducts.map((product) => product._id));
+  const eligibleProducts = products.filter((product) => !product.isArchived && isCategoryPathActive(product.categoryId, categories));
+  const variants = await queryVariantsForProducts(eligibleProducts.map((product) => product._id), { includeArchived: false });
   eligibleProducts.sort((a, b) => sort === 'name'
     ? (direction === 'asc' ? 1 : -1) * (a.name.localeCompare(b.name, 'vi') || String(a._id).localeCompare(String(b._id)))
     : comparePrice(a, b, variants, direction));
@@ -417,10 +484,10 @@ export async function listPublicProducts(query: Record<string, unknown>) {
 export async function getPublicProduct(slug: string) {
   const normalizedSlug = readText(slug, 'Slug', 160).toLowerCase();
   const product = await Product.findOne({ slug: normalizedSlug }).lean<ProductRecord>().exec();
-  if (!product) throw catalogNotFound();
+  if (!product || product.isArchived === true) throw catalogNotFound();
   const categories = await loadCategories();
   if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
-  const variantsByProduct = await queryVariantsForProducts([product._id]);
+  const variantsByProduct = await queryVariantsForProducts([product._id], { includeArchived: false });
   const variants = variantsByProduct.get(String(product._id)) ?? [];
   const availability = await publicAvailabilityByVariant(variants);
   return { product: publicProductDetail(product, variants, availability) };
@@ -429,17 +496,17 @@ export async function getPublicProduct(slug: string) {
 export async function getPublicProductById(productIdValue: string) {
   const productId = requireObjectId(productIdValue, 'Sản phẩm');
   const product = await Product.findById(productId).lean<ProductRecord>().exec();
-  if (!product) throw catalogNotFound();
+  if (!product || product.isArchived === true) throw catalogNotFound();
   const categories = await loadCategories();
   if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
-  const variantsByProduct = await queryVariantsForProducts([product._id]);
+  const variantsByProduct = await queryVariantsForProducts([product._id], { includeArchived: false });
   const variants = variantsByProduct.get(String(product._id)) ?? [];
   const availability = await publicAvailabilityByVariant(variants);
   return { product: publicProductDetail(product, variants, availability) };
 }
 
 export async function listAdminCategories() {
-  const categories = await loadCategories();
+  const categories = (await loadCategories()).filter((category) => category.isArchived !== true);
   const byParent = new Map<string, CategoryRecord[]>();
   for (const category of categories) {
     const parent = category.parentId ? String(category.parentId) : 'root';
@@ -447,9 +514,46 @@ export async function listAdminCategories() {
   }
   const build = (category: CategoryRecord): CategoryDto => ({
     ...categoryDto(category),
-    children: (byParent.get(String(category._id)) ?? []).map((child) => ({ ...categoryDto(child), children: [] })),
+      children: (byParent.get(String(category._id)) ?? []).filter((child) => child.isArchived !== true).map((child) => ({ ...categoryDto(child), children: [] })),
   });
-  return categories.filter((category) => !category.parentId).map(build);
+  return categories.filter((category) => !category.parentId && category.isArchived !== true).map(build);
+}
+
+export async function listAdminSelectableProductCategories(query: Record<string, unknown>) {
+  await requireIndexReadiness();
+  const requestedPage = readPage(query.page);
+  if (query.limit !== undefined && (typeof query.limit !== 'string' || !['10', '20', '50'].includes(query.limit))) {
+    throw invalidCatalogInput('Số dòng mỗi trang không hợp lệ.');
+  }
+  const pageSize = query.limit === undefined ? 10 : Number(query.limit);
+  const regex = readSearch(query.q);
+  const categories = await loadCategories();
+  const byId = new Map(categories.map((category) => [String(category._id), category]));
+  const parentIds = new Set(categories.flatMap((category) => category.parentId ? [String(category.parentId)] : []));
+  const eligible = categories.flatMap((category) => {
+    if (!category.parentId || category.isArchived === true || !category.isActive || parentIds.has(String(category._id))) return [];
+    const parent = byId.get(String(category.parentId));
+    if (!parent || parent.parentId || parent.isArchived === true || !parent.isActive) return [];
+    const path = `${parent.name} / ${category.name}`;
+    if (regex && !regex.test(category.name) && !regex.test(path)) return [];
+    return [{
+      id: String(category._id),
+      name: category.name,
+      parentId: String(parent._id),
+      parentName: parent.name,
+      path,
+    }];
+  }).sort((left, right) => left.path.localeCompare(right.path, 'vi') || left.id.localeCompare(right.id));
+  const totalItems = eligible.length;
+  const page = clampPage(requestedPage, totalItems, pageSize);
+  const start = (page - 1) * pageSize;
+  return {
+    items: eligible.slice(start, start + pageSize),
+    page,
+    pageSize,
+    totalItems,
+    totalPages: Math.ceil(totalItems / pageSize),
+  };
 }
 
 export async function createCategory(value: unknown) {
@@ -467,12 +571,13 @@ export async function createCategory(value: unknown) {
   await mongoose.connection.transaction(async (session: ClientSession) => {
     const parent = await Category.findById(parentId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
     assertCategoryCanReceiveChild(parent);
+    if (parent.isArchived === true) throw invalidCatalogInput('Không thể thêm danh mục con vào danh mục đã lưu trữ.');
     assertConcurrentGuard(await Category.updateOne(
-      { _id: parentId, parentId: null, directProductCount: 0 },
-      { $inc: { childCount: 1 } },
+      { _id: parentId, parentId: null, directProductCount: 0, isArchived: { $ne: true } },
+      { $inc: { childCount: 1, lifecycleVersion: 1 } },
       { session },
     ));
-    const [category] = await Category.create([{ name: input.name, parentId, isActive: true }], { session });
+      const [category] = await Category.create([{ name: input.name, parentId, isActive: true }], { session });
     created = asCategoryRecord(category.toObject());
   });
   if (!created) throw catalogUnavailable();
@@ -491,46 +596,41 @@ export async function updateCategory(categoryIdValue: string, value: unknown) {
     ? await Category.findById(categoryId).select('parentId').lean<{ parentId: Types.ObjectId | null }>().exec()
     : null;
   if (parentProvided && !existingCategory) throw catalogNotFound();
-  const parentChanged = parentProvided &&
-    String(targetParentId ?? '') !== String(existingCategory?.parentId ?? '');
-  if (parentChanged) await requireTransactionalWrite();
-  let updated: CategoryRecord | undefined;
-
-  const applySimpleUpdate = async (session?: ClientSession) => {
-    const category = await Category.findById(categoryId).select('+childCount +directProductCount').session(session ?? null).exec();
+  const parentChanged = parentProvided && String(targetParentId ?? '') !== String(existingCategory?.parentId ?? '');
+  if (!parentChanged) {
+    const category = await Category.findById(categoryId).select('+childCount +directProductCount').exec();
     if (!category) throw catalogNotFound();
     if (input.name !== undefined) category.name = input.name;
-    if (input.isActive !== undefined) category.isActive = input.isActive;
-    await category.save(session ? { session } : undefined);
-    updated = asCategoryRecord(category.toObject());
-  };
-
-  if (!parentChanged) {
-    await applySimpleUpdate();
-    return categoryDto(updated!);
+    await category.save();
+    return categoryDto(asCategoryRecord(category.toObject()));
   }
+  await requireTransactionalWrite();
+  let updated: CategoryRecord | undefined;
 
   await mongoose.connection.transaction(async (session) => {
     const category = await Category.findById(categoryId).select('+childCount +directProductCount').session(session).exec();
     if (!category) throw catalogNotFound();
     const allCategories = (await Category.find().select('+childCount +directProductCount').session(session).lean<CategoryRecord[]>().exec()) as CategoryNode[];
-    assertNoCategoryCycle(categoryId.toHexString(), targetParentId?.toHexString() ?? null, allCategories);
 
     const oldParentId = category.parentId ? String(category.parentId) : null;
-    const newParentId = targetParentId?.toHexString() ?? null;
+    const newParentId = parentProvided ? targetParentId?.toHexString() ?? null : oldParentId;
+    if (parentProvided && oldParentId !== String(existingCategory?.parentId ?? '')) throw catalogWriteConflict('Danh mục vừa được di chuyển. Tải lại rồi thử lại.');
+    if (parentChanged) assertNoCategoryCycle(categoryId.toHexString(), newParentId, allCategories);
     if (oldParentId !== newParentId && category.childCount > 0) {
       throw invalidCatalogInput('Danh mục đang có danh mục con và không thể chuyển thành danh mục con.');
     }
-    if (targetParentId) {
+    if (parentChanged && targetParentId) {
       const target = await Category.findById(targetParentId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
       assertCategoryCanReceiveChild(target);
+      if (target.isArchived === true) throw invalidCatalogInput('Không thể chuyển danh mục vào danh mục cha đã lưu trữ.');
     }
 
     if (oldParentId !== newParentId) {
+      await touchCategoryLifecycleFences(category._id, session);
       if (oldParentId) {
         assertConcurrentGuard(await Category.updateOne(
           { _id: oldParentId, childCount: { $gt: 0 } },
-          { $inc: { childCount: -1 } },
+          { $inc: { childCount: -1, lifecycleVersion: 1 } },
           { session },
         ));
       } else if (category.directProductCount > 0) {
@@ -539,15 +639,16 @@ export async function updateCategory(categoryIdValue: string, value: unknown) {
 
       if (newParentId) {
         assertConcurrentGuard(await Category.updateOne(
-          { _id: newParentId, parentId: null, directProductCount: 0 },
-          { $inc: { childCount: 1 } },
+          { _id: newParentId, parentId: null, directProductCount: 0, isArchived: { $ne: true } },
+          { $inc: { childCount: 1, lifecycleVersion: 1 } },
           { session },
         ));
       }
-      category.parentId = targetParentId;
+      category.parentId = targetParentId ?? null;
     }
     if (input.name !== undefined) category.name = input.name;
-    if (input.isActive !== undefined) category.isActive = input.isActive;
+    if (oldParentId === newParentId) await touchCategoryLifecycleFences(category._id, session);
+    category.lifecycleVersion += 1;
     await category.save({ session });
     updated = asCategoryRecord(category.toObject());
   });
@@ -557,17 +658,22 @@ export async function updateCategory(categoryIdValue: string, value: unknown) {
 }
 
 export async function listAdminProducts(query: Record<string, unknown>) {
+  const view = query.view === undefined || query.view === 'active' ? 'active' : query.view === 'archived' ? 'archived' : null;
+  if (!view) throw invalidCatalogInput('Danh sách sản phẩm không hợp lệ.');
   const requestedPage = readPage(query.page);
   if (query.limit !== undefined && (typeof query.limit !== 'string' || !['10', '20', '50'].includes(query.limit))) throw invalidCatalogInput('Số dòng mỗi trang không hợp lệ.');
   const pageSize = query.limit === undefined ? PAGE_SIZE : Number(query.limit);
-  const filters: Record<string, unknown>[] = [];
+  const filters: Record<string, unknown>[] = [view === 'archived' ? { isArchived: true } : { isArchived: { $ne: true } }];
   if (query.businessStatus !== undefined) {
     if (query.businessStatus !== 'ACTIVE' && query.businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái sản phẩm không hợp lệ.');
     filters.push({ businessStatus: query.businessStatus });
   }
   if (query.variantActive !== undefined) {
     if (query.variantActive !== 'true' && query.variantActive !== 'false') throw invalidCatalogInput('Trạng thái biến thể không hợp lệ.');
-    const matching = await Variant.distinct('productId', { isActive: query.variantActive === 'true' }).exec();
+    const matching = await Variant.distinct('productId', {
+      isActive: query.variantActive === 'true',
+      isArchived: { $ne: true },
+    }).exec();
     filters.push({ _id: { $in: matching } });
   }
   if (query.categoryId !== undefined) {
@@ -580,7 +686,7 @@ export async function listAdminProducts(query: Record<string, unknown>) {
   }
   const regex = readSearch(query.q);
   if (regex) {
-    const skuProductIds = await searchProductIdsBySku(regex);
+    const skuProductIds = await searchProductIdsBySku(regex, view === 'archived');
     filters.push({ $or: [{ name: regex }, { productCode: regex }, { _id: { $in: skuProductIds } }] });
   }
   const filter = filters.length ? { $and: filters } : {};
@@ -592,7 +698,7 @@ export async function listAdminProducts(query: Record<string, unknown>) {
     .limit(pageSize)
     .lean<ProductRecord[]>()
     .exec();
-  const variants = await queryVariantsForProducts(products.map((product) => product._id));
+  const variants = await queryVariantsForProducts(products.map((product) => product._id), { includeArchived: view === 'archived' });
   const items = products.map((product) => productDto(product, variants.get(String(product._id)) ?? [], true));
   return { items, page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) };
 }
@@ -601,126 +707,187 @@ export async function getAdminProduct(productIdValue: string) {
   const productId = requireObjectId(productIdValue, 'Sản phẩm');
   const product = await Product.findById(productId).lean<ProductRecord>().exec();
   if (!product) throw catalogNotFound();
-  const variants = await queryVariantsForProducts([product._id]);
+  const variants = await queryVariantsForProducts([product._id], { includeArchived: false });
   return { product: productDto(product, variants.get(String(product._id)) ?? [], true) };
 }
 
-export async function createProduct(value: unknown) {
+export async function createProduct(value: unknown, options: { autoAssignProductCode?: boolean; requireParentCategory?: boolean } = {}) {
   await requireIndexReadiness();
   await requireTransactionalWrite();
   const input = parseProductInput(value);
   const categoryId = requireObjectId(input.categoryId, 'Danh mục');
+  let productCode = options.autoAssignProductCode ? await nextProductCode() : input.productCode;
+  if (!productCode) throw invalidCatalogInput('Mã sản phẩm bắt buộc nếu mã không được hệ thống tự cấp.');
   let created: ProductRecord | undefined;
-  await mongoose.connection.transaction(async (session) => {
-    const category = await Category.findById(categoryId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
-    assertCategoryCanReceiveProduct(category);
-    await attachProductImageAssets(input.images?.map((image) => image.url) ?? [], session);
-    assertConcurrentGuard(await Category.updateOne(
-      { _id: categoryId, childCount: 0 },
-      { $inc: { directProductCount: 1 } },
-      { session },
-    ));
-    const [product] = await Product.create([{
-      ...input,
-      images: normalizeImageUrls(input.images ?? []),
-      categoryId,
-    }], { session });
-    created = product.toObject() as ProductRecord;
-  });
+
+  for (let retry = 0; retry < 8 && !created; retry += 1) {
+    let attemptCreated: ProductRecord | undefined;
+    try {
+      await mongoose.connection.transaction(async (session) => {
+        const category = await Category.findById(categoryId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
+        const categories = await loadCategories(session);
+        await assertProductCategorySelectable({ categoryId, category, categories, requireParent: options.requireParentCategory === true, session });
+        const slug = await uniqueProductSlug(input.slug, session);
+        await attachProductImageAssets(input.images?.map((image) => image.url) ?? [], session);
+        assertConcurrentGuard(await Category.updateOne(
+          { _id: categoryId, childCount: 0, isArchived: { $ne: true }, isActive: true },
+          { $inc: { directProductCount: 1, lifecycleVersion: 1 } },
+          { session },
+        ));
+        await touchCategoryLifecycleFences(categoryId, session);
+        const [product] = await Product.create([{
+          ...input,
+          productCode,
+          slug,
+          images: normalizeImageUrls(input.images ?? []),
+          categoryId,
+        }], { session });
+        attemptCreated = product.toObject() as ProductRecord;
+      });
+      created = attemptCreated;
+    } catch (error) {
+      const field = duplicateKeyField(error);
+      if (field === 'slug' && retry < 7) continue;
+      if (field === 'productCode' && options.autoAssignProductCode && retry < 7) {
+        productCode = await nextProductCode();
+        continue;
+      }
+      throw error;
+    }
+  }
   if (!created) throw catalogUnavailable();
-  return productDto(created);
+  return productDto(created, [], true, true);
 }
 
-export async function updateProduct(productIdValue: string, value: unknown) {
+export async function updateProduct(productIdValue: string, value: unknown, options: { requireParentCategory?: boolean } = {}) {
   await requireIndexReadiness();
   const productId = requireObjectId(productIdValue, 'Sản phẩm');
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
-  const existingProduct = await Product.findById(productId).select('categoryId').lean<{ categoryId: Types.ObjectId }>().exec();
+  const existingProduct = await Product.findById(productId).select('categoryId productCode').lean<{ categoryId: Types.ObjectId; productCode: string }>().exec();
   if (!existingProduct) throw catalogNotFound();
+  if (input.productCode !== undefined && readText(input.productCode, 'Mã sản phẩm', 100) !== existingProduct.productCode) {
+    throw new CatalogError(400, 'PRODUCT_CODE_IMMUTABLE', 'Mã sản phẩm được giữ nguyên sau khi tạo.');
+  }
   const targetCategoryId = input.categoryId === undefined ? null : requireObjectId(input.categoryId, 'Danh mục');
-  const categoryChanged = targetCategoryId !== null && !targetCategoryId.equals(existingProduct.categoryId);
   const normalizedImages = input.images === undefined ? undefined : normalizeImageUrls(readImages(input.images));
-  const hasLocalImages = normalizedImages?.some((image) => productImageAssetId(image.url) !== null) ?? false;
-  if (categoryChanged || hasLocalImages) await requireTransactionalWrite();
+  const requestedSlug = input.slug === undefined ? undefined : readText(input.slug, 'Slug', 160).toLowerCase();
+  await requireTransactionalWrite();
   let updated: ProductRecord | undefined;
 
-  const apply = async (session?: ClientSession) => {
-    const product = await Product.findById(productId).session(session ?? null).exec();
+  await mongoose.connection.transaction(async (session) => {
+    const product = await Product.findById(productId).session(session).exec();
     if (!product) throw catalogNotFound();
+    const sourceCategoryId = product.categoryId;
+    const categoryChanged = targetCategoryId !== null && !targetCategoryId.equals(sourceCategoryId);
+    const nextCategoryId = categoryChanged && targetCategoryId ? targetCategoryId : sourceCategoryId;
+    await touchCategoryLifecycleFences(sourceCategoryId, session);
+    if (categoryChanged) await touchCategoryLifecycleFences(nextCategoryId, session);
+    const categories = await loadCategories(session);
+    const targetCategory = await Category.findById(nextCategoryId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
+    await assertProductCategorySelectable({
+      categoryId: nextCategoryId,
+      category: targetCategory,
+      categories,
+      requireParent: categoryChanged ? options.requireParentCategory === true : false,
+      session,
+    });
+
     if (input.name !== undefined) product.name = readText(input.name, 'Tên sản phẩm');
-    if (input.productCode !== undefined) product.productCode = readText(input.productCode, 'Mã sản phẩm', 100);
-    if (input.slug !== undefined) product.slug = readText(input.slug, 'Slug', 160).toLowerCase();
+    if (requestedSlug !== undefined && requestedSlug !== product.slug) {
+      const newSlug = normalizeProductSlug(requestedSlug);
+      const slugConflict = await Product.exists({ _id: { $ne: productId }, slug: newSlug }).session(session).exec();
+      if (slugConflict) throw new CatalogError(409, 'CATALOG_IDENTIFIER_CONFLICT', 'Slug đã được sử dụng bởi sản phẩm khác.', { field: 'slug' });
+      product.slug = newSlug;
+    }
     if (input.description !== undefined) product.description = readOptionalText(input.description, 'Mô tả');
     if (input.businessStatus !== undefined) {
       if (input.businessStatus !== 'ACTIVE' && input.businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
       product.businessStatus = input.businessStatus;
     }
     if (normalizedImages !== undefined) {
-      if (session) await attachProductImageAssets(normalizedImages.map((image) => image.url), session);
+      await attachProductImageAssets(normalizedImages.map((image) => image.url), session);
       product.set('images', normalizedImages);
     }
 
-    if (session && categoryChanged && targetCategoryId) {
+    if (categoryChanged && targetCategoryId) {
       const targetId = targetCategoryId;
       const sourceId = String(product.categoryId);
       if (sourceId !== targetId.toHexString()) {
         const target = await Category.findById(targetId).select('+childCount +directProductCount').session(session).lean<CategoryRecord>().exec();
-        assertCategoryCanReceiveProduct(target);
+        await assertProductCategorySelectable({ categoryId: targetId, category: target, categories, requireParent: options.requireParentCategory === true, session });
         assertConcurrentGuard(await Category.updateOne(
           { _id: product.categoryId, directProductCount: { $gt: 0 } },
-          { $inc: { directProductCount: -1 } },
+          { $inc: { directProductCount: -1, lifecycleVersion: 1 } },
           { session },
         ));
         assertConcurrentGuard(await Category.updateOne(
-          { _id: targetId, childCount: 0 },
-          { $inc: { directProductCount: 1 } },
+          { _id: targetId, childCount: 0, isArchived: { $ne: true } },
+          { $inc: { directProductCount: 1, lifecycleVersion: 1 } },
           { session },
         ));
         product.categoryId = targetId;
       }
     }
-    await product.save(session ? { session } : undefined);
+    if (input.businessStatus !== undefined || categoryChanged) product.lifecycleVersion += 1;
+    await product.save({ session });
     updated = product.toObject() as ProductRecord;
-  };
-
-  if (categoryChanged || hasLocalImages) await mongoose.connection.transaction((session) => apply(session));
-  else await apply();
+  });
   if (!updated) throw catalogUnavailable();
-  const variants = await queryVariantsForProducts([updated._id]);
-  return productDto(updated, variants.get(String(updated._id)) ?? []);
+  const variants = await queryVariantsForProducts([updated._id], { includeArchived: false });
+  return productDto(updated, variants.get(String(updated._id)) ?? [], true, true);
 }
 
-export async function createVariant(productIdValue: string, value: unknown) {
+export async function createVariant(productIdValue: string, value: unknown, options: { autoAssignSku?: boolean } = {}) {
   await requireIndexReadiness();
   if (inventoryWriteUnavailable(true)) throw catalogUnavailable('Chức năng kho chưa sẵn sàng để tạo biến thể mới.');
   const productId = requireObjectId(productIdValue, 'Sản phẩm');
-  const input = parseVariantInput(value);
+  const input = parseVariantInput(value, false, { autoAssignSku: options.autoAssignSku === true });
+  const attributes = input.attributes ?? {};
+  const attributeLabels = input.attributeLabels ?? {};
+  const attributeIdentity = input.attributeIdentity ?? normalizeVariantAttributeMaps(attributes, attributeLabels).identity;
   let created: VariantRecord | undefined;
-  await mongoose.connection.transaction(async (session) => {
-    const product = await Product.findById(productId).select('_id').session(session).lean().exec();
-    if (!product) throw catalogNotFound();
-    if (input.shippingGroupId) {
-      const groupExists = await ShippingGroup.exists({ _id: input.shippingGroupId }).session(session).exec();
-      if (!groupExists) throw catalogNotFound();
+  for (let retry = 0; retry < 8 && !created; retry += 1) {
+    let attemptCreated: VariantRecord | undefined;
+    try {
+      await mongoose.connection.transaction(async (session) => {
+        const product = await Product.findById(productId).session(session).exec();
+        if (!product) throw catalogNotFound();
+        if (product.isArchived === true) throw catalogWriteConflict('Không thể thêm SKU vào sản phẩm đã lưu trữ.');
+        product.lifecycleVersion += 1;
+        await product.save({ session });
+        await touchCategoryLifecycleFences(product.categoryId, session);
+        if (input.shippingGroupId) {
+          const groupExists = await ShippingGroup.exists({ _id: input.shippingGroupId }).session(session).exec();
+          if (!groupExists) throw catalogNotFound();
+        }
+        await assertVariantAttributeSetAvailable({ productId, identity: attributeIdentity, session });
+        const sku = options.autoAssignSku ? await nextGeneratedVariantSku(product, session) : input.sku;
+        if (!sku) throw invalidCatalogInput('SKU bắt buộc nếu không được hệ thống tự cấp.');
+        const [variant] = await Variant.create([{
+          productId,
+          sku,
+          attributes: new Map(Object.entries(attributes)),
+          attributeLabels: new Map(Object.entries(attributeLabels)),
+          priceVnd: parseVnd(input.priceVnd),
+          isActive: input.isActive ?? true,
+          shippingGroupId: input.shippingGroupId ?? null,
+        }], { session });
+        if (input.shippingGroupId) await advanceShippingConfigFence(`variant-group:${variant._id}`, session);
+        await InventoryBalance.create([{
+          variantId: variant._id,
+          onHand: 0n,
+          reserved: 0n,
+          openingStatus: 'OPENING_PENDING',
+        }], { session });
+        attemptCreated = variant.toObject() as VariantRecord;
+      });
+      created = attemptCreated;
+    } catch (error) {
+      if (options.autoAssignSku && duplicateKeyField(error) === 'sku' && retry < 7) continue;
+      throw error;
     }
-    const [variant] = await Variant.create([{
-      productId,
-      sku: input.sku,
-      attributes: input.attributes,
-      priceVnd: parseVnd(input.priceVnd),
-      isActive: input.isActive ?? true,
-      shippingGroupId: input.shippingGroupId ?? null,
-    }], { session });
-    if (input.shippingGroupId) await advanceShippingConfigFence(`variant-group:${variant._id}`, session);
-    await InventoryBalance.create([{
-      variantId: variant._id,
-      onHand: 0n,
-      reserved: 0n,
-      openingStatus: 'OPENING_PENDING',
-    }], { session });
-    created = variant.toObject() as VariantRecord;
-  });
+  }
   if (!created) throw catalogUnavailable();
   return variantDto(created, true);
 }
@@ -729,31 +896,175 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
   await requireIndexReadiness();
   const variantId = requireObjectId(variantIdValue, 'Biến thể');
   const input = parseVariantInput(value, true);
-  if (input.shippingGroupId !== undefined) {
-    await requireTransactionalWrite();
-    let updated: VariantRecord | undefined;
-    await mongoose.connection.transaction(async (session) => {
-      const variant = await Variant.findById(variantId).session(session).exec();
-      if (!variant) throw catalogNotFound();
-      const nextGroupId = input.shippingGroupId;
-      if (input.sku !== undefined) variant.sku = input.sku;
-      if (input.attributes !== undefined) variant.attributes = new Map(Object.entries(input.attributes));
-      if (input.priceVnd !== undefined) variant.priceVnd = parseVnd(input.priceVnd);
-      if (input.isActive !== undefined) variant.isActive = input.isActive;
-      await assignVariantShippingGroupInTransaction(variant._id, nextGroupId ?? null, session, variant);
-      updated = variant.toObject() as VariantRecord;
-    });
-    if (!updated) throw catalogUnavailable();
-    return variantDto(updated, true);
+  await requireTransactionalWrite();
+  let updated: VariantRecord | undefined;
+  await mongoose.connection.transaction(async (session) => {
+    const variant = await Variant.findById(variantId).session(session).exec();
+    if (!variant) throw catalogNotFound();
+    if (input.sku !== undefined && input.sku !== variant.sku) {
+      throw new CatalogError(400, 'SKU_IMMUTABLE', 'SKU được giữ nguyên sau khi tạo.');
+    }
+    const product = await Product.findById(variant.productId).session(session).exec();
+    if (!product) throw catalogNotFound();
+    product.lifecycleVersion += 1;
+    await product.save({ session });
+    await touchCategoryLifecycleFences(product.categoryId, session);
+    if (input.attributes !== undefined || input.attributeLabels !== undefined) {
+      const nextAttributes = input.attributes ?? {};
+      const nextLabels = input.attributeLabels ?? {};
+      const nextIdentity = input.attributeIdentity ?? normalizeVariantAttributeMaps(nextAttributes, nextLabels).identity;
+      const currentIdentity = variantAttributeIdentity(variant);
+      if (nextIdentity !== currentIdentity) {
+        await assertVariantAttributeSetAvailable({ productId: product._id, identity: nextIdentity, session, excludeVariantId: variant._id });
+      }
+      variant.attributes = new Map(Object.entries(nextAttributes));
+      variant.attributeLabels = new Map(Object.entries(nextLabels));
+    }
+    if (input.priceVnd !== undefined) variant.priceVnd = parseVnd(input.priceVnd);
+    if (input.isActive !== undefined) variant.isActive = input.isActive;
+    if (input.shippingGroupId !== undefined) {
+      await assignVariantShippingGroupInTransaction(variant._id, input.shippingGroupId ?? null, session, variant);
+    }
+    variant.lifecycleVersion += 1;
+    await variant.save({ session });
+    updated = variant.toObject() as VariantRecord;
+  });
+  if (!updated) throw catalogUnavailable();
+  return variantDto(updated, true);
+}
+
+const PRODUCT_CODE_SEQUENCE_ID = 'catalog-product-code';
+const SKU_SEQUENCE_PREFIX = 'variant:';
+
+function duplicateKeyField(error: unknown): string | null {
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 11000) return null;
+  const keyPattern = 'keyPattern' in error && error.keyPattern && typeof error.keyPattern === 'object'
+    ? error.keyPattern as Record<string, unknown>
+    : {};
+  return typeof keyPattern.productCode === 'number' || 'productCode' in keyPattern ? 'productCode'
+    : typeof keyPattern.slug === 'number' || 'slug' in keyPattern ? 'slug'
+      : typeof keyPattern.sku === 'number' || 'sku' in keyPattern ? 'sku'
+      : null;
+}
+
+async function nextCatalogSequenceValue(sequenceId: string, session?: ClientSession): Promise<number> {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    try {
+      await CatalogIdentifierSequence.updateOne(
+        { _id: sequenceId },
+        { $setOnInsert: { value: 0 } },
+        { upsert: true, ...(session ? { session } : {}) },
+      ).exec();
+    } catch (error) {
+      // Two app instances can race to create the singleton; the losing upsert retries its atomic increment.
+      if (session) throw error;
+      if (duplicateKeyField(error) !== null || !error || typeof error !== 'object' || !('code' in error) || error.code !== 11000) throw error;
+    }
+    const counter = await CatalogIdentifierSequence.findOneAndUpdate(
+      { _id: sequenceId },
+      { $inc: { value: 1 } },
+      { returnDocument: 'after', ...(session ? { session } : {}) },
+    ).lean<{ value: number }>().exec();
+    if (!counter || !Number.isSafeInteger(counter.value) || counter.value < 1) throw catalogUnavailable('Không thể cấp thêm mã catalog. Hãy thử lại sau.');
+    return counter.value;
   }
-  const variant = await Variant.findById(variantId).exec();
-  if (!variant) throw catalogNotFound();
-  if (input.sku !== undefined) variant.sku = input.sku;
-  if (input.attributes !== undefined) variant.attributes = new Map(Object.entries(input.attributes));
-  if (input.priceVnd !== undefined) variant.priceVnd = parseVnd(input.priceVnd);
-  if (input.isActive !== undefined) variant.isActive = input.isActive;
-  await variant.save();
-  return variantDto(variant.toObject() as VariantRecord, true);
+  throw catalogUnavailable('Không thể cấp thêm mã catalog. Hãy thử lại sau.');
+}
+
+async function nextProductCode(): Promise<string> {
+  for (let attempt = 0; attempt < 10_000; attempt += 1) {
+    const candidate = formatProductCode(await nextCatalogSequenceValue(PRODUCT_CODE_SEQUENCE_ID));
+    if (!await Product.exists({ productCode: candidate }).exec()) return candidate;
+  }
+  throw catalogUnavailable('Không thể cấp mã sản phẩm duy nhất. Hãy thử lại sau.');
+}
+
+async function nextVariantSku(product: InstanceType<typeof Product>, session: ClientSession): Promise<string> {
+  for (let attempt = 0; attempt < 10_000; attempt += 1) {
+    const sequence = await nextCatalogSequenceValue(`${SKU_SEQUENCE_PREFIX}${product._id}`, session);
+    const candidate = `${product.productCode}-V${String(sequence).padStart(3, '0')}`;
+    if (candidate.length > 200) throw catalogUnavailable('ProductCode quá dài để cấp SKU tự động. Hãy liên hệ hỗ trợ.');
+    if (!await Variant.exists({ sku: candidate }).session(session).exec()) return candidate;
+  }
+  throw catalogUnavailable('Không thể cấp SKU duy nhất cho sản phẩm. Hãy thử lại sau.');
+}
+
+async function nextGeneratedVariantSku(product: InstanceType<typeof Product>, session: ClientSession): Promise<string> {
+  for (let attempt = 0; attempt < 10_000; attempt += 1) {
+    const sequence = await nextCatalogSequenceValue(`${SKU_SEQUENCE_PREFIX}${product._id}`, session);
+    const candidate = `${product.productCode}-V${String(sequence).padStart(3, '0')}`;
+    if (candidate.length > 200) throw catalogUnavailable('ProductCode quá dài để cấp SKU tự động. Hãy liên hệ hỗ trợ.');
+    if (!await Variant.exists({ sku: candidate }).session(session).exec()) return candidate;
+  }
+  throw catalogUnavailable('Không thể cấp SKU duy nhất cho sản phẩm. Hãy thử lại sau.');
+}
+
+async function uniqueProductSlug(baseSlug: string, session: ClientSession, excludeId?: Types.ObjectId): Promise<string> {
+  for (let suffix = 1; suffix <= 10_000; suffix += 1) {
+    const candidate = productSlugCandidate(baseSlug, suffix);
+    const filter: Record<string, unknown> = { slug: candidate };
+    if (excludeId) filter._id = { $ne: excludeId };
+    if (!await Product.exists(filter).session(session).exec()) return candidate;
+  }
+  throw catalogUnavailable('Không thể tạo slug duy nhất cho sản phẩm. Hãy đổi tên hoặc slug rồi thử lại.');
+}
+
+async function assertProductCategorySelectable(input: {
+  categoryId: Types.ObjectId;
+  category: CategoryRecord | null;
+  categories: CategoryRecord[];
+  requireParent: boolean;
+  session: ClientSession;
+}): Promise<void> {
+  const { categoryId, category, categories, requireParent } = input;
+  if (!category) throw catalogNotFound();
+  if ((category.childCount ?? 0) > 0 || await Category.exists({ parentId: categoryId }).session(input.session).exec()) {
+    throw new CatalogError(409, 'PRODUCT_CATEGORY_UNAVAILABLE', 'Danh mục vừa có danh mục con. Chọn một danh mục cấp cuối khác.');
+  }
+  if (category.isArchived === true || !isCategoryPathActive(categoryId, categories) || isCategoryPathArchived(categoryId, categories)) {
+    throw new CatalogError(409, 'PRODUCT_CATEGORY_UNAVAILABLE', 'Danh mục đã bị ẩn/lưu trữ. Hãy chọn một danh mục đang khả dụng.');
+  }
+  if (!category.parentId) {
+    if (requireParent) throw new CatalogError(409, 'PRODUCT_CATEGORY_UNAVAILABLE', 'Hãy chọn danh mục cấp cuối thuộc một danh mục cha đang khả dụng.');
+    return;
+  }
+  const parent = categories.find((item) => String(item._id) === String(category.parentId));
+  if (!parent || parent.parentId || parent.isArchived === true || !parent.isActive) {
+    throw new CatalogError(409, 'PRODUCT_CATEGORY_UNAVAILABLE', 'Danh mục cha không còn khả dụng. Hãy chọn danh mục cấp cuối khác.');
+  }
+}
+
+function variantAttributeIdentity(variant: { attributes: Map<string, string> | Record<string, string>; attributeLabels?: Map<string, string> | Record<string, string> }): string {
+  return normalizeStoredVariantAttributes(variant.attributes, variant.attributeLabels).identity;
+}
+
+interface StoredVariantAttributes {
+  _id: Types.ObjectId;
+  sku: string;
+  attributes: Map<string, string> | Record<string, string>;
+  attributeLabels?: Map<string, string> | Record<string, string>;
+  isArchived?: boolean;
+}
+
+async function assertVariantAttributeSetAvailable(input: {
+  productId: Types.ObjectId;
+  identity: string;
+  session: ClientSession;
+  excludeVariantId?: Types.ObjectId;
+}): Promise<void> {
+  const variants = await Variant.find({
+    productId: input.productId,
+    ...(input.excludeVariantId ? { _id: { $ne: input.excludeVariantId } } : {}),
+  }).select('sku attributes attributeLabels isArchived').session(input.session).lean<StoredVariantAttributes[]>().exec();
+  const duplicate = variants.find((variant) => variantAttributeIdentity(variant) === input.identity);
+  if (!duplicate) return;
+  if (duplicate.isArchived === true) {
+    throw new CatalogError(409, 'VARIANT_ATTRIBUTES_ARCHIVED', `Bộ thuộc tính này thuộc SKU ${duplicate.sku} đã lưu trữ. Hãy khôi phục SKU đó thay vì tạo thêm.`, {
+      variantId: String(duplicate._id),
+      sku: duplicate.sku,
+    });
+  }
+  throw new CatalogError(409, 'VARIANT_ATTRIBUTES_DUPLICATE', `Bộ thuộc tính này đã được dùng bởi SKU ${duplicate.sku}.`);
 }
 
 export async function assignVariantShippingGroupInTransaction(
@@ -783,6 +1094,18 @@ export function isCatalogReadyForTransactionTests(): boolean {
 
 export function catalogReadinessForTests() {
   return getCatalogReadiness();
+}
+
+export async function listAdminArchivedCategoriesPage(query: Record<string, unknown>) {
+  return listAdminArchivedCategories(query);
+}
+
+export async function listAdminVariantPage(query: Record<string, unknown>) {
+  return listAdminVariants(query);
+}
+
+export async function listAdminLifecycleEventPage(query: Record<string, unknown>) {
+  return listAdminLifecycleEvents(query);
 }
 
 export function isCatalogError(error: unknown): error is CatalogError {

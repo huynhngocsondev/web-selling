@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { ArrowDown, ArrowUp, ImagePlus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, History, ImagePlus, Trash2, X } from 'lucide-react';
 import { AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, uploadAdminProductImage, type CatalogCategory, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import FormField from '../../components/FormField';
@@ -12,12 +12,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../../components/ui/input';
 import { BrokenImageFallback, CatalogImage, CatalogLoading } from '../CatalogStates';
 import VariantEditor from './VariantEditor';
+import CatalogLifecycleHistoryDialog from './CatalogLifecycleHistoryDialog';
+import ProductCategoryPickerDialog from './ProductCategoryPickerDialog';
+import { suggestProductSlug } from './product-slug';
 
-function flatten(categories: CatalogCategory[], depth = 0): Array<CatalogCategory & { depth: number }> {
-  return categories.flatMap((category) => [
-    { ...category, depth },
-    ...flatten(category.children, depth + 1),
-  ]);
+function findCategoryPath(categories: CatalogCategory[], categoryId: string, parentPath = ''): string | null {
+  for (const category of categories) {
+    const path = parentPath ? `${parentPath} / ${category.name}` : category.name;
+    if (category.id === categoryId) return path;
+    const childPath = findCategoryPath(category.children, categoryId, path);
+    if (childPath) return childPath;
+  }
+  return null;
 }
 
 const emptyProduct: CatalogProduct = {
@@ -35,7 +41,6 @@ export default function ProductEditorPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [product, setProduct] = useState<CatalogProduct>(emptyProduct);
-  const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(!isNew);
@@ -44,17 +49,22 @@ export default function ProductEditorPage() {
   const [imageAlt, setImageAlt] = useState('');
   const [reload, setReload] = useState(0);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
+  const [selectedCategoryPath, setSelectedCategoryPath] = useState('');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
   const [confirmImageDiscard, setConfirmImageDiscard] = useState(false);
   const [imageError, setImageError] = useState('');
   const [variantDialogDirty, setVariantDialogDirty] = useState(false);
   const imageTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const categoryPickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const imageSectionRef = useRef<HTMLElement | null>(null);
   const imageInitialValuesRef = useRef<{ file: File | null; altText: string }>({ file: null, altText: '' });
   const pendingImageFilesRef = useRef(new Map<string, File>());
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const initialProductSnapshotRef = useRef(productFormSnapshot(emptyProduct));
-  const leaves = useMemo(() => flatten(categories).filter((category) => category.depth === 1 || category.children.length === 0), [categories]);
   const isProductDirty = productFormSnapshot(product) !== initialProductSnapshotRef.current ||
     (imageDialogOpen && (imageFile !== imageInitialValuesRef.current.file || imageAlt !== imageInitialValuesRef.current.altText)) || variantDialogDirty;
   const navigationGuard = useUnsavedNavigationGuard(isProductDirty);
@@ -62,12 +72,17 @@ export default function ProductEditorPage() {
   const load = useCallback(async () => {
     setError('');
     try {
-      setCategories(await getAdminCatalogCategories());
-       if (!isNew && productId) {
-         const loadedProduct = await getAdminCatalogProduct(productId);
-         initialProductSnapshotRef.current = productFormSnapshot(loadedProduct);
-         setProduct(loadedProduct);
-       }
+      const nextCategories = await getAdminCatalogCategories();
+      if (!isNew && productId) {
+        const loadedProduct = await getAdminCatalogProduct(productId);
+        initialProductSnapshotRef.current = productFormSnapshot(loadedProduct);
+        setProduct(loadedProduct);
+        setSelectedCategoryPath(findCategoryPath(nextCategories, loadedProduct.categoryId) ?? '');
+        setSlugManuallyEdited(false);
+      } else {
+        setSelectedCategoryPath('');
+        setSlugManuallyEdited(false);
+      }
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được dữ liệu sản phẩm.');
     } finally {
@@ -81,6 +96,20 @@ export default function ProductEditorPage() {
   }, []);
 
   const update = <K extends keyof CatalogProduct>(key: K, value: CatalogProduct[K]) => setProduct((current) => ({ ...current, [key]: value }));
+
+  const updateProductName = (name: string) => {
+    setProduct((current) => ({
+      ...current,
+      name,
+      ...(isNew && !slugManuallyEdited ? { slug: suggestProductSlug(name) } : {}),
+    }));
+  };
+
+  const selectCategory = (category: { id: string; path: string }) => {
+    update('categoryId', category.id);
+    setSelectedCategoryPath(category.path);
+    setCategoryPickerOpen(false);
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -101,7 +130,6 @@ export default function ProductEditorPage() {
       }
       const saved = await saveAdminProduct({
         name: product.name,
-        productCode: product.productCode,
         slug: product.slug,
         categoryId: product.categoryId,
         description: product.description,
@@ -118,8 +146,8 @@ export default function ProductEditorPage() {
     } catch (reason) {
       const cleanupResults = await Promise.allSettled(uploadedUrls.map(discardUnattachedAdminProductImage));
       const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
-      if (reason instanceof AuthApiError && reason.status === 409) {
-        setError(`Mã sản phẩm hoặc slug đã được sử dụng. Sửa thông tin này rồi thử lại.${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra trạng thái ảnh.' : ''}`);
+      if (reason instanceof AuthApiError && reason.code === 'CATALOG_IDENTIFIER_CONFLICT') {
+        setError(`Slug đã được sử dụng. Hãy đổi slug rồi thử lại.${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra trạng thái ảnh.' : ''}`);
       } else setError(`${reason instanceof Error ? reason.message : 'Chưa lưu được sản phẩm.'}${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra trạng thái ảnh.' : ''}`);
     } finally {
       setSaving(false);
@@ -226,6 +254,7 @@ export default function ProductEditorPage() {
         <Link to={`/admin/catalog/products${location.search}`} className="inline-flex min-h-11 items-center text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Quay lại sản phẩm</Link>
         <h1 ref={pageHeadingRef} tabIndex={-1} className="mt-4 text-3xl font-semibold tracking-tight">{isNew ? 'Tạo sản phẩm' : 'Sửa sản phẩm'}</h1>
         <p className="mt-2 text-sm text-secondary-text">Chọn danh mục lá phù hợp để sản phẩm xuất hiện đúng nhóm.</p>
+        {!isNew && product.id && <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={(event) => { historyTriggerRef.current = event.currentTarget; setHistoryOpen(true); }}><History aria-hidden="true" />Lịch sử lưu trữ</Button>}
         {error && <div className="mt-5"><FormMessage title="Chưa lưu được sản phẩm" message={error} /></div>}
         {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
         <section aria-label="Thông tin sản phẩm" className="mt-6 border border-border bg-surface p-4 sm:p-6">
@@ -233,10 +262,10 @@ export default function ProductEditorPage() {
           <fieldset className="grid gap-5 border-b border-line pb-5">
             <legend className="px-1 text-lg font-semibold text-ink">Thông tin sản phẩm</legend>
             <div className="grid items-start gap-5 sm:grid-cols-2">
-              <FormField id="product-name" label="Tên sản phẩm"><Input id="product-name" required value={product.name} disabled={saving} onChange={(event) => update('name', event.target.value)} /></FormField>
-              <FormField id="product-code" label="Mã sản phẩm"><Input id="product-code" required value={product.productCode} disabled={saving} onChange={(event) => update('productCode', event.target.value)} /></FormField>
-              <FormField id="product-slug" label="Slug"><Input id="product-slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={product.slug} disabled={saving} onChange={(event) => update('slug', event.target.value.toLowerCase())} aria-describedby="product-slug-help" /><p id="product-slug-help" className="text-xs text-secondary-text">Dùng chữ thường, số và dấu gạch ngang.</p></FormField>
-              <FormField id="product-category" label="Danh mục lá"><select id="product-category" required value={product.categoryId} disabled={saving} onChange={(event) => update('categoryId', event.target.value)} className="h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="">Chọn danh mục</option>{leaves.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></FormField>
+              <FormField id="product-name" label="Tên sản phẩm"><Input id="product-name" required value={product.name} disabled={saving} onChange={(event) => updateProductName(event.target.value)} /></FormField>
+              <FormField id="product-code" label="Mã sản phẩm"><output id="product-code" className="flex min-h-12 items-center border border-input bg-surface-muted px-3 text-sm text-ink">{isNew ? 'Tự tạo khi lưu' : product.productCode}</output><p className="text-xs text-secondary-text">Mã sản phẩm được giữ nguyên khi sửa; SKU được quản lý riêng trong từng biến thể.</p></FormField>
+              <FormField id="product-slug" label="Slug"><Input id="product-slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={product.slug} disabled={saving} onChange={(event) => { setSlugManuallyEdited(true); update('slug', event.target.value.toLowerCase()); }} aria-describedby="product-slug-help" /><p id="product-slug-help" className="text-xs text-secondary-text">{isNew && !slugManuallyEdited ? 'Gợi ý theo tên; bạn có thể sửa trước khi lưu.' : isNew ? 'Slug đã chỉnh tay; đổi tên không thay slug này.' : 'Slug hiện tại được giữ khi đổi tên; chỉ thay đổi khi bạn sửa trường này.'}</p></FormField>
+              <FormField id="product-category-trigger" label="Danh mục"><div className="grid gap-2"><p className="m-0 min-h-12 border border-line bg-surface-muted px-3 py-3 text-sm text-ink" aria-live="polite">{selectedCategoryPath || (product.categoryId ? 'Danh mục hiện tại không còn trong danh sách khả dụng.' : 'Chưa chọn danh mục')}</p><Button id="product-category-trigger" type="button" variant="outline" disabled={saving} className="min-h-11 w-fit" onClick={(event) => { categoryPickerTriggerRef.current = event.currentTarget; setCategoryPickerOpen(true); }}>Chọn danh mục</Button></div></FormField>
               <FormField id="product-status" label="Trạng thái kinh doanh"><select id="product-status" value={product.businessStatus} disabled={saving} onChange={(event) => update('businessStatus', event.target.value as CatalogProduct['businessStatus'])} className="h-12 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><option value="ACTIVE">Đang kinh doanh</option><option value="DISCONTINUED">Ngừng kinh doanh</option></select></FormField>
             </div>
             <FormField id="product-description" label="Mô tả"><textarea id="product-description" rows={5} value={product.description} disabled={saving} onChange={(event) => update('description', event.target.value)} className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></FormField>
@@ -259,9 +288,17 @@ export default function ProductEditorPage() {
             </ul>
             <Button type="button" variant="outline" onClick={(event) => openAddImage(event.currentTarget)} disabled={saving} className="mt-4 min-h-11"><ImagePlus aria-hidden="true" />Thêm ảnh</Button>
           </section>
-          <div className="flex flex-wrap gap-2 border-t border-line pt-5"><Button type="submit" disabled={saving || leaves.length === 0} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Button asChild type="button" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products${location.search}`}>Hủy</Link></Button></div>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5"><Button type="submit" disabled={saving || !product.categoryId} className="min-h-11">{saving ? 'Đang lưu…' : 'Lưu sản phẩm'}</Button><Button asChild type="button" variant="outline" className="min-h-11"><Link to={`/admin/catalog/products${location.search}`}>Hủy</Link></Button></div>
         </form>
         </section>
+        <ProductCategoryPickerDialog
+          open={categoryPickerOpen}
+          selectedCategoryId={product.categoryId}
+          triggerRef={categoryPickerTriggerRef}
+          fallbackFocusRef={pageHeadingRef}
+          onClose={() => setCategoryPickerOpen(false)}
+          onSelect={selectCategory}
+        />
         {!isNew && product.id && <div className="mt-6"><VariantEditor productId={product.id} variants={product.variants} onSaved={async () => { setReload((value) => value + 1); }} onDirtyChange={setVariantDialogDirty} /></div>}
         <Dialog open={imageDialogOpen} onOpenChange={(nextOpen) => { if (nextOpen) setImageDialogOpen(true); else requestImageDialogClose(); }}>
           <DialogContent className="w-[min(32rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => { if (saving) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); restoreImageFocus(); }}>
@@ -282,6 +319,15 @@ export default function ProductEditorPage() {
             </form>
           </DialogContent>
         </Dialog>
+        {!isNew && product.id && <CatalogLifecycleHistoryDialog
+          open={historyOpen}
+          targetType="PRODUCT"
+          targetId={product.id}
+          label={`Sản phẩm ${product.name || product.productCode}`}
+          triggerRef={historyTriggerRef}
+          fallbackFocusRef={pageHeadingRef}
+          onClose={() => setHistoryOpen(false)}
+        />}
         <UnsavedNavigationDialog open={navigationGuard.pendingNavigation !== null} title={isNew ? 'Sản phẩm mới' : `Sản phẩm ${product.name || product.productCode}`} details="Thông tin sản phẩm, ảnh hoặc SKU chưa được lưu." triggerRef={navigationGuard.triggerRef} fallbackFocusRef={pageHeadingRef} onStay={navigationGuard.stay} onLeave={navigationGuard.leave} />
       </div>
   );
