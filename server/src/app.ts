@@ -1,9 +1,11 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { sessionMiddleware } from './auth/session.js';
 import { CatalogError, sendCatalogError } from './catalog/errors.js';
+import { config } from './config.js';
+import { ensureAuthServicesReady } from './runtime-readiness.js';
 import { apiRouter } from './routes/index.js';
 
-export function createApp(clientOrigin: string) {
+export function createApp(clientOrigin = config.clientOrigin) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.VERCEL) {
@@ -44,6 +46,9 @@ export function createApp(clientOrigin: string) {
 
   app.use(sessionMiddleware);
   app.use(express.json({ limit: '32kb' }));
+  app.use('/api', (request, response, next) => {
+    void ensureAuthServicesReady().then(() => next(), next);
+  });
   app.use('/api', apiRouter);
 
   app.use((_request, response) => {
@@ -107,3 +112,6 @@ export function createApp(clientOrigin: string) {
 
   return app;
 }
+
+const app = createApp();
+export default app;
