@@ -129,7 +129,8 @@ try {
   await browser.setField('Số liên hệ', '0000000000');
   await browser.setField('Địa chỉ cụ thể', 'Địa chỉ mẫu trong môi trường demo');
   await browser.clickText('button', 'Xem phí giao hàng');
-  await browser.waitFor('document.body.innerText.includes("Phí mẫu dùng cho demo")', 'visible demo-fee marker');
+  await browser.waitFor('document.body.innerText.includes("Phụ phí nhóm")', 'visible shipping fee rows');
+  assert.ok(!(await browser.evaluate('document.body.innerText')).includes('Phí mẫu dùng cho demo'), 'legacy demo-fee banner is absent');
   await browser.clickText('label', 'Thanh toán mô phỏng — không dùng tiền thật');
   await browser.clickText('button', 'Xác nhận đơn hàng');
   await browser.waitFor('Array.from(document.querySelectorAll("a")).some((link) => link.innerText.trim() === "Mở thanh toán mô phỏng")', 'demo order handoff');

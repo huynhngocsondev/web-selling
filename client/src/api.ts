@@ -183,6 +183,19 @@ export interface CheckoutQuoteResponse {
   groupSurchargeVnd: string;
   shippingFeeVnd: string;
   subtotalVnd: string;
+  discountVnd: string;
+  voucherCode: string | null;
+  voucherId: string | null;
+  voucherType: string | null;
+  voucherValue: string | null;
+  voucherApplicability: string | null;
+  voucherAppliedLines: Array<{
+    orderItemId: string;
+    productId: string | null;
+    quantity: string;
+    eligibleSubtotalVnd: string;
+    discountAllocationVnd: string;
+  }>;
   totalVnd: string;
   revisions: Record<string, unknown>;
   quoteFingerprint: string;
@@ -258,6 +271,8 @@ export interface OrderSnapshot {
   verificationEndsAt: string | null;
   subtotalVnd: string;
   shippingFeeVnd: string;
+  discountVnd: string;
+  voucherCode: string | null;
   totalVnd: string;
   shippingAddress: {
     recipientName: string;
@@ -771,7 +786,7 @@ function isCheckoutQuoteLine(value: unknown): value is CheckoutQuoteLine {
 
 function isCheckoutQuote(value: unknown): value is CheckoutQuoteResponse {
   if (!isRecord(value) || !isRecord(value.shippingAddress) || !isRecord(value.locality) || !isRecord(value.revisions)) return false;
-  const moneyFields = ['baseFeeVnd', 'groupSurchargeVnd', 'shippingFeeVnd', 'subtotalVnd', 'totalVnd'];
+  const moneyFields = ['baseFeeVnd', 'groupSurchargeVnd', 'shippingFeeVnd', 'subtotalVnd', 'discountVnd', 'totalVnd'];
   return typeof value.cartId === 'string' && Number.isSafeInteger(value.cartVersion) &&
     Array.isArray(value.lines) && value.lines.length > 0 && value.lines.every(isCheckoutQuoteLine) &&
     typeof value.shippingAddress.recipientName === 'string' && typeof value.shippingAddress.phone === 'string' &&
@@ -782,6 +797,12 @@ function isCheckoutQuote(value: unknown): value is CheckoutQuoteResponse {
     typeof value.locality.catalogVersionId === 'string' &&
     (value.locality.demoOnly === undefined || typeof value.locality.demoOnly === 'boolean') &&
     moneyFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
+    (value.voucherCode === null || typeof value.voucherCode === 'string') &&
+    (value.voucherId === null || typeof value.voucherId === 'string') &&
+    (value.voucherType === null || typeof value.voucherType === 'string') &&
+    (value.voucherValue === null || typeof value.voucherValue === 'string') &&
+    (value.voucherApplicability === null || typeof value.voucherApplicability === 'string') &&
+    Array.isArray(value.voucherAppliedLines) &&
     typeof value.quoteFingerprint === 'string' && /^[a-f0-9]{64}$/.test(value.quoteFingerprint);
 }
 
@@ -847,6 +868,7 @@ export async function requestCheckoutQuote(input: {
   streetAddress: string;
   localityId: string;
   wardCode: string;
+  voucherCode?: string;
 }): Promise<CheckoutQuoteResponse> {
   const body = await authRequest<unknown>('/api/checkout/quote', {
     method: 'POST',
@@ -1489,6 +1511,103 @@ export function saveAdminShippingGroup(input: {
     isRecord(value) && isShippingGroup(value.group));
 }
 
+export interface AdminVoucherDto {
+  id: string;
+  code: string;
+  name: string;
+  discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue: string;
+  maxDiscountVnd: string | null;
+  applicability: 'ALL' | 'CATEGORY' | 'PRODUCT' | 'MIXED';
+  categoryIds: string[];
+  productIds: string[];
+  customerEligibility: 'ALL' | 'NEW_CUSTOMER' | 'SPECIFIC_CUSTOMERS';
+  customerIds: string[];
+  minOrderVnd: string | null;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  usedCount: number;
+  status: 'ACTIVE' | 'INACTIVE' | 'EXPIRED';
+  startsAt: string;
+  endsAt: string;
+  previousCodes?: string[];
+  version: number;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+function isAdminVoucherDto(value: unknown): value is AdminVoucherDto {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && typeof value.code === 'string' && typeof value.name === 'string' &&
+    (value.discountType === 'PERCENTAGE' || value.discountType === 'FIXED_AMOUNT') &&
+    typeof value.discountValue === 'string' &&
+    (value.maxDiscountVnd === null || typeof value.maxDiscountVnd === 'string') &&
+    ['ALL', 'CATEGORY', 'PRODUCT', 'MIXED'].includes(String(value.applicability)) &&
+    Array.isArray(value.categoryIds) && value.categoryIds.every((id) => typeof id === 'string') &&
+    Array.isArray(value.productIds) && value.productIds.every((id) => typeof id === 'string') &&
+    ['ALL', 'NEW_CUSTOMER', 'SPECIFIC_CUSTOMERS'].includes(String(value.customerEligibility)) &&
+    Array.isArray(value.customerIds) && value.customerIds.every((id) => typeof id === 'string') &&
+    (value.minOrderVnd === null || typeof value.minOrderVnd === 'string') &&
+    (value.usageLimit === null || typeof value.usageLimit === 'number') &&
+    (value.perCustomerLimit === null || typeof value.perCustomerLimit === 'number') &&
+    typeof value.usedCount === 'number' &&
+    ['ACTIVE', 'INACTIVE', 'EXPIRED'].includes(String(value.status)) &&
+    typeof value.startsAt === 'string' && typeof value.endsAt === 'string' && typeof value.version === 'number';
+}
+
+export async function getAdminVouchers(filters: { q?: string; status?: string; type?: string; page?: number; limit?: number } = {}): Promise<{ items: AdminVoucherDto[]; page: number; pageSize: number; totalItems: number; totalPages: number }> {
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
+  if (filters.status && filters.status !== 'all') params.set('status', filters.status);
+  if (filters.type && filters.type !== 'all') params.set('type', filters.type);
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  const body = await authRequest<unknown>(`/api/admin/vouchers${suffix}`);
+  if (!isRecord(body) || !Array.isArray(body.items) || !body.items.every(isAdminVoucherDto)) throw new AuthApiError('Danh sách voucher không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return {
+    items: body.items,
+    page: typeof body.page === 'number' ? body.page : 1,
+    pageSize: typeof body.pageSize === 'number' ? body.pageSize : (filters.limit ?? 10),
+    totalItems: typeof body.totalItems === 'number' ? body.totalItems : (body.items as unknown[]).length,
+    totalPages: typeof body.totalPages === 'number' ? body.totalPages : 1,
+  };
+}
+
+export async function createAdminVoucher(input: Record<string, unknown>): Promise<{ id: string; code: string }> {
+  const body = await authRequest<unknown>('/api/admin/vouchers', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify(input),
+  });
+  if (!isRecord(body) || !isRecord(body.voucher) || typeof body.voucher.id !== 'string' || typeof body.voucher.code !== 'string') {
+    throw new AuthApiError('Voucher trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return { id: body.voucher.id, code: body.voucher.code };
+}
+
+export async function updateAdminVoucher(id: string, input: Record<string, unknown>): Promise<AdminVoucherDto> {
+  const body = await authRequest<unknown>(`/api/admin/vouchers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify(input),
+  });
+  if (!isRecord(body) || !isAdminVoucherDto(body.voucher)) {
+    throw new AuthApiError('Voucher cập nhật không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body.voucher;
+}
+
+export async function updateAdminVoucherStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<void> {
+  await authRequest<unknown>(`/api/admin/vouchers/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    headers: { 'X-CSRF-Token': await ensureCsrfToken() },
+    body: JSON.stringify({ status }),
+  });
+}
+
 export async function getAdminShippingLocalities(): Promise<AdminShippingLocalitiesResponse> {
   const body = await authRequest<unknown>('/api/admin/shipping/localities');
   if (!isRecord(body) || typeof body.available !== 'boolean' || !Array.isArray(body.localities) || !body.localities.every(isAdminShippingLocality)) {
@@ -1538,7 +1657,7 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
   const shippingRateSnapshot = value.shippingRateSnapshot;
   const addressFields = ['recipientName', 'phone', 'streetAddress', 'localityId', 'localityCode', 'localityName', 'catalogVersionId'];
   const rateFields = ['localityId', 'localityCode', 'localityName', 'catalogVersionId'];
-  const amounts = ['subtotalVnd', 'shippingFeeVnd', 'totalVnd'];
+  const amounts = ['subtotalVnd', 'shippingFeeVnd', 'discountVnd', 'totalVnd'];
   const validSimulatorMarker = value.simulationProviderId === undefined || value.simulationProviderId === null || value.simulationProviderId === 'LOCAL_SIMULATOR';
   const validDemoOnlyMarker = value.demoOnly === undefined || typeof value.demoOnly === 'boolean';
   const validDeadlinePolicy = value.deadlinePolicyVersion === '008_V1'
@@ -1591,7 +1710,7 @@ export function isOrderSnapshot(value: unknown): value is OrderSnapshot {
 export function isAdminOrderDetailSnapshot(value: unknown): value is AdminOrderDetailSnapshot {
   if (!isRecord(value) || !isAdminOrderFinancialSummaryDto(value.financialSummary)) return false;
   const validMoneyOrMissing = (field: unknown) => field === null || (typeof field === 'string' && decimalIntegerPattern.test(field));
-  if (!validMoneyOrMissing(value.subtotalVnd) || !validMoneyOrMissing(value.shippingFeeVnd) || !validMoneyOrMissing(value.totalVnd)) return false;
+  if (!validMoneyOrMissing(value.subtotalVnd) || !validMoneyOrMissing(value.shippingFeeVnd) || !validMoneyOrMissing(value.discountVnd) || !validMoneyOrMissing(value.totalVnd)) return false;
   if (value.shippingRateSnapshot !== null && value.shippingRateSnapshot !== undefined && !isRecord(value.shippingRateSnapshot)) return false;
   if (value.paymentSummary !== null && !isCustomerPaymentSummaryDto(value.paymentSummary)) return false;
   if (value.refundSummary !== null && !isCustomerRefundSummaryDto(value.refundSummary)) return false;
@@ -1605,6 +1724,8 @@ export function isAdminOrderDetailSnapshot(value: unknown): value is AdminOrderD
     ...value,
     subtotalVnd: typeof value.subtotalVnd === 'string' ? value.subtotalVnd : '0',
     shippingFeeVnd: typeof value.shippingFeeVnd === 'string' ? value.shippingFeeVnd : '0',
+    discountVnd: typeof value.discountVnd === 'string' ? value.discountVnd : '0',
+    voucherCode: typeof value.voucherCode === 'string' ? value.voucherCode : null,
     totalVnd: typeof value.totalVnd === 'string' ? value.totalVnd : '0',
     shippingRateSnapshot: value.shippingRateSnapshot ?? placeholderRate,
     paymentSummary: null,
@@ -2116,6 +2237,7 @@ export async function createCustomerOrder(input: {
   localityId: string;
   wardCode: string;
   quoteFingerprint: string;
+  voucherCode?: string;
   method: CheckoutPaymentMethod;
   idempotencyKey: string;
 }): Promise<CustomerOrderPlacementResponse> {

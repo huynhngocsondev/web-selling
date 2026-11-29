@@ -84,6 +84,27 @@ const orderSchema = new Schema({
   shippingAddress: { type: shippingAddressSchema, required: true },
   subtotalVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
   shippingFeeVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
+  discountVnd: { type: Schema.Types.BigInt, required: true, default: 0n, validate: nonNegativeInt64 },
+  voucherId: { type: Schema.Types.ObjectId, ref: 'Voucher', default: null },
+  voucherCode: { type: String, default: null, trim: true },
+  voucherType: { type: String, enum: ['PERCENTAGE', 'FIXED_AMOUNT'], default: null },
+  voucherValue: { type: Schema.Types.Mixed, default: null },
+  voucherApplicability: { type: String, enum: ['ALL', 'CATEGORY', 'PRODUCT', 'MIXED'], default: null },
+  voucherAppliedLines: {
+    type: [
+      new Schema(
+        {
+          orderItemId: { type: Schema.Types.ObjectId, required: true },
+          productId: { type: Schema.Types.ObjectId, default: null },
+          quantity: { type: Schema.Types.BigInt, required: true, validate: positiveInt64 },
+          eligibleSubtotalVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
+          discountAllocationVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
+        },
+        { _id: false },
+      ),
+    ],
+    default: [],
+  },
   totalVnd: { type: Schema.Types.BigInt, required: true, validate: nonNegativeInt64 },
   shippingRateSnapshot: { type: shippingRateSnapshotSchema, required: true },
   status: { type: String, enum: ORDER_STATUSES, required: true, default: 'PENDING_PAYMENT' },
@@ -201,8 +222,10 @@ orderSchema.pre('validate', function validateOrderInvariants() {
     }
   }
   if (typeof this.totalVnd === 'bigint' && typeof this.subtotalVnd === 'bigint' &&
-      typeof this.shippingFeeVnd === 'bigint' &&
-      (this.totalVnd !== this.subtotalVnd + this.shippingFeeVnd || this.totalVnd > MAX_INT64)) {
+      typeof this.shippingFeeVnd === 'bigint' && typeof this.discountVnd === 'bigint' &&
+      (this.totalVnd !== this.subtotalVnd + this.shippingFeeVnd - this.discountVnd ||
+       this.discountVnd > this.subtotalVnd + this.shippingFeeVnd ||
+       this.totalVnd > MAX_INT64)) {
     this.invalidate('totalVnd', 'Tổng thanh toán không hợp lệ hoặc vượt giới hạn int64.');
   }
 });

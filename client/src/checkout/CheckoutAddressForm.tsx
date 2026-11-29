@@ -6,6 +6,7 @@ import FormMessage from '../components/FormMessage';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { normalizeCheckoutVoucherCode } from './voucher-code';
 
 export interface CheckoutAddressDraft {
   recipientName: string;
@@ -29,6 +30,8 @@ export default function CheckoutAddressForm({
   saveAddressAsDefault,
   quoteStatus,
   quoteError,
+  voucherCode,
+  onVoucherCodeChange,
   onAddressChange,
   onSaveAddressAsDefaultChange,
   onSubmit,
@@ -50,6 +53,8 @@ export default function CheckoutAddressForm({
   saveAddressAsDefault: boolean;
   quoteStatus: 'idle' | 'loading';
   quoteError: string;
+  voucherCode: string;
+  onVoucherCodeChange: (value: string) => void;
   onAddressChange: (field: keyof CheckoutAddressDraft, value: string) => void;
   onSaveAddressAsDefaultChange: (checked: boolean) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -125,6 +130,9 @@ export default function CheckoutAddressForm({
             <span>Lưu địa chỉ này làm mặc định cho lần mua sau</span>
           </label>
         )}
+        <FormField id="checkout-voucher-code" label="Mã giảm giá (nếu có)" className="sm:col-span-2">
+          <Input id="checkout-voucher-code" maxLength={40} value={voucherCode} onChange={(event) => onVoucherCodeChange(normalizeCheckoutVoucherCode(event.target.value))} placeholder="Nhập mã voucher" />
+        </FormField>
         {quoteError && localityState !== 'error' && localityState !== 'unavailable' && <FormMessage title="Chưa tạo được báo giá" message={quoteError} className="sm:col-span-2" />}
         {localityState === 'ready' && availableLocalities.length > 0 && <div className="sm:col-span-2">
           <Button type="submit" disabled={quoteStatus === 'loading' || !address.localityId || !wards.some((ward) => ward.code === address.wardCode)}>

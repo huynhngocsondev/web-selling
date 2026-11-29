@@ -17,6 +17,7 @@ import { calculateShippingQuote, CheckoutQuoteError } from './quote-calculation.
 import { checkoutConflict, checkoutInvalid, checkoutUnavailable } from './checkout-errors.js';
 import type { CheckoutQuoteRequest } from './checkout-validation.js';
 import { effectiveVariantSellability } from '../catalog/catalog-lifecycle-policy.js';
+import { validateAndCalculateVoucher } from '../vouchers/voucher-service.js';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 
@@ -300,8 +301,41 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
         },
       };
     });
-    const totalVnd = subtotalVnd + calculation.shippingFeeVnd;
-    if (totalVnd > MAX_INT64) throw checkoutConflict('CHECKOUT_AMOUNT_OVERFLOW', 'Tổng thanh toán vượt giới hạn.');
+    let voucherId: string | undefined;
+    let voucherCode: string | undefined;
+    let voucherType: string | undefined;
+    let voucherValue: string | undefined;
+    let voucherApplicability: string | undefined;
+    let discountVnd = 0n;
+    let voucherAppliedLines: Array<{ orderItemId: string; productId: string | null; quantity: string; eligibleSubtotalVnd: string; discountAllocationVnd: string }> = [];
+    if (input.voucherCode) {
+      const voucherLines = merchandiseLines.map((line) => {
+        const variant = variantById.get(line.lineId);
+        const product = variant ? productById.get(String(variant.productId)) : undefined;
+        return {
+          lineId: line.lineId,
+          productId: product ? String(product._id) : null,
+          categoryId: product ? String(product.categoryId) : null,
+          quantity: line._quantity,
+          unitPriceVnd: line._unitPriceVnd,
+        };
+      });
+      const voucherResult = await validateAndCalculateVoucher({
+        code: input.voucherCode,
+        customerId: customerIdValue,
+        lines: voucherLines,
+        session,
+      });
+      voucherId = voucherResult.voucherId;
+      voucherCode = voucherResult.code;
+      voucherType = voucherResult.type;
+      voucherValue = voucherResult.value;
+      voucherApplicability = voucherResult.applicability;
+      discountVnd = voucherResult.discountVnd;
+      voucherAppliedLines = voucherResult.appliedLines;
+    }
+    const totalVnd = subtotalVnd + calculation.shippingFeeVnd - discountVnd;
+    if (totalVnd < 0n || totalVnd > MAX_INT64) throw checkoutConflict('CHECKOUT_AMOUNT_OVERFLOW', 'Tổng thanh toán vượt giới hạn.');
     const fingerprintInput = {
       customerId: String(customerId),
       cartId: String(cart._id),
@@ -317,6 +351,13 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
       groupSurchargeVnd: calculation.groupSurchargeVnd.toString(),
       shippingFeeVnd: calculation.shippingFeeVnd.toString(),
       subtotalVnd: subtotalVnd.toString(),
+      discountVnd: discountVnd.toString(),
+      voucherCode: voucherCode ?? null,
+      voucherId: voucherId ?? null,
+      voucherType: voucherType ?? null,
+      voucherValue: voucherValue ?? null,
+      voucherApplicability: voucherApplicability ?? null,
+      voucherAppliedLines,
       totalVnd: totalVnd.toString(),
     };
     const quoteFingerprint = createHash('sha256').update(JSON.stringify(fingerprintInput)).digest('hex');
@@ -342,6 +383,13 @@ export async function createCheckoutQuote(customerIdValue: string, input: Checko
       groupSurchargeVnd: calculation.groupSurchargeVnd.toString(),
       shippingFeeVnd: calculation.shippingFeeVnd.toString(),
       subtotalVnd: subtotalVnd.toString(),
+      discountVnd: discountVnd.toString(),
+      voucherCode: voucherCode ?? null,
+      voucherId: voucherId ?? null,
+      voucherType: voucherType ?? null,
+      voucherValue: voucherValue ?? null,
+      voucherApplicability: voucherApplicability ?? null,
+      voucherAppliedLines,
       totalVnd: totalVnd.toString(),
       revisions,
       quoteFingerprint,

@@ -16,6 +16,7 @@ import { orderConflict } from './order-errors.js';
 import { acquireCheckoutShippingFences } from '../shipping/shipping-fence.js';
 import type { PaymentMethod, PlacementReadinessResult } from '../payments/payment-capabilities.js';
 import { assertMomoAmount } from '../payments/providers/momo-contract.js';
+import { consumeVoucherUsage } from '../vouchers/voucher-service.js';
 import { acquireCatalogLifecycleFences } from '../catalog/catalog-lifecycle-service.js';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
@@ -66,6 +67,7 @@ function requestFingerprint(input: {
     streetAddress: input.quoteRequest.streetAddress,
     localityId: input.quoteRequest.localityId,
     quoteFingerprint: input.quoteFingerprint,
+    voucherCode: input.quoteRequest.voucherCode ?? null,
     // Preserve previously stored online fingerprints, while binding COD to its method.
     ...(input.paymentMethod === 'COD' || input.paymentMethod === 'MOMO' || input.paymentMethod === 'VNPAY' ? { paymentMethod: input.paymentMethod } : {}),
   });
@@ -163,29 +165,45 @@ export async function createInternalOrder(
         }
       }
 
+      const hadPriorOrder = await Order.exists({ customerId }).session(session).exec();
+      const isNewCustomer = !hadPriorOrder;
+
+      const orderItems = currentQuote.lines.map((line) => ({
+        _id: new Types.ObjectId(),
+        variantId: new Types.ObjectId(line.variantId),
+        productName: line.productName,
+        sku: line.sku,
+        attributes: line.attributes,
+        unitPriceVnd: BigInt(line.unitPriceVnd),
+        quantity: BigInt(line.quantity),
+        lineTotalVnd: BigInt(line.lineTotalVnd),
+        shippingGroupSnapshot: {
+          groupCode: line.shippingGroup.code,
+          groupName: line.shippingGroup.name,
+          perUnitSurchargeVnd: BigInt(line.shippingGroup.perUnitSurchargeVnd),
+          quantityCharged: BigInt(line.shippingGroup.quantityCharged),
+          surchargeTotalVnd: BigInt(line.shippingGroup.surchargeTotalVnd),
+        },
+      }));
+      // Quote applied-line IDs are cart/variant references; the order snapshot must point at real order items.
+      const orderItemIdByVariantId = new Map(
+        orderItems.map((item) => [String(item.variantId), item._id] as const),
+      );
+      const resolvedVoucherAppliedLines = (currentQuote.voucherAppliedLines ?? []).map((line) => {
+        const orderItemId = orderItemIdByVariantId.get(line.orderItemId);
+        if (!orderItemId) {
+          throw checkoutConflict('CHECKOUT_INVALID_INPUT', 'Dòng voucher không khớp với dòng đơn.');
+        }
+        return { ...line, orderItemId: String(orderItemId) };
+      });
+
       const order = new Order({
         _id: orderId,
         orderCode,
         customerId,
         idempotencyKey,
         requestFingerprint: fingerprint,
-        items: currentQuote.lines.map((line) => ({
-          _id: new Types.ObjectId(),
-          variantId: new Types.ObjectId(line.variantId),
-          productName: line.productName,
-          sku: line.sku,
-          attributes: line.attributes,
-          unitPriceVnd: BigInt(line.unitPriceVnd),
-          quantity: BigInt(line.quantity),
-          lineTotalVnd: BigInt(line.lineTotalVnd),
-          shippingGroupSnapshot: {
-            groupCode: line.shippingGroup.code,
-            groupName: line.shippingGroup.name,
-            perUnitSurchargeVnd: BigInt(line.shippingGroup.perUnitSurchargeVnd),
-            quantityCharged: BigInt(line.shippingGroup.quantityCharged),
-            surchargeTotalVnd: BigInt(line.shippingGroup.surchargeTotalVnd),
-          },
-        })),
+        items: orderItems,
         shippingAddress: {
           ...currentQuote.shippingAddress,
           localityId: new Types.ObjectId(currentQuote.locality.id),
@@ -195,6 +213,19 @@ export async function createInternalOrder(
         },
         subtotalVnd: BigInt(currentQuote.subtotalVnd),
         shippingFeeVnd: BigInt(currentQuote.shippingFeeVnd),
+        discountVnd: BigInt(currentQuote.discountVnd ?? '0'),
+        voucherId: currentQuote.voucherId ? new Types.ObjectId(currentQuote.voucherId) : null,
+        voucherCode: currentQuote.voucherCode ?? null,
+        voucherType: (currentQuote as { voucherType?: string }).voucherType ?? null,
+        voucherValue: (currentQuote as { voucherValue?: string }).voucherValue ?? null,
+        voucherApplicability: (currentQuote as { voucherApplicability?: string }).voucherApplicability ?? null,
+        voucherAppliedLines: resolvedVoucherAppliedLines.map((line) => ({
+          orderItemId: new Types.ObjectId(line.orderItemId),
+          productId: line.productId ? new Types.ObjectId(line.productId) : null,
+          quantity: BigInt(line.quantity),
+          eligibleSubtotalVnd: BigInt(line.eligibleSubtotalVnd),
+          discountAllocationVnd: BigInt(line.discountAllocationVnd),
+        })),
         totalVnd: BigInt(currentQuote.totalVnd),
         shippingRateSnapshot: {
           localityId: new Types.ObjectId(currentQuote.locality.id),
@@ -219,6 +250,18 @@ export async function createInternalOrder(
         version: 0,
       });
       await order.save({ session });
+
+      if (currentQuote.voucherId) {
+        await consumeVoucherUsage({
+          voucherId: currentQuote.voucherId,
+          orderId: String(order._id),
+          customerId: customerIdValue,
+          discountVnd: BigInt(currentQuote.discountVnd ?? '0'),
+          appliedLines: resolvedVoucherAppliedLines,
+          isNewCustomer,
+          session,
+        });
+      }
 
       for (const [index, line] of currentQuote.lines.entries()) {
         await internalOrderTestHooks.beforeReserveLine?.({ index, variantId: line.variantId });

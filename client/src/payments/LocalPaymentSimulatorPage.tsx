@@ -130,7 +130,6 @@ export default function LocalPaymentSimulatorPage() {
           icon={<ReceiptText className="size-4" />}
           title="Thanh toán mô phỏng"
           titleId="local-simulator-heading"
-          description="Dùng các tình huống demo để kiểm tra cách đơn hàng đổi trạng thái."
           level="h1"
           className="mb-0"
         />
@@ -145,7 +144,7 @@ export default function LocalPaymentSimulatorPage() {
         <section aria-labelledby="simulator-scenarios-heading" className="grid content-start gap-5 border border-line bg-surface p-5 sm:p-6">
           <FormMessage
             title="Thanh toán mô phỏng — không dùng tiền thật"
-            message="Các nút bên dưới chỉ tạo sự kiện demo trong cơ sở dữ liệu local. Không gọi MoMo/ngân hàng, không gửi thông báo và không chuyển tiền thật."
+            message="Các nút bên dưới chỉ tạo sự kiện trong cơ sở dữ liệu local. Không gọi MoMo/ngân hàng, không gửi thông báo và không chuyển tiền thật."
             variant="info"
           />
           <div>

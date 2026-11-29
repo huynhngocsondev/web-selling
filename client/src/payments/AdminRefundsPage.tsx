@@ -247,7 +247,7 @@ export default function AdminRefundsPage() {
       </div>
       {notice && <FormMessage title="Đã cập nhật hồ sơ hoàn" message={notice} variant="success" />}
       {refundCaseId && error && <FormMessage title="Chưa tải hoặc cập nhật được hồ sơ hoàn" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
-      {localDemo && <FormMessage title="Hồ sơ thanh toán mô phỏng — không dùng tiền thật" message="Đây là dữ liệu demo. Không có khoản tiền thật được nhận hoặc chuyển hoàn; thao tác ghi nhận chuyển tiền được khóa cho hồ sơ này." variant="info" />}
+      {localDemo && <FormMessage title="Hồ sơ thanh toán mô phỏng — không dùng tiền thật" message="Không có khoản tiền thật được nhận hoặc chuyển hoàn; thao tác ghi nhận chuyển tiền được khóa cho hồ sơ này." variant="info" />}
       {refundCaseId && loading && <LoadingStatus>Đang tải hồ sơ hoàn tiền…</LoadingStatus>}
 
       {!refundCaseId && <>

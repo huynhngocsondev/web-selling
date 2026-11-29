@@ -18,6 +18,11 @@ import DeliveryLossBatch from '../models/DeliveryLossBatch.js';
 import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
+import CustomerFirstOrderVoucherBenefit from '../models/CustomerFirstOrderVoucherBenefit.js';
+import Voucher from '../models/Voucher.js';
+import VoucherCodeRegistry from '../models/VoucherCodeRegistry.js';
+import VoucherCustomerUsage from '../models/VoucherCustomerUsage.js';
+import VoucherUsage from '../models/VoucherUsage.js';
 import { orderUnavailable, transactionUnavailable } from './order-errors.js';
 
 const requiredReplicaSetName = 'rs0';
@@ -65,6 +70,11 @@ async function initialize(): Promise<OrderReadiness> {
       LocalityCatalogVersion.init(),
       AdministrativeLocality.init(),
       ShippingConfigFence.init(),
+      Voucher.init(),
+      VoucherCodeRegistry.init(),
+      VoucherCustomerUsage.init(),
+      VoucherUsage.init(),
+      CustomerFirstOrderVoucherBenefit.init(),
     ]);
     state = { indexesReady: true, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
   } catch {

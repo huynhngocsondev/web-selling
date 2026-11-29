@@ -250,6 +250,8 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
     verificationEndsAt: isV1DeadlinePolicy ? order.verificationEndsAt.toISOString() : null,
     subtotalVnd: tolerateMissingFinancialData ? safeVnd(order.subtotalVnd) : String(order.subtotalVnd),
     shippingFeeVnd: tolerateMissingFinancialData ? safeVnd(order.shippingFeeVnd) : String(order.shippingFeeVnd),
+    discountVnd: tolerateMissingFinancialData ? safeVnd(order.discountVnd) : String(order.discountVnd ?? 0n),
+    voucherCode: order.voucherCode ?? null,
     totalVnd: tolerateMissingFinancialData ? safeVnd(order.totalVnd) : String(order.totalVnd),
     shippingAddress: {
       recipientName: order.shippingAddress.recipientName,

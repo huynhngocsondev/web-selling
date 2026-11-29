@@ -89,7 +89,7 @@ export default function AdminReturnsPage() {
     {returnId && !loading && detail && <>
       <RefundWorkflowSteps steps={workflowSteps} />
       {detail.type === 'RETURN_DELIVERED' && ['REFUND_PENDING', 'COMPLETED'].includes(detail.status) && !detail.inventoryHandling && <Link className="inline-flex min-h-11 w-fit items-center text-forest underline underline-offset-4" to="/admin/inventory/returns">Mở khu Kho để xử lý hàng trả</Link>}
-      {detail.demoOnly && <FormMessage title="Dữ liệu mô phỏng — không dùng tiền thật" message="Hồ sơ này chỉ phục vụ demo. Không có khoản tiền thật được nhận hoặc chuyển; thao tác ghi nhận hoàn bị khóa." variant="info" />}
+      {detail.demoOnly && <FormMessage title="Dữ liệu mô phỏng — không dùng tiền thật" message="Không có khoản tiền thật được nhận hoặc chuyển; thao tác ghi nhận hoàn bị khóa." variant="info" />}
       <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6" aria-labelledby="admin-return-record-heading">
         <h2 id="admin-return-record-heading" className="text-lg font-semibold text-ink">Thông tin hồ sơ</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">

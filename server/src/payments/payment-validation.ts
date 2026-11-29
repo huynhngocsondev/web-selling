@@ -3,7 +3,7 @@ import { parseCheckoutQuoteRequest, type CheckoutQuoteRequest } from '../checkou
 
 const PLACEMENT_KEYS = new Set([
   'expectedCartId', 'expectedCartVersion', 'recipientName', 'phone', 'streetAddress', 'localityId', 'wardCode',
-  'quoteFingerprint', 'method', 'idempotencyKey',
+  'quoteFingerprint', 'method', 'idempotencyKey', 'voucherCode',
 ]);
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 
@@ -30,6 +30,7 @@ export function parseOrderPlacementRequest(value: unknown): OrderPlacementReques
     streetAddress: input.streetAddress,
     localityId: input.localityId,
     wardCode: input.wardCode,
+    voucherCode: input.voucherCode,
   });
   if (typeof input.quoteFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.quoteFingerprint)) {
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');

@@ -28,6 +28,7 @@ import {
   listAdminOrders,
   listCustomerOrders,
 } from '../orders/order-query-service.js';
+import { voucherAttemptRateLimiter } from '../vouchers/voucher-rate-limit.js';
 
 const customerOrdersRouter = Router();
 customerOrdersRouter.use((_request, response, next) => {
@@ -44,7 +45,7 @@ customerOrdersRouter.get('/', async (request, response) => {
   }
 });
 
-customerOrdersRouter.post('/', requireCsrf, async (request, response) => {
+customerOrdersRouter.post('/', requireCsrf, voucherAttemptRateLimiter, async (request, response) => {
   try {
     const placement = parseOrderPlacementRequest(request.body);
     const customerId = String(request.authUser!._id);

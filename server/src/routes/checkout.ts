@@ -7,6 +7,7 @@ import { parseCheckoutQuoteRequest } from '../checkout/checkout-validation.js';
 import { getPublicPaymentCapabilitySummaries } from '../payments/payment-capabilities.js';
 import { listCommuneWards } from '../shipping/commune-ward-catalog.js';
 import { checkoutInvalid } from '../checkout/checkout-errors.js';
+import { voucherAttemptRateLimiter } from '../vouchers/voucher-rate-limit.js';
 
 const checkoutRouter = Router();
 
@@ -42,7 +43,7 @@ checkoutRouter.get('/payment-capabilities', (_request, response) => {
   response.status(200).json({ methods: getPublicPaymentCapabilitySummaries() });
 });
 
-checkoutRouter.post('/quote', requireCsrf, async (request, response) => {
+checkoutRouter.post('/quote', requireCsrf, voucherAttemptRateLimiter, async (request, response) => {
   try {
     const input = parseCheckoutQuoteRequest(request.body);
     const quote = await createCheckoutQuote(String(request.authUser!._id), input);

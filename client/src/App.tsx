@@ -36,6 +36,7 @@ import RequireCartAccess from './cart/RequireCartAccess';
 import CartPage from './cart/CartPage';
 import CheckoutPage from './checkout/CheckoutPage';
 import AdminShippingPage from './shipping/AdminShippingPage';
+import AdminVouchersPage from './admin/AdminVouchersPage';
 import OrderListPage from './orders/OrderListPage';
 import OrderDetailPage from './orders/OrderDetailPage';
 import AdminOrderListPage from './orders/AdminOrderListPage';
@@ -131,6 +132,7 @@ export default function App() {
               <Route index element={<AdminDashboardPage />} />
               <Route path="accounts" element={<AdminAccountsPage />} />
               <Route path="shipping" element={<AdminShippingPage />} />
+               <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="orders" element={<AdminOrderListPage />} />
               <Route path="orders/:orderId" element={<AdminOrderDetailPage />} />
               <Route path="payments" element={<AdminPaymentsPage />} />

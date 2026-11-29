@@ -149,7 +149,7 @@ export default function OrderDetailPage() {
       {loading && <div className="border-y border-line py-8"><LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus></div>}
       {!loading && order && (
         <>
-         {(order.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR') && <FormMessage title={order.demoOnly ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={order.demoOnly ? 'Đơn này chỉ dùng để kiểm tra giao diện. Không có giao dịch, giao hàng hoặc chuyển hoàn thật.' : 'Đơn này thuộc môi trường demo. Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt.'} variant="info" className="mb-5" />}
+         {(order.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR') && <FormMessage title={order.demoOnly ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={order.demoOnly ? 'Đơn này chỉ dùng để kiểm tra giao diện. Không có giao dịch, giao hàng hoặc chuyển hoàn thật.' : 'Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt.'} variant="info" className="mb-5" />}
         <div className="mb-6"><OrderProgress order={order} headingId="customer-order-progress-heading" /></div>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="grid min-w-0 gap-6">
@@ -172,7 +172,7 @@ export default function OrderDetailPage() {
           </div>
           <aside className="h-fit border border-line bg-surface p-5 sm:p-6 xl:sticky xl:top-6">
             <h2 className="text-lg font-semibold text-ink">Tóm tắt đơn</h2>
-            <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phí giao hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div><div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
+            <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.subtotalVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phí giao hàng</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.shippingFeeVnd)}</dd></div>{order.voucherCode && BigInt(order.discountVnd) > 0n && <div className="flex justify-between gap-3"><dt className="min-w-0 break-words text-secondary-text">Voucher {order.voucherCode}</dt><dd className="m-0 whitespace-nowrap font-medium text-ink">-{formatVnd(order.discountVnd)}</dd></div>}<div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="font-semibold text-ink">Tổng cộng</dt><dd className="m-0 font-semibold text-forest">{formatVnd(order.totalVnd)}</dd></div></dl>
             <section aria-labelledby="order-payment-heading" className="mt-5 border-t border-line pt-4">
               <h3 id="order-payment-heading" className="font-semibold text-ink">Thanh toán</h3>
               {!order.paymentSummary && <p className="mt-2 text-sm leading-6 text-secondary-text">Chưa có thông tin thanh toán cho đơn hàng này.</p>}

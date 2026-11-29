@@ -32,6 +32,7 @@ export const adminSections: AdminNavItem[] = [
   { to: '/admin/inventory/costs', label: 'Giá vốn', icon: CircleDollarSign, description: 'Xem tồn thiếu giá và khai báo giá vốn có căn cứ cho ADMIN.' },
   { to: '/admin/reports/business', label: 'Báo cáo kinh doanh', icon: ChartNoAxesColumn, description: 'Doanh thu, giá vốn, lãi gộp và giá trị tồn theo kỳ.' },
   { to: '/admin/shipping', label: 'Vận chuyển', icon: Truck, description: 'Quản lý khu vực giao hàng và nhóm vận chuyển.' },
+  { to: '/admin/vouchers', label: 'Voucher', icon: Tags, description: 'Tạo và quản lý mã giảm giá cho khách hàng.' },
   { to: '/admin/orders', label: 'Đơn hàng', icon: ClipboardList, description: 'Theo dõi đơn hàng và các bước xử lý.' },
   { to: '/admin/payments', label: 'Thanh toán', icon: CreditCard, description: 'Tra cứu thanh toán và các khoản cần đối soát.' },
   { to: '/admin/refunds', label: 'Hoàn tiền', icon: RefreshCw, description: 'Theo dõi hồ sơ hoàn tiền và tiến độ xử lý.' },

@@ -69,6 +69,7 @@ export default function CheckoutPage() {
   const [quoteNeedsConfirmation, setQuoteNeedsConfirmation] = useState(false);
   const [quoteStatus, setQuoteStatus] = useState<'idle' | 'loading'>('idle');
   const [quoteError, setQuoteError] = useState('');
+  const [voucherCode, setVoucherCode] = useState('');
   const formRef = useRef<HTMLElement>(null);
   const initialAddress = useRef(JSON.stringify(emptyAddress));
   const addressEdited = useRef(false);
@@ -231,6 +232,7 @@ export default function CheckoutPage() {
         expectedCartId: cart.cartId,
         expectedCartVersion: cart.version,
         ...address,
+        ...(voucherCode.trim() ? { voucherCode: voucherCode.trim() } : {}),
       });
       setQuote(result);
       setQuoteNeedsConfirmation(Boolean(
@@ -269,6 +271,7 @@ export default function CheckoutPage() {
         expectedCartVersion: cart.version,
         ...address,
         quoteFingerprint: quote.quoteFingerprint,
+        ...(quote.voucherCode ? { voucherCode: quote.voucherCode } : {}),
         method: selectedMethod,
         idempotencyKey: key,
       });
@@ -383,7 +386,9 @@ export default function CheckoutPage() {
               saveAddressAsDefault={saveAddressAsDefault}
               quoteStatus={quoteStatus}
               quoteError={quoteError}
-              onAddressChange={updateAddress}
+              voucherCode={voucherCode}
+               onVoucherCodeChange={setVoucherCode}
+               onAddressChange={updateAddress}
               onSaveAddressAsDefaultChange={setSaveAddressAsDefault}
               onSubmit={(event) => void submitQuote(event)}
               onRetryLocalities={() => void loadLocalities()}

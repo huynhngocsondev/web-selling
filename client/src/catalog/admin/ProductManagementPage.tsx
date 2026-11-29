@@ -14,12 +14,14 @@ import {
   type CatalogProduct,
 } from '../../api';
 import FormMessage from '../../components/FormMessage';
+import AdminStatusBadge from '../../components/AdminStatusBadge';
 import AdminTableActions from '../../components/AdminTableActions';
 import UnderlineTabs, { underlineTabId, underlineTabPanelId } from '../../components/UnderlineTabs';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import ListSearchForm from '../../components/ListSearchForm';
-import { CatalogEmpty, CatalogLoading } from '../CatalogStates';
+import { BrokenImageFallback, CatalogImage, CatalogEmpty, CatalogLoading } from '../CatalogStates';
+import { catalogImageSrc } from '../../api';
 import ListPagination from '../../components/ListPagination';
 import useListFilterDraft from '../../lib/useListFilterDraft';
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../../lib/list-query';
@@ -317,14 +319,15 @@ export default function ProductManagementPage() {
         ) : productList.length === 0 ? <div className="p-4"><CatalogEmpty>{view === 'active' ? 'Chưa có sản phẩm phù hợp với bộ lọc.' : 'Chưa có sản phẩm phù hợp trong danh sách đã lưu trữ.'}</CatalogEmpty></div> : <>
           <div className="mt-5 hidden overflow-x-auto lg:block">
             <table className={`w-full ${view === 'archived' ? 'min-w-[72rem]' : 'min-w-[64rem]'} table-fixed border-collapse text-left text-sm`}>
-              <thead className="bg-surface-muted text-secondary-text"><tr><th className={`${view === 'archived' ? 'w-[22%]' : 'w-[25%]'} px-4 py-3 font-medium`}>Sản phẩm</th><th className={`${view === 'archived' ? 'w-[14%]' : 'w-[18%]'} px-4 py-3 font-medium`}>Danh mục</th><th className={`${view === 'archived' ? 'w-[12%]' : 'w-[15%]'} px-4 py-3 font-medium`}>Giá thấp nhất</th><th className={`${view === 'archived' ? 'w-[15%]' : 'w-[20%]'} px-4 py-3 font-medium`}>Trạng thái</th>{view === 'archived' && <th className="w-[19%] px-4 py-3 font-medium">Lưu trữ lần gần nhất</th>}<th className={`${view === 'archived' ? 'w-[18%]' : 'w-[22%]'} whitespace-nowrap px-4 py-3 text-right font-medium`}>Thao tác</th></tr></thead>
+              <thead className="bg-surface-muted text-secondary-text"><tr><th className="w-[8%] px-4 py-3 font-medium">Ảnh</th><th className={`${view === 'archived' ? 'w-[20%]' : 'w-[23%]'} px-4 py-3 font-medium`}>Sản phẩm</th><th className={`${view === 'archived' ? 'w-[13%]' : 'w-[16%]'} px-4 py-3 font-medium`}>Danh mục</th><th className={`${view === 'archived' ? 'w-[11%]' : 'w-[13%]'} px-4 py-3 font-medium`}>Giá thấp nhất</th><th className={`${view === 'archived' ? 'w-[14%]' : 'w-[18%]'} px-4 py-3 font-medium`}>Trạng thái</th>{view === 'archived' && <th className="w-[17%] px-4 py-3 font-medium">Lưu trữ lần gần nhất</th>}<th className={`${view === 'archived' ? 'w-[17%]' : 'w-[20%]'} whitespace-nowrap px-4 py-3 text-right font-medium`}>Thao tác</th></tr></thead>
               <tbody className="divide-y divide-border">{productList.map((product) => {
                 const category = flatten(categories).find((item) => item.id === product.categoryId);
                 return <tr key={product.id}>
+                  <td className="px-4 py-4"><div className="relative h-12 w-16 overflow-hidden rounded border border-border bg-surface-muted">{product.images[0] ? <><CatalogImage src={catalogImageSrc(product.images[0].url)} alt={product.images[0].altText} className="h-12 w-16 object-cover" /><BrokenImageFallback alt={product.images[0].altText} className="absolute inset-0 w-full" /></> : <span className="grid h-12 place-items-center text-xs text-secondary-text">Chưa có ảnh</span>}</div></td>
                   <td className="px-4 py-4"><span className="block break-words font-semibold">{product.name}</span><span className="mt-1 block text-xs text-secondary-text">{product.productCode} · {product.variants.length} SKU trong danh sách này</span></td>
                   <td className="px-4 py-4">{category?.name ?? (view === 'archived' ? 'Danh mục đã lưu trữ' : 'Danh mục không xác định')}</td>
                   <td className="px-4 py-4">{priceLabel(product)}</td>
-                  <td className="px-4 py-4">{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</td>
+                  <td className="px-4 py-4"><AdminStatusBadge tone={product.businessStatus === 'ACTIVE' ? 'positive' : 'neutral'}>{product.businessStatus === 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</AdminStatusBadge></td>
                   {view === 'archived' && <td className="px-4 py-4 text-secondary-text">{archiveSummary(product)}</td>}
                   <td className="whitespace-nowrap px-4 py-3 text-right"><AdminTableActions
                     recordLabel={product.name}

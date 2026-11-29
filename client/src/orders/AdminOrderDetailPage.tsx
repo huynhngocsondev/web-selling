@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
-import { AuthApiError, getAdminOrder, updateAdminOrderStatus, recordCodDeliveryFailure, type AdminOrderDetailSnapshot } from '../api';
+import { AuthApiError, getAdminCatalogProducts, getAdminOrder, updateAdminOrderStatus, recordCodDeliveryFailure, catalogImageSrc, type AdminOrderDetailSnapshot } from '../api';
+import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
 import AdminStatusBadge from '../components/AdminStatusBadge';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
@@ -40,6 +41,8 @@ export default function AdminOrderDetailPage() {
   const location = useLocation();
   const { orderId = '' } = useParams();
   const [order, setOrder] = useState<AdminOrderDetailSnapshot | null>(null);
+  const [variantImages, setVariantImages] = useState<Record<string, string>>({});
+  const [skuImages, setSkuImages] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [decisionNotice, setDecisionNotice] = useState('');
@@ -55,6 +58,28 @@ export default function AdminOrderDetailPage() {
   const failureDirty = failureOpen && failureReason !== '';
   const unsavedDirty = failureDirty || Object.values(dirtyPanels).some(Boolean);
   const navigationGuard = useUnsavedNavigationGuard(unsavedDirty);
+  useEffect(() => {
+    let current = true;
+    void getAdminCatalogProducts({ limit: 50 }).then((result) => {
+      if (!current) return;
+      const variantMap: Record<string, string> = {};
+      const skuMap: Record<string, string> = {};
+      for (const product of result.items) {
+        const imageUrl = product.images?.[0]?.url;
+        for (const variant of product.variants ?? []) {
+          const variantImageUrl = variant.image?.url ?? imageUrl;
+          if (variantImageUrl) {
+            variantMap[variant.id] = variantImageUrl;
+            skuMap[variant.sku] = variantImageUrl;
+          }
+        }
+        if (imageUrl && product.variants.length === 0) skuMap[product.productCode] = imageUrl;
+      }
+      setVariantImages(variantMap);
+      setSkuImages(skuMap);
+    }).catch(() => { if (current) setVariantImages({}); });
+    return () => { current = false; };
+  }, []);
   const handlePanelDirty = useCallback((key: string, dirty: boolean) => {
     setDirtyPanels((current) => {
       if (dirty ? current[key] === true : !(key in current)) return current;
@@ -191,14 +216,17 @@ export default function AdminOrderDetailPage() {
       {decisionNotice && <FormMessage title="Đã lưu quyết định" message={decisionNotice} variant="success" />}
       {codNotice && <FormMessage title="Đã ghi nhận" message={codNotice} variant="success" />}
       {!loading && order?.deliveryFailure && <FailedDeliveryReturnPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />}
-      {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn chỉ phục vụ demo; không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
+      {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
       {error && <FormMessage title="Chưa tải được dữ liệu đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
       {loading && <LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus>}
       {!loading && order && financialSummary && collection && <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 gap-6">
           <section className="border-y border-line" aria-labelledby="admin-order-items-heading">
             <div className="flex items-center justify-between gap-3 py-4"><h2 id="admin-order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="text-sm text-secondary-text">{order.items.length} dòng</span></div>
-            <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+            <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid gap-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
+               <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded border border-border bg-surface-muted">
+                 {(variantImages[item.variantId] ?? skuImages[item.sku]) ? <><CatalogImage src={catalogImageSrc((variantImages[item.variantId] ?? skuImages[item.sku]) as string)} alt={item.productName} className="h-14 w-16 object-cover" /><BrokenImageFallback alt={item.productName} className="absolute inset-0 w-full" /></> : <span className="grid h-14 place-items-center bg-surface-muted text-sm font-semibold text-forest">{item.productName.slice(0, 1).toUpperCase()}</span>}
+               </div>
               <div className="min-w-0"><p className="break-words font-medium text-ink">{item.productName}</p><p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p><p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity} · Nhóm vận chuyển: {item.shippingGroup.name}</p></div>
               <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold tabular-nums text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
             </li>)}</ul>
@@ -227,6 +255,7 @@ export default function AdminOrderDetailPage() {
             <AdminFinancialRows label="Phải thu theo snapshot lúc đặt" items={[
               { label: 'Tiền hàng', value: financialVnd(financialSummary.receivable.subtotalVnd) },
               { label: 'Phí giao', value: financialVnd(financialSummary.receivable.shippingFeeVnd) },
+              ...(order.voucherCode ? [{ label: `Voucher ${order.voucherCode}`, value: `-${financialVnd(order.discountVnd)}` }] : []),
               { label: 'Tổng đơn', value: financialVnd(financialSummary.receivable.totalVnd), emphasis: true },
             ]} />
           </section>

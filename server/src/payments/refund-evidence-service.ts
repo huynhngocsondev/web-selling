@@ -141,7 +141,7 @@ export async function readRefundEvidence(
   if (role === 'CUSTOMER') {
     const event = await PaymentEvent.findOne({
       _id: evidence.paymentEventId, refundEvidenceIds: evidence._id,
-       eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED'] },
+       eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED'] },
       orderId: evidence.orderId,
     }).lean().exec();
     if (!event || !await Order.exists({ _id: evidence.orderId, customerId: actorId })) throw orderNotFound();
