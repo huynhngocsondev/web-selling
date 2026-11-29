@@ -336,7 +336,7 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 ### Inputs
 
 - Cao 48px, font 16px, nền trắng, viền Line 1px, radius 8px, padding ngang 14px.
-- Các cột form canh control theo mép trên; không để cột có helper text kéo giãn khoảng cách label/control của cột bên cạnh.
+- Các cột form canh control theo mép trên; không để cột có helper text kéo giãn khoảng cách label/control của cột bên cạnh. Dùng `FormField` (`content-start`) làm nguồn chung cho hành vi này; select trong dialog voucher cao 48px như `Input` và helper “Giá trị giảm” được gắn với ô nhập qua `aria-describedby`.
 - Label luôn hiển thị phía trên; placeholder chỉ là ví dụ, không thay label.
 - Focus dùng ring rõ; invalid có viền Error và lỗi gắn với field qua accessible description; disabled/read-only có trạng thái riêng.
 - Password reveal control nếu có phải keyboard-accessible và không làm lộ giá trị khi form chuyển trạng thái.

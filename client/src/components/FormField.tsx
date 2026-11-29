@@ -14,7 +14,7 @@ export default function FormField({ id, label, error, className, children }: For
   const errorId = `${id}-error`;
 
   return (
-    <div className={cn('grid min-w-0 gap-2', className)}>
+    <div className={cn('grid min-w-0 content-start gap-2', className)}>
       <Label htmlFor={id} className="text-sm font-medium text-ink">{label}</Label>
       {children}
       {error && <p className="text-sm leading-5 text-destructive" id={errorId}>{error}</p>}

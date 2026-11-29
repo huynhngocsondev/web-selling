@@ -14,6 +14,9 @@ import { buildVoucherPayload, emptyVoucherDraft, normalizeVoucherCodeInput, vouc
 type VoucherStatusFilter = 'all' | 'ACTIVE' | 'INACTIVE' | 'EXPIRED';
 type VoucherTypeFilter = 'all' | 'PERCENTAGE' | 'FIXED_AMOUNT';
 
+// Select phải cùng chiều cao và viền với Input để hai cột form thẳng hàng.
+const voucherSelectClass = 'h-12 w-full rounded-lg border border-input bg-surface px-3.5 text-base text-ink focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
 export default function AdminVouchersPage() {
   const [vouchers, setVouchers] = useState<AdminVoucherDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,7 +174,7 @@ export default function AdminVouchersPage() {
           <Input id="voucher-search" placeholder="Tìm mã hoặc tên" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FormField>
         <FormField id="voucher-status-filter" label="Trạng thái">
-          <select id="voucher-status-filter" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as VoucherStatusFilter)}>
+          <select id="voucher-status-filter" className={voucherSelectClass} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as VoucherStatusFilter)}>
             <option value="all">Tất cả trạng thái</option>
             <option value="ACTIVE">Hoạt động</option>
             <option value="INACTIVE">Ngừng hoạt động</option>
@@ -179,7 +182,7 @@ export default function AdminVouchersPage() {
           </select>
         </FormField>
         <FormField id="voucher-type-filter" label="Loại giảm giá">
-          <select id="voucher-type-filter" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as VoucherTypeFilter)}>
+          <select id="voucher-type-filter" className={voucherSelectClass} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as VoucherTypeFilter)}>
             <option value="all">Tất cả loại</option>
             <option value="PERCENTAGE">Giảm phần trăm</option>
             <option value="FIXED_AMOUNT">Giảm số tiền</option>
@@ -211,14 +214,14 @@ export default function AdminVouchersPage() {
               <Input id="voucher-name" value={draft.name} onChange={(e) => setField('name', e.target.value)} required />
             </FormField>
             <FormField id="voucher-discount-type" label="Loại giảm giá">
-              <select id="voucher-discount-type" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={draft.discountType} onChange={(e) => setField('discountType', e.target.value as VoucherFormDraft['discountType'])}>
+              <select id="voucher-discount-type" className={voucherSelectClass} value={draft.discountType} onChange={(e) => setField('discountType', e.target.value as VoucherFormDraft['discountType'])}>
                 <option value="PERCENTAGE">Giảm phần trăm</option>
                 <option value="FIXED_AMOUNT">Giảm số tiền</option>
               </select>
             </FormField>
             <FormField id="voucher-discount-value" label="Giá trị giảm">
-              <Input id="voucher-discount-value" value={draft.discountValue} onChange={(e) => setField('discountValue', e.target.value)} required />
-              <p className="text-sm leading-5 text-secondary-text">Nhập 1–100 cho phần trăm hoặc số tiền VND.</p>
+              <Input id="voucher-discount-value" value={draft.discountValue} onChange={(e) => setField('discountValue', e.target.value)} aria-describedby="voucher-discount-value-help" required />
+              <p id="voucher-discount-value-help" className="text-sm leading-5 text-secondary-text">Nhập 1–100 cho phần trăm hoặc số tiền VND.</p>
             </FormField>
             <FormField id="voucher-max-discount" label="Giảm tối đa (VND)">
               <Input id="voucher-max-discount" value={draft.maxDiscountVnd} onChange={(e) => setField('maxDiscountVnd', e.target.value)} placeholder="Bỏ trống nếu không giới hạn" />
@@ -227,7 +230,7 @@ export default function AdminVouchersPage() {
               <Input id="voucher-min-order" value={draft.minOrderVnd} onChange={(e) => setField('minOrderVnd', e.target.value)} placeholder="Bỏ trống nếu không giới hạn" />
             </FormField>
             <FormField id="voucher-applicability" label="Phạm vi áp dụng">
-              <select id="voucher-applicability" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={draft.applicability} onChange={(e) => setField('applicability', e.target.value as VoucherFormDraft['applicability'])}>
+              <select id="voucher-applicability" className={voucherSelectClass} value={draft.applicability} onChange={(e) => setField('applicability', e.target.value as VoucherFormDraft['applicability'])}>
                 <option value="ALL">Toàn đơn</option>
                 <option value="CATEGORY">Danh mục</option>
                 <option value="PRODUCT">Sản phẩm</option>
@@ -235,7 +238,7 @@ export default function AdminVouchersPage() {
               </select>
             </FormField>
             <FormField id="voucher-customer-eligibility" label="Điều kiện khách hàng">
-              <select id="voucher-customer-eligibility" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={draft.customerEligibility} onChange={(e) => setField('customerEligibility', e.target.value as VoucherFormDraft['customerEligibility'])}>
+              <select id="voucher-customer-eligibility" className={voucherSelectClass} value={draft.customerEligibility} onChange={(e) => setField('customerEligibility', e.target.value as VoucherFormDraft['customerEligibility'])}>
                 <option value="ALL">Mọi khách</option>
                 <option value="NEW_CUSTOMER">Khách mới</option>
                 <option value="SPECIFIC_CUSTOMERS">Khách chỉ định</option>
@@ -254,7 +257,7 @@ export default function AdminVouchersPage() {
               <Input id="voucher-ends-at" type="datetime-local" value={draft.endsAt} onChange={(e) => setField('endsAt', e.target.value)} required />
             </FormField>
             <FormField id="voucher-status" label="Trạng thái">
-              <select id="voucher-status" className="min-h-11 rounded-sm border border-line bg-surface px-3 text-ink" value={draft.status} onChange={(e) => setField('status', e.target.value as VoucherFormDraft['status'])}>
+              <select id="voucher-status" className={voucherSelectClass} value={draft.status} onChange={(e) => setField('status', e.target.value as VoucherFormDraft['status'])}>
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
               </select>

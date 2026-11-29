@@ -1,5 +1,13 @@
 # Trạng thái và việc tiếp theo
 
+## Căn đều hai cột form Tạo/Sửa voucher — 29/11/2026
+
+- **Yêu cầu trực tiếp:** chủ dự án báo dialog `/admin/vouchers` hai bên không đều vì có helper text bên dưới ô “Giá trị giảm”. Đây chỉ là lỗi trình bày; không đổi validation, payload hay API.
+- **Nguyên nhân đo được trên browser:** hàng “Loại giảm giá / Giá trị giảm” có cùng label ở `top=196px`, nhưng control bên trái bắt đầu ở `238px` và bên phải `224px` (lệch 14px) do `FormField` để nội dung stretch khi một ô có helper. Ngoài ra select dùng `min-h-11` (44px) trong khi `Input` cao 48px nên viền/chiều cao cũng không khớp.
+- **Đã sửa:** `client/src/components/FormField.tsx` thêm `content-start` để label/control luôn canh mép trên ở mọi form dùng chung; dialog voucher dùng một class select chung cao 48px, bo góc/viền như `Input`; helper “Giá trị giảm” được gắn `aria-describedby`. Cập nhật `docs/UI_GUIDELINES.md` mục Inputs.
+- **Kiểm tra đã chạy:** browser thật mở dialog “Tạo voucher”: mọi hàng có control hai bên cùng `top` và cùng cao 48px (hàng giảm giá `224/224`), console errors `[]`; client `npm run typecheck`/`npm run build` PASS (Vite chỉ cảnh báo chunk >500 kB), `npm test` **70/70 PASS**, `git diff --check` chỉ cảnh báo LF/CRLF. Chưa chạy screen reader riêng cho lượt này; chưa đo lại device emulation 360px sau đổi class.
+- **Phạm vi:** không dùng `DEMO` trong UI, không seed/migration, không gọi provider hay đổi thanh toán/kho. Thay đổi ở `FormField` là nguồn chung theo đúng hướng dẫn UI, không sao chép class riêng từng trang.
+
 ## Sửa lỗi “Voucher cập nhật không hợp lệ” khi bấm Cập nhật voucher — 29/11/2026
 
 - **Triệu chứng/nguyên nhân:** chủ dự án báo nút “Cập nhật voucher” hiện alert “Chưa cập nhật được voucher / Voucher cập nhật không hợp lệ.” dù backend đã lưu. Kiểm tra browser thật thấy `PATCH /api/admin/vouchers/:id` trả **200** nhưng body là `{"voucher":{"voucher":{...}}}` — service `voucher-admin-service.ts` tự bọc thêm `{ id, voucher }` trong khi route đã bọc lớp ngoài; client `updateAdminVoucher()` kiểm tra DTO ở lớp ngoài nên bác bỏ phản hồi. Lỗi tương tự tồn tại ở `createVoucher` và `updateVoucherStatus`.
