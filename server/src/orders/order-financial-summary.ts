@@ -91,6 +91,7 @@ export interface AdminOrderFinancialSummaryInput {
   }>;
   refundCases: RefundCaseReadSource[];
   returnRefundObligations: ReturnRefundReadSource[];
+  noReturnRefundObligations?: ReturnRefundReadSource[];
   transferEvents: RefundTransferReadEvent[];
 }
 
@@ -188,6 +189,7 @@ export function summarizeRefundRecords(input: {
   paymentId?: string | null;
   refundCases: RefundCaseReadSource[];
   returnRefundObligations: ReturnRefundReadSource[];
+  noReturnRefundObligations?: ReturnRefundReadSource[];
   transferEvents: RefundTransferReadEvent[];
 }): RefundSummary {
   const sources: SourceRecord[] = [
@@ -217,6 +219,7 @@ export function summarizeRefundRecords(input: {
   const rawEvents = input.transferEvents.filter((event) => event.orderId === null || event.orderId === input.orderId ||
     (event.paymentId !== null && event.paymentId !== undefined && knownPaymentIds.has(event.paymentId)) ||
     (event.refundCaseId !== null && event.refundCaseId !== undefined && sourceRecordIds.has(recordKey('CASE', event.refundCaseId))) ||
+    (event.returnRefundObligationId !== null && event.returnRefundObligationId !== undefined && sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))) ||
     (event.returnRefundObligationId !== null && event.returnRefundObligationId !== undefined && sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))));
   const canonicalTransfers = new Map<string, CanonicalTransfer>();
   const eventIdToCanonical = new Map<string, string>();
@@ -418,6 +421,7 @@ export function buildAdminOrderFinancialSummary(input: AdminOrderFinancialSummar
     paymentId: payment?.id ?? null,
     refundCases: input.refundCases,
     returnRefundObligations: input.returnRefundObligations,
+    noReturnRefundObligations: input.noReturnRefundObligations,
     transferEvents: input.transferEvents,
   });
   return {

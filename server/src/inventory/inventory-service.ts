@@ -6,14 +6,18 @@ import InventoryMovement from '../models/InventoryMovement.js';
 import InventoryReceipt from '../models/InventoryReceipt.js';
 import InventoryIssue from '../models/InventoryIssue.js';
 import InventoryAdjustment from '../models/InventoryAdjustment.js';
+import IssuedLineCostSnapshot from '../models/IssuedLineCostSnapshot.js';
+import InventoryCostEvent from '../models/InventoryCostEvent.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import Variant from '../models/Variant.js';
 import type { UserRole } from '../models/User.js';
-import { inventoryConflict, inventoryForbidden, inventoryInvalid, inventoryNotFound, inventoryUnavailable } from './inventory-errors.js';
+import { InventoryError, inventoryConflict, inventoryForbidden, inventoryInvalid, inventoryNotFound, inventoryUnavailable } from './inventory-errors.js';
 import { assertBalanceInvariant, assertOrdinaryMovementInitialized, parseInventoryQuantity } from './inventory-validation.js';
 import { getInventoryReadiness, inventoryWriteUnavailable } from './readiness.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
+import { costStockTransitionStaged, recordCostForStockChange } from './cost-stock-transition.js';
+import { approvePurchaseLine, reconcileStaffPurchaseDraft, validatePricedPurchaseLines, type PurchaseDraftLine } from './receipt-cost-approval.js';
 
 const PAGE_SIZE = 12;
 const MAX_PAGE = 1_000_000;
@@ -220,6 +224,13 @@ async function assertActorCurrent(actor: InventoryActor, session: mongoose.Clien
   if (!current || !current.isActive || current.role !== actor.role) throw inventoryForbidden('Tài khoản không còn quyền ghi sổ kho.');
 }
 
+/** Reads that serialize cost fields must not trust the role cached at request start. */
+async function assertActorRoleCurrent(actor: InventoryActor): Promise<void> {
+  assertActor(actor);
+  const current = await User.findById(actor.id).select('role isActive').exec();
+  if (!current || !current.isActive || current.role !== actor.role) throw inventoryForbidden('Tài khoản không còn quyền xem thông tin giá.');
+}
+
 function assertDraftAccess(voucher: { status: string; createdBy: Types.ObjectId }, actor: InventoryActor, mutate: boolean): void {
   if (actor.role === 'ADMIN') return;
   if (voucher.status === 'POSTED' && !mutate) return;
@@ -303,10 +314,26 @@ function openingVoucherDto(voucher: InstanceType<typeof InventoryReceipt>) {
   };
 }
 
-function receiptVoucherDto(voucher: InstanceType<typeof InventoryReceipt>) {
+function receiptVoucherDto(voucher: InstanceType<typeof InventoryReceipt>, actor?: InventoryActor) {
   return {
     ...openingVoucherDto(voucher),
     kind: 'RECEIPT' as const,
+    ...(actor?.role === 'STAFF' ? { lines: voucher.lines.map((line) => ({
+      id: String(line._id), variantId: String(line.variantId), skuSnapshot: line.skuSnapshot,
+      quantity: line.quantity.toString(), countSource: line.countSource, note: line.note,
+      priceReviewState: line.costOrigin === 'PURCHASE'
+        ? line.priceApproval === 'STALE' ? 'STALE' : line.priceApproval === 'APPROVED' ? 'READY' : 'MISSING'
+        : null,
+    })) } : {}),
+    ...(actor?.role === 'ADMIN' ? { lines: voucher.lines.map((line) => ({
+      id: String(line._id), variantId: String(line.variantId), skuSnapshot: line.skuSnapshot,
+      quantity: line.quantity.toString(), countSource: line.countSource, note: line.note,
+      costOrigin: line.costOrigin ?? null,
+      unitCostVnd: line.unitCostVnd?.toString() ?? null,
+      zeroCostReason: line.zeroCostReason ?? null, zeroCostSource: line.zeroCostSource ?? null,
+      priceApproval: line.priceApproval ?? 'MISSING',
+      approvedQuantity: line.approvedQuantity?.toString() ?? null,
+    })) } : {}),
   };
 }
 
@@ -314,19 +341,82 @@ function readReceiptLines(value: unknown) {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_LINES) {
     throw inventoryInvalid('Phiếu nhập phải có từ 1 đến 500 dòng SKU.');
   }
-  return value.map((line, index) => {
+  const lines = value.map((line, index) => {
     if (!line || typeof line !== 'object' || Array.isArray(line)) throw inventoryInvalid(`Dòng ${index + 1} không hợp lệ.`);
     const input = line as Record<string, unknown>;
+    // The legacy API has no priced purchase transaction yet. Do not silently discard a
+    // purported price/approval (or let STAFF believe it was saved) while the cost gate is closed.
+    if (['unitCostVnd', 'costOrigin', 'zeroCostReason', 'zeroCostSource', 'priceApproval', 'approvedQuantity'].some(
+      (field) => Object.hasOwn(input, field),
+    )) {
+      throw inventoryInvalid('Giá nhập chưa được hỗ trợ trên phiếu nhập này.');
+    }
     return {
+      lineId: input.lineId === undefined ? undefined : String(readObjectId(input.lineId, `Dòng ${index + 1}`)),
       variantId: readObjectId(input.variantId, `SKU dòng ${index + 1}`),
       quantity: parseInventoryQuantity(input.quantity, { allowZero: false }),
       note: readOptionalText(input.note, 'Ghi chú dòng', 1000),
     };
   });
+  if (new Set(lines.map((line) => String(line.variantId))).size !== lines.length) {
+    throw inventoryInvalid('Mỗi SKU chỉ được nhập một lần trong phiếu mua.');
+  }
+  return lines;
+}
+
+function purchaseLines(voucher: InstanceType<typeof InventoryReceipt>): PurchaseDraftLine[] {
+  return voucher.lines.map((line) => ({
+    lineId: String(line._id), variantId: String(line.variantId), quantity: line.quantity,
+    note: line.note, unitCostVnd: line.unitCostVnd ?? null,
+    zeroCostReason: line.zeroCostReason ?? null, zeroCostSource: line.zeroCostSource ?? null,
+    priceApproval: (line.priceApproval ?? 'MISSING') as PurchaseDraftLine['priceApproval'],
+    approvedQuantity: line.approvedQuantity ?? null,
+  }));
+}
+
+function requireStagedPurchase(): void {
+  if (!costStockTransitionStaged()) throw inventoryUnavailable('Phiếu mua có giá chưa được mở trên dữ liệu ứng dụng.');
+}
+
+/** Admin approval is fenced by the voucher version and the exact line quantity. */
+export async function approveReceiptPrice(voucherIdValue: string, value: unknown, actor: InventoryActor) {
+  requireStagedPurchase();
+  requireInventoryTransactions();
+  if (actor.role !== 'ADMIN') throw inventoryForbidden();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw inventoryInvalid();
+  const input = value as Record<string, unknown>;
+  const voucherId = readObjectId(voucherIdValue, 'Phiếu nhập');
+  const lineId = readObjectId(input.lineId, 'Dòng phiếu');
+  const version = readDraftVersion(input.version);
+  const expectedQuantity = parseInventoryQuantity(input.expectedQuantity, { allowZero: false });
+  let approved: InstanceType<typeof InventoryReceipt> | undefined;
+  await mongoose.connection.transaction(async (session) => {
+    await assertActorCurrent(actor, session);
+    const voucher = await InventoryReceipt.findOne({ _id: voucherId, kind: 'RECEIPT' }).session(session).exec();
+    if (!voucher) throw inventoryNotFound('Không tìm thấy phiếu mua.');
+    if (voucher.status !== 'DRAFT' || voucher.__v !== version) throw inventoryConflict('Phiếu mua đã thay đổi. Hãy tải lại.');
+    const line = voucher.lines.find((candidate) => candidate._id.equals(lineId));
+    if (!line || line.costOrigin !== 'PURCHASE') throw inventoryConflict('Dòng phiếu không còn thuộc phiếu mua.');
+    const next = approvePurchaseLine(purchaseLines(voucher).find((candidate) => candidate.lineId === String(lineId))!, {
+      unitCostVnd: input.unitCostVnd, expectedQuantity,
+      zeroCostReason: input.zeroCostReason, zeroCostSource: input.zeroCostSource,
+    });
+    line.unitCostVnd = next.unitCostVnd;
+    line.zeroCostReason = next.zeroCostReason;
+    line.zeroCostSource = next.zeroCostSource;
+    line.priceApproval = next.priceApproval;
+    line.approvedQuantity = next.approvedQuantity;
+    voucher.increment();
+    await voucher.save({ session });
+    approved = voucher;
+  });
+  await assertActorRoleCurrent(actor);
+  return receiptVoucherDto(approved!, actor);
 }
 
 export async function listReceipts(query: Record<string, unknown>, actor: InventoryActor) {
   requireInventoryIndexes();
+  await assertActorRoleCurrent(actor);
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
@@ -357,16 +447,19 @@ export async function listReceipts(query: Record<string, unknown>, actor: Invent
   const page = clampPage(requestedPage, totalItems, pageSize);
   const vouchers = await InventoryReceipt.find({ kind: 'RECEIPT', ...filter })
     .sort({ receivedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
-  return pageResult(vouchers.map(receiptVoucherDto), totalItems, page, pageSize);
+  await assertActorRoleCurrent(actor);
+  return pageResult(vouchers.map((voucher) => receiptVoucherDto(voucher, actor)), totalItems, page, pageSize);
 }
 
 export async function getReceipt(voucherIdValue: string, actor: InventoryActor) {
   requireInventoryIndexes();
+  await assertActorRoleCurrent(actor);
   const voucherId = readObjectId(voucherIdValue, 'Phiếu nhập');
   const voucher = await InventoryReceipt.findOne({ _id: voucherId, kind: 'RECEIPT' }).exec();
   if (!voucher) throw inventoryNotFound('Không tìm thấy phiếu nhập.');
   assertDraftAccess(voucher, actor, false);
-  return receiptVoucherDto(voucher);
+  await assertActorRoleCurrent(actor);
+  return receiptVoucherDto(voucher, actor);
 }
 
 export async function createReceipt(value: unknown, actor: InventoryActor) {
@@ -389,9 +482,11 @@ export async function createReceipt(value: unknown, actor: InventoryActor) {
       skuSnapshot: variants.get(String(line.variantId))!.sku,
       quantity: line.quantity,
       note: line.note,
+      ...(costStockTransitionStaged() ? { costOrigin: 'PURCHASE', priceApproval: 'MISSING' } : {}),
     })),
   }]);
-  return receiptVoucherDto(voucher);
+  await assertActorRoleCurrent(actor);
+  return receiptVoucherDto(voucher, actor);
 }
 
 export async function updateReceipt(voucherIdValue: string, value: unknown, actor: InventoryActor) {
@@ -411,12 +506,27 @@ export async function updateReceipt(voucherIdValue: string, value: unknown, acto
     assertDraftAccess(voucher, actor, true);
     if (voucher.status !== 'DRAFT') throw inventoryConflict('Chỉ được sửa phiếu nhập còn là bản nháp.');
     if (voucher.__v !== expectedVersion) throw inventoryConflict('Phiếu nhập đã được cập nhật. Tải lại phiếu rồi thử lại.');
-    voucher.lines = lines.map((line) => ({
-      variantId: line.variantId,
-      skuSnapshot: variants.get(String(line.variantId))!.sku,
-      quantity: line.quantity,
-      note: line.note,
-    })) as typeof voucher.lines;
+    if (voucher.lines.some((line) => line.costOrigin === 'PURCHASE') && !costStockTransitionStaged()) {
+      throw inventoryUnavailable('Chỉnh sửa phiếu mua có giá chưa sẵn sàng cho đến khi luồng duyệt giá được kết nối.');
+    }
+    if (costStockTransitionStaged()) {
+      const reconciled = reconcileStaffPurchaseDraft(purchaseLines(voucher), lines.map((line) => ({
+        ...(line.lineId ? { lineId: line.lineId } : {}),
+        variantId: String(line.variantId), quantity: line.quantity, note: line.note,
+      })));
+      voucher.lines = reconciled.map((line) => ({
+        _id: new Types.ObjectId(line.lineId), variantId: new Types.ObjectId(line.variantId),
+        skuSnapshot: variants.get(line.variantId)!.sku, quantity: line.quantity, note: line.note,
+        costOrigin: 'PURCHASE', unitCostVnd: line.unitCostVnd,
+        zeroCostReason: line.zeroCostReason, zeroCostSource: line.zeroCostSource,
+        priceApproval: line.priceApproval, approvedQuantity: line.approvedQuantity,
+      })) as typeof voucher.lines;
+    } else {
+      voucher.lines = lines.map((line) => ({
+        variantId: line.variantId, skuSnapshot: variants.get(String(line.variantId))!.sku,
+        quantity: line.quantity, note: line.note,
+      })) as typeof voucher.lines;
+    }
     if (input.note !== undefined) voucher.note = readOptionalText(input.note, 'Ghi chú', 1000);
     if (input.receivedAt !== undefined) voucher.receivedAt = readDate(input.receivedAt, 'Ngày nhập');
     voucher.increment();
@@ -424,7 +534,8 @@ export async function updateReceipt(voucherIdValue: string, value: unknown, acto
     updated = voucher;
   });
   if (!updated) throw inventoryUnavailable();
-  return receiptVoucherDto(updated);
+  await assertActorRoleCurrent(actor);
+  return receiptVoucherDto(updated, actor);
 }
 
 export async function cancelReceipt(voucherIdValue: string, actor: InventoryActor, reasonValue?: unknown, versionValue?: unknown) {
@@ -448,7 +559,8 @@ export async function cancelReceipt(voucherIdValue: string, actor: InventoryActo
     cancelled = voucher;
   });
   if (!cancelled) throw inventoryUnavailable();
-  return receiptVoucherDto(cancelled);
+  await assertActorRoleCurrent(actor);
+  return receiptVoucherDto(cancelled, actor);
 }
 
 export async function postReceipt(voucherIdValue: string, actor: InventoryActor) {
@@ -462,11 +574,19 @@ export async function postReceipt(voucherIdValue: string, actor: InventoryActor)
       const voucher = await InventoryReceipt.findOne({ _id: voucherId, kind: 'RECEIPT' }).session(session).exec();
       if (!voucher) throw inventoryNotFound('Không tìm thấy phiếu nhập.');
       assertDraftAccess(voucher, actor, false);
-      if (voucher.status === 'POSTED') {
+       if (costStockTransitionStaged() && actor.role !== 'ADMIN') throw inventoryForbidden('Chỉ ADMIN được ghi sổ phiếu mua có giá.');
+       if (voucher.status === 'POSTED') {
         posted = voucher;
         return;
       }
       if (voucher.status !== 'DRAFT') throw inventoryConflict('Không thể ghi sổ phiếu nhập đã hủy.');
+       const priced = voucher.lines.every((line) => line.costOrigin === 'PURCHASE');
+       if (costStockTransitionStaged()) {
+         if (!priced) throw inventoryConflict('Phiếu cũ thiếu duyệt giá; không thể ghi tăng tồn khi bật sổ giá vốn.');
+         validatePricedPurchaseLines(purchaseLines(voucher));
+       } else if (voucher.lines.some((line) => line.costOrigin === 'PURCHASE')) {
+         throw inventoryUnavailable('Ghi sổ phiếu mua có giá chưa sẵn sàng cho đến khi sổ giá vốn đồng bộ với tồn kho.');
+      }
 
       for (const line of voucher.lines) {
         const balance = await InventoryBalance.findOne({ variantId: line.variantId }).session(session).exec();
@@ -479,6 +599,17 @@ export async function postReceipt(voucherIdValue: string, actor: InventoryActor)
           { session },
         ).exec();
         if (updated.modifiedCount !== 1) throw inventoryConflict(`Số dư SKU ${line.skuSnapshot} đã thay đổi. Tải lại rồi thử lại.`);
+        if (costStockTransitionStaged()) {
+          await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `receipt:${voucher._id}:${line._id}`,
+            sourceType: 'RECEIPT', sourceId: voucher._id, sourceLineId: line._id,
+            eventKind: 'RECEIPT', beforeOnHand: balance.onHand,
+             afterOnHand: balance.onHand + line.quantity,
+             change: priced ? 'PRICED_RECEIPT' : 'UNKNOWN_RECEIPT',
+             ...(priced ? { incomingCostVnd: line.quantity * line.unitCostVnd! } : {}),
+            actorId: actor.id, reason: line.note || voucher.note,
+          }, session);
+        }
         await InventoryMovement.create([{
           operationKey: `${voucher._id}:${line._id}`,
           variantId: line.variantId,
@@ -504,11 +635,15 @@ export async function postReceipt(voucherIdValue: string, actor: InventoryActor)
       posted = voucher;
     });
     if (!posted) throw inventoryUnavailable();
-    return receiptVoucherDto(posted);
+    await assertActorRoleCurrent(actor);
+    return receiptVoucherDto(posted, actor);
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
       const alreadyPosted = await InventoryReceipt.findOne({ _id: voucherId, kind: 'RECEIPT', status: 'POSTED' }).exec();
-      if (alreadyPosted) return receiptVoucherDto(alreadyPosted);
+      if (alreadyPosted) {
+        await assertActorRoleCurrent(actor);
+        return receiptVoucherDto(alreadyPosted, actor);
+      }
     }
     throw error;
   }
@@ -713,6 +848,20 @@ export async function postIssue(issueIdValue: string, actor: InventoryActor) {
           { session },
         ).exec();
         if (updated.modifiedCount !== 1) throw inventoryConflict(`Lượng có thể xuất của SKU ${line.skuSnapshot} đã thay đổi. Tải lại rồi thử lại.`);
+        if (costStockTransitionStaged()) {
+          const allocated = await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `issue:${issue._id}:${line._id}`,
+            sourceType: 'ISSUE', sourceId: issue._id, sourceLineId: line._id,
+            eventKind: 'ISSUE', beforeOnHand: balance.onHand, afterOnHand: onHandAfter, change: 'ISSUE',
+            actorId: actor.id, reason: line.note || issue.note,
+          }, session);
+          await IssuedLineCostSnapshot.create([{
+            issueId: issue._id, issueLineId: line._id, variantId: line.variantId,
+            quantity: line.quantity, allocatedCostVnd: allocated.issuedCostVnd,
+            costState: allocated.issuedCostVnd === null ? 'INCOMPLETE' : 'KNOWN',
+            costSource: allocated.costSource,
+          }], { session });
+        }
         await InventoryMovement.create([{
           operationKey: `${issue._id}:${line._id}`,
           variantId: line.variantId,
@@ -820,11 +969,28 @@ async function resolveAdjustmentLineSnapshots(lines: AdjustmentLineInput[]) {
   }));
 }
 
+interface ReversalCostPlan {
+  change: 'ISSUE' | 'UNKNOWN_RECEIPT' | 'ORIGINAL_COST_RETURN';
+  incomingCostVnd?: bigint | null;
+  reversesSourceType: string;
+  reversesSourceId: Types.ObjectId;
+  reversesSourceLineId: Types.ObjectId;
+}
+
+function costEventIsAfter(event: { effectiveAt: Date; _id: unknown }, source: { effectiveAt: Date; _id: unknown }): boolean {
+  const byTime = event.effectiveAt.getTime() - source.effectiveAt.getTime();
+  return byTime > 0 || (byTime === 0 && String(event._id) > String(source._id));
+}
+
 async function findPostedSourceMovement(voucherId: Types.ObjectId, lineId: Types.ObjectId, session?: mongoose.ClientSession) {
   let movementQuery = InventoryMovement.findOne({ referenceId: voucherId, referenceLineId: lineId });
   if (session) movementQuery = movementQuery.session(session);
   const movement = await movementQuery.exec();
   if (!movement) throw inventoryConflict('Phiếu đảo phải tham chiếu đúng một dòng đã ghi sổ.');
+  if (movement.referenceType === 'ORDER_ISSUE') {
+    throw new InventoryError(409, 'COST_DEPENDENCY_CONFLICT',
+      'Dòng xuất đã gắn đơn hàng; cần chứng từ bù được duyệt trước khi đảo.');
+  }
   let posted = false;
   if (movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT') {
     let query = InventoryReceipt.exists({ _id: voucherId, status: 'POSTED' });
@@ -843,16 +1009,75 @@ async function findPostedSourceMovement(voucherId: Types.ObjectId, lineId: Types
   return movement;
 }
 
+/**
+ * A reversal is safe only when its own source cost event exists and no later
+ * event consumed that line. Reversing an uncatalogued source while the SKU has
+ * a cost ledger would invent a cost direction, so it fails closed.
+ */
+async function planReversalCost(
+  sourceVoucherId: Types.ObjectId, sourceLineId: Types.ObjectId, sourceType: string,
+  line: AdjustmentLineInput, session?: mongoose.ClientSession,
+): Promise<ReversalCostPlan> {
+  const identity = {
+    reversesSourceType: sourceType,
+    reversesSourceId: sourceVoucherId,
+    reversesSourceLineId: sourceLineId,
+  };
+  const sourceEventQuery = InventoryCostEvent.findOne({ sourceId: sourceVoucherId, sourceLineId });
+  const sourceEvent = await (session ? sourceEventQuery.session(session) : sourceEventQuery).exec();
+  const variantEvents = await (session
+    ? InventoryCostEvent.find({ variantId: line.variantId }).session(session)
+    : InventoryCostEvent.find({ variantId: line.variantId })).exec();
+  if (!sourceEvent) {
+    if (variantEvents.length > 0) {
+      throw new InventoryError(409, 'COST_DEPENDENCY_CONFLICT',
+        'Chứng từ nguồn không có sự kiện giá vốn riêng; không thể đảo an toàn khi SKU đã có phát sinh giá vốn.');
+    }
+    return { change: line.direction === 'INCREASE' ? 'UNKNOWN_RECEIPT' : 'ISSUE', ...identity };
+  }
+  const downstream = variantEvents.some((event) => !event._id.equals(sourceEvent._id) && (
+    costEventIsAfter(event, sourceEvent) ||
+    (event.reversesSourceId?.equals(sourceVoucherId) === true &&
+      event.reversesSourceLineId?.equals(sourceLineId) === true)
+  ));
+  if (downstream) {
+    throw new InventoryError(409, 'COST_DEPENDENCY_CONFLICT',
+      'Dòng nguồn đã có giao dịch phụ thuộc; cần chứng từ bù được duyệt trước khi đảo.');
+  }
+  if (sourceEvent.sourceType === 'ISSUE' && line.direction === 'INCREASE') {
+    const snapshotQuery = IssuedLineCostSnapshot.findOne({ issueId: sourceVoucherId, issueLineId: sourceLineId });
+    const snapshot = await (session ? snapshotQuery.session(session) : snapshotQuery).exec();
+    if (snapshot?.costState === 'KNOWN' && typeof snapshot.allocatedCostVnd === 'bigint') {
+      return { change: 'ORIGINAL_COST_RETURN', incomingCostVnd: snapshot.allocatedCostVnd, ...identity };
+    }
+    return { change: 'UNKNOWN_RECEIPT', ...identity };
+  }
+  return { change: line.direction === 'INCREASE' ? 'UNKNOWN_RECEIPT' : 'ISSUE', ...identity };
+}
+
+async function assertNotOrderBoundIssue(
+  sourceVoucherId: Types.ObjectId, sourceLineId: Types.ObjectId, session?: mongoose.ClientSession,
+) {
+  const issueQuery = InventoryIssue.findOne({ _id: sourceVoucherId }).select('orderId lines');
+  const issue = await (session ? issueQuery.session(session) : issueQuery).exec();
+  if (!issue?.orderId) return;
+  const line = issue.lines.find((item) => item._id.equals(sourceLineId));
+  if (!line?.orderItemId) return;
+  throw new InventoryError(409, 'COST_DEPENDENCY_CONFLICT',
+    'Dòng xuất đã gắn đơn hàng; cần chứng từ bù được duyệt trước khi đảo.');
+}
+
 async function validateReversalDraft(input: {
   sourceVoucherId: Types.ObjectId | null;
   sourceLineId: Types.ObjectId | null;
   lines: AdjustmentLineInput[];
-}, session?: mongoose.ClientSession) {
+}, session?: mongoose.ClientSession): Promise<ReversalCostPlan> {
   if (!input.sourceVoucherId || !input.sourceLineId || input.lines.length !== 1) {
     throw inventoryInvalid('Phiếu đảo phải tham chiếu đúng một dòng nguồn.');
   }
+  await assertNotOrderBoundIssue(input.sourceVoucherId, input.sourceLineId, session);
   const source = await findPostedSourceMovement(input.sourceVoucherId, input.sourceLineId, session);
-  const line = input.lines[0];
+  const line = input.lines[0]!;
   if (!source.deltaOnHand) throw inventoryInvalid('Không thể đảo một dòng nguồn không làm thay đổi tồn.');
   const quantity = source.deltaOnHand < 0n ? -source.deltaOnHand : source.deltaOnHand;
   const direction = source.deltaOnHand > 0n ? 'DECREASE' : 'INCREASE';
@@ -862,6 +1087,7 @@ async function validateReversalDraft(input: {
   if (source.kind === 'ISSUE' && line.physicalGoodsConfirmed !== true) {
     throw inventoryConflict('ADMIN phải xác nhận hàng xuất đã thực sự có lại trong kho trước khi đảo.');
   }
+  return planReversalCost(input.sourceVoucherId, input.sourceLineId, source.referenceType, line, session);
 }
 
 export async function listAdjustments(query: Record<string, unknown> = {}) {
@@ -1013,6 +1239,7 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
         return;
       }
       if (adjustment.status !== 'DRAFT') throw inventoryConflict('Không thể ghi sổ phiếu điều chỉnh đã hủy.');
+      let reversalPlan: ReversalCostPlan | null = null;
       if (adjustment.kind === 'REVERSAL') {
         if (!adjustment.sourceVoucherId || !adjustment.sourceLineId || adjustment.lines.length !== 1) throw inventoryInvalid('Phiếu đảo phải tham chiếu đúng một dòng nguồn.');
         const duplicate = await InventoryAdjustment.exists({
@@ -1023,7 +1250,7 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
           sourceLineId: adjustment.sourceLineId,
         }).session(session);
         if (duplicate) throw inventoryConflict('Dòng nguồn này đã được đảo.');
-        await validateReversalDraft({
+        reversalPlan = await validateReversalDraft({
           sourceVoucherId: adjustment.sourceVoucherId,
           sourceLineId: adjustment.sourceLineId,
           lines: adjustment.lines.map((line) => ({
@@ -1033,6 +1260,9 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
             physicalGoodsConfirmed: line.physicalGoodsConfirmed,
           })),
         }, session);
+      } else if (adjustment.lines.some((line) => line.physicalGoodsConfirmed !== true) &&
+          costStockTransitionStaged()) {
+        throw inventoryConflict('Phiếu kiểm kê cần xác nhận đã kiểm đếm hàng thực tế từng dòng.');
       }
 
       for (const line of adjustment.lines) {
@@ -1051,6 +1281,19 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
           { session },
         ).exec();
         if (updated.modifiedCount !== 1) throw inventoryConflict(`Số dư SKU ${line.skuSnapshot} đã thay đổi. Tải lại rồi thử lại.`);
+        if (costStockTransitionStaged()) {
+          await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `adjustment:${adjustment._id}:${line._id}`,
+            sourceType: adjustment.kind, sourceId: adjustment._id, sourceLineId: line._id,
+            eventKind: adjustment.kind, beforeOnHand: balance.onHand, afterOnHand: onHandAfter,
+            change: reversalPlan?.change ?? (deltaOnHand < 0n ? 'ISSUE' : 'UNKNOWN_RECEIPT'),
+            incomingCostVnd: reversalPlan?.incomingCostVnd,
+            reversesSourceType: reversalPlan?.reversesSourceType ?? null,
+            reversesSourceId: reversalPlan?.reversesSourceId ?? null,
+            reversesSourceLineId: reversalPlan?.reversesSourceLineId ?? null,
+            actorId: actor.id, reason: adjustment.reason,
+          }, session);
+        }
         await InventoryMovement.create([{
           operationKey: `${adjustment._id}:${line._id}`,
           variantId: line.variantId,
@@ -1234,6 +1477,15 @@ export async function postOpeningBalance(voucherIdValue: string, actor: Inventor
           { session },
         ).exec();
         if (updated.modifiedCount !== 1) throw inventoryConflict(`Số dư SKU ${line.skuSnapshot} đã thay đổi. Tải lại rồi thử lại.`);
+        if (costStockTransitionStaged() && line.quantity > 0n) {
+          await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `opening:${voucher._id}:${line._id}`,
+            sourceType: 'OPENING_BALANCE', sourceId: voucher._id, sourceLineId: line._id,
+            eventKind: 'OPENING_BALANCE', beforeOnHand: 0n, afterOnHand: line.quantity,
+            change: 'UNKNOWN_RECEIPT', actorId: actor.id,
+            reason: line.countSource || line.note || voucher.note,
+          }, session);
+        }
         assertBalanceInvariant(line.quantity, 0n);
       }
 

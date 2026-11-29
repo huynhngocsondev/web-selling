@@ -57,7 +57,9 @@ test('a full-refund simulation can be visibly demo-only without fabricating a re
 test('PaymentEvent distinguishes provider identities and stores VND receipt data as BigInt', () => {
   assert.deepEqual(requirePath(PaymentEvent, 'eventKind').enumValues, [
     'PROVIDER_STATUS', 'ATTEMPT_STATUS_TRANSITION', 'PAYMENT_STATUS_TRANSITION', 'VERIFIED_RECEIPT',
-    'ADMIN_RECONCILIATION', 'REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED', 'REJECTED_DELIVERY',
+    'ADMIN_RECONCILIATION', 'REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED',
+    'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED',
+    'PROVIDER_REFUND_CONFIRMED', 'REJECTED_DELIVERY',
   ]);
   assert.equal(requirePath(PaymentEvent, 'providerTransactionId').instance, 'String');
   assert.equal(requirePath(PaymentEvent, 'providerAccountScope').instance, 'String');

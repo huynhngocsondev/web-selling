@@ -43,6 +43,7 @@ import {
   postReceipt,
 } from '../inventory/inventory-service.js';
 import { getCustomerCart, putCustomerCartItem } from '../cart/cart-service.js';
+import { assertLegacyUnpricedReceiptSeedAllowed } from './legacy-inventory-seed-guard.js';
 import { initializeCartReadiness } from '../cart/readiness.js';
 import { initializeInventoryReadinessForDemoSeed } from '../inventory/readiness.js';
 import {
@@ -1417,6 +1418,7 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
   const envFilePath = join(serverDirectory, '.env');
   const envFile = dotenv.parse(await readFile(envFilePath));
   const target = readDevTarget(envFile);
+  assertLegacyUnpricedReceiptSeedAllowed(target.uri);
   await mongoose.connect(target.uri, { serverSelectionTimeoutMS: 10_000 });
   let releaseSeedLock: (() => Promise<void>) | null = null;
   let activeManifest: Manifest | null = null;

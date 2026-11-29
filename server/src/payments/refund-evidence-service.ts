@@ -8,13 +8,14 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import RefundEvidence from '../models/RefundEvidence.js';
+import MoMoDeliveryResolution from '../models/MoMoDeliveryResolution.js';
 import { orderConflict, orderInvalid, orderNotFound, orderUnavailable } from '../orders/order-errors.js';
 import { assertOrderTransactionReady } from '../orders/readiness.js';
 import { privateUploadDirectory, readPrivateImageFile, unlinkPrivateImageFile, writePrivateImageFile } from '../uploads/private-image-storage.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const FORMAT_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
-type TargetKind = 'CASE' | 'RETURN';
+type TargetKind = 'CASE' | 'RETURN' | 'MOMO_DELIVERY';
 
 async function directory(): Promise<string> {
   try { return await privateUploadDirectory('REFUND_EVIDENCE_UPLOAD_DIR'); }
@@ -27,8 +28,10 @@ async function targetInfo(kind: TargetKind, targetId: string, adminId: string) {
   if (!await User.exists({ _id: adminId, role: 'ADMIN', isActive: true })) throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được tải chứng từ hoàn tiền.');
   const refundCase = kind === 'CASE' ? await RefundCase.findById(targetId).lean().exec() : null;
   const obligation = kind === 'RETURN' ? await ReturnRefundObligation.findById(targetId).lean().exec() : null;
-  if ((kind === 'CASE' && !refundCase) || (kind === 'RETURN' && !obligation)) throw orderNotFound();
-  const target = refundCase ?? obligation!;
+  const momoResolution = kind === 'MOMO_DELIVERY' ? await MoMoDeliveryResolution.findById(targetId).lean().exec() : null;
+  if ((kind === 'CASE' && !refundCase) || (kind === 'RETURN' && !obligation) ||
+      (kind === 'MOMO_DELIVERY' && !momoResolution)) throw orderNotFound();
+  const target = refundCase ?? obligation ?? momoResolution!;
   const [payment, order] = await Promise.all([
     Payment.findById(target.paymentId).lean().exec(),
     Order.findById(target.orderId).lean().exec(),
@@ -138,7 +141,7 @@ export async function readRefundEvidence(
   if (role === 'CUSTOMER') {
     const event = await PaymentEvent.findOne({
       _id: evidence.paymentEventId, refundEvidenceIds: evidence._id,
-      eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED'] },
+       eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED'] },
       orderId: evidence.orderId,
     }).lean().exec();
     if (!event || !await Order.exists({ _id: evidence.orderId, customerId: actorId })) throw orderNotFound();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Archive, Check, Eye, EyeOff, History, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { archiveAdminCatalogRecord, AuthApiError, getAdminShippingGroups, saveAdminVariant, type CatalogVariant, type ShippingGroupDto } from '../../api';
+import { archiveAdminCatalogRecord, AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminShippingGroups, saveAdminVariant, uploadAdminProductImage, type CatalogImage, type CatalogVariant, type ShippingGroupDto } from '../../api';
 import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
 import FormMessage from '../../components/FormMessage';
 import AdminTableActions from '../../components/AdminTableActions';
@@ -43,6 +43,9 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const [price, setPrice] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [shippingGroupId, setShippingGroupId] = useState('');
+  const [variantImage, setVariantImage] = useState<CatalogImage | null>(null);
+  const [variantImageFile, setVariantImageFile] = useState<File | null>(null);
+  const [variantImageError, setVariantImageError] = useState('');
   const [shippingGroups, setShippingGroups] = useState<ShippingGroupDto[]>([]);
   const [shippingGroupsLoading, setShippingGroupsLoading] = useState(false);
   const [editingId, setEditingId] = useState('');
@@ -59,8 +62,8 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const sectionHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const initialFormValuesRef = useRef('');
 
-  const initialForm = () => ({ sku: '', attributes: suggestedAttributes(), price: '', isActive: true, shippingGroupId: '' });
-  const formValues = JSON.stringify({ sku, attributes, price, isActive, shippingGroupId });
+  const initialForm = () => ({ sku: '', attributes: suggestedAttributes(), price: '', isActive: true, shippingGroupId: '', image: null as CatalogImage | null });
+  const formValues = JSON.stringify({ sku, attributes, price, isActive, shippingGroupId, image: variantImage });
   const isDirty = formValues !== initialFormValuesRef.current;
 
   useEffect(() => { onDirtyChange(dialogOpen && isDirty); }, [dialogOpen, isDirty, onDirtyChange]);
@@ -77,8 +80,10 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   }, []);
 
   function resetForm() {
+    if (variantImage?.url.startsWith('blob:')) URL.revokeObjectURL(variantImage.url);
     const empty = initialForm();
     setSku(empty.sku); setAttributes(empty.attributes); setPrice(empty.price); setIsActive(empty.isActive); setShippingGroupId(empty.shippingGroupId);
+    setVariantImage(empty.image); setVariantImageFile(null); setVariantImageError('');
     initialFormValuesRef.current = JSON.stringify(empty);
     setEditingId(''); setError(''); setArchivedDuplicateSku(''); setConfirmDiscard(false);
   }
@@ -111,23 +116,33 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     setSaving(true);
     setError('');
     setMessage('');
+    const uploadedUrls: string[] = [];
     try {
+      let image = variantImage;
+      if (variantImageFile) {
+        image = { ...await uploadAdminProductImage(variantImageFile), altText: variantImage?.altText ?? '' };
+        uploadedUrls.push(image.url);
+      }
       await saveAdminVariant(productId, {
         attributeRows: attributes.map(({ key, label, value }) => ({ key, label, value })),
         priceVnd: price,
         isActive,
         shippingGroupId: shippingGroupId || null,
+        image,
       }, editingId || undefined);
+      uploadedUrls.length = 0;
       setMessage(editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.');
       await onSaved();
       resetForm();
       setDialogOpen(false);
       restoreDialogFocus();
     } catch (reason) {
+      const cleanup = await Promise.allSettled(uploadedUrls.map(discardUnattachedAdminProductImage));
+      const cleanupFailed = cleanup.some((result) => result.status === 'rejected');
       const apiError = reason instanceof AuthApiError ? reason : null;
       const details = apiError?.details && typeof apiError.details === 'object' ? apiError.details as { sku?: unknown } : null;
       setArchivedDuplicateSku(apiError?.code === 'VARIANT_ATTRIBUTES_ARCHIVED' && typeof details?.sku === 'string' ? details.sku : '');
-      setError(apiError?.message ?? (reason instanceof Error ? reason.message : 'Chưa lưu được biến thể.'));
+      setError(`${apiError?.message ?? (reason instanceof Error ? reason.message : 'Chưa lưu được biến thể.')}${cleanupFailed ? ' Chưa dọn được ảnh tải lên; hãy tải lại sản phẩm để kiểm tra ảnh.' : ''}`);
     } finally {
       setSaving(false);
     }
@@ -180,6 +195,9 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     setPrice(variant.priceVnd);
     setIsActive(variant.isActive);
     setShippingGroupId(variant.shippingGroupId ?? '');
+    setVariantImage(variant.image ?? null);
+    setVariantImageFile(null);
+    setVariantImageError('');
     setError(''); setArchivedDuplicateSku(''); setMessage('');
     setConfirmDiscard(false);
     setDialogOpen(true);
@@ -190,6 +208,18 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     resetForm();
     setMessage('');
     setDialogOpen(true);
+  }
+
+  function selectVariantImage(file: File | undefined) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setVariantImageError('Chọn ảnh JPEG, PNG hoặc WebP có kích thước tối đa 5 MiB.');
+      return;
+    }
+    if (variantImage?.url.startsWith('blob:')) URL.revokeObjectURL(variantImage.url);
+    setVariantImage({ url: URL.createObjectURL(file), altText: variantImage?.altText ?? '' });
+    setVariantImageFile(file);
+    setVariantImageError('');
   }
 
   return (
@@ -284,6 +314,22 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
               </Select>
               <p className="text-xs leading-5 text-secondary-text">SKU chưa có nhóm vẫn lưu được nhưng chưa đủ điều kiện tính phí giao hàng.</p>
             </FormField>
+            <fieldset className="grid min-w-0 gap-3 border-t border-line pt-4">
+              <legend className="px-1 text-sm font-semibold text-ink">Ảnh biến thể (không bắt buộc)</legend>
+              <p className="text-xs leading-5 text-secondary-text">Chỉ thêm ảnh khi SKU có ngoại hình khác. Nếu để trống, trang sản phẩm dùng bộ ảnh chung.</p>
+              {variantImage && <div className="flex items-center gap-3">
+                <img src={variantImage.url.startsWith('blob:') ? variantImage.url : catalogImageSrc(variantImage.url)} alt="" className="size-24 rounded border border-border object-cover" />
+                <Button type="button" variant="outline" disabled={saving} onClick={() => { if (variantImage.url.startsWith('blob:')) URL.revokeObjectURL(variantImage.url); setVariantImage(null); setVariantImageFile(null); }}>Gỡ ảnh SKU</Button>
+              </div>}
+              <FormField id="variant-image-file" label={variantImage ? 'Thay ảnh SKU' : 'Chọn ảnh SKU'}>
+                <Input id="variant-image-file" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => selectVariantImage(event.currentTarget.files?.[0])} />
+                <p className="text-xs text-secondary-text">JPEG, PNG hoặc WebP; tối đa 5 MiB. Ảnh tải lên khi lưu SKU.</p>
+              </FormField>
+              <FormField id="variant-image-alt" label="Mô tả ảnh SKU">
+                <Input id="variant-image-alt" value={variantImage?.altText ?? ''} disabled={saving || !variantImage} onChange={(event) => setVariantImage((current) => current ? { ...current, altText: event.target.value } : current)} />
+              </FormField>
+              {variantImageError && <FormMessage title="Ảnh SKU chưa hợp lệ" message={variantImageError} />}
+            </fieldset>
             <fieldset className="grid min-w-0 gap-3 border-t border-line pt-4">
               <legend className="px-1 text-sm font-semibold text-ink">Thuộc tính</legend>
               {attributes.map((attribute, index) => <div key={attribute.draftId} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">

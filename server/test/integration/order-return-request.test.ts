@@ -325,6 +325,20 @@ test('warehouse posts sellable return quantity once and keeps non-sellable quant
   assert.equal(await InventoryReceipt.countDocuments({ returnHandlingId: result.id, status: 'POSTED' }), 1);
   assert.equal(await InventoryMovement.countDocuments({ operationKey: new RegExp(`return-handling:${result.id}`) }), 1);
 });
+test('legacy receipt cannot add the same goods again after warehouse handling posted them', async () => {
+  const f = await delivered(); const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f), f.deliveredAt);
+  await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
+  await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
+  const actor = { id: new mongoose.Types.ObjectId(adminId), role: 'ADMIN' as const };
+  await handleReturnedGoods(actor, created.id, { lines: [{ orderItemId: f.itemId, receivedQty: '1', sellableQty: '1', unsellableQty: '0', note: '' }] });
+  const afterHandling = await InventoryBalance.findOne({ variantId: f.variantId }).lean(); assert.ok(afterHandling);
+  await assert.rejects(postSellableReturnReceipt(adminId, created.id, { lines: [{ orderItemId: f.itemId, sellableQty: '1' }] }), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, 'RETURN_HANDLING_ALREADY_RECORDED');
+    return true;
+  });
+  assert.deepEqual(await InventoryBalance.findOne({ variantId: f.variantId }).lean(), afterHandling);
+  assert.equal(await InventoryReceipt.countDocuments({ returnRequestId: created.id }), 0);
+});
 test('manual refund records evidence once and final eligible return allocates shipping once', async () => {
   const f = await delivered();
   async function inspect(key: string, version: number) {

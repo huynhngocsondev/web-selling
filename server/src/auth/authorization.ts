@@ -75,6 +75,31 @@ export const requireAuth: RequestHandler = async (request, response, next) => {
   }
 };
 
+/**
+ * Re-check the persisted role after an async read. `requireRole` only sees the
+ * user loaded at request start; a role change or deactivation during a database
+ * call must not let the response serialize ADMIN-only cost fields.
+ */
+export async function hasCurrentRole(
+  request: Parameters<RequestHandler>[0],
+  ...allowedRoles: UserRole[]
+): Promise<boolean> {
+  const cached = request.authUser;
+  if (!cached) return false;
+  const current = await User.findById(cached._id).select('role isActive authVersion').exec();
+  return Boolean(current && current.isActive && allowedRoles.includes(current.role) &&
+    current.authVersion === request.session?.authVersion);
+}
+
+export function denyForbidden(response: Parameters<RequestHandler>[1]): void {
+  response.status(403).json({
+    error: {
+      code: 'FORBIDDEN',
+      message: 'Bạn không có quyền thực hiện thao tác này.',
+    },
+  });
+}
+
 export function requireRole(...allowedRoles: UserRole[]): RequestHandler {
   return (request, response, next) => {
     if (!request.authUser) {

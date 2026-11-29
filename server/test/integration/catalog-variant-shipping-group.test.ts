@@ -65,7 +65,7 @@ test('ADMIN variant create persists and returns explicit shipping group assignme
   const unassignedResponse = await checkoutApiRequest(`/api/admin/catalog/products/${productId}/variants`, 'POST', {
     sku: `SHIP-UNASSIGNED-${groupId.slice(-6)}`,
     priceVnd: '0',
-    attributes: { material: 'TEST_ONLY' },
+    attributes: { material: 'TEST_ONLY_UNASSIGNED' },
   }, adminSession);
   assert.equal(unassignedResponse.status, 201);
   const unassignedBody = await unassignedResponse.json() as { variant: { id: string; shippingGroupId: string | null } };

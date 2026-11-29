@@ -25,6 +25,9 @@ import InventoryMovementPage from './inventory/InventoryMovementPage';
 import InventoryOpeningPage from './inventory/InventoryOpeningPage';
 import InventoryReceiptListPage from './inventory/InventoryReceiptListPage';
 import InventoryReceiptEditorPage from './inventory/InventoryReceiptEditorPage';
+import InventoryCostPage from './inventory/InventoryCostPage';
+import InventoryInTransitPage from './inventory/InventoryInTransitPage';
+import BusinessReportPage from './reports/BusinessReportPage';
 import InventoryIssueListPage from './inventory/InventoryIssueListPage';
 import InventoryIssueEditorPage from './inventory/InventoryIssueEditorPage';
 import InventoryAdjustmentPage from './inventory/InventoryAdjustmentPage';
@@ -141,6 +144,9 @@ export default function App() {
               <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
               <Route path="inventory/receipts/new" element={<InventoryReceiptEditorPage />} />
               <Route path="inventory/receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
+              <Route path="inventory/costs" element={<InventoryCostPage />} />
+              <Route path="inventory/in-transit" element={<InventoryInTransitPage />} />
+              <Route path="reports/business" element={<BusinessReportPage />} />
               <Route path="inventory/issues" element={<InventoryIssueListPage />} />
               <Route path="inventory/issues/new" element={<InventoryIssueEditorPage />} />
               <Route path="inventory/issues/:issueId" element={<InventoryIssueEditorPage />} />

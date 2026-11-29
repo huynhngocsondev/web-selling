@@ -17,6 +17,61 @@ import {
 test.before(startInventoryApiTest);
 test.after(stopInventoryApiTest);
 
+test('012 draft gate: cost fields cannot be silently accepted by legacy STAFF or ADMIN receipt endpoints', async () => {
+  const staff = await createInventoryUser('STAFF');
+  const admin = await createInventoryUser('ADMIN');
+  const staffSession = await loginInventoryUser(staff.email);
+  const adminSession = await loginInventoryUser(admin.email);
+  const variant = await createInventoryVariant({ sku: 'INV-COST-GATE-012' });
+  const poisoned = { variantId: variant.id, quantity: '1', unitCostVnd: '0' };
+  for (const [rolePath, session] of [['staff', staffSession], ['admin', adminSession]] as const) {
+    const rejected = await inventoryApiRequest(`/api/${rolePath}/inventory/receipts`, 'POST', {
+      lines: [poisoned],
+    }, session);
+    assert.equal(rejected.status, 400);
+  }
+  const clean = await inventoryApiRequest('/api/staff/inventory/receipts', 'POST', {
+    lines: [{ variantId: variant.id, quantity: '1' }],
+  }, staffSession);
+  assert.equal(clean.status, 201);
+  const { voucher } = await clean.json() as { voucher: { id: string; version: number } };
+  const rejectedPatch = await inventoryApiRequest(`/api/staff/inventory/receipts/${voucher.id}`, 'PATCH', {
+    version: voucher.version, lines: [poisoned],
+  }, staffSession);
+  assert.equal(rejectedPatch.status, 400);
+  assert.equal((await InventoryReceipt.findById(voucher.id))?.__v, voucher.version);
+
+  // A test-only persisted priced draft must never leak through existing STAFF read DTOs.
+  const persisted = await InventoryReceipt.findById(voucher.id).exec();
+  assert.ok(persisted?.lines[0]);
+  persisted.lines[0].costOrigin = 'PURCHASE';
+  persisted.lines[0].unitCostVnd = 0n;
+  persisted.lines[0].zeroCostReason = 'Hàng tặng';
+  persisted.lines[0].zeroCostSource = 'Biên bản nội bộ';
+  persisted.lines[0].priceApproval = 'APPROVED';
+  persisted.lines[0].approvedQuantity = 1n;
+  await persisted.save();
+  const pricedVersion = (await InventoryReceipt.findById(voucher.id))!.__v;
+  for (const [rolePath, session] of [['staff', staffSession], ['admin', adminSession]] as const) {
+    const rejectedPricedPatch = await inventoryApiRequest(`/api/${rolePath}/inventory/receipts/${voucher.id}`, 'PATCH', {
+      version: pricedVersion, lines: [{ variantId: variant.id, quantity: '2' }],
+    }, session);
+    assert.equal(rejectedPricedPatch.status, 503, 'Legacy PATCH must not erase an existing price approval.');
+  }
+  assert.equal((await InventoryReceipt.findById(voucher.id))?.lines[0]?.unitCostVnd, 0n);
+  const gatedPost = await inventoryApiRequest(`/api/staff/inventory/receipts/${voucher.id}/post`, 'POST', {}, staffSession);
+  assert.equal(gatedPost.status, 503, 'Priced draft must not post through a stock-only writer.');
+  assert.equal((await InventoryReceipt.findById(voucher.id))?.status, 'DRAFT');
+  for (const path of [`/api/staff/inventory/receipts/${voucher.id}`, '/api/staff/inventory/receipts']) {
+    const response = await inventoryApiRequest(path, 'GET', undefined, staffSession);
+    assert.equal(response.status, 200);
+    const body = JSON.stringify(await response.json());
+    for (const field of ['unitCostVnd', 'zeroCostReason', 'zeroCostSource', 'priceApproval', 'approvedQuantity']) {
+      assert.equal(body.includes(field), false, `STAFF ${path} must redact ${field}`);
+    }
+  }
+});
+
 test('receipt drafts enforce ownership and posting is atomic, idempotent, concurrent-safe and reserved-neutral', async () => {
   const admin = await createInventoryUser('ADMIN');
   const staffA = await createInventoryUser('STAFF');

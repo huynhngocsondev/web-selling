@@ -10,6 +10,8 @@ Deliver CUSTOMER full-cart quote/review, order history/detail, ADMIN order manag
 
 Decision 19/2025/QĐ-TTg and its Official Gazette PDF are verified as the adopted machine-readable provincial locality catalogue (effective 2025-07-01). T002 is complete. T048/T049 parser/import code and current tests pass; the owner separately approved closing those tasks despite their missing pre-implementation behavioral baseline, without claiming test-first history. The operator imported the 34-row catalogue into dev `furniture_dev` on 2026-11-02; no base rates/service states are configured there, and production has no locality/rate rows. This plan uses Appendix I codes as strings and does not infer legacy mappings. D-06 binds a full-order issue and reservation consumption atomically to ADMIN confirmation of SHIPPING. No payment integration, paid-status endpoint, or customer-facing order-create action is available until a later payment feature supplies a real handoff.
 
+**Later dev-data update 2026-11-24:** the owner requested repopulating a fresh local database with the official 34-row source and illustrative 10k/20k/30k `demoOnly` base rates. All 34 were imported/served in dev only; this does not revise the historical 2026-11-02 baseline above, approve production fees, or enable a provider. See `docs/STATUS.md` and `server/src/cli/seed-local-shipping-rates-display.ts`.
+
 ## Technical Context
 
 **Language/Version**: TypeScript 6.0.2; Node.js 24.x (root engine `>=24 <25`; STATUS records 24.14.1); React 19.3.0.

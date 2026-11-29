@@ -9,6 +9,11 @@ import { orderConflict, orderInvalid, orderNotFound } from './order-errors.js';
 import { assertMatchingPostedIssue, fulfillOrderToShipping } from './order-fulfillment-service.js';
 import { assertOrderTransactionReady } from './readiness.js';
 import { getAdminOrder } from './order-query-service.js';
+import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js';
+import { recordCompletedSaleEvents } from './order-cost-sale-service.js';
+import DeliveryLossBatch from '../models/DeliveryLossBatch.js';
+import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
+import BusinessEvent from '../models/BusinessEvent.js';
 
 let afterCodCollectionTestHook: (() => void | Promise<void>) | undefined;
 export function setAfterCodCollectionTestHook(hook?: () => void | Promise<void>): () => void {
@@ -91,8 +96,21 @@ export async function transitionAdminOrder(
       throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại trước khi thử lại.');
     }
     if (toStatus === 'COMPLETED') {
-      const issue = await InventoryIssue.findOne({ orderId, status: 'POSTED' }).session(session).lean().exec();
+      const issue = await InventoryIssue.findOne({ orderId, status: 'POSTED' }).session(session).exec();
       if (!issue) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng chưa có phiếu xuất đã ghi sổ.');
+      if (costStockTransitionStaged()) {
+        if (await FailedDeliveryReturn.exists({ orderId }).session(session)) {
+          throw orderConflict('DELIVERY_RETURN_RECORDED', 'Hàng đã nhận lại vào kho; không thể đánh dấu đã giao cho khách.');
+        }
+        const losses = await DeliveryLossBatch.find({ orderId }).session(session).exec();
+        const found = await BusinessEvent.find({ orderId, sourceType: 'DELIVERY_LOSS_FOUND',
+          kind: 'LOSS_COMPENSATION' }).session(session).exec();
+        const lostQty = losses.flatMap((batch) => batch.lines).reduce((sum, line) => sum + line.quantity, 0n);
+        const foundQty = found.reduce((sum, event) => sum + event.quantity, 0n);
+        if (foundQty > lostQty || lostQty !== foundQty) {
+          throw orderConflict('DELIVERY_LOSS_UNRESOLVED', 'Đơn còn hàng được xác nhận thất lạc; chưa thể hoàn tất giao hàng.');
+        }
+      }
       if (order.deadlinePolicyVersion === 'COD_V1') {
         const payment = await Payment.updateOne({ orderId, method: 'COD', status: 'UNPAID', amountDueVnd: order.totalVnd, verifiedReceivedAmountVnd: 0n },
           { $set: { status: 'PAID', verifiedReceivedAmountVnd: order.totalVnd, codCollectedAt: now, codCollectedBy: adminId, updatedAt: now }, $inc: { version: 1 } },
@@ -112,6 +130,10 @@ export async function transitionAdminOrder(
       $inc: { version: 1 },
     }, { session, runValidators: true }).exec();
     if (result.modifiedCount !== 1) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại trước khi thử lại.');
+    if (toStatus === 'COMPLETED' && costStockTransitionStaged()) {
+      const issue = await InventoryIssue.findOne({ orderId, status: 'POSTED' }).session(session).exec();
+      await recordCompletedSaleEvents(order, issue, adminId, now, session);
+    }
   });
   return getAdminOrder(orderIdValue);
 }

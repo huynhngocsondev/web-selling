@@ -24,6 +24,7 @@ import {
   type CustomerRefundSummaryDto,
 } from './orders/payment-dto.js';
 import { isAdminOrderFinancialSummaryDto, type AdminOrderFinancialSummaryDto } from './orders/admin-financial-dto.js';
+import { isInventoryMovementItem, type InventoryMovementItem, type InventoryMovementKind } from './inventory/movement-dto.js';
 
 export type {
   ApiHealthResponse,
@@ -35,6 +36,7 @@ export type {
 export type { CartDto, CartLineDto, CartOwner } from './cart/cart-state.js';
 export type { CustomerPaymentSummaryDto, CustomerRefundSummaryDto } from './orders/payment-dto.js';
 export type { AdminOrderFinancialSummaryDto, AdminFinancialRefundRecordDto } from './orders/admin-financial-dto.js';
+export type { InventoryMovementItem, InventoryMovementKind } from './inventory/movement-dto.js';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 let csrfTokenInMemory: string | null = null;
@@ -101,6 +103,7 @@ export interface CatalogVariant {
   lastRestoredAt?: string;
   lastRestoredBy?: string;
   shippingGroupId?: string | null;
+  image?: CatalogImage | null;
 }
 
 export interface CheckoutLocalityOption {
@@ -339,7 +342,6 @@ export interface CatalogPage<T> {
 
 export type InventoryOpeningStatus = 'OPENING_PENDING' | 'OPENING_RECORDED';
 export type InventoryVoucherStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
-export type InventoryMovementKind = 'OPENING_BALANCE' | 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'REVERSAL' | 'RESERVATION' | 'RESERVATION_RELEASE';
 
 export interface InventoryBalanceItem {
   variantId: string;
@@ -352,21 +354,6 @@ export interface InventoryBalanceItem {
   onHand: string | null;
   reserved: string | null;
   available: string | null;
-}
-
-export interface InventoryMovementItem {
-  id: string;
-  sku: string;
-  kind: InventoryMovementKind;
-  deltaOnHand: string;
-  deltaReserved: string;
-  onHandAfter: string;
-  reservedAfter: string;
-  voucherId: string;
-  voucherLineId: string;
-  actor: { id: string; displayName: string };
-  createdAt: string;
-  reason: string | null;
 }
 
 export interface InventoryVoucherLine {
@@ -399,6 +386,14 @@ export interface InventoryOpeningVoucher {
 
 export interface InventoryReceiptVoucher extends Omit<InventoryOpeningVoucher, 'kind'> {
   kind: 'RECEIPT';
+  lines: Array<InventoryVoucherLine & {
+    costOrigin?: 'PURCHASE' | null;
+    unitCostVnd?: string | null;
+    zeroCostReason?: string | null;
+    zeroCostSource?: string | null;
+    priceApproval?: 'MISSING' | 'STALE' | 'APPROVED';
+    priceReviewState?: 'MISSING' | 'STALE' | 'READY' | null;
+  }>;
 }
 
 export interface InventoryIssueVoucher {
@@ -897,6 +892,7 @@ function isCatalogVariant(value: unknown): value is CatalogVariant {
     (variant.lastRestoredAt === undefined || isIsoDate(variant.lastRestoredAt)) &&
     (variant.lastRestoredBy === undefined || isObjectIdString(variant.lastRestoredBy)) &&
     (variant.shippingGroupId === undefined || variant.shippingGroupId === null || typeof variant.shippingGroupId === 'string') &&
+    (variant.image === undefined || variant.image === null || isCatalogImage(variant.image)) &&
     typeof variant.attributes === 'object' && variant.attributes !== null && !Array.isArray(variant.attributes) &&
     (variant.attributeLabels === undefined || (isRecord(variant.attributeLabels) && Object.values(variant.attributeLabels).every((label) => typeof label === 'string')));
 }
@@ -970,20 +966,6 @@ function isInventoryBalanceItem(value: unknown): value is InventoryBalanceItem {
   return isInt64String(item.onHand) && isInt64String(item.reserved) && isInt64String(item.available);
 }
 
-function isInventoryMovementItem(value: unknown): value is InventoryMovementItem {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Record<string, unknown>;
-  const actor = item.actor as Record<string, unknown> | null;
-  return isObjectIdString(item.id) && typeof item.sku === 'string' &&
-    ['OPENING_BALANCE', 'RECEIPT', 'ISSUE', 'ADJUSTMENT', 'REVERSAL'].includes(String(item.kind)) &&
-    typeof item.deltaOnHand === 'string' && /^-?(0|[1-9]\d*)$/.test(item.deltaOnHand) &&
-    typeof item.deltaReserved === 'string' && /^-?(0|[1-9]\d*)$/.test(item.deltaReserved) &&
-    isInt64String(item.onHandAfter) && isInt64String(item.reservedAfter) &&
-    isObjectIdString(item.voucherId) && isObjectIdString(item.voucherLineId) &&
-    Boolean(actor && isObjectIdString(actor.id) && typeof actor.displayName === 'string') &&
-    isIsoDate(item.createdAt) && (item.reason === null || typeof item.reason === 'string');
-}
-
 function isInventoryVoucherLine(value: unknown): value is InventoryVoucherLine {
   if (!value || typeof value !== 'object') return false;
   const line = value as Record<string, unknown>;
@@ -1015,7 +997,16 @@ function isInventoryReceiptVoucher(value: unknown): value is InventoryReceiptVou
     (voucher.cancelledBy === null || isObjectIdString(voucher.cancelledBy)) &&
     (voucher.cancelledAt === null || isIsoDate(voucher.cancelledAt)) &&
     (voucher.cancelReason === null || typeof voucher.cancelReason === 'string') && typeof voucher.note === 'string' &&
-    Array.isArray(voucher.lines) && voucher.lines.every(isInventoryVoucherLine) &&
+    Array.isArray(voucher.lines) && voucher.lines.every((entry: unknown) => {
+      if (!isInventoryVoucherLine(entry)) return false;
+      const line = entry as unknown as Record<string, unknown>;
+      return (line.costOrigin === undefined || line.costOrigin === null || line.costOrigin === 'PURCHASE') &&
+        (line.unitCostVnd === undefined || line.unitCostVnd === null ||
+          typeof line.unitCostVnd === 'string' && /^\d+$/.test(line.unitCostVnd)) &&
+        (line.priceApproval === undefined || ['MISSING', 'STALE', 'APPROVED'].includes(String(line.priceApproval))) &&
+        (line.priceReviewState === undefined || line.priceReviewState === null ||
+          ['MISSING', 'STALE', 'READY'].includes(String(line.priceReviewState)));
+    }) &&
     isIsoDate(voucher.createdAt) && isIsoDate(voucher.updatedAt);
 }
 
@@ -1896,6 +1887,34 @@ export async function getAdminOrders(filters: { page?: number; limit?: number; s
   return body;
 }
 
+export interface AdminDashboardKpi {
+  label: string; value: string; change: string; positive: boolean;
+}
+export interface AdminDashboardRevenuePoint { label: string; current: number; previous: number; }
+export interface AdminDashboardOrderStatus { label: string; value: number; color: string; }
+export interface AdminDashboardRecentOrder { id: string; customer: string; total: string; status: string; time: string; }
+export interface AdminDashboardBestSeller { rank: number; name: string; sold: number; progress: number; }
+export interface AdminDashboardData {
+  kpis: AdminDashboardKpi[];
+  revenue: AdminDashboardRevenuePoint[];
+  orderStatus: AdminDashboardOrderStatus[];
+  recentOrders: AdminDashboardRecentOrder[];
+  bestSellers: AdminDashboardBestSeller[];
+  totalOrders: number;
+}
+export async function getAdminDashboard(filters: { from?: string; to?: string } = {}): Promise<AdminDashboardData> {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  const body = await authRequest<unknown>(`/api/admin/dashboard?${params.toString()}`);
+  if (!isRecord(body) || !Array.isArray(body.kpis) || !Array.isArray(body.revenue) ||
+      !Array.isArray(body.orderStatus) || !Array.isArray(body.recentOrders) || !Array.isArray(body.bestSellers) ||
+      typeof body.totalOrders !== 'number') {
+    throw new AuthApiError('Dữ liệu tổng quan quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body as unknown as AdminDashboardData;
+}
+
 export async function getAdminOrder(orderId: string): Promise<AdminOrderDetailSnapshot> {
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`);
   if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order)) throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
@@ -1923,7 +1942,164 @@ export async function recordCodDeliveryFailure(orderId: string, input: { expecte
 
 export interface FailedDeliveryReturnBatchDto {
   id: string; actorId: string; receivedAt: string; receiptId: string | null;
-  lines: Array<{ orderItemId: string; sku: string; receivedQty: string; sellableQty: string; conditionNote: string }>;
+  lines: Array<{ orderItemId: string; sku: string; receivedQty: string; sellableQty: string; conditionNote: string; foundLossEventId?: string | null }>;
+}
+export interface InTransitLineDto {
+  orderItemId: string; variantId: string; sku: string;
+  issuedQty: string; deliveredQty: string; returnedQty: string; lostQty: string; unresolvedQty: string;
+  costState: 'KNOWN' | 'INCOMPLETE'; unresolvedCostVnd: string | null;
+  losses: Array<{ id: string; quantity: string; remainingQty: string; reason: string;
+    evidenceReference: string; confirmedAt: string; amountVnd: string | null }>;
+}
+export async function getOrderInTransit(orderId: string) {
+  return authRequest<{ orderId: string; items: InTransitLineDto[] }>(
+    `/api/admin/inventory/in-transit?orderId=${encodeURIComponent(orderId)}`,
+  );
+}
+export async function listOrdersInTransit(params: URLSearchParams) {
+  return authRequest<{ items: Array<{ id: string; orderId: string; orderCode: string; status: string; items: InTransitLineDto[] }>;
+    page: number; totalPages: number; totalItems: number }>(`/api/admin/inventory/in-transit?${params.toString()}`);
+}
+export async function confirmOrderDeliveryLoss(orderId: string, input: {
+  expectedOrderVersion: number; idempotencyKey: string;
+  lines: Array<{ orderItemId: string; quantity: string; reason: string; evidenceReference: string }>;
+}) {
+  return authRequest<{ batchId: string; idempotent: boolean }>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/delivery-losses`, {
+      method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+    },
+  );
+}
+export async function recordMomoFoundDeliveryReturn(orderId: string, input: {
+  expectedVersion: number; idempotencyKey: string;
+  lines: Array<{ orderItemId: string; receivedQty: string; sellableQty: string;
+    conditionNote: string; foundLossEventId: string }>;
+}) {
+  return authRequest<{ batchId: string; receiptId: string | null; idempotent: boolean }>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/found-delivery-returns`, {
+      method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+    },
+  );
+}
+
+export interface CodDeliveryReconciliationDto {
+  available: true;
+  orderId: string;
+  paymentMethod: 'COD';
+  orderStatus: string;
+  items: InTransitLineDto[];
+  foundBatches: Array<{
+    id: string; actorId: string; receivedAt: string; receiptId: string | null;
+    lines: Array<{ orderItemId: string; sku: string; receivedQty: string; sellableQty: string;
+      conditionNote: string; foundLossEventId: string | null }>;
+  }>;
+}
+export async function getCodDeliveryReconciliation(orderId: string) {
+  return authRequest<CodDeliveryReconciliationDto>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/cod-delivery-reconciliation`,
+  );
+}
+export async function confirmCodDeliveryLoss(orderId: string, input: {
+  expectedOrderVersion: number; idempotencyKey: string;
+  lines: Array<{ orderItemId: string; quantity: string; reason: string; evidenceReference: string }>;
+}) {
+  return authRequest<{ batchId: string; idempotent: boolean }>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/cod-delivery-loss`, {
+      method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+    },
+  );
+}
+export async function recordCodFoundDeliveryReturn(orderId: string, input: {
+  expectedVersion: number; idempotencyKey: string;
+  lines: Array<{ orderItemId: string; receivedQty: string; sellableQty: string;
+    conditionNote: string; foundLossEventId: string }>;
+}) {
+  return authRequest<{ batchId: string; receiptId: string | null; idempotent: boolean }>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/cod-delivery-found`, {
+      method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+    },
+  );
+}
+export interface BusinessReportTotals {
+  allGoodsRevenueVnd: string; allDeductionsVnd: string; allNetRevenueVnd: string;
+  knownCostGoodsRevenueVnd: string; knownCostDeductionsVnd: string;
+  knownCostNetRevenueVnd: string; knownCostCogsVnd: string;
+  knownCostGrossProfitVnd: string; knownCostGrossMarginPercent: string | null;
+  missingCostGoodsRevenueVnd: string; missingCostOrderCount: number;
+  unattributedDeductionVnd: string; allCogsVnd: string | null;
+  allGrossProfitVnd: string | null; allGrossMarginPercent: string | null;
+  lossVnd: string | null;
+  costSourceLineCounts?: { GROUNDED: number; ESTIMATED: number };
+  costProvenanceNote?: string;
+}
+export type BusinessReportChartGroupBy = 'day' | 'month' | 'year';
+export type BusinessReportGroup = BusinessReportTotals & { key: string; label: string };
+export interface BusinessReportAppliedFilters {
+  from: string; to: string; groupBy: 'day' | 'sku' | 'product' | 'category';
+  chartGroupBy: BusinessReportChartGroupBy;
+  scope: 'REAL' | 'UNCLASSIFIED';
+  categoryId: string | null; productId: string | null; skuId: string | null;
+  q: string | null; page: number; limit: number;
+}
+export interface BusinessReportDto {
+  scope: 'REAL' | 'UNCLASSIFIED'; groupBy: 'day' | 'sku' | 'product' | 'category';
+  from: string; to: string; timezone: string; unclassifiedOrderCount: number;
+  appliedFilters: BusinessReportAppliedFilters;
+  cashBasis: string;
+  summary: BusinessReportTotals & {
+    collectedVnd: string | null; refundedVnd: string | null;
+    cashDataState: 'COMPLETE' | 'INCOMPLETE'; cashEventCount: number;
+    inventoryValueNowVnd: string | null; inventoryValueAsOf: string; inventoryMissingCostSkuCount: number;
+    inventoryValueGroundedVnd?: string | null; inventoryValueEstimatedVnd?: string | null;
+  };
+  chart: { groupBy: BusinessReportChartGroupBy; items: BusinessReportGroup[] };
+  items: BusinessReportGroup[];
+  page: number; pageSize: number; totalItems: number; totalPages: number;
+}
+export async function getBusinessReport(params: URLSearchParams) {
+  return authRequest<BusinessReportDto>(`/api/admin/reports/business?${params.toString()}`);
+}
+export async function getMissingCostOrders(params: URLSearchParams) {
+  return authRequest<{
+    items: Array<{ orderId: string | null; orderCode: string | null; orderItemId: string | null;
+      variantId: string | null; effectiveAt: string; reason: string }>;
+    page: number; totalPages: number; totalItems: number;
+  }>(`/api/admin/reports/business/missing-cost?${params.toString()}`);
+}
+export async function classifyOrderReportScope(input: {
+  orderId: string; scope: 'REAL'; reason: string;
+  evidenceReference: string; idempotencyKey: string; expectedVersion: 0;
+}) {
+  return authRequest<{ id: string; scope: string; idempotent: boolean }>('/api/admin/reports/scope-classifications', {
+    method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+  });
+}
+export async function getOrderReportScope(orderId: string) {
+  return authRequest<{ orderId: string; scope: 'REAL' | 'UNCLASSIFIED';
+    fixed: boolean; reason: string | null; evidenceReference?: string | null }>(
+    `/api/admin/reports/scope-classifications?orderId=${encodeURIComponent(orderId)}`,
+  );
+}
+export interface SaleDeductionLineDto {
+  orderItemId: string; sku: string | null; saleAmountVnd: string; otherDeductionsVnd: string;
+  decision: null | { id: string; version: number; classification: 'SALES_DEDUCTION' | 'NOT_DEDUCTION';
+    amountVnd: string; reason: string; evidenceReference: string; decidedAt: string };
+}
+export async function getSaleDeductionDecisions(orderId: string) {
+  return authRequest<{ orderId: string; eligible: boolean; items: SaleDeductionLineDto[] }>(
+    `/api/admin/reports/deduction-decisions?orderId=${encodeURIComponent(orderId)}`,
+  );
+}
+export async function decideSaleDeduction(input: {
+  orderId: string; orderItemId: string; expectedVersion: number;
+  classification: 'SALES_DEDUCTION' | 'NOT_DEDUCTION'; amountVnd: string;
+  reason: string; evidenceReference: string; idempotencyKey: string;
+}) {
+  return authRequest<{ id: string; version: number; eventId: string | null; idempotent: boolean }>(
+    '/api/admin/reports/deduction-decisions', {
+      method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
+    },
+  );
 }
 export async function getFailedDeliveryReturns(orderId: string) {
   return authRequest<{ batches: FailedDeliveryReturnBatchDto[] }>(`/api/admin/orders/${encodeURIComponent(orderId)}/failed-delivery-returns`);
@@ -2270,7 +2446,7 @@ export async function getInventoryReceipt(scope: 'admin' | 'staff', receiptId: s
 
 export async function saveInventoryReceipt(
   scope: 'admin' | 'staff',
-  input: { version?: number; receivedAt?: string; note?: string; lines: Array<{ variantId: string; quantity: string; note?: string }> },
+  input: { version?: number; receivedAt?: string; note?: string; lines: Array<{ lineId?: string; variantId: string; quantity: string; note?: string }> },
   receiptId?: string,
 ): Promise<InventoryReceiptVoucher> {
   const body = await inventoryMutation(
@@ -2281,6 +2457,62 @@ export async function saveInventoryReceipt(
       Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)),
   );
   return body.voucher;
+}
+
+export async function approveInventoryReceiptPrice(receiptId: string, input: {
+  version: number; lineId: string; expectedQuantity: string; unitCostVnd: string;
+  zeroCostReason?: string; zeroCostSource?: string;
+}): Promise<InventoryReceiptVoucher> {
+  const body = await inventoryMutation(`/api/admin/inventory/receipts/${encodeURIComponent(receiptId)}/approve-price`,
+    'POST', input,
+    (value): value is { voucher: InventoryReceiptVoucher } =>
+      Boolean(value && typeof value === 'object' && isInventoryReceiptVoucher((value as { voucher?: unknown }).voucher)));
+  return body.voucher;
+}
+
+export interface InventoryCostBalanceItem {
+  variantId: string; sku: string; onHand: string; reserved: string;
+  costState: 'KNOWN' | 'INCOMPLETE'; onHandCostVnd: string | null;
+  costSource?: 'GROUNDED' | 'ESTIMATED' | null; version: number;
+}
+
+export async function getInventoryCostBalances(filters: { q?: string; state?: string; page?: number; limit?: number }): Promise<CatalogPage<InventoryCostBalanceItem>> {
+  const query = new URLSearchParams();
+  if (filters.q) query.set('q', filters.q);
+  if (filters.state) query.set('state', filters.state);
+  if (filters.page) query.set('page', String(filters.page));
+  if (filters.limit) query.set('limit', String(filters.limit));
+  return inventoryRequest(`/api/admin/inventory/cost-balances?${query}`,
+    (value): value is CatalogPage<InventoryCostBalanceItem> => isInventoryPage(value, (entry): entry is InventoryCostBalanceItem => {
+      if (!entry || typeof entry !== 'object') return false;
+      const item = entry as Record<string, unknown>;
+      return isObjectIdString(item.variantId) && typeof item.sku === 'string' &&
+        typeof item.onHand === 'string' && /^\d+$/.test(item.onHand) &&
+        typeof item.reserved === 'string' && /^\d+$/.test(item.reserved) &&
+        (item.costState === 'KNOWN' || item.costState === 'INCOMPLETE') &&
+        (item.onHandCostVnd === null || typeof item.onHandCostVnd === 'string' && /^\d+$/.test(item.onHandCostVnd)) &&
+        (item.costSource === undefined || item.costSource === null ||
+          item.costSource === 'GROUNDED' || item.costSource === 'ESTIMATED') &&
+        isInventoryVersion(item.version);
+    }));
+}
+
+export async function declareInventoryCost(input: {
+  variantId: string; expectedOnHand: string; expectedReserved: string; expectedVersion: number;
+  totalCostVnd: string; reason: string; sourceNote: string; idempotencyKey: string;
+  costSource?: 'GROUNDED' | 'ESTIMATED'; confirmIncludesPricedReceipts?: true; confirmEstimatedCost?: true;
+}): Promise<{ id: string; costState: 'KNOWN'; costSource?: 'GROUNDED' | 'ESTIMATED';
+  onHandCostVnd: string; postedAt: string; idempotent: boolean }> {
+  return inventoryMutation('/api/admin/inventory/cost-valuations', 'POST', input,
+    (value): value is { id: string; costState: 'KNOWN'; costSource?: 'GROUNDED' | 'ESTIMATED';
+      onHandCostVnd: string; postedAt: string; idempotent: boolean } => {
+      if (!value || typeof value !== 'object') return false;
+      const record = value as Record<string, unknown>;
+      return isObjectIdString(record.id) && record.costState === 'KNOWN' &&
+        (record.costSource === undefined || record.costSource === 'GROUNDED' || record.costSource === 'ESTIMATED') &&
+        typeof record.onHandCostVnd === 'string' && /^\d+$/.test(record.onHandCostVnd) &&
+        isIsoDate(record.postedAt) && typeof record.idempotent === 'boolean';
+    });
 }
 
 export async function postInventoryReceipt(scope: 'admin' | 'staff', receiptId: string): Promise<InventoryReceiptVoucher> {

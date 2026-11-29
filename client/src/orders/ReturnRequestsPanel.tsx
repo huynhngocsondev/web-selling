@@ -11,7 +11,7 @@ const money = (value: string) => `${new Intl.NumberFormat('vi-VN').format(BigInt
 type Draft = { selected: boolean; quantity: string; reason: string; description: string; explanation: string; visibleDefect: boolean; evidenceIds: string[] };
 const fresh = (): Draft => ({ selected: false, quantity: '1', reason: 'DEFECTIVE_PRODUCT', description: '', explanation: '', visibleDefect: false, evidenceIds: [] });
 
-export default function ReturnRequestsPanel({ order, onOrderChanged }: { order: OrderSnapshot; onOrderChanged: () => Promise<void> }) {
+export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChange }: { order: OrderSnapshot; onOrderChanged: () => Promise<void>; onDirtyChange?: (key: string, dirty: boolean) => void }) {
   const [requests, setRequests] = useState<CustomerReturnRequestDto[]>([]); const [error, setError] = useState('');
   const [eligibility, setEligibility] = useState<Awaited<ReturnType<typeof getCustomerReturns>>['eligibility'] | null>(null);
   const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true);
@@ -28,11 +28,18 @@ export default function ReturnRequestsPanel({ order, onOrderChanged }: { order: 
   function change(id: string, update: Partial<Draft>) { setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? fresh()), ...update } })); key.current = null; setError(''); }
   const active = requests.some((item) => !['COMPLETED', 'REJECTED'].includes(item.status));
   const eligible = eligibility?.eligible === true;
+  const quantityExhausted = eligibility?.reason === 'QUANTITY_EXHAUSTED';
+  const noAvailableQty = eligibility !== null && eligibility.lines.every((line) => !/^[1-9]\d*$/.test(line.availableQty ?? ''));
   const canRequestPaidCancellation = ['CONFIRMED', 'PROCESSING'].includes(order.status) && ['MOMO', 'VNPAY'].includes(order.paymentSummary?.method ?? '') && order.paymentSummary?.status === 'PAID';
+  const dirty = Boolean(cancelReason.trim()) || Object.values(drafts).some((draft) => draft.selected || draft.quantity !== '1' || draft.reason !== 'DEFECTIVE_PRODUCT' || Boolean(draft.description || draft.explanation || draft.visibleDefect || draft.evidenceIds.length));
+  useEffect(() => {
+    onDirtyChange?.('return-request', dirty);
+    return () => onDirtyChange?.('return-request', false);
+  }, [dirty, onDirtyChange]);
   async function sendCancellation() {
     if (!cancelReason.trim() || busy) return; setError(''); setNotice(''); setBusy(true); key.current ??= `paid-cancel-${crypto.randomUUID()}`;
     try { await createCustomerReturn(order.id, { type: 'CANCEL_PAID_BEFORE_SHIPPING', expectedOrderVersion: order.version, idempotencyKey: key.current, reason: cancelReason });
-      key.current = null; setCancelReason(''); setNotice('Đã gửi yêu cầu hủy và hoàn tiền.'); await onOrderChanged(); await load();
+      key.current = null; setCancelReason(''); setNotice('Đã gửi yêu cầu hủy và hoàn tiền.'); onDirtyChange?.('return-request', false); await onOrderChanged(); await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa gửi được yêu cầu.'); } finally { setBusy(false); }
   }
   async function send() {
@@ -45,7 +52,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged }: { order: 
       await createCustomerReturn(order.id, { type: 'RETURN_DELIVERED', expectedOrderVersion: order.version, idempotencyKey: key.current,
         lines: selected.map((item) => { const line = drafts[item.id]!; return { orderItemId: item.id, requestedQty: line.quantity, reason: line.reason, description: line.description,
           explanation: line.explanation, visibleDefect: line.visibleDefect, evidenceIds: line.evidenceIds }; }) });
-      setDrafts({}); key.current = null; setNotice('Đã gửi yêu cầu trả hàng.'); await onOrderChanged(); await load();
+      setDrafts({}); key.current = null; setNotice('Đã gửi yêu cầu trả hàng.'); onDirtyChange?.('return-request', false); await onOrderChanged(); await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa gửi được yêu cầu.'); } finally { setBusy(false); }
   }
   async function upload(id: string, files: FileList | null) {
@@ -83,7 +90,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged }: { order: 
      {eligibility?.reason === 'PAYMENT_NOT_PAID' && <p className="mt-4 text-sm text-secondary-text">Yêu cầu trả hàng chỉ khả dụng sau khi đơn được giao và thanh toán xác nhận.</p>}
      {eligibility?.reason === 'ORDER_NOT_COMPLETED' && order.status !== 'SHIPPING' && <p className="mt-4 text-sm text-secondary-text">Yêu cầu trả hàng chỉ khả dụng sau khi giao thành công.</p>}
     {canRequestPaidCancellation && !active && <div className="mt-4 grid gap-3 border-t border-line pt-4"><h3 className="font-semibold text-ink">Yêu cầu hủy và hoàn tiền</h3><p className="text-sm text-secondary-text">Yêu cầu sẽ được xem xét trước khi đơn được hủy. Tiền chưa được hoàn ngay.</p><label htmlFor="paid-cancel-reason">Lý do hủy</label><textarea id="paid-cancel-reason" className="min-h-20 border border-line bg-surface p-2" value={cancelReason} onChange={(e) => { setCancelReason(e.target.value); key.current = null; }} /><Button type="button" disabled={busy || !cancelReason.trim()} onClick={() => void sendCancellation()}>Gửi yêu cầu hủy và hoàn tiền</Button></div>}
-    {eligible && !active && <form className="mt-4 grid gap-4 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); void send(); }} onInvalid={(event) => {
+    {eligible && !active && !quantityExhausted && !noAvailableQty && <form className="mt-4 grid gap-4 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); void send(); }} onInvalid={(event) => {
        if (event.target instanceof HTMLTextAreaElement) {
          setNotice('');
          setError(event.target.id.startsWith('return-description-') ? 'Hãy mô tả vấn đề của từng sản phẩm được chọn.' : 'Hãy giải thích vấn đề nếu chưa tải ảnh minh chứng.');

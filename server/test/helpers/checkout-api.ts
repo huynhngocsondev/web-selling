@@ -62,7 +62,7 @@ export async function startCheckoutApiTest(): Promise<void> {
   server = createServer(createApp(config.clientOrigin));
   await new Promise<void>((resolve, reject) => {
     server!.once('error', reject);
-    server!.listen(0, '127.0.0.1', resolve);
+    server!.listen(process.env.FEATURE_012_BROWSER_TEST_PORT ? Number(process.env.FEATURE_012_BROWSER_TEST_PORT) : 0, '127.0.0.1', resolve);
   });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }

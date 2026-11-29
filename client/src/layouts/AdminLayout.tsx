@@ -30,6 +30,9 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
   if (pathname === '/admin/catalog/categories') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Danh mục' }];
   if (pathname === '/admin/catalog/products') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Sản phẩm' }];
   if (pathname === '/admin/inventory') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho' }];
+  if (pathname === '/admin/inventory/costs') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Giá vốn tồn kho' }];
+  if (pathname === '/admin/inventory/in-transit') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Hàng đang đối chiếu' }];
+  if (pathname === '/admin/reports/business') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Báo cáo kinh doanh' }];
   if (pathname === '/admin/inventory/returns') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Hàng trả' }];
   if (pathname === '/admin/inventory/movements') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Lịch sử kho' }];
   if (pathname === '/admin/inventory/opening') return [{ label: 'Tổng quan', to: '/admin' }, { label: 'Kho', to: '/admin/inventory' }, { label: 'Tồn đầu kỳ' }];
@@ -56,7 +59,7 @@ function NavigationItems({ mobile = false, onNavigate }: { mobile?: boolean; onN
             key={item.to}
             to={item.to}
             end={item.end}
-            aria-current={location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'page' : undefined}
+            aria-current={!adminNavigation.some((other) => other !== item && other.to !== '/admin' && (other.to === location.pathname || location.pathname.startsWith(`${other.to}/`))) && (location.pathname === item.to || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds'))) ? 'page' : undefined}
             onClick={onNavigate}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
           >

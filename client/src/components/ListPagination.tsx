@@ -9,6 +9,7 @@ export interface ListPaginationProps {
   label: string;
   pageSizeOptions?: number[];
   onPageSizeChange?: (pageSize: number) => void;
+  pageSizeLabel?: string;
   showOnlyWhenMultiplePages?: boolean;
   alwaysShowControls?: boolean;
 }
@@ -21,6 +22,7 @@ export default function ListPagination({
   label,
   pageSizeOptions,
   onPageSizeChange,
+  pageSizeLabel = 'Số dòng',
   showOnlyWhenMultiplePages = false,
   alwaysShowControls = false,
 }: ListPaginationProps) {
@@ -44,7 +46,7 @@ export default function ListPagination({
       <div className="flex flex-wrap items-center justify-end gap-3">
         {pageSizeOptions && onPageSizeChange && (
           <div className="flex items-center gap-2">
-            <label htmlFor={pageSizeId} className="text-sm text-secondary-text">Số dòng</label>
+            <label htmlFor={pageSizeId} className="text-sm text-secondary-text">{pageSizeLabel}</label>
             <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
               <SelectTrigger id={pageSizeId} aria-label="Số dòng mỗi trang" className="min-h-11 w-24 bg-surface">
                 <SelectValue />

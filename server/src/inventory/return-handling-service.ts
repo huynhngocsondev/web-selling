@@ -10,6 +10,9 @@ import User, { type UserRole } from '../models/User.js';
 import { orderConflict, orderInvalid, orderNotFound } from '../orders/order-errors.js';
 import { assertOrderTransactionReady } from '../orders/readiness.js';
 import { inventoryWriteUnavailable } from './readiness.js';
+import { costStockTransitionStaged, recordCostForStockChange } from './cost-stock-transition.js';
+import { originalReceivedReturnCost } from './return-original-cost.js';
+import { recordReceivedCostEvents } from './return-cost-events.js';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 type HandlingActor = { id: Types.ObjectId; role: UserRole };
@@ -92,7 +95,17 @@ export async function handleReturnedGoods(actor: HandlingActor, requestIdValue: 
       const order = await Order.findById(request.orderId).session(session).exec();
       if (!order || order.status !== 'COMPLETED' || order.demoOnly) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng không còn đủ điều kiện xử lý kho.');
       if (await ReturnInventoryHandling.exists({ requestId }).session(session)) throw orderConflict('RETURN_HANDLING_ALREADY_RECORDED', 'Kho đã ghi nhận kết quả cho yêu cầu này.');
-      const legacyReceipt = await InventoryReceipt.findOne({ returnRequestId: requestId, status: 'POSTED' }).session(session).lean().exec();
+      const legacyReceipt = await InventoryReceipt.findOne({ returnRequestId: requestId, status: 'POSTED' }).session(session).exec();
+      const priorHandling = costStockTransitionStaged()
+        ? await ReturnInventoryHandling.find({ orderId: order._id }).session(session).exec()
+        : [];
+      const earlierRequests = costStockTransitionStaged()
+        ? await CustomerReturnRequest.find({ orderId: order._id, type: 'RETURN_DELIVERED' }).select('_id').session(session).lean().exec()
+        : [];
+      const earlierReceipts = earlierRequests.length
+        ? await InventoryReceipt.find({ returnRequestId: { $in: earlierRequests.map((entry) => entry._id) }, status: 'POSTED' })
+          .session(session).exec()
+        : [];
       if (lines.length !== request.lines.length) throw orderInvalid('Cần ghi nhận đầy đủ từng dòng của yêu cầu.');
       const snapshots = [];
       for (const returned of request.lines) {
@@ -104,6 +117,31 @@ export async function handleReturnedGoods(actor: HandlingActor, requestIdValue: 
         const capacity = returned.approvedQty > legacyQty ? returned.approvedQty - legacyQty : 0n;
         if (submitted.receivedQty > capacity || submitted.sellableQty > submitted.receivedQty || submitted.unsellableQty > submitted.receivedQty) throw orderInvalid('Lượng thực nhận vượt số lượng được duyệt còn lại.');
         snapshots.push({ ...submitted, orderItemId: returned.orderItemId, variantId: ordered.variantId, skuSnapshot: ordered.sku });
+      }
+      const returnCosts = new Map<string, Awaited<ReturnType<typeof originalReceivedReturnCost>>>();
+      if (costStockTransitionStaged()) {
+        for (const line of snapshots) {
+          if (line.receivedQty === 0n) continue;
+          const orderItemId = String(line.orderItemId);
+          const priorHandlingQty = priorHandling.flatMap((entry) => entry.lines)
+            .filter((entry) => String(entry.orderItemId) === orderItemId)
+            .reduce((total, entry) => total + entry.receivedQty, 0n);
+          const priorLegacyQty = earlierReceipts.flatMap((entry) => entry.lines)
+            .filter((entry) => String(entry.returnOrderItemId) === orderItemId)
+            .reduce((total, entry) => total + entry.quantity, 0n);
+          const allocation = await originalReceivedReturnCost({
+            orderId: order._id, orderItemId: line.orderItemId,
+            priorPhysicalReceivedQty: priorHandlingQty + priorLegacyQty,
+            receivedQty: line.receivedQty, sellableQty: line.sellableQty,
+          }, session);
+          returnCosts.set(orderItemId, allocation);
+          await recordReceivedCostEvents({
+            order, orderItemId: line.orderItemId, variantId: line.variantId,
+            sourceType: 'RETURN_HANDLING', sourceId: handlingId, actorId: actor.id, at: now,
+            receivedQty: line.receivedQty, sellableQty: line.sellableQty,
+            allocation, delivered: true,
+          }, session);
+        }
       }
       const sellable = snapshots.filter((line) => line.sellableQty > 0n);
       const [receipt] = sellable.length ? await InventoryReceipt.create([{
@@ -121,6 +159,17 @@ export async function handleReturnedGoods(actor: HandlingActor, requestIdValue: 
         if (update.modifiedCount !== 1) throw orderConflict('INVENTORY_CHANGED', 'Số dư kho không đủ điều kiện nhập.');
         const balance = await InventoryBalance.findOne({ variantId: line.variantId }).session(session).exec();
         if (!balance || balance.reserved > balance.onHand) throw orderConflict('INVENTORY_CHANGED', 'Số dư kho không hợp lệ.');
+        if (costStockTransitionStaged()) {
+          const originalCost = returnCosts.get(String(line.returnOrderItemId));
+          if (!originalCost) throw orderConflict('INVENTORY_CHANGED', 'Thiếu phân bổ giá vốn hàng thực nhận.');
+          await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `return-handling:${handlingId}:${line.returnOrderItemId}`,
+            sourceType: 'RETURN_HANDLING', sourceId: handlingId, sourceLineId: line._id,
+            eventKind: 'RETURN_SELLABLE', beforeOnHand: balance.onHand - line.quantity,
+            afterOnHand: balance.onHand, change: 'ORIGINAL_COST_RETURN',
+            incomingCostVnd: originalCost.sellableCostVnd, actorId: actor.id, effectiveAt: now,
+          }, session);
+        }
         await InventoryMovement.create([{ operationKey: `return-handling:${handlingId}:${line.returnOrderItemId}`, variantId: line.variantId,
           skuSnapshot: line.skuSnapshot, kind: 'RECEIPT', deltaOnHand: line.quantity, deltaReserved: 0n, onHandAfter: balance.onHand,
           reservedAfter: balance.reserved, referenceType: 'RECEIPT', referenceId: receipt!._id, referenceLineId: line._id,

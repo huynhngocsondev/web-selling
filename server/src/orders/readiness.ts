@@ -14,6 +14,7 @@ import ReturnEvidence from '../models/ReturnEvidence.js';
 import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
 import RefundEvidence from '../models/RefundEvidence.js';
 import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
+import DeliveryLossBatch from '../models/DeliveryLossBatch.js';
 import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
@@ -58,6 +59,7 @@ async function initialize(): Promise<OrderReadiness> {
       ReturnRefundObligation.init(),
       RefundEvidence.init(),
       FailedDeliveryReturn.init(),
+      DeliveryLossBatch.init(),
       ShippingRate.init(),
       ShippingGroup.init(),
       LocalityCatalogVersion.init(),

@@ -2,6 +2,8 @@
 
 Design and implementation contract for feature 007. Routes/pages below are present in the client, but availability is limited: no public order placement/payment handoff. The verified Decision 19 catalogue is active in the dev `furniture_dev` database; other databases without an imported current release remain unavailable. Follow `docs/UI_GUIDELINES.md`, existing token source `client/src/styles/tokens.css`, shared shadcn/Radix primitives, shared auth/cart/feedback patterns, and Lucide React. This contract does not authorize a fake payment/order action.
 
+**Later data update (2026-11-24):** the rebuilt local dev database has all 34 localities with served `demoOnly` base rates; the Admin shipping list is no longer empty. The historical 007 payment limitation above does not describe later feature 008 behavior; do not interpret local rates as a payment-provider enablement or production fees.
+
 ## Route, role and navigation map
 
 | Route | Layout | Access / entry |

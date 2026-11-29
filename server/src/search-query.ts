@@ -12,11 +12,15 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function diacriticInsensitiveRegex(value: string): RegExp {
-  const folded = value.normalize('NFD')
+export function foldVietnameseSearch(value: string): string {
+  return value.normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase();
+}
+
+export function diacriticInsensitiveRegex(value: string): RegExp {
+  const folded = foldVietnameseSearch(value);
   const pattern = Array.from(folded).map((character) => {
     const group = accentGroups[character];
     return group ? `[${group}][\u0300-\u036f]*` : escapeRegex(character);

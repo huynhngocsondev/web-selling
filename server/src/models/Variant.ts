@@ -1,5 +1,10 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 
+const variantImageSchema = new Schema({
+  url: { type: String, required: true, trim: true },
+  altText: { type: String, required: true, trim: true, minlength: 1 },
+}, { _id: false });
+
 const variantSchema = new Schema({
   productId: {
     type: Schema.Types.ObjectId,
@@ -23,6 +28,10 @@ const variantSchema = new Schema({
     type: Map,
     of: { type: String, trim: true, minlength: 1 },
     default: {},
+  },
+  image: {
+    type: variantImageSchema,
+    default: null,
   },
   shippingGroupId: {
     type: Schema.Types.ObjectId,

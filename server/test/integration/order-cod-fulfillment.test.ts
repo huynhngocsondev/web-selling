@@ -1,28 +1,38 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import BusinessEvent from '../../src/models/BusinessEvent.js';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
+import InventoryCostBalance from '../../src/models/InventoryCostBalance.js';
+import InventoryCostEvent from '../../src/models/InventoryCostEvent.js';
 import InventoryIssue from '../../src/models/InventoryIssue.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
+import IssuedLineCostSnapshot from '../../src/models/IssuedLineCostSnapshot.js';
 import Order from '../../src/models/Order.js';
 import Payment from '../../src/models/Payment.js';
 import RefundCase from '../../src/models/RefundCase.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
 import FailedDeliveryReturn from '../../src/models/FailedDeliveryReturn.js';
+import { recordFailedDeliveryReturn } from '../../src/inventory/failed-delivery-return-service.js';
 import { runOrderExpiryBatch } from '../../src/orders/order-expiry-service.js';
 import { setAfterCodCollectionTestHook } from '../../src/orders/order-admin-service.js';
 import { addCheckoutCartLine, checkoutApiRequest, createCheckoutUser, createCheckoutVariant, loginCheckoutUser, startCheckoutApiTest, stopCheckoutApiTest, type CheckoutTestSession } from '../helpers/checkout-api.js';
 import { seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 
-let admin: CheckoutTestSession; let staff: CheckoutTestSession; let buyerSession: CheckoutTestSession; let buyerId = ''; let actorId = ''; let localityId = ''; let groupId = '';
+let admin: CheckoutTestSession; let staff: CheckoutTestSession; let buyerSession: CheckoutTestSession; let buyerId = ''; let actorId = ''; let staffId = ''; let localityId = ''; let groupId = '';
 before(async () => {
+  process.env.FEATURE_012_COST_STOCK_TEST = 'YES';
   await startCheckoutApiTest();
+  await Promise.all([BusinessEvent.init(), InventoryCostBalance.init(), InventoryCostEvent.init(), IssuedLineCostSnapshot.init()]);
   const [a, s] = await Promise.all([createCheckoutUser('ADMIN'), createCheckoutUser('STAFF')]);
-  actorId = String(a._id); [admin, staff] = await Promise.all([loginCheckoutUser(a.email), loginCheckoutUser(s.email)]);
+  actorId = String(a._id); staffId = String(s._id); [admin, staff] = await Promise.all([loginCheckoutUser(a.email), loginCheckoutUser(s.email)]);
   const buyer = await createCheckoutUser('CUSTOMER'); buyerId = String(buyer._id); buyerSession = await loginCheckoutUser(buyer.email);
   const fixture = await seedTestOnlyShippingFixture({ actorId }); localityId = fixture.localityId; groupId = fixture.shippingGroupId;
 });
-after(stopCheckoutApiTest);
+after(async () => {
+  delete process.env.FEATURE_012_COST_STOCK_TEST;
+  await stopCheckoutApiTest();
+});
 async function placed() {
   const customer = buyerSession;
   const variant = await createCheckoutVariant();
@@ -60,6 +70,14 @@ test('COD shipping consumes stock once; ADMIN delivery collects full amount atom
   const order = await Order.findById(id).lean(); const payment = await Payment.findOne({ orderId: id }).lean();
   assert.equal(order?.status, 'COMPLETED'); assert.equal(order?.statusHistory.filter((h) => h.status === 'COMPLETED').length, 1);
   assert.equal(payment?.status, 'PAID'); assert.equal(String(payment?.verifiedReceivedAmountVnd), f.order.totalVnd);
+  const saleEvents = await BusinessEvent.find({ orderId: id, kind: 'SALE' }).lean();
+  const cogsEvents = await BusinessEvent.find({ orderId: id, kind: 'COGS' }).lean();
+  assert.equal(saleEvents.length, 1, 'racing COMPLETED calls must book one SALE event');
+  assert.equal(cogsEvents.length, 1, 'racing COMPLETED calls must book one COGS event');
+  const goodsTotalVnd = order!.items.reduce((sum: bigint, item) => sum + BigInt(String(item.lineTotalVnd)), 0n);
+  assert.equal(String(saleEvents[0]?.amountVnd), goodsTotalVnd.toString(), 'SALE records goods revenue only, not the delivery fee');
+  assert.equal(cogsEvents[0]?.costState, 'INCOMPLETE');
+  assert.equal(cogsEvents[0]?.amountVnd, null);
   assert.equal(String(payment?.codCollectedBy), actorId); assert.ok(payment?.codCollectedAt);
   const deliveredAt = (order as { deliveredAt?: Date } | null)?.deliveredAt;
   assert.ok(deliveredAt instanceof Date, 'The completion transaction stores a server-owned delivery timestamp.');
@@ -176,6 +194,9 @@ test('failed-delivery goods are received in batches; only inspected sellable qua
   const input = { expectedVersion: order.version, idempotencyKey: 'TEST-FAIL-RETURN-BATCH', lines: [{ orderItemId: itemId, receivedQty: '2', sellableQty: '1', conditionNote: 'TEST_ONLY một sản phẩm hỏng' }] };
   const path = `/api/admin/orders/${id}/failed-delivery-returns`;
   assert.equal((await checkoutApiRequest(path, 'POST', input, staff)).status, 403);
+  await assert.rejects(recordFailedDeliveryReturn(staffId, id, input), (error: unknown) =>
+    typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'FORBIDDEN',
+  'STAFF must not write the ADMIN-only received-goods/cost writer');
   assert.equal((await checkoutApiRequest(path, 'POST', input)).status, 401);
   assert.equal((await checkoutApiRequest(path, 'POST', input, { ...admin, csrfToken: '' })).status, 403);
   assert.equal((await checkoutApiRequest(path, 'POST', { ...input, lines: [{ ...input.lines[0]!, sellableQty: '3' }] }, admin)).status, 400);

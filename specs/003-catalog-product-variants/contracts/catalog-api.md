@@ -73,7 +73,7 @@ Return product detail and displayable variants. If any category in the path is i
     "startingPriceVnd": "8000000",
     "hasPriceRange": true,
     "variants": [
-      { "id": "<variant-id>", "sku": "SOF-MIL-VAI-XAM", "attributes": { "material": "Vải", "color": "Xám" }, "priceVnd": "8000000", "isActive": true }
+      { "id": "<variant-id>", "sku": "SOF-MIL-VAI-XAM", "attributes": { "material": "Vải", "color": "Xám" }, "priceVnd": "8000000", "isActive": true, "image": null }
     ]
   }
 }
@@ -108,15 +108,16 @@ Example child create:
 
 - `POST /api/admin/catalog/images` requires active `ADMIN` and CSRF; accepts one multipart `file`, JPEG/PNG/WebP only, maximum 5 MiB. The server decodes and normalizes image bytes before saving them under `PRODUCT_IMAGE_UPLOAD_DIR`, an existing absolute directory outside the repository. Invalid/mismatched content returns `400`, oversized input returns `413`, and an unavailable directory returns `503`.
 - The response is `{url, contentType, sizeBytes}` where `url` is `/api/catalog/images/{assetId}`; storage paths/keys are never returned.
-- `GET /api/catalog/images/{assetId}` is public only after the asset is attached to a saved product; it returns the verified image with `nosniff` and immutable caching headers.
-- `DELETE /api/admin/catalog/images/{assetId}` requires active `ADMIN` and CSRF, and only removes an unattached upload. Product image references are attached atomically with product writes. Unattached files are cleaned after 24 hours, including uploads abandoned by a closed browser.
+- `GET /api/catalog/images/{assetId}` is public only after the asset is attached to a saved product or variant; it returns the verified image with `nosniff` and immutable caching headers.
+- `DELETE /api/admin/catalog/images/{assetId}` requires active `ADMIN` and CSRF, and only removes an unattached upload. Product and variant image references are attached atomically with catalog writes. Unattached files are cleaned after 24 hours, including uploads abandoned by a closed browser.
 
 ### Variants and images
 
 - `POST /api/admin/catalog/products/{productId}/variants` creates a variant.
-- `PATCH /api/admin/catalog/variants/{variantId}` updates SKU, attributes, nonnegative VND price (zero accepted) or `isActive`; it does not change inventory.
+- `PATCH /api/admin/catalog/variants/{variantId}` updates attributes, nonnegative VND price (zero accepted), `isActive`, shipping-group assignment, or optional `image: {url, altText} | null`; SKU remains immutable and the write does not change inventory.
 - Duplicate SKU returns `409` even under concurrent requests; the unique index is authoritative.
 - Product image references are added/reordered/removed within product updates. Every reference has alt text. New images use the file upload route above; legacy HTTP(S) references remain valid. Removing a reference does not delete its source file.
+- A variant may have one optional image reference. It is returned in public detail and Admin variant DTOs. The detail gallery uses the selected variant image when present, otherwise the ordered product gallery; product cards/lists always use product images. Clearing an image sets `image: null` and does not delete the immutable source asset.
 
 ## Atomicity and transaction boundaries
 

@@ -5,6 +5,7 @@ import demoRouter from './demo.js';
 import healthRouter from './health.js';
 import catalogRouter from './catalog.js';
 import adminCatalogRouter from './admin-catalog.js';
+import adminDashboardRouter from './admin-dashboard.js';
 import adminInventoryRouter from './admin-inventory.js';
 import staffInventoryRouter from './staff-inventory.js';
 import cartRouter from './cart.js';
@@ -20,6 +21,7 @@ import adminRefundAttemptsRouter from './admin-refund-attempts.js';
 import customerWishlistRouter from './customer-wishlist.js';
 import customerRecentlyViewedRouter from './customer-recently-viewed.js';
 import refundEvidenceRouter from './refund-evidence.js';
+import adminReportsRouter from './admin-reports.js';
 
 export const apiRouter = Router();
 
@@ -29,6 +31,8 @@ apiRouter.use('/auth/admin', adminUsersRouter);
 apiRouter.use('/catalog', catalogRouter);
 apiRouter.use('/admin/catalog', adminCatalogRouter);
 apiRouter.use('/admin/inventory', adminInventoryRouter);
+apiRouter.use('/admin/reports', adminReportsRouter);
+apiRouter.use('/admin/dashboard', adminDashboardRouter);
 apiRouter.use('/staff/inventory', staffInventoryRouter);
 apiRouter.use('/cart', cartRouter);
 apiRouter.use('/customer/wishlist', customerWishlistRouter);

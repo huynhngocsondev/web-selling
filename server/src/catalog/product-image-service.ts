@@ -7,6 +7,7 @@ import type { ClientSession } from 'mongoose';
 import sharp from 'sharp';
 import Product from '../models/Product.js';
 import ProductImageAsset from '../models/ProductImageAsset.js';
+import Variant from '../models/Variant.js';
 import { catalogNotFound, catalogUnavailable, invalidCatalogInput } from './errors.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -147,7 +148,7 @@ export async function discardUnattachedProductImage(id: string): Promise<void> {
   }
 
   const url = `/api/catalog/images/${id.toLowerCase()}`;
-  if (await Product.exists({ 'images.url': url })) {
+  if (await Product.exists({ 'images.url': url }) || await Variant.exists({ 'image.url': url })) {
     await ProductImageAsset.updateOne({ _id: id, storageState: 'DELETING' }, { $set: { storageState: 'ATTACHED' } }).exec();
     throw invalidCatalogInput('Ảnh đang được sản phẩm sử dụng và không thể xóa.');
   }
@@ -175,7 +176,7 @@ export async function cleanupExpiredProductImages(now = new Date()): Promise<voi
     if (!claimed) continue;
 
     const url = `/api/catalog/images/${String(item._id)}`;
-    if (await Product.exists({ 'images.url': url })) {
+    if (await Product.exists({ 'images.url': url }) || await Variant.exists({ 'image.url': url })) {
       await ProductImageAsset.updateOne({ _id: item._id, storageState: 'DELETING' }, { $set: { storageState: 'ATTACHED' } }).exec();
       continue;
     }

@@ -8,6 +8,7 @@ const lineSchema = new Schema({
   receivedQty: { type: Schema.Types.BigInt, required: true, immutable: true, validate: (value: unknown) => typeof value === 'bigint' && value > 0n && value <= MAX_INT64 },
   sellableQty: { type: Schema.Types.BigInt, required: true, immutable: true, validate: (value: unknown) => typeof value === 'bigint' && value >= 0n && value <= MAX_INT64 },
   conditionNote: { type: String, default: '', maxlength: 2000, immutable: true },
+  foundLossEventId: { type: Schema.Types.ObjectId, ref: 'BusinessEvent', default: null, immutable: true },
 }, { _id: false });
 const schema = new Schema({
   orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true, immutable: true },

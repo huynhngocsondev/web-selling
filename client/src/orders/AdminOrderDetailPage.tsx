@@ -7,11 +7,17 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
+import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
+import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import OrderProgress from './OrderProgress';
 import FailedDeliveryReturnPanel from './FailedDeliveryReturnPanel';
+import CodDeliveryReconciliationPanel from './CodDeliveryReconciliationPanel';
+import OrderInTransitPanel from './OrderInTransitPanel';
+import OrderScopePanel from '../reports/OrderScopePanel';
+import OrderDeductionDecisionPanel from '../reports/OrderDeductionDecisionPanel';
 
 interface AdminFinancialRowItem {
   label: string;
@@ -36,6 +42,8 @@ export default function AdminOrderDetailPage() {
   const [order, setOrder] = useState<AdminOrderDetailSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [decisionNotice, setDecisionNotice] = useState('');
+  const [codNotice, setCodNotice] = useState('');
   const [pendingStatus, setPendingStatus] = useState<'PROCESSING' | 'SHIPPING' | 'COMPLETED' | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
   const [failureOpen, setFailureOpen] = useState(false); const [failureReason, setFailureReason] = useState('');
@@ -43,6 +51,19 @@ export default function AdminOrderDetailPage() {
   const detailRequestVersion = useRef(0);
   const statusTriggerRef = useRef<HTMLElement | null>(null);
   const detailHeadingRef = useRef<HTMLDivElement>(null);
+  const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
+  const failureDirty = failureOpen && failureReason !== '';
+  const unsavedDirty = failureDirty || Object.values(dirtyPanels).some(Boolean);
+  const navigationGuard = useUnsavedNavigationGuard(unsavedDirty);
+  const handlePanelDirty = useCallback((key: string, dirty: boolean) => {
+    setDirtyPanels((current) => {
+      if (dirty ? current[key] === true : !(key in current)) return current;
+      const next = { ...current };
+      if (dirty) next[key] = true;
+      else delete next[key];
+      return next;
+    });
+  }, []);
 
   const reload = useCallback(async (messageAfterReload?: string) => {
     const requestVersion = ++detailRequestVersion.current;
@@ -63,6 +84,8 @@ export default function AdminOrderDetailPage() {
     }
   }, [orderId]);
   useEffect(() => {
+    setDecisionNotice('');
+    setCodNotice('');
     void reload();
     return () => { detailRequestVersion.current += 1; };
   }, [reload]);
@@ -129,7 +152,9 @@ export default function AdminOrderDetailPage() {
   const financialPaymentStatusLabel = (status: string | null | undefined, method: string | null | undefined) =>
     method === 'COD' && status === 'UNPAID' ? 'Chưa thu' : status ? paymentStatusLabel(status) : 'Chưa có dữ liệu';
   const refundRecordStatusLabel = (status: string | null, kind: string) =>
-    kind === 'RETURN' && status === 'PENDING' ? 'Chờ xử lý' : status ? refundStatusLabel(status) : 'Chưa có dữ liệu';
+    kind === 'RETURN' && status === 'PENDING' ? 'Chờ xử lý'
+      : status ? refundStatusLabel(status) : 'Chưa có dữ liệu';
+  const refundRecordLabel = (kind: string) => kind === 'CASE' ? 'Hồ sơ hoàn tiền' : 'Nghĩa vụ hoàn trả hàng';
 
   return (
     <div className="grid gap-6">
@@ -153,7 +178,19 @@ export default function AdminOrderDetailPage() {
         {!loading && order?.deliveryFailure && <p className="m-0 text-sm text-secondary-text">Giao hàng không thành công: {order.deliveryFailure.reason}. Chỉ nhập lại hàng sau khi đã nhận và kiểm tra.</p>}
       </div>
       {!loading && order && <OrderProgress order={order} headingId="admin-order-progress-heading" />}
-      {!loading && order?.deliveryFailure && <FailedDeliveryReturnPanel order={order} onOrderChanged={reload} />}
+      {!loading && order && !order.demoOnly && (paymentMethod === 'COD'
+        ? <CodDeliveryReconciliationPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} onNotice={setCodNotice} />
+        : ['SHIPPING', 'CANCELLED'].includes(order.status) &&
+          <OrderInTransitPanel order={order} onOrderChanged={reload} />)}
+      {!loading && order && <OrderScopePanel orderId={order.id} />}
+      {!loading && order?.status === 'COMPLETED' && <OrderDeductionDecisionPanel
+        orderId={order.id} orderVersion={order.version} onDirtyChange={handlePanelDirty} onOrderChanged={async () => {
+          await reload();
+          setDecisionNotice('Đã lưu quyết định giảm trừ. Việc hoàn tiền và xử lý hàng vẫn là các bước riêng.');
+        }} />}
+      {decisionNotice && <FormMessage title="Đã lưu quyết định" message={decisionNotice} variant="success" />}
+      {codNotice && <FormMessage title="Đã ghi nhận" message={codNotice} variant="success" />}
+      {!loading && order?.deliveryFailure && <FailedDeliveryReturnPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />}
       {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn chỉ phục vụ demo; không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
       {error && <FormMessage title="Chưa tải được dữ liệu đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
       {loading && <LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus>}
@@ -216,18 +253,23 @@ export default function AdminOrderDetailPage() {
             <AdminFinancialRows label="Tổng hoàn tiền đơn hàng" items={[
               { label: 'Cần hoàn', value: financialVnd(financialSummary.refund.targetAmountVnd) },
               { label: 'Đã hoàn', value: financialVnd(financialSummary.refund.refundedAmountVnd) },
-              { label: 'Còn lại', value: financialVnd(financialSummary.refund.remainingAmountVnd), emphasis: financialSummary.refund.remainingAmountVnd !== '0' },
+              { label: 'Còn phải hoàn', value: financialVnd(financialSummary.refund.remainingAmountVnd), emphasis: financialSummary.refund.remainingAmountVnd !== '0' },
             ]} />
             {financialSummary.refund.dataState === 'NONE' && <p className="mt-3 text-sm text-secondary-text">Chưa có hồ sơ hoàn tiền.</p>}
             {financialSummary.refund.dataState === 'INCOMPLETE' && <p role="status" className="mt-3 text-sm text-secondary-text">Một số thông tin lịch sử hoàn tiền chưa có dữ liệu đầy đủ.</p>}
             {financialSummary.refund.records.length > 0 && <ul className="mt-3 grid gap-3 p-0">{financialSummary.refund.records.map((refund) => <li key={`${refund.kind}-${refund.id}`} className="list-none border-t border-line pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status ?? '')}>{refundRecordStatusLabel(refund.status, refund.kind)}</AdminStatusBadge>{(demoPayment || refund.demoOnly) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refund.kind === 'CASE' ? 'Hồ sơ hoàn tiền' : 'Nghĩa vụ hoàn trả hàng'}</span></div>
-              <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.refundedAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn lại</dt><dd className="m-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{financialVnd(refund.remainingAmountVnd)}</dd></div></dl>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={refundStatusTone(refund.status ?? '')}>{refundRecordStatusLabel(refund.status, refund.kind)}</AdminStatusBadge>{(demoPayment || refund.demoOnly) && <AdminStatusBadge>Hoàn mô phỏng</AdminStatusBadge>}</div><span className="text-xs text-secondary-text">{refundRecordLabel(refund.kind)}</span></div>
+              <dl className="mt-3 grid gap-2 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Cần hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.targetAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Đã hoàn</dt><dd className="m-0 whitespace-nowrap text-right tabular-nums text-ink">{financialVnd(refund.refundedAmountVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Còn phải hoàn</dt><dd className="m-0 whitespace-nowrap text-right font-medium tabular-nums text-ink">{financialVnd(refund.remainingAmountVnd)}</dd></div></dl>
               {refund.kind === 'CASE' ? <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/${encodeURIComponent(refund.id)}?q=${encodeURIComponent(order.orderCode)}`}>Mở hồ sơ hoàn tiền</Link></Button> : refund.requestId ? <Button asChild variant="outline" className="mt-3 min-h-11 w-full"><Link to={`/admin/refunds/returns/${encodeURIComponent(refund.requestId)}?q=${encodeURIComponent(order.orderCode)}`}>Mở yêu cầu trả hàng</Link></Button> : <p className="mt-3 text-sm text-secondary-text">Chưa có dữ liệu liên kết tới yêu cầu trả hàng.</p>}
             </li>)}</ul>}
           </section>
         </aside>
       </div>}
+      <UnsavedNavigationDialog open={navigationGuard.pendingNavigation !== null}
+        title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'}
+        details="Đối chiếu COD, yêu cầu hoàn, hàng giao thất bại, giảm trừ hoặc lý do giao thất bại chưa được lưu."
+        triggerRef={navigationGuard.triggerRef} fallbackFocusRef={detailHeadingRef}
+        onStay={navigationGuard.stay} onLeave={navigationGuard.leave} />
       <ConfirmActionDialog
         open={pendingStatus !== null}
         title={pendingStatus === 'SHIPPING' ? 'Ghi sổ xuất kho và xác nhận giao hàng?' : pendingStatus === 'COMPLETED' && paymentMethod === 'COD' ? 'Xác nhận giao thành công và đã thu đủ tiền?' : pendingStatus === 'COMPLETED' ? 'Xác nhận giao hoàn tất?' : 'Bắt đầu xử lý đơn?'}

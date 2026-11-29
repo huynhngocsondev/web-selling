@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { adminSections } from '../src/layouts/admin-navigation.ts';
 import { canAccessPath, createLoginRedirect, getRoleLanding, getSafeReturnCandidate, sanitizeReturnTo } from '../src/routes/safeReturnTo.ts';
 
 test('role landing defaults match the owner-confirmed destinations', () => {
@@ -116,6 +117,31 @@ test('payment and refund Admin routes survive guest login return and remain ADMI
     assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), null);
     assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
   }
+});
+
+test('Feature 012 Admin cost/report routes are safe return targets only for ADMIN', () => {
+  const paths = [
+    '/admin/inventory/costs',
+    '/admin/inventory/in-transit',
+    '/admin/inventory/opening',
+    '/admin/inventory/receipts/new',
+    '/admin/inventory/receipts/receipt-123',
+    '/admin/orders/OD-123',
+    '/admin/reports/business',
+  ];
+  for (const path of paths) {
+    assert.equal(getSafeReturnCandidate(path), path);
+    assert.equal(sanitizeReturnTo(path, 'ADMIN'), path);
+    assert.equal(canAccessPath(path, 'ADMIN'), true, `ADMIN should access ${path}`);
+    assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), null);
+    assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
+  }
+});
+
+test('ADMIN navigation exposes the enabled COD cost and business report workspaces', () => {
+  const paths = adminSections.map((section) => section.to);
+  assert.ok(paths.includes('/admin/inventory/costs'), `missing cost link: ${paths.join(',')}`);
+  assert.ok(paths.includes('/admin/reports/business'), `missing report link: ${paths.join(',')}`);
 });
 
 test('safe return retains query and hash for known permitted internal routes', () => {

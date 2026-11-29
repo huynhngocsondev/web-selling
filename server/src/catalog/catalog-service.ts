@@ -63,6 +63,7 @@ interface VariantInput {
   priceVnd: string;
   isActive?: boolean;
   shippingGroupId?: string | null;
+  image?: ImageInput | null;
 }
 interface CategoryDto {
   id: string;
@@ -122,6 +123,7 @@ interface VariantRecord {
   lastRestoredBy?: Types.ObjectId | null;
   lifecycleVersion?: number;
   shippingGroupId?: Types.ObjectId | null;
+  image?: ImageInput | null;
 }
 
 function readText(value: unknown, field: string, maxLength = 200): string {
@@ -164,8 +166,17 @@ function readImages(value: unknown): ImageInput[] {
   return value.map((item) => {
     if (!item || typeof item !== 'object') throw invalidCatalogInput('Thông tin ảnh không hợp lệ.');
     const image = item as Record<string, unknown>;
+    const url = readText(image.url, 'URL ảnh', 2_048);
+    if (!/^\/api\/catalog\/images\/[a-f\d]{24}$/i.test(url)) {
+      try {
+        const parsed = new URL(url);
+        if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) throw new Error('Invalid image URL.');
+      } catch {
+        throw invalidCatalogInput('URL ảnh phải là địa chỉ HTTP(S) hợp lệ.');
+      }
+    }
     return {
-      url: readText(image.url, 'URL ảnh', 2_048),
+      url,
       altText: readText(image.altText, 'Mô tả ảnh', 300),
     };
   });
@@ -224,6 +235,7 @@ function parseVariantInput(value: unknown, partial = false, options: { autoAssig
       ? null
       : requireObjectId(input.shippingGroupId, 'Nhóm vận chuyển').toHexString();
   }
+  if (Object.hasOwn(input, 'image')) result.image = input.image === null ? null : readImages([input.image])[0]!;
   return result;
 }
 
@@ -263,6 +275,7 @@ function variantDto(variant: VariantRecord, includeShippingGroup = false, includ
     attributes: variantAttributes(variant.attributes),
     attributeLabels: variantAttributeLabels(variant.attributeLabels, variantAttributes(variant.attributes)),
     priceVnd: serializeVnd(variant.priceVnd),
+    image: variant.image ? { url: variant.image.url, altText: variant.image.altText } : null,
     isActive: variant.isActive,
     ...(includeLifecycle ? {
       isArchived: variant.isArchived === true,
@@ -872,7 +885,9 @@ export async function createVariant(productIdValue: string, value: unknown, opti
           priceVnd: parseVnd(input.priceVnd),
           isActive: input.isActive ?? true,
           shippingGroupId: input.shippingGroupId ?? null,
+          image: input.image ?? null,
         }], { session });
+        if (input.image) await attachProductImageAssets([input.image.url], session);
         if (input.shippingGroupId) await advanceShippingConfigFence(`variant-group:${variant._id}`, session);
         await InventoryBalance.create([{
           variantId: variant._id,
@@ -924,6 +939,10 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
     if (input.isActive !== undefined) variant.isActive = input.isActive;
     if (input.shippingGroupId !== undefined) {
       await assignVariantShippingGroupInTransaction(variant._id, input.shippingGroupId ?? null, session, variant);
+    }
+    if (input.image !== undefined) {
+      if (input.image) await attachProductImageAssets([input.image.url], session);
+      variant.image = input.image;
     }
     variant.lifecycleVersion += 1;
     await variant.save({ session });

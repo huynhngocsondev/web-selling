@@ -204,7 +204,6 @@ test('an actual refund transfer without its related refund record is incomplete,
   assert.equal(summary.refundedAmountVnd, null);
   assert.equal(summary.remainingAmountVnd, null);
 });
-
 test('Admin financial projection keeps snapshot receivable and verified received separate from allocated amount', () => {
   const summary = buildAdminOrderFinancialSummary({
     orderId,

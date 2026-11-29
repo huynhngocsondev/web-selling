@@ -19,7 +19,9 @@ import { listCustomerReturnRequests } from '../orders/return-request-query.js';
 import { executeLocalPaymentSimulatorAction } from '../payments/local-payment-simulator-service.js';
 import { cancelCustomerOrder } from '../orders/order-expiry-service.js';
 import { recordCodDeliveryFailure, transitionAdminOrder } from '../orders/order-admin-service.js';
-import { listFailedDeliveryReturns, recordFailedDeliveryReturn } from '../inventory/failed-delivery-return-service.js';
+import { listFailedDeliveryReturns, recordFailedDeliveryReturn, recordMomoFoundDeliveryReturn } from '../inventory/failed-delivery-return-service.js';
+import { confirmDeliveryLoss } from '../inventory/delivery-loss-service.js';
+import { confirmCodDeliveryLoss, readCodDeliveryReconciliation, recordCodFoundDeliveryReturn } from '../inventory/cod-delivery-reconciliation.js';
 import {
   getAdminOrder,
   getCustomerOrder,
@@ -251,6 +253,47 @@ adminOrdersRouter.get('/:orderId/failed-delivery-returns', async (request, respo
 adminOrdersRouter.post('/:orderId/failed-delivery-returns', requireCsrf, async (request, response) => {
   try { const orderId = request.params.orderId; if (typeof orderId !== 'string') throw orderInvalid(); response.status(200).json(await recordFailedDeliveryReturn(String(request.authUser!._id), orderId, request.body)); }
   catch (error) { sendOrderError(response, error); }
+});
+adminOrdersRouter.post('/:orderId/found-delivery-returns', requireCsrf, async (request, response) => {
+  try {
+    const orderId = request.params.orderId;
+    if (typeof orderId !== 'string') throw orderInvalid();
+    response.status(200).json(await recordMomoFoundDeliveryReturn(String(request.authUser!._id), orderId, request.body));
+  } catch (error) { sendOrderError(response, error); }
+});
+adminOrdersRouter.post('/:orderId/delivery-losses', requireCsrf, async (request, response) => {
+  try {
+    const orderId = request.params.orderId;
+    if (typeof orderId !== 'string') throw orderInvalid();
+    const result = await confirmDeliveryLoss(String(request.authUser!._id), orderId, request.body);
+    response.status(result.idempotent ? 200 : 201).json(result);
+  } catch (error) { sendOrderError(response, error); }
+});
+
+// Dedicated COD entry point. It reuses the staged delivery-loss and
+// failed-delivery-return services; the MoMo found route is not used here.
+adminOrdersRouter.get('/:orderId/cod-delivery-reconciliation', async (request, response) => {
+  try {
+    const orderId = request.params.orderId;
+    if (typeof orderId !== 'string') throw orderInvalid();
+    response.status(200).json(await readCodDeliveryReconciliation(String(request.authUser!._id), orderId));
+  } catch (error) { sendOrderError(response, error); }
+});
+adminOrdersRouter.post('/:orderId/cod-delivery-loss', requireCsrf, async (request, response) => {
+  try {
+    const orderId = request.params.orderId;
+    if (typeof orderId !== 'string') throw orderInvalid();
+    const result = await confirmCodDeliveryLoss(String(request.authUser!._id), orderId, request.body);
+    response.status(result.idempotent ? 200 : 201).json(result);
+  } catch (error) { sendOrderError(response, error); }
+});
+adminOrdersRouter.post('/:orderId/cod-delivery-found', requireCsrf, async (request, response) => {
+  try {
+    const orderId = request.params.orderId;
+    if (typeof orderId !== 'string') throw orderInvalid();
+    const result = await recordCodFoundDeliveryReturn(String(request.authUser!._id), orderId, request.body);
+    response.status(result.idempotent ? 200 : 201).json(result);
+  } catch (error) { sendOrderError(response, error); }
 });
 
 export { customerOrdersRouter, adminOrdersRouter };

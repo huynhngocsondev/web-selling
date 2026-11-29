@@ -2,6 +2,7 @@ import type { ClientSession, Types } from 'mongoose';
 import RefundAttempt from '../models/RefundAttempt.js';
 import RefundCase from '../models/RefundCase.js';
 import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
+import MoMoDeliveryResolution from '../models/MoMoDeliveryResolution.js';
 import PaymentEvent from '../models/PaymentEvent.js';
 import { orderConflict } from '../orders/order-errors.js';
 
@@ -15,13 +16,20 @@ export async function assertNoPendingProviderRefund(paymentId: Types.ObjectId, s
 export async function refundCapacity(payment: { _id: Types.ObjectId; verifiedReceivedAmountVnd: bigint }, session: ClientSession) {
   const cases = await RefundCase.find({ paymentId: payment._id }).session(session);
   const obligations = await ReturnRefundObligation.find({ paymentId: payment._id }).session(session);
+  const momoResolutions = await MoMoDeliveryResolution.find({ paymentId: payment._id }).session(session);
   const receipts = await PaymentEvent.find({ eventKind: 'VERIFIED_RECEIPT', currency: 'VND', demoOnly: { $ne: true },
     $or: [{ paymentId: payment._id }, { _id: { $in: cases.flatMap((entry) => entry.receiptEventIds) }, paymentId: null }] }).session(session);
   const receiptTotal = receipts.reduce((sum, event) => sum + (event.amountVnd ?? 0n), 0n);
   const collected = receiptTotal > payment.verifiedReceivedAmountVnd ? receiptTotal : payment.verifiedReceivedAmountVnd;
-  const targets = [...cases, ...obligations];
+  const targets = [
+    ...cases.map((entry) => ({ targetAmountVnd: entry.targetAmountVnd, refundedVnd: entry.amountRefundedVnd })),
+    ...obligations.map((entry) => ({ targetAmountVnd: entry.targetAmountVnd, refundedVnd: entry.amountRefundedVnd })),
+    ...momoResolutions.map((entry) => ({
+      targetAmountVnd: entry.originalTargetVnd, refundedVnd: entry.amountTransferredVnd,
+    })),
+  ];
   const allocated = targets.reduce((sum, entry) => sum + entry.targetAmountVnd, 0n);
-  const refunded = targets.reduce((sum, entry) => sum + entry.amountRefundedVnd, 0n);
+  const refunded = targets.reduce((sum, entry) => sum + entry.refundedVnd, 0n);
   const attempts = await RefundAttempt.find({ paymentId: payment._id, status: { $in: ACTIVE_REFUND_STATUSES } }).session(session);
   const pending = attempts.reduce((sum, entry) => sum + entry.amountVnd, 0n);
   return { allocated, refunded, collected, pending };

@@ -5,6 +5,8 @@ import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
 import ReturnEvidence from '../models/ReturnEvidence.js';
 import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
+import BusinessEvent from '../models/BusinessEvent.js';
+import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js';
 import RefundCase from '../models/RefundCase.js';
 import User from '../models/User.js';
 import { orderConflict, orderInvalid, orderNotFound } from './order-errors.js';
@@ -249,6 +251,22 @@ export async function inspectDeliveredReturnRequest(adminIdValue: string, reques
         manualShippingVnd, manualShippingReason }) : null;
     } catch { throw orderInvalid('Phí giao hoặc số tiền hoàn vượt giới hạn cho phép.'); }
     if (manualShippingVnd > 0n && allocation?.shippingAmountVnd !== manualShippingVnd) throw orderInvalid('Đơn trả toàn bộ đã được tính phần phí giao còn lại.');
+    // A separate no-goods-return sale decision may already use part of this
+    // line's sale value. Never let the inspection writer exceed the same cap.
+    if (costStockTransitionStaged() && allocation) {
+      for (const line of allocation.lines) {
+        const item = order.items.find((entry) => String(entry._id) === line.orderItemId);
+        if (!item) throw orderInvalid('Dòng hoàn không thuộc đơn.');
+        const priorDeductions = await BusinessEvent.find({
+          orderId: order._id, orderItemId: item._id,
+          kind: { $in: ['SALES_DEDUCTION', 'DEDUCTION_COMPENSATION'] },
+        }).session(session).exec();
+        const priorAmount = priorDeductions.reduce((sum, event) => sum + (event.amountVnd ?? 0n), 0n);
+        if (priorAmount < 0n || priorAmount + line.amountVnd > item.lineTotalVnd) {
+          throw orderConflict('DEDUCTION_LIMIT', 'Dòng bán đã có giảm trừ; cần đối chiếu trước khi duyệt thêm.');
+        }
+      }
+    }
     const orderFence = await Order.updateOne({ _id: order._id, status: 'COMPLETED', version: order.version }, { $inc: { version: 1 } }, { session }).exec();
     const paymentFence = await Payment.updateOne({ _id: payment._id, status: 'PAID', version: payment.version }, { $inc: { version: 1 } }, { session }).exec();
     if (orderFence.modifiedCount !== 1 || paymentFence.modifiedCount !== 1) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hoặc thanh toán đã thay đổi.');
@@ -257,6 +275,30 @@ export async function inspectDeliveredReturnRequest(adminIdValue: string, reques
       ...(manualShippingVnd > 0n ? { shippingAdjustmentReason: manualShippingReason, shippingAdjustmentBy: adminId, shippingAdjustmentAt: now } : {}),
       lines: allocation.lines.map((line) => ({ orderItemId: new Types.ObjectId(line.orderItemId), quantity: line.quantity, amountVnd: line.amountVnd })),
     }], { session });
+    if (costStockTransitionStaged() && allocation && allocation.targetAmountVnd > 0n) {
+      for (const line of allocation.lines) {
+        if (line.amountVnd === 0n) continue;
+        const sale = await BusinessEvent.findOne({
+          orderId: order._id, orderItemId: new Types.ObjectId(line.orderItemId), kind: 'SALE',
+        }).session(session).exec();
+        // A legacy order with no sale ledger is never retroactively recognized
+        // from its refund obligation. Financial refund events remain separate.
+        if (!sale) continue;
+        await BusinessEvent.create([{
+          sourceKey: `sales-deduction:return-inspection:${requestId}:${line.orderItemId}`,
+          sourceType: 'RETURN_INSPECTION', sourceId: requestId,
+          sourceLineId: new Types.ObjectId(line.orderItemId), kind: 'SALES_DEDUCTION',
+          orderId: order._id, orderItemId: sale.orderItemId, variantId: sale.variantId,
+           productIdSnapshot: sale.productIdSnapshot, categoryIdSnapshot: sale.categoryIdSnapshot,
+           skuSnapshot: sale.skuSnapshot, productNameSnapshot: sale.productNameSnapshot,
+           productCodeSnapshot: sale.productCodeSnapshot, categoryNameSnapshot: sale.categoryNameSnapshot,
+          quantity: line.quantity, amountVnd: line.amountVnd, costState: sale.costState,
+          costSource: (sale.costSource as 'GROUNDED' | 'ESTIMATED' | undefined) ?? 'GROUNDED',
+          scope: sale.scope, effectiveAt: now, actorId: adminId,
+          decisionId: requestId, decisionVersion: request.version + 1,
+        }], { session });
+      }
+    }
     const status = !anyAccepted ? 'REJECTED' : allocation!.targetAmountVnd === 0n ? 'COMPLETED' : 'REFUND_PENDING';
     request.status = status; request.version += 1; request.history.push({ status, at: now, actorId: adminId, reason: null });
     if (typeof input.idempotencyKey === 'string') request.inspectionReceipt = { key: input.idempotencyKey, fingerprint, status, version: request.version };

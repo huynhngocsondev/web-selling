@@ -15,11 +15,18 @@ const adminPaths = new Set([
   '/admin/catalog/categories',
   '/admin/catalog/products',
   '/admin/catalog/products/new',
+  '/admin/inventory/costs',
+  '/admin/inventory/in-transit',
+  '/admin/inventory/opening',
+  '/admin/inventory/receipts/new',
+  '/admin/reports/business',
   '/admin/payments',
   '/admin/refunds',
 ]);
 const adminPaymentDetailPath = /^\/admin\/(?:payments|refunds)\/[^/]+$/;
 const adminReturnDetailPath = /^\/admin\/refunds\/returns\/[^/]+$/;
+const adminCostDetailPath = /^\/admin\/inventory\/receipts\/[^/]+$/;
+const adminOrderDetailPath = /^\/admin\/orders\/[^/]+$/;
 const internalOrigin = 'https://webselling.invalid';
 
 export function getRoleLanding(role: AppRole): string {
@@ -33,7 +40,8 @@ function isKnownPath(pathname: string): boolean {
   if (/^\/orders\/[^/]+$/.test(pathname)) return true;
   if (customerSimulatorPath.test(pathname)) return true;
   if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return true;
-  return /^\/admin\/catalog\/products\/[^/]+$/.test(pathname) || adminPaymentDetailPath.test(pathname) || adminReturnDetailPath.test(pathname);
+  return /^\/admin\/catalog\/products\/[^/]+$/.test(pathname) || adminPaymentDetailPath.test(pathname) || adminReturnDetailPath.test(pathname)
+    || adminCostDetailPath.test(pathname) || adminOrderDetailPath.test(pathname);
 }
 
 export function canAccessPath(pathname: string, role: AppRole): boolean {
@@ -41,7 +49,8 @@ export function canAccessPath(pathname: string, role: AppRole): boolean {
   if (pathname === '/recently-viewed') return role === 'CUSTOMER';
   if (customerOnlyPaths.has(pathname) || /^\/orders\/[^/]+$/.test(pathname) || customerSimulatorPath.test(pathname)) return role === 'CUSTOMER';
   if (/^\/staff\/inventory(?:\/.*)?$/.test(pathname)) return role === 'STAFF';
-  if (adminPaths.has(pathname) || /^\/admin\/catalog\/products\/[^/]+$/.test(pathname) || adminPaymentDetailPath.test(pathname) || adminReturnDetailPath.test(pathname)) return role === 'ADMIN';
+  if (adminPaths.has(pathname) || /^\/admin\/catalog\/products\/[^/]+$/.test(pathname) || adminPaymentDetailPath.test(pathname) || adminReturnDetailPath.test(pathname)
+    || adminCostDetailPath.test(pathname) || adminOrderDetailPath.test(pathname)) return role === 'ADMIN';
   return role !== 'ADMIN';
 }
 

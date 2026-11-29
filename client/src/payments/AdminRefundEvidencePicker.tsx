@@ -51,7 +51,7 @@ export default function AdminRefundEvidencePicker({
     setUploading(true);
     setAnnouncement('Đang tải ảnh chứng từ lên…');
     try {
-      const uploaded = await uploadAdminRefundEvidence(kind, targetId, selected);
+       const uploaded = await uploadAdminRefundEvidence(kind, targetId, selected);
       const drafts = uploaded.map((item, index) => ({
         id: item.id,
         name: selected[index]?.name ?? `Ảnh ${index + 1}`,

@@ -15,13 +15,14 @@ export default function PasswordInput({ className, id, ...props }: PasswordInput
         {...props}
         id={id}
         type={isVisible ? 'text' : 'password'}
-        className={cn('h-12 pr-12 text-base', className)}
+        className={cn('h-12 pr-14 text-base', className)}
       />
       <Button
-        className="absolute right-1 top-1/2 h-11 min-h-11 w-11 -translate-y-1/2 border border-line-hover bg-surface p-0 text-forest hover:border-forest hover:bg-surface-muted"
+        className="absolute inset-y-0 right-1 my-auto size-11 border-transparent bg-transparent p-0 text-secondary-text hover:border-transparent hover:bg-transparent hover:text-forest active:border-transparent active:not-aria-[haspopup]:bg-transparent! active:not-aria-[haspopup]:shadow-none! motion-safe:active:not-aria-[haspopup]:translate-y-0! aria-pressed:border-transparent aria-pressed:bg-transparent aria-pressed:text-forest focus-visible:border-transparent focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-forest disabled:border-transparent disabled:bg-transparent"
         type="button"
         variant="ghost"
         size="icon"
+        disabled={props.disabled}
         aria-label={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         title={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         aria-pressed={isVisible}

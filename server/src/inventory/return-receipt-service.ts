@@ -9,6 +9,10 @@ import User from '../models/User.js';
 import { orderConflict, orderInvalid, orderNotFound } from '../orders/order-errors.js';
 import { assertOrderTransactionReady } from '../orders/readiness.js';
 import { inventoryWriteUnavailable } from './readiness.js';
+import ReturnInventoryHandling from '../models/ReturnInventoryHandling.js';
+import { costStockTransitionStaged, recordCostForStockChange } from './cost-stock-transition.js';
+import { originalReceivedReturnCost } from './return-original-cost.js';
+import { recordReceivedCostEvents } from './return-cost-events.js';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 let afterReturnStockLineTestHook: (() => void | Promise<void>) | undefined;
@@ -40,12 +44,20 @@ export async function postSellableReturnReceipt(adminIdValue: string, requestIdV
     if (receipt.returnFingerprint !== fingerprint || receipt.status !== 'POSTED') throw orderConflict('RETURN_RECEIPT_ALREADY_POSTED', 'Phiếu nhập cho yêu cầu này đã được ghi sổ.');
     return { receiptId: String(receipt._id), idempotent: true };
   };
-  if (!await User.exists({ _id: adminId, role: 'ADMIN', isActive: true })) throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được ghi sổ hàng trả.');
   const prior = await existing(); if (prior) return prior;
+  if (!await User.exists({ _id: adminId, role: 'ADMIN', isActive: true })) throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được ghi sổ hàng trả.');
+  // The new handling workflow already posts stock itself. The legacy receipt path
+  // must not add the same physical goods a second time.
+  if (await ReturnInventoryHandling.exists({ requestId }).lean().exec()) {
+    throw orderConflict('RETURN_HANDLING_ALREADY_RECORDED', 'Kho đã ghi nhận kết quả cho yêu cầu này.');
+  }
   const receiptId = new Types.ObjectId();
   try {
     await mongoose.connection.transaction(async (session) => {
       if (!await User.exists({ _id: adminId, role: 'ADMIN', isActive: true }).session(session)) throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được ghi sổ hàng trả.');
+      if (await ReturnInventoryHandling.exists({ requestId }).session(session)) {
+        throw orderConflict('RETURN_HANDLING_ALREADY_RECORDED', 'Kho đã ghi nhận kết quả cho yêu cầu này.');
+      }
       const request = await CustomerReturnRequest.findById(requestId).session(session).exec();
       if (!request || request.type !== 'RETURN_DELIVERED') throw orderNotFound();
       if (!['REFUND_PENDING', 'COMPLETED'].includes(request.status)) throw orderConflict('RETURN_STATE_CHANGED', 'Cần nhận và kiểm tra hàng trước khi nhập kho.');
@@ -66,6 +78,38 @@ export async function postSellableReturnReceipt(adminIdValue: string, requestIdV
         if (update.modifiedCount !== 1) throw orderConflict('INVENTORY_CHANGED', 'Số dư kho không đủ điều kiện nhập.');
         const balance = await InventoryBalance.findOne({ variantId: line.variantId }).session(session).exec();
         if (!balance || balance.reserved > balance.onHand) throw orderConflict('INVENTORY_CHANGED', 'Số dư kho không hợp lệ.');
+        if (costStockTransitionStaged()) {
+          const prior = await ReturnInventoryHandling.find({ orderId: order._id }).session(session).exec();
+          const earlierRequests = await CustomerReturnRequest.find({ orderId: order._id, type: 'RETURN_DELIVERED' })
+            .select('_id').session(session).lean().exec();
+          const earlierReceipts = await InventoryReceipt.find({
+            returnRequestId: { $in: earlierRequests.map((entry) => entry._id) },
+            status: 'POSTED', _id: { $ne: receiptId },
+          }).session(session).exec();
+          const priorPhysicalReceivedQty = prior.flatMap((handling) => handling.lines)
+            .filter((handled) => String(handled.orderItemId) === String(line.returnOrderItemId))
+            .reduce((sum, handled) => sum + handled.receivedQty, 0n) +
+            earlierReceipts.flatMap((entry) => entry.lines)
+              .filter((entry) => String(entry.returnOrderItemId) === String(line.returnOrderItemId))
+              .reduce((sum, entry) => sum + entry.quantity, 0n);
+          const originalCost = await originalReceivedReturnCost({
+            orderId: order._id, orderItemId: line.returnOrderItemId!,
+            priorPhysicalReceivedQty, receivedQty: line.quantity, sellableQty: line.quantity,
+          }, session);
+          await recordReceivedCostEvents({
+            order, orderItemId: line.returnOrderItemId!, variantId: line.variantId,
+            sourceType: 'RETURN_RECEIPT', sourceId: receiptId, actorId: adminId, at: now,
+            receivedQty: line.quantity, sellableQty: line.quantity,
+            allocation: originalCost, delivered: true,
+          }, session);
+          await recordCostForStockChange({
+            variantId: line.variantId, sourceKey: `return-receipt:${requestId}:${line.returnOrderItemId}`,
+            sourceType: 'RETURN_RECEIPT', sourceId: receiptId, sourceLineId: line._id,
+            eventKind: 'RETURN_SELLABLE', beforeOnHand: balance.onHand - line.quantity,
+            afterOnHand: balance.onHand, change: 'ORIGINAL_COST_RETURN',
+            incomingCostVnd: originalCost.sellableCostVnd, actorId: adminId, effectiveAt: now,
+          }, session);
+        }
         await InventoryMovement.create([{ operationKey: `return-receipt:${requestId}:${line.returnOrderItemId}`, variantId: line.variantId,
           skuSnapshot: line.skuSnapshot, kind: 'RECEIPT', deltaOnHand: line.quantity, deltaReserved: 0n, onHandAfter: balance.onHand,
           reservedAfter: balance.reserved, referenceType: 'RECEIPT', referenceId: receiptId, referenceLineId: line._id, actorId: adminId, reason: 'RETURN_SELLABLE' }], { session });

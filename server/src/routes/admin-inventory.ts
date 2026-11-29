@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../auth/authorization.js';
+import { denyForbidden, hasCurrentRole, requireAuth, requireRole } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import {
   cancelOpeningBalance,
@@ -28,13 +28,51 @@ import {
   updateIssue,
   updateOpeningBalance,
   updateAdjustment,
+  approveReceiptPrice,
 } from '../inventory/inventory-service.js';
 import { inventoryInvalid, sendInventoryError } from '../inventory/inventory-errors.js';
 import { listReturnHandlingQueue, handleReturnedGoods } from '../inventory/return-handling-service.js';
 import { sendCheckoutError } from '../checkout/checkout-errors.js';
+import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js';
+import { listCostBalances, listCostValuations } from '../inventory/cost-read-service.js';
+import { declareCurrentCost } from '../inventory/cost-valuation-service.js';
+import { inventoryUnavailable } from '../inventory/inventory-errors.js';
+import { listInTransitOrders, readOrderInTransit } from '../inventory/in-transit-read-service.js';
 
 const adminInventoryRouter = Router();
 adminInventoryRouter.use(requireAuth, requireRole('ADMIN'));
+
+adminInventoryRouter.get('/cost-balances', async (request, response) => {
+  try {
+    const data = await listCostBalances(request.query);
+    if (!(await hasCurrentRole(request, 'ADMIN'))) { denyForbidden(response); return; }
+    response.status(200).json(data);
+  } catch (error) { sendInventoryError(response, error); }
+});
+adminInventoryRouter.get('/cost-valuations', async (request, response) => {
+  try {
+    const data = await listCostValuations(request.query);
+    if (!(await hasCurrentRole(request, 'ADMIN'))) { denyForbidden(response); return; }
+    response.status(200).json(data);
+  } catch (error) { sendInventoryError(response, error); }
+});
+adminInventoryRouter.post('/cost-valuations', requireCsrf, async (request, response) => {
+  try {
+    if (!costStockTransitionStaged()) throw inventoryUnavailable('Khai báo giá vốn chưa được mở trên dữ liệu ứng dụng.');
+    const result = await declareCurrentCost(String(request.authUser!._id), request.body);
+    if (!(await hasCurrentRole(request, 'ADMIN'))) { denyForbidden(response); return; }
+    response.status(result.idempotent ? 200 : 201).json(result);
+  } catch (error) { sendInventoryError(response, error); }
+});
+adminInventoryRouter.get('/in-transit', async (request, response) => {
+  try {
+    const data = typeof request.query.orderId === 'string'
+      ? await readOrderInTransit(String(request.authUser!._id), request.query.orderId)
+      : await listInTransitOrders(String(request.authUser!._id), request.query);
+    if (!(await hasCurrentRole(request, 'ADMIN'))) { denyForbidden(response); return; }
+    response.status(200).json(data);
+  } catch (error) { sendInventoryError(response, error); }
+});
 
 adminInventoryRouter.get('/return-handling', async (_request, response) => {
   try { response.status(200).json(await listReturnHandlingQueue()); } catch (error) { sendCheckoutError(response, error); }
@@ -151,6 +189,18 @@ adminInventoryRouter.patch('/receipts/:receiptId', requireCsrf, async (request, 
     const receiptId = request.params.receiptId;
     if (typeof receiptId !== 'string') throw inventoryInvalid('Phiếu nhập không hợp lệ.');
     response.status(200).json({ voucher: await updateReceipt(receiptId, request.body, { id: request.authUser!._id, role: request.authUser!.role }) });
+  } catch (error) {
+    sendInventoryError(response, error);
+  }
+});
+
+adminInventoryRouter.post('/receipts/:receiptId/approve-price', requireCsrf, async (request, response) => {
+  try {
+    const receiptId = request.params.receiptId;
+    if (typeof receiptId !== 'string') throw inventoryInvalid('Phiếu mua không hợp lệ.');
+    response.status(200).json({ voucher: await approveReceiptPrice(
+      receiptId, request.body, { id: request.authUser!._id, role: request.authUser!.role },
+    ) });
   } catch (error) {
     sendInventoryError(response, error);
   }

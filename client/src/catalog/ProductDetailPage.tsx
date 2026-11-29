@@ -81,7 +81,8 @@ export default function ProductDetailPage() {
 
   const visibleVariants = product?.variants.filter((variant) => variant.isArchived !== true) ?? [];
   const selectedVariant = visibleVariants.find((variant) => variant.id === selectedVariantId);
-  const selectedImage = product?.images[imageIndex];
+  const galleryImages = selectedVariant?.image ? [selectedVariant.image] : product?.images ?? [];
+  const selectedImage = galleryImages[imageIndex];
   const addStockDetails = cart.addFailure?.variantId === selectedVariantId && isCartStockErrorDetails(cart.addFailure.details)
     ? cart.addFailure.details
     : null;
@@ -148,9 +149,9 @@ export default function ProductDetailPage() {
                 <CatalogImage src={selectedImage ? catalogImageSrc(selectedImage.url) : undefined} alt={selectedImage?.altText ?? `Chưa có ảnh cho ${product.name}`} className="aspect-[4/3]" />
                 {selectedImage && <BrokenImageFallback alt={selectedImage.altText} className="absolute inset-0 w-full" />}
               </div>
-              {product.images.length > 1 && (
+              {galleryImages.length > 1 && (
                 <div className="mt-4 flex gap-3 overflow-x-auto pb-2" aria-label="Chọn ảnh sản phẩm">
-                  {product.images.map((image, index) => (
+                  {galleryImages.map((image, index) => (
                     <button key={`${image.url}-${index}`} type="button" aria-label={`Xem ảnh ${index + 1}: ${image.altText}`} title={`Xem ảnh ${index + 1}: ${image.altText}`} aria-pressed={imageIndex === index} onClick={() => setImageIndex(index)} className={`w-24 shrink-0 overflow-hidden border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${imageIndex === index ? 'border-forest' : 'border-transparent'}`}>
                       <img src={catalogImageSrc(image.url)} alt="" className="aspect-square w-full object-cover" />
                     </button>
@@ -183,7 +184,7 @@ export default function ProductDetailPage() {
                       return (
                         <label key={variant.id} className={`flex min-h-14 items-center justify-between gap-3 border px-4 py-3 ${variant.isActive ? 'border-line bg-surface has-[:checked]:border-forest has-[:checked]:bg-surface-muted' : 'border-border bg-surface-muted text-secondary-text'}`}>
                           <span className="flex items-center gap-3">
-                            <input type="radio" name="catalog-variant" value={variant.id} checked={selectedVariantId === variant.id} disabled={!variant.isActive} onChange={() => setSelectedVariantId(variant.id)} className="size-4 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+                            <input type="radio" name="catalog-variant" value={variant.id} checked={selectedVariantId === variant.id} disabled={!variant.isActive} onChange={() => { setSelectedVariantId(variant.id); setImageIndex(0); }} className="size-4 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
                             <span><span className="block text-sm font-medium">{details || variant.sku}</span><span className="block text-xs text-secondary-text">SKU: {variant.sku}{!variant.isActive && ' · Không hoạt động'}</span></span>
                           </span>
                           <span className="shrink-0 text-sm font-semibold">{formatVnd(variant.priceVnd)}</span>

@@ -2,6 +2,8 @@
 
 This contract records the feature API boundary. Quote, order-read/cancel, Admin shipping and Admin order routes are implemented; internal order/reservation/fulfillment services exist without a public customer order-create route. Decision 19 parser/importer has implementation and guarded tests; the official 34-locality catalogue was operator-imported into dev `furniture_dev` on 2026-11-02, with no rates or production data imported. Application databases without a current release still return unavailable. Real payment handoff is deferred. All mutation actors are resolved from the active server session. Use existing JSON error envelope `{ error: { code, message, details? } }`, exact-Origin/CSRF conventions, and `Cache-Control: no-store` for cart/quote/order responses.
 
+**Later local-data update (2026-11-24, not a change to the feature 007 API contract):** the rebuilt dev database now has a fresh 34-row Decision 19 release and 34 served `demoOnly` base rates at 10k/20k/30k VND. Feature 008 subsequently defined public order/payment behavior. This contract's completion-era statements above are historical; consult `docs/STATUS.md` for current dev data and payment gates.
+
 ## Shared rules
 
 - Active authenticated CUSTOMER may quote their own full cart, read only their own orders, and request cancellation only before verified payment. ADMIN may read/manage all orders and shipping configuration. STAFF and guests cannot use order APIs; STAFF has no order access in 007.

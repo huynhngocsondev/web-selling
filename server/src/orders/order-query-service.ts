@@ -8,6 +8,7 @@ import PaymentEvent from '../models/PaymentEvent.js';
 import PaymentReconciliation from '../models/PaymentReconciliation.js';
 import RefundCase from '../models/RefundCase.js';
 import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
+import SalesDeductionDecision from '../models/SalesDeductionDecision.js';
 import CustomerReturnRequest, { ACTIVE_RETURN_REQUEST_STATUSES } from '../models/CustomerReturnRequest.js';
 import { ORDER_STATUSES, type OrderStatus } from './order-validation.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
@@ -54,6 +55,12 @@ function safeVnd(value: unknown): string | null {
   return null;
 }
 
+/** Lean reads of BSON int64 can surface as number; keep VND conversion fail-closed. */
+function vndToBigInt(value: unknown): bigint | null {
+  const normalized = safeVnd(value);
+  return normalized === null ? null : BigInt(normalized);
+}
+
 function isValidIsoTimestamp(value: unknown): boolean {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
@@ -95,6 +102,7 @@ function isSerializablePaymentSummary(value: any): boolean {
       safeVnd(entry.verifiedReceiptTotalVnd) !== null && safeVnd(entry.surplusVnd) !== null &&
       (entry.resolvedAt === null || isValidIsoTimestamp(entry.resolvedAt)));
 }
+
 
 async function orderDto(order: any, options: { includeRefundSummary?: boolean; tolerateMissingFinancialData?: boolean } = {}) {
   const isV1DeadlinePolicy = order.deadlinePolicyVersion === '008_V1';
@@ -308,7 +316,7 @@ function hasPaymentConfirmedProcessingHistory(order: any): boolean {
   return confirmedIndex >= 0 && order.statusHistory.slice(confirmedIndex + 1).some((entry: any) => entry.status === 'PROCESSING');
 }
 
-async function adminOrderProjection(order: any, options: { detailFinancial?: boolean } = {}) {
+async function adminOrderProjection(order: any, options: { detailFinancial?: boolean; listProjection?: boolean } = {}) {
   const reservations = await InventoryReservation.find({ orderId: order._id }).exec();
   const paidCancellationPending = Boolean(await CustomerReturnRequest.exists({ orderId: order._id, type: 'CANCEL_PAID_BEFORE_SHIPPING', status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }));
   const reservationsByLine = new Map(reservations.map((reservation) => [String(reservation.orderItemId), reservation]));
@@ -323,7 +331,7 @@ async function adminOrderProjection(order: any, options: { detailFinancial?: boo
     : null;
   const dto = await orderDto(order, options.detailFinancial
     ? { includeRefundSummary: true, tolerateMissingFinancialData: true }
-    : undefined);
+    : options.listProjection ? { includeRefundSummary: false } : undefined);
   return { ...dto, shippingEligible, paidCancellationPending, completionEligible: order.status === 'SHIPPING' && Boolean(postedIssue) };
 }
 
@@ -401,7 +409,9 @@ async function adminOrderFinancialSummary(order: any) {
 }
 
 async function adminOrderDto(order: any) {
-  return adminOrderProjection(order);
+  // List is intentionally a lightweight projection. Refund-source failure must not
+  // take the whole queue down; detail still requires and validates those sources.
+  return adminOrderProjection(order, { listProjection: true });
 }
 
 async function adminOrderDetailDto(order: any) {

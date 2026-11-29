@@ -21,23 +21,9 @@ import ListPagination from '../../components/ListPagination';
 import { ADMIN_PAGE_SIZE_OPTIONS, readAdminPageSize, readPositivePage } from '../../lib/list-query';
 import CatalogLifecycleHistoryDialog from './CatalogLifecycleHistoryDialog';
 import { applyCatalogListSearch, clearCatalogListSearch, readCatalogArchiveView } from './catalog-lifecycle-query';
+import { categoryRows, paginateCategoryTree, type CategoryTreeRow } from './category-tree-pagination';
 
-interface CategoryRow {
-  category: CatalogCategory;
-  level: 0 | 1;
-}
-
-function categoryRows(
-  categories: CatalogCategory[],
-  expandedRootIds: ReadonlySet<string> = new Set(categories.filter((root) => root.children.length > 0).map((root) => root.id)),
-): CategoryRow[] {
-  return categories.flatMap((root) => [
-    { category: root, level: 0 as const },
-    ...(expandedRootIds.has(root.id) ? root.children.map((child) => ({ category: child, level: 1 as const })) : []),
-  ]);
-}
-
-function CategoryIdentity({ category, level, expandable = false, expanded = false, onToggle }: CategoryRow & {
+function CategoryIdentity({ category, level, expandable = false, expanded = false, onToggle }: CategoryTreeRow & {
   expandable?: boolean;
   expanded?: boolean;
   onToggle?: () => void;
@@ -158,9 +144,10 @@ export default function CategoryManagementPage() {
   ]);
   const rows = categoryRows(visibleCategories, effectiveExpandedCategoryIds);
   const legacyHiddenCount = categoryRows(categories).filter(({ category }) => category.isActive === false).length;
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const categoryPage = paginateCategoryTree(visibleCategories, effectiveExpandedCategoryIds, page, pageSize);
+  const totalPages = categoryPage.totalPages;
+  const safePage = categoryPage.page;
+  const pageRows = categoryPage.rows;
   const navigationGuard = useUnsavedNavigationGuard(editorDirty);
 
   useEffect(() => {
@@ -177,11 +164,11 @@ export default function CategoryManagementPage() {
     setListError('');
     try {
       const nextCategories = await getAdminCatalogCategories();
-      setCategories(nextCategories);
-      if (!expansionInitializedRef.current) {
-        setExpandedCategoryIds(new Set(nextCategories.filter((root) => root.children.length > 0).map((root) => root.id)));
-        expansionInitializedRef.current = true;
-      }
+       setCategories(nextCategories);
+       if (!expansionInitializedRef.current) {
+         setExpandedCategoryIds(new Set());
+         expansionInitializedRef.current = true;
+       }
     } catch (reason) {
       setListError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được cây danh mục.');
     } finally {
@@ -474,7 +461,7 @@ export default function CategoryManagementPage() {
                   </tbody>
                 </table>
               </div>
-              {!loading && !listError && <ListPagination page={safePage} pageSize={pageSize} totalItems={rows.length} label="danh mục" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
+              {!loading && !listError && <ListPagination page={safePage} pageSize={pageSize} totalItems={categoryPage.totalRoots} label="danh mục gốc" pageSizeLabel="Danh mục gốc mỗi trang" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />}
       </section> : <section aria-labelledby="archived-category-heading" className="mt-7 min-w-0 border border-border bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
           <h2 id="archived-category-heading" className="text-base font-semibold text-ink">Danh mục đã lưu trữ</h2>

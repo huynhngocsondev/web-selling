@@ -1,5 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import InventoryBalance from '../models/InventoryBalance.js';
+import IssuedLineCostSnapshot from '../models/IssuedLineCostSnapshot.js';
+import { costStockTransitionStaged, recordCostForStockChange } from '../inventory/cost-stock-transition.js';
 import InventoryIssue from '../models/InventoryIssue.js';
 import InventoryMovement from '../models/InventoryMovement.js';
 import InventoryReservation from '../models/InventoryReservation.js';
@@ -132,6 +134,10 @@ export async function fulfillOrderToShipping(
     for (const item of order.items) {
       const reservation = reservationByLine.get(String(item._id))!;
       const quantity = item.quantity;
+      const stagedCost = costStockTransitionStaged();
+      const beforeBalance = stagedCost
+        ? await InventoryBalance.findOne({ variantId: item.variantId }).session(session).exec()
+        : null;
       const balanceUpdate = await InventoryBalance.updateOne({
         variantId: item.variantId,
         openingStatus: 'OPENING_RECORDED',
@@ -153,6 +159,26 @@ export async function fulfillOrderToShipping(
       }
       const balance = await InventoryBalance.findOne({ variantId: item.variantId }).session(session).exec();
       if (!balance) throw orderConflict('INVENTORY_CHANGED', `Không tìm thấy số dư của SKU ${item.sku}.`);
+      if (stagedCost) {
+        if (!beforeBalance || beforeBalance.onHand - quantity !== balance.onHand) {
+          throw orderConflict('INVENTORY_CHANGED', 'Stock không khớp snapshot giá vốn.');
+        }
+        const issueLine = issue.lines.find((line) => String(line.orderItemId) === String(item._id));
+        if (!issueLine) throw orderConflict('ORDER_STATE_CHANGED', 'Phiếu xuất không đủ dòng đơn hàng.');
+        const allocated = await recordCostForStockChange({
+          variantId: item.variantId, sourceKey: `order-issue:${order._id}:${item._id}`,
+          sourceType: 'ORDER_ISSUE', sourceId: issue._id, sourceLineId: issueLine._id,
+          eventKind: 'ISSUE', beforeOnHand: beforeBalance.onHand, afterOnHand: balance.onHand,
+          change: 'ISSUE', actorId: adminId, effectiveAt: now,
+        }, session);
+        await IssuedLineCostSnapshot.create([{
+          issueId: issue._id, issueLineId: issueLine._id, orderId: order._id,
+          orderItemId: item._id, variantId: item.variantId, quantity,
+          allocatedCostVnd: allocated.issuedCostVnd,
+          costState: allocated.issuedCostVnd === null ? 'INCOMPLETE' : 'KNOWN',
+          costSource: allocated.costSource,
+        }], { session });
+      }
       await InventoryMovement.create([{
         operationKey: `issue:${order._id}:${item._id}`,
         variantId: item.variantId,

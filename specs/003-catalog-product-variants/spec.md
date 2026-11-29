@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-18
 
-**Status**: Implemented; local storefront availability display updated by owner request 2026-11-19
+**Status**: Implemented; product/SKU image selection and local storefront availability updated by owner request 2026-11-19
 
 **Input**: User description: "Quản lý danh mục, sản phẩm và biến thể SKU; ADMIN quản lý dữ liệu tương ứng; khách xem danh sách/chi tiết, chọn biến thể và xem giá; làm rõ quyền STAFF, trạng thái ngừng hoạt động, tìm kiếm/lọc/phân trang và ảnh; không triển khai giỏ hàng, checkout, thanh toán, nhập/xuất hoặc giữ tồn kho; không hiển thị tồn kho giả; giữ nguyên D-01 đến D-04."
 
@@ -28,6 +28,8 @@ Khách duyệt catalog sản phẩm nội thất, mở chi tiết một sản ph
 6. **Given** khách chọn một category cha, **When** catalog tải sản phẩm, **Then** kết quả gồm sản phẩm đủ điều kiện trong các category lá hậu duệ; chọn category con chỉ trả sản phẩm thuộc category đó.
 7. **Given** sản phẩm có variant active nhưng balance bằng 0 hoặc tồn chưa được xác nhận, **When** khách mở list/detail, **Then** sản phẩm vẫn đọc được, status nói rõ hết hàng/chưa xác nhận, không có số lượng và không có CTA thêm giỏ.
 8. **Given** variant có quantity khả dụng dương được Kho ghi nhận, **When** khách mở detail và thêm giỏ, **Then** CTA được phép hiển thị nhưng cart backend vẫn kiểm tra lại quantity và từ chối thao tác vượt tồn.
+9. **Given** catalog dùng cây danh mục do chủ dự án cung cấp, **When** ADMIN và khách xem cây/lọc theo cha hoặc lá, **Then** các heading in đậm là 11 danh mục gốc, 56 nhãn phía dưới là danh mục con, 30 sản phẩm Nhà Xinh nằm ở đúng lá theo manifest taxonomy và danh mục chưa có hàng vẫn hiển thị.
+10. **Given** trang chi tiết có gallery ảnh sản phẩm và biến thể tùy chọn có ảnh riêng, **When** khách chọn biến thể, **Then** gallery ưu tiên ảnh đúng SKU đó; khi SKU không có ảnh riêng, gallery dùng ảnh sản phẩm. Card/list luôn dùng ảnh sản phẩm.
 
 ---
 
@@ -104,6 +106,11 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 - **FR-010**: Feature MUST NOT triển khai nghiệp vụ ghi tồn, nhập kho, xuất kho, giữ tồn hoặc reservation. Catalog chỉ đọc availability từ balance backend; UI MUST NOT hiển thị số lượng, mặc định available, hoặc nhãn còn hàng suy diễn.
 - **FR-011**: UI MUST tái sử dụng hệ thống thiết kế hiện có; UI không thay backend authorization. Catalog đọc công khai; chỉ ADMIN có control ghi, còn thao tác ghi từ STAFF/CUSTOMER MUST bị backend từ chối.
 - **FR-012 — owner extension 2026-11-19**: Public catalog MUST NOT ẩn sản phẩm chỉ vì tồn bằng 0 hoặc chưa được xác nhận. API MUST trả trạng thái khả dụng theo biến thể (`AVAILABLE`, `OUT_OF_STOCK`, `STOCK_NOT_CONFIRMED`) nhưng MUST NOT trả số lượng. Giá niêm yết/sort chỉ dựa trên variant active. UI MUST hiện phân biệt hết hàng với tồn chưa xác nhận; chỉ `AVAILABLE` mới cho phép thao tác thêm giỏ. Backend cart/checkout tiếp tục xác minh tồn, và feature catalog MUST NOT ghi/create inventory balance hoặc bỏ stock gate.
+- **FR-013 — owner taxonomy 2026-11-19**: Category data MUST match `docs/catalog-refresh-2026-11/category-taxonomy.json`: every bold heading in the owner-provided image is a root; every regular label below it is a child. Keep the two-level limit and leaf-only product assignment. The 30 imported products MUST map to the most specific leaf supported by their source facts; categories without current products remain active and visible. Previous root records MUST be archived, not hard-deleted, after products move.
+- **FR-014 — owner clarification 2026-11-19**: ADMIN active category-tree pagination MUST count root categories only. A page MUST show no more than the selected page size of roots (default 10), and MUST show all children of every expanded root on that page; expanded children do not consume root slots or increase the pagination result count. Search results matching child categories remain grouped under their root and count as one root result.
+- **FR-015 — UI correction 2026-11-19**: Shared horizontal tab lists MUST retain horizontal scrolling when needed without producing a vertical scrollbar. Page-level scrolling and independent scrollable dialogs/menus/tables MUST remain unaffected.
+- **FR-016 — owner clarification 2026-11-19**: ADMIN category roots MUST start collapsed when the category tree first loads. ADMIN MAY expand multiple roots; expansion state MUST be preserved across reloads of the tree in the same mounted screen. Search may temporarily auto-expand matching roots and clearing the search MUST restore the previous manual expansion state.
+- **FR-017 — owner decision 2026-11-19**: Product images MUST remain the default/shared images for cards, lists and product detail. A variant MAY have an optional image reference; when the selected variant has one, detail MUST prioritize that image, otherwise use product images. ADMIN upload/attach/removal MUST use the existing validated local image asset lifecycle and authorization. Do not duplicate images for variants that differ only by size; do not attach a source image to a variant unless it is confirmed to show that exact variant.
 
 ### Truy vết yêu cầu nghiệp vụ R-xx
 
@@ -125,6 +132,7 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 3. **Q3 — Cấu trúc, khám phá và ảnh**: Category cây tối đa hai cấp, không self-parent/vòng lặp; chỉ ADMIN quản lý cây; product chỉ gắn một category leaf; không thêm child cho category đang có product, phải chuyển product sang leaf khác trước; không xóa cứng. ProductCode và product slug duy nhất giữa sản phẩm; SKU duy nhất giữa biến thể. Search tên/mã/SKU; khách lọc category, Admin lọc category/trạng thái; sort tên/giá khởi điểm; 12 mục/trang. Ảnh có alt text/fallback trung tính; quyết định chủ dự án 2026-11-06 cho phép ADMIN chọn file ảnh, lưu local ngoài Git và phục vụ storefront công khai. Gỡ ảnh khỏi sản phẩm không xóa file.
 
 4. **Q4 — Availability storefront (2026-11-19)**: Hết hàng hoặc tồn chưa xác nhận không ẩn sản phẩm; chỉ trả trạng thái, không trả quantity. Giỏ/checkout tiếp tục chặn theo tồn backend. Chủ dự án yêu cầu hiển thị catalog Nhà Xinh trên storefront local từ URL ảnh nguồn đã thu thập, ghi nguồn; phạm vi này không xác nhận quyền sử dụng production.
+5. **Q5 — Owner taxonomy (2026-11-19)**: Dùng đúng cây 11 danh mục cha/56 danh mục con trong `docs/catalog-refresh-2026-11/category-taxonomy.json`. Các heading đậm là cha ngang hàng, không lồng GHẾ/NGOẠI THẤT/BẾP/ĐÈN/THẢM dưới heading ở phía trên cùng cột. 30 sản phẩm hiện tại được chuyển sang danh mục con phù hợp theo tên/facts đã đối chiếu; sofa Coastal có “Góc” vào Sofa góc, các sofa còn lại vào Sofa băng. Giữ nguyên sản phẩm/biến thể/giá/ảnh/tồn và order snapshots; các category gốc cũ được lưu trữ sau chuyển, không xóa cứng.
 
 ### Confirmed feature boundary
 
@@ -143,6 +151,7 @@ ADMIN thêm và cập nhật biến thể thuộc một sản phẩm. Mỗi bi�
 - **SC-005**: Số lần feature hiển thị tồn kho giả hoặc bỏ qua stock gate bằng 0; catalog detail chỉ đưa tới cart khi server trả trạng thái `AVAILABLE`.
 - **SC-006**: Mỗi ảnh được gắn có alt và nguồn; lỗi tải ảnh có fallback, gỡ tham chiếu không xóa file nguồn. Availability chỉ dựa vào dữ liệu kho backend, không tự suy diễn.
 - **SC-007 — owner extension 2026-11-19**: Catalog products vẫn đọc được dù hết hàng/chưa xác nhận tồn; API không lộ quantity; unknown/out-of-stock không tạo CTA thêm giỏ; `AVAILABLE` không bỏ qua stock validation backend. Trong owner-directed local Nhà Xinh demo, ảnh tham khảo dùng HTTPS URL trực tiếp và attribution; không tuyên bố quyền production.
+- **SC-008 — owner taxonomy 2026-11-19**: Active tree có đúng 11 roots và 56 children; mỗi product hiện tại được gắn một child leaf phù hợp; các category rỗng vẫn có thể duyệt; old category records được lưu trữ/audit, không hard-delete; giá, SKU, inventory và payment data không đổi.
 
 ## Assumptions
 

@@ -81,6 +81,7 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     sku: first.sku,
     productName: `Sản phẩm ${first.sku}`,
     attributes: { material: 'Gỗ', color: 'Tự nhiên' },
+    attributeLabels: { material: 'Chất liệu', color: 'Màu sắc' },
     variantActive: true,
     openingStatus: 'OPENING_PENDING',
     onHand: null,

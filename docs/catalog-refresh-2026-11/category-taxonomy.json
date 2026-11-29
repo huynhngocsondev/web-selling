@@ -1,0 +1,33 @@
+{
+  "source": "Owner-provided category screenshot",
+  "confirmedAt": "2026-11-19",
+  "interpretation": "Each bold heading in the screenshot is a root category; regular labels immediately below it are child categories.",
+  "categories": [
+    { "name": "SOFA", "children": ["Sofa băng", "Sofa góc", "Sofa điện", "Sofa bed"] },
+    { "name": "GHẾ", "children": ["Armchair", "Ghế thư giãn", "Ghế dài & đôn", "Ghế ăn", "Ghế bar", "Ghế làm việc"] },
+    { "name": "BÀN", "children": ["Bàn ăn", "Bàn bên", "Bàn nước", "Bàn console", "Bàn làm việc", "Bàn trang điểm", "Xe đẩy"] },
+    { "name": "TỦ & KỆ", "children": ["Tủ tivi", "Tủ giày", "Tủ ly", "Tủ áo", "Tủ cabinet", "Tủ rượu", "Tủ hộc kéo", "Tủ đầu giường", "Kệ treo tường", "Kệ trưng bày"] },
+    { "name": "GIƯỜNG & NỆM", "children": ["Giường", "Nệm", "Chăn ga gối"] },
+    { "name": "NGOẠI THẤT", "children": ["Ghế ngoài trời"] },
+    { "name": "BẾP", "children": ["Tủ bếp", "Thiết bị bếp", "Dụng cụ bếp"] },
+    { "name": "HƯƠNG THƠM", "children": ["Nến", "Tinh dầu", "Hoa tinh dầu", "Bộ hương thơm"] },
+    { "name": "ĐÈN", "children": ["Đèn bàn", "Đèn trần", "Đèn sàn"] },
+    { "name": "THẢM", "children": ["Thảm trang trí"] },
+    { "name": "TRANG TRÍ", "children": ["Chân nến", "Bình trang trí", "Gối trang trí", "Khung hình", "Tranh", "Gương", "Đồng hồ", "Hoa và cây", "Tượng trang trí", "Khay trang trí", "Dụng cụ bàn ăn", "Trang trí bàn ăn", "Đồ trang trí Noel", "Hàng trang trí khác"] }
+  ],
+  "currentProductAssignment": {
+    "Sofa": { "defaultChild": "Sofa băng", "overrides": { "sofa-coastal-goc-phai-2m9-vact-7502": "Sofa góc" } },
+    "Armchair": { "child": "Armchair" },
+    "Bàn ăn": { "child": "Bàn ăn" },
+    "Ghế ăn": { "child": "Ghế ăn" },
+    "Giường": { "child": "Giường" },
+    "Tủ tivi": { "child": "Tủ tivi" },
+    "Bàn nước": { "child": "Bàn nước" }
+  },
+  "migrationNotes": [
+    "Existing products are assigned to the most specific child justified by the verified source name/facts.",
+    "Eight sofa source items without corner facts go to Sofa băng; the explicitly named Coastal corner sofa goes to Sofa góc.",
+    "Categories not represented by imported products are created empty for later catalog management.",
+    "No product, variant, inventory balance, order, payment, price, image, or SKU is created or removed."
+  ]
+}

@@ -44,6 +44,8 @@ Nguồn: mục 2.
 
 **Dữ liệu catalog demo — 2026-11-06:** theo xác nhận của chủ dự án về quyền sử dụng, 18 sản phẩm demo hiện có trong `furniture_dev` dùng ảnh tham khảo nguồn Nhà Xinh, đã được lưu ngoài repository và phục vụ qua API cục bộ. Ứng dụng không hotlink ảnh ở runtime. Ảnh có thể không khớp chính xác với mẫu hàng theo tên; không mở rộng R-02 thành yêu cầu dùng nguồn ảnh này cho production.
 
+**Owner decision — 2026-11-19, ảnh sản phẩm và SKU:** Ảnh sản phẩm là nguồn chính dùng chung cho card, danh sách và gallery mặc định trang chi tiết. Ảnh SKU là tùy chọn, chỉ dùng khi biến thể khác ngoại hình (ví dụ màu/chất liệu); khi có ảnh SKU được chọn thì ưu tiên ảnh đó, nếu không có thì dùng gallery sản phẩm. Không tải ảnh trùng cho biến thể chỉ khác kích thước. Với catalog Nhà Xinh local, gắn tối đa hai ảnh nguồn riêng của đúng sản phẩm; chỉ gắn ảnh SKU nếu nguồn xác nhận đúng biến thể, tuyệt đối không suy màu từ lựa chọn local hoặc tái sử dụng ảnh sản phẩm làm ảnh màu SKU.
+
 **Owner decision — 2026-11-18, Spec 011 product editor:** khi tạo product, backend tự cấp productCode `SP` + tối thiểu sáu chữ số qua counter nguyên tử; mã cũ giữ nguyên và không đổi khi update, mã của record archived vẫn được giữ chỗ. Slug tạo mới gợi ý từ tên tiếng Việt, Admin được sửa; backend chuẩn hóa và xử lý trùng bằng hậu tố, kể cả archived/concurrent. Update tên giữ nguyên slug; chỉ đổi slug tường minh mới validate uniqueness.
 
 Ví dụ gốc: Sofa Milano có biến thể Vải - Xám, SKU SOF-MIL-VAI-XAM, giá 8.000.000 VND và tồn 10; biến thể Da - Đen, SKU SOF-MIL-DA-DEN, giá 11.000.000 VND và tồn 5. Đây là dữ liệu minh họa, không phải danh mục bắt buộc.
@@ -51,6 +53,10 @@ Ví dụ gốc: Sofa Milano có biến thể Vải - Xám, SKU SOF-MIL-VAI-XAM, 
 ## R-03 Kho
 
 Nguồn: mục 3 và 5.5.
+
+**Bổ sung do chủ dự án chốt 2026-11-26 (nghiệp vụ chưa triển khai):** bình quân gia quyền liên tục theo SKU, đơn giá nhập theo dòng phiếu mua; chỉ ADMIN xem/nhập/điều chỉnh giá vốn và ghi sổ phiếu nhập có giá, STAFF tạo nháp số lượng và giữ quyền kho khác. ADMIN khai báo giá trị vốn của tồn hiện hành không đổi số lượng; thiếu cost không là 0. Cost chốt lúc xuất, không tính khi mới giữ hàng; hàng tốt trả về mang cost xuất gốc, hàng hỏng ghi tổn thất không tăng tồn bán, xuất không bán hàng tách riêng. Chứng từ ghi sổ bất biến, điều chỉnh có lịch sử và guard phụ thuộc. Các quyết định cutover/tổn thất đã duyệt trong spec 012; tại thời điểm chốt, mã model/service test-only không làm feature khả dụng. **Cập nhật rollout COD 28/11:** dev gate được phép trên `furniture_dev`, đã apply 15 index có backup/readback (**không migration/gán giá 65 SKU tại mốc đó**), API ADMIN chỉ đọc xác nhận 65 SKU `INCOMPLETE` và 1 dòng in-transit. Sau đó bảng 65 SKU `ESTIMATED` đã được phê duyệt và apply riêng ở T027; đây vẫn là yêu cầu nghiệp vụ, không phải nghiệm thu toàn feature (xem `docs/STATUS.md` mục đầu).
+
+**Quyết định bổ sung đã duyệt 2026-11-26:** tổng giá vốn khai cho **toàn bộ onHand**, kể cả reserved, không backfill lãi; giá 0 cần nguồn/lý do hợp lệ. STAFF sửa quantity dòng đã định giá khiến ADMIN phải xác nhận lại, đổi SKU bắt buộc nhập lại giá. Khi SKU thiếu giá, phiếu nhập có giá không tự làm giá bình quân cả stock thành known; issue/return lịch sử unknown không tự được định giá lại. Theo dõi giá trị đã xuất/chờ giao/chờ nhận bằng chứng từ issue/order/return liên kết, không thêm module trùng. Lost trong giao nhận chỉ khi ADMIN xác nhận có căn cứ, không giảm stock lần hai hoặc tự thay thanh toán; hàng hỏng đã thực nhận mất toàn giá trị: đảo COGS phần đó và ghi loss một lần. Nếu chứng từ POSTED đã có giao dịch phụ thuộc mà chưa phân bổ chênh lệch giá an toàn, chặn đảo/điều chỉnh. Không tạo giá vốn giả cho 65 SKU có tồn, không thay Reservation/HELD/ALLOCATED hay checkout/COD/MoMo. Chi tiết kỹ thuật và test ở spec 012.
 
 Hệ thống quản lý kho đơn giản theo SKU, tập trung vào nhập, xuất và lịch sử.
 
@@ -91,6 +97,8 @@ Công thức đề xuất cho phạm vi hiện có:
 
 - Tiền hàng = tổng của đơn giá biến thể nhân số lượng.
 - Phí giao hàng = phí nền tỉnh/thành + tổng của (số lượng từng dòng SKU × phụ phí mỗi đơn vị của nhóm SKU).
+
+**Dữ liệu minh họa local 2026-11-24:** theo yêu cầu chủ dự án, `furniture_dev` mới có 34 mã/tên tỉnh/thành từ Quyết định 19/2025/QĐ-TTg và 34 phí nền `demoOnly`: Hà Nội/TP.HCM 10.000, Hải Phòng/Huế/Đà Nẵng/Cần Thơ 20.000, các tỉnh còn lại 30.000 VND. Phân bổ do AI chọn cho demo, không phải bảng phí kinh doanh được duyệt; phụ phí nhóm SKU vẫn tính riêng theo số lượng. Không áp dụng mặc định cho production.
 - Tổng phải trả = tiền hàng + phí giao hàng.
 
 Tài liệu hiện tại chưa mô tả khuyến mãi hoặc thuế tách riêng. Không thêm phép giảm giá hoặc khoản thu khác như một yêu cầu đã chốt. Nếu chủ dự án bổ sung chúng, phải cập nhật công thức, cách tính backend và tiêu chí kiểm tra.
@@ -222,8 +230,13 @@ Danh mục địa bàn dùng Quyết định 19/2025/QĐ-TTg (ban hành 30-06-20
 
 ## R-12 Thống kê và giới hạn phạm vi
 
+**Bổ sung chủ dự án 2026-11-28 (012):** CUSTOMER yêu cầu hoàn không nhận hàng bằng luồng riêng trong hạn 168 giờ từ giao thành công (gồm mốc đúng hạn); ADMIN duyệt rồi mới tạo nghĩa vụ/ghi khoản hoàn bên ngoài với chứng từ. Không đồng nhất quyết định giảm trừ SALE với tiền đã hoàn, không tạo Return/nhận kho giả. Khi quyết định bị giảm/thu hồi sau hoàn một phần, khoản đã hoàn và bằng chứng không được xóa; dừng hoàn thêm quá mục tiêu mới, khoản vượt chuyển ADMIN đối soát. Với MoMo PAID/SHIPPING có hàng tìm lại, ADMIN chốt đã giao/giao thất bại **theo từng dòng có biên bản** trước khi xác định hoàn và kết thúc đơn. Giao một phần kết thúc Order `COMPLETED` nhưng SALE/COGS chỉ theo lượng thực giao, giữ Payment PAID; phần không giao và hoàn tiền phải nhìn thấy riêng. Không giao được dòng nào: Order `CANCELLED` vì giao thất bại, nghĩa vụ hoàn toàn bộ tiền đã thu; Payment vẫn PAID lịch sử. Giao một phần do lỗi cửa hàng: hoàn toàn bộ phí giao; không do lỗi cửa hàng: mặc định chỉ hoàn hàng chưa giao, điều chỉnh phí phải có lý do. Không tự đánh dấu đã hoàn khi chưa chuyển tiền thực.
+
+**Owner decision 2026-11-28 — DEFERRED (thu hẹp phạm vi):** toàn bộ vế MoMo PAID/SHIPPING có hàng tìm lại ở đoạn trên được hoãn. Giữ code/test staging `_test` hiện có, giữ nguyên gate; không nối endpoint/UI/runtime, không gọi provider và không dùng test MoMo làm bằng chứng nghiệm thu Feature 012. Các vế CUSTOMER no-return refund, giá vốn/báo cáo và tiêu chí COD trong R-12 vẫn có hiệu lực.
+
+
 Nguồn: mục 1 và 7.
 
-ADMIN xem thông tin thống kê cơ bản. Những chỉ số cụ thể và cách tính doanh thu khi có tiền chờ hoàn chưa được chốt.
+**Chỉ dẫn chủ dự án 2026-11-26 (chưa triển khai):** ADMIN xem doanh thu hàng hóa, giảm trừ, thuần, COGS, lãi/biên lãi gộp, giá trị tồn, tổn thất và số đơn thiếu dữ liệu cost; lọc theo thời gian, sản phẩm, danh mục, SKU theo quy tắc tìm/lọc/phân trang hiện có. Ghi doanh thu/COGS khi giao thành công; giảm trừ khi quyết định chính thức hiệu lực, thay đổi bằng event bù; tiền đã thu/hoàn riêng. Báo cáo **đồng thời doanh thu toàn bộ, doanh thu nhóm đủ cost, lãi/biên gộp nhóm đủ cost và nhóm thiếu**; không trình bày lãi một phần là lãi toàn bộ. Ngày báo cáo Asia/Ho_Chi_Minh, category snapshot tại bán, tồn là giá trị hiện tại, không lịch sử. Nguồn báo cáo phải có căn cứ: chốt 26/11 là `REAL/DEMO/UNCLASSIFIED`, **chủ dự án đổi 29/11 còn `REAL/UNCLASSIFIED`** (xem `PROJECT.md` mục đầu); không đoán 8 COD local từ phí demo. Hoàn tiền không hàng về không đổi cost/kho và chỉ giảm doanh thu nếu thuộc giảm trừ. Không làm lợi nhuận ròng/kế toán chuyên sâu, không tự hồi tố dữ liệu cũ. Công thức kỹ thuật ở spec 012; tại thời điểm chốt chưa phải số liệu/API đã sẵn có. **Yêu cầu bổ sung 29/11:** báo cáo có biểu đồ cột doanh thu/lãi cho phép chọn theo **ngày/tháng/năm**, dùng đúng tập sự kiện đã lọc của kỳ/scope/filter và gom toàn kỳ (không bị giới hạn bởi trang của bảng chi tiết); lựa chọn lưu trong URL, reload giữ nguyên, giá trị lạ về ngày, không đổi order/payment/kho hay tổng tiền. **Cập nhật rollout COD 28/11:** API report/cost/no-return chạy trên dev gate `furniture_dev` và đã kiểm đọc/hiển thị (menu ADMIN, panel no-return trên đơn `COMPLETED`), E2E no-return/return→refund `TEST_ONLY`, browser 422/360px/keyboard đã chạy trên code cuối nhưng **chưa** nghiệm thu luồng (screen reader, migration 65 SKU, production gate); vế MoMo của R-12 vẫn DEFERRED. Xem `docs/STATUS.md` mục đầu.
 
 Các chức năng như COD, mã giảm giá, đánh giá sản phẩm, đặt nội thất theo yêu cầu, yêu cầu báo giá, nhiều kho hoặc tích hợp đơn vị vận chuyển chưa nằm trong phạm vi đã xác nhận của tài liệu hiện tại. Không tự đưa chúng vào kế hoạch như yêu cầu bắt buộc.

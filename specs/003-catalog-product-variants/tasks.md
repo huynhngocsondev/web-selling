@@ -151,4 +151,11 @@ Implement setup/foundation first, then deliver US1, US2 and US3 in order with ea
 
 - [X] T054 (owner decision 2026-11-06) Replace product-image URL entry with validated local file upload, ADMIN-only upload, public serving after product attachment, orphan cleanup and storefront/cart/checkout URL resolution.
 
+## Owner extension — product and SKU images (2026-11-19)
+
+- [X] T084 Keep product images as card/list/default-detail gallery; support optional validated image reference on variants and expose it in Admin/public detail DTOs.
+- [X] T085 Add ADMIN SKU image upload/change/clear UI using existing protected asset endpoints; preserve fallback to product image gallery when a selected SKU has no image.
+- [X] T086 Protect SKU-attached image assets from orphan deletion/cleanup; add API integration coverage for upload, public detail, clear-reference and retained asset behavior.
+- [ ] T087 Verify variant selection changes gallery and product image fallback in authenticated desktop/mobile browser; browser visual/accessibility check remains outstanding.
+
 - [X] T041 Expose public catalog and ADMIN category/product entry links on the existing account screen in `client/src/App.tsx` per the account-screen navigation contract (partial).

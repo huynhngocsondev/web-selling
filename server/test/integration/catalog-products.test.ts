@@ -277,6 +277,17 @@ test('product images upload securely, become public when attached, and reject un
   }, imageAdminSession);
   assert.equal(product.status, 201, await product.clone().text());
   const productBody = await product.json() as { product: { id: string } };
+  const variantWithImage = await catalogApiRequest(`/api/admin/catalog/products/${productBody.product.id}/variants`, 'POST', {
+    priceVnd: '100', attributeRows: [{ key: 'color', label: 'Màu sắc', value: 'Nâu' }],
+    image: { url: image.url, altText: 'Ghế màu nâu' },
+  }, imageAdminSession);
+  assert.equal(variantWithImage.status, 201, await variantWithImage.clone().text());
+  const variantBody = await variantWithImage.json() as { variant: { id: string; image: { url: string; altText: string } } };
+  assert.deepEqual(variantBody.variant.image, { url: image.url, altText: 'Ghế màu nâu' });
+  const publicDetail = await catalogApiRequest('/api/catalog/products/sofa-anh-mau');
+  const publicDetailBody = await publicDetail.json() as { product: { variants: Array<{ id: string; image: { url: string; altText: string } | null }> } };
+  assert.equal(publicDetail.status, 200);
+  assert.equal(publicDetailBody.product.variants.find((variant) => variant.id === variantBody.variant.id)?.image?.url, image.url);
   const publicImage = await catalogApiRequest(image.url);
   assert.equal(publicImage.status, 200);
   assert.equal(publicImage.headers.get('content-type'), 'image/png');
@@ -289,6 +300,9 @@ test('product images upload securely, become public when attached, and reject un
   assert.equal((await catalogApiRequest(`/api/admin/catalog/images/${image.url.split('/').pop()}`, 'DELETE')).status, 401);
   const deleteAttached = await catalogApiRequest(`/api/admin/catalog/images/${image.url.split('/').pop()}`, 'DELETE', undefined, imageAdminSession);
   assert.equal(deleteAttached.status, 400);
+  const clearVariantImage = await catalogApiRequest(`/api/admin/catalog/variants/${variantBody.variant.id}`, 'PATCH', { image: null }, imageAdminSession);
+  assert.equal(clearVariantImage.status, 200);
+  assert.equal((await clearVariantImage.json() as { variant: { image: unknown } }).variant.image, null);
 
   const orphan = await catalogImageUploadRequest('/api/admin/catalog/images', png, 'image/png', imageAdminSession);
   assert.equal(orphan.status, 201);

@@ -6,7 +6,9 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
+import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import { Button } from '../components/ui/button';
+import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import OrderProgress from './OrderProgress';
 import ReturnRequestsPanel from './ReturnRequestsPanel';
 
@@ -59,6 +61,18 @@ export default function OrderDetailPage() {
   const [now, setNow] = useState(Date.now()); const retryKey = useRef<string | null>(null);
   const cancelTriggerRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
+  const unsavedDirty = Object.values(dirtyPanels).some(Boolean);
+  const navigationGuard = useUnsavedNavigationGuard(unsavedDirty);
+  const handlePanelDirty = useCallback((key: string, dirty: boolean) => {
+    setDirtyPanels((current) => {
+      if (dirty ? current[key] === true : !(key in current)) return current;
+      const next = { ...current };
+      if (dirty) next[key] = true;
+      else delete next[key];
+      return next;
+    });
+  }, []);
 
   const reload = useCallback(async (messageAfterReload?: string) => {
     setLoading(true);
@@ -146,7 +160,7 @@ export default function OrderDetailPage() {
                 <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
               </li>)}</ul>
             </section>
-            {!order.demoOnly && <ReturnRequestsPanel order={order} onOrderChanged={reload} />}
+            {!order.demoOnly && <ReturnRequestsPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />}
             <section aria-labelledby="order-address-heading" className="border border-line bg-surface p-5 sm:p-6">
               <h2 id="order-address-heading" className="text-lg font-semibold text-ink">Địa chỉ giao hàng</h2>
               <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Người nhận</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.recipientName}</dd></div><div><dt className="text-secondary-text">Số liên hệ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.phone}</dd></div><div className="sm:col-span-2"><dt className="text-secondary-text">Địa chỉ</dt><dd className="mt-1 font-medium text-ink">{order.shippingAddress.streetAddress}, {order.shippingAddress.wardName ? `${order.shippingAddress.wardName}, ` : ''}{order.shippingAddress.localityName}</dd></div><div><dt className="text-secondary-text">Mã địa phương</dt><dd className="mt-1 text-ink">{order.shippingAddress.localityCode}</dd></div><div><dt className="text-secondary-text">Phiên bản danh sách</dt><dd className="mt-1 text-ink">{order.shippingAddress.catalogVersionId}</dd></div></dl>
@@ -220,7 +234,7 @@ export default function OrderDetailPage() {
                   <dl className="mt-2 grid gap-1 text-secondary-text">
                     <div className="flex justify-between gap-3"><dt>Số tiền cần hoàn</dt><dd className="m-0 text-ink">{formatVnd(refund.targetAmountVnd)}</dd></div>
                      <div className="flex justify-between gap-3"><dt>{refund.demoOnly ? 'Đã hoàn (mô phỏng)' : 'Đã hoàn thực tế'}</dt><dd className="m-0 text-ink">{formatVnd(refund.amountRefundedVnd)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt>Còn lại</dt><dd className="m-0 text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt>Còn phải hoàn</dt><dd className="m-0 text-ink">{formatVnd(refund.remainingAmountVnd)}</dd></div>
                   </dl>
                 </div>)}
                 {order.refundSummary.transfers.length > 0 && <ul className="grid gap-2 p-0">
@@ -239,6 +253,11 @@ export default function OrderDetailPage() {
         </div>
         </>
       )}
+      <UnsavedNavigationDialog open={navigationGuard.pendingNavigation !== null}
+        title={order ? `Đơn hàng ${order.orderCode}` : 'Chi tiết đơn hàng'}
+        details="Yêu cầu hoàn không nhận lại hàng chưa được gửi."
+        triggerRef={navigationGuard.triggerRef} fallbackFocusRef={headingRef}
+        onStay={navigationGuard.stay} onLeave={navigationGuard.leave} />
       <ConfirmActionDialog
         open={cancelDialogOpen}
         title="Yêu cầu hủy đơn?"

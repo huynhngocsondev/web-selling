@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { MAX_INT64, nonnegativeInt64 } from './cost-model-validation.js';
 
 const receiptLineSchema = new Schema({
   variantId: { type: Schema.Types.ObjectId, ref: 'Variant', required: true },
@@ -11,6 +12,16 @@ const receiptLineSchema = new Schema({
   note: { type: String, trim: true, default: '' },
   countSource: { type: String, trim: true, default: '' },
   returnOrderItemId: { type: Schema.Types.ObjectId, default: null, immutable: true },
+  // Absent on legacy vouchers and warehouse returns. Only ADMIN-approved purchase drafts use these fields.
+  costOrigin: { type: String, enum: ['PURCHASE'], default: null },
+  unitCostVnd: { type: Schema.Types.BigInt, default: null, validate: {
+    validator: (value: bigint | null) => value === null || nonnegativeInt64(value),
+    message: 'Giá nhập phải là VND int64 không âm.',
+  } },
+  zeroCostReason: { type: String, default: null, trim: true, maxlength: 300 },
+  zeroCostSource: { type: String, default: null, trim: true, maxlength: 300 },
+  priceApproval: { type: String, enum: ['MISSING', 'STALE', 'APPROVED'], default: null },
+  approvedQuantity: { type: Schema.Types.BigInt, default: null },
 });
 
 const inventoryReceiptSchema = new Schema({
@@ -54,6 +65,44 @@ inventoryReceiptSchema.pre('validate', function validateReceipt() {
     }
     if (this.kind === 'OPENING_BALANCE' && !line.countSource.trim() && !line.note.trim() && !this.note.trim()) {
       this.invalidate(`lines.${index}.countSource`, 'Cần ghi nguồn kiểm kê tồn đầu kỳ.');
+    }
+    const priced = line.costOrigin === 'PURCHASE';
+    if ((this.kind === 'OPENING_BALANCE' || this.returnRequestId || this.returnHandlingId || this.deliveryReturnBatchId || line.returnOrderItemId) &&
+        (priced || line.unitCostVnd != null || line.priceApproval != null)) {
+      this.invalidate(`lines.${index}.costOrigin`, 'Giá nhập chỉ thuộc dòng mua, không thuộc tồn đầu kỳ hoặc hàng trả.');
+    }
+    if (!priced && (line.unitCostVnd != null || line.priceApproval != null || line.approvedQuantity != null ||
+        line.zeroCostReason != null || line.zeroCostSource != null)) {
+      this.invalidate(`lines.${index}.costOrigin`, 'Dòng có giá nhập phải ghi rõ nguồn PURCHASE.');
+    }
+    if (priced) {
+      if (line.priceApproval == null) this.invalidate(`lines.${index}.priceApproval`, 'Cần trạng thái duyệt giá.');
+      if (line.approvedQuantity != null &&
+          (line.approvedQuantity <= 0n || line.approvedQuantity > MAX_INT64)) {
+        this.invalidate(`lines.${index}.approvedQuantity`, 'Số lượng được duyệt phải là int64 dương.');
+      }
+      if (line.unitCostVnd != null && (!nonnegativeInt64(line.unitCostVnd) ||
+          line.unitCostVnd * line.quantity > MAX_INT64)) {
+        this.invalidate(`lines.${index}.unitCostVnd`, 'Thành tiền dòng vượt int64.');
+      }
+      if (line.priceApproval === 'APPROVED' &&
+          (line.unitCostVnd == null || line.approvedQuantity !== line.quantity || line.quantity <= 0n)) {
+        this.invalidate(`lines.${index}.priceApproval`, 'Giá duyệt phải khớp số lượng hiện tại.');
+      }
+      if (line.priceApproval === 'STALE' &&
+          (line.unitCostVnd == null || line.approvedQuantity == null)) {
+        this.invalidate(`lines.${index}.priceApproval`, 'Giá cũ chỉ được giữ khi số lượng đã thay đổi.');
+      }
+      if (line.priceApproval === 'MISSING' &&
+          (line.unitCostVnd != null || line.approvedQuantity != null)) {
+        this.invalidate(`lines.${index}.priceApproval`, 'Dòng thiếu giá không được có giá đã duyệt.');
+      }
+      if (line.unitCostVnd === 0n && (!line.zeroCostReason?.trim() || !line.zeroCostSource?.trim())) {
+        this.invalidate(`lines.${index}.zeroCostReason`, 'Giá nhập 0 phải có lý do và nguồn.');
+      }
+      if (line.unitCostVnd !== 0n && (line.zeroCostReason != null || line.zeroCostSource != null)) {
+        this.invalidate(`lines.${index}.zeroCostReason`, 'Căn cứ giá 0 chỉ áp dụng cho giá nhập 0.');
+      }
     }
   }
   if (this.status === 'POSTED' && (!this.postedBy || !this.postedAt)) {

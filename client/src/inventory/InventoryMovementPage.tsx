@@ -29,6 +29,12 @@ function displayDate(value: string): string {
   return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
+function movementDelta(item: InventoryMovementItem): string {
+  const reservation = item.kind === 'RESERVATION' || item.kind === 'RESERVATION_RELEASE';
+  const value = reservation ? item.deltaReserved : item.deltaOnHand;
+  return `${reservation ? 'Đang giữ ' : ''}${value.startsWith('-') ? '' : '+'}${value}`;
+}
+
 export default function InventoryMovementPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -116,12 +122,12 @@ export default function InventoryMovementPage() {
             <div className={isAdmin ? 'w-full overflow-x-auto border border-border bg-surface' : 'hidden overflow-x-auto border border-border bg-surface lg:block'}>
               <table className="w-full min-w-[62rem] border-collapse text-left text-sm">
                 <thead className="bg-surface-muted text-xs font-semibold text-secondary-text">
-                  <tr><th scope="col" className="px-4 py-3">SKU</th><th scope="col" className="px-4 py-3">Biến động</th><th scope="col" className="px-4 py-3 text-right">Tồn sau</th><th scope="col" className="px-4 py-3">Người thao tác</th><th scope="col" className="px-4 py-3">Thời điểm</th><th scope="col" className="px-4 py-3">Phiếu nguồn</th><th scope="col" className="px-4 py-3">Lý do / ghi chú</th></tr>
+                   <tr><th scope="col" className="px-4 py-3">SKU</th><th scope="col" className="px-4 py-3">Biến động</th><th scope="col" className="px-4 py-3 text-right">Tồn sau</th><th scope="col" className="px-4 py-3">Người thao tác</th><th scope="col" className="px-4 py-3">Thời điểm</th><th scope="col" className="px-4 py-3">Đơn / phiếu nguồn</th><th scope="col" className="px-4 py-3">Lý do / ghi chú</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {loading ? <tr><td colSpan={7} className="p-4"><LoadingStatus>Đang tải lịch sử kho…</LoadingStatus></td></tr> : error ? <tr><td colSpan={7} className="p-4"><FormMessage title="Chưa tải được lịch sử kho" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>} /></td></tr> : items.length === 0 ? <tr><td colSpan={7} className="p-4 text-secondary-text">{sku || kind || from || to ? 'Không tìm thấy biến động phù hợp' : 'Chưa có biến động kho'}</td></tr> : items.map((item) => <tr key={item.id}>
                     <th scope="row" className="px-4 py-4 font-semibold text-ink">{item.sku}</th>
-                    <td className="px-4 py-4"><span className="block">{kindLabels[item.kind]}</span><span className="text-secondary-text">{item.deltaOnHand.startsWith('-') ? '' : '+'}{item.deltaOnHand}</span></td>
+                    <td className="px-4 py-4"><span className="block">{kindLabels[item.kind]}</span><span className="text-secondary-text">{movementDelta(item)}</span></td>
                     <td className="px-4 py-4 text-right tabular-nums">{item.onHandAfter} <span className="text-xs text-secondary-text">(giữ {item.reservedAfter})</span></td>
                     <td className="px-4 py-4">{item.actor.displayName}</td>
                     <td className="px-4 py-4">{displayDate(item.createdAt)}</td>
@@ -133,8 +139,8 @@ export default function InventoryMovementPage() {
             </div>
             {!isAdmin && <ul className="divide-y divide-border border border-border bg-surface lg:hidden">
               {items.map((item) => <li key={item.id} className="grid gap-3 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{kindLabels[item.kind]}</p></div><span className="font-semibold tabular-nums text-ink">{item.deltaOnHand.startsWith('-') ? '' : '+'}{item.deltaOnHand}</span></div>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Tồn sau</dt><dd className="mt-0.5 tabular-nums">{item.onHandAfter}</dd></div><div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-0.5 tabular-nums">{item.reservedAfter}</dd></div><div><dt className="text-xs text-secondary-text">Người thao tác</dt><dd className="mt-0.5">{item.actor.displayName}</dd></div><div><dt className="text-xs text-secondary-text">Thời điểm</dt><dd className="mt-0.5">{displayDate(item.createdAt)}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Phiếu nguồn</dt><dd className="mt-0.5 break-all text-xs">{item.voucherId}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Lý do / ghi chú</dt><dd className="mt-0.5 break-words">{item.reason || '—'}</dd></div></dl>
+                <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-ink">{item.sku}</p><p className="mt-1 text-sm text-secondary-text">{kindLabels[item.kind]}</p></div><span className="font-semibold tabular-nums text-ink">{movementDelta(item)}</span></div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><div><dt className="text-xs text-secondary-text">Tồn sau</dt><dd className="mt-0.5 tabular-nums">{item.onHandAfter}</dd></div><div><dt className="text-xs text-secondary-text">Đang giữ</dt><dd className="mt-0.5 tabular-nums">{item.reservedAfter}</dd></div><div><dt className="text-xs text-secondary-text">Người thao tác</dt><dd className="mt-0.5">{item.actor.displayName}</dd></div><div><dt className="text-xs text-secondary-text">Thời điểm</dt><dd className="mt-0.5">{displayDate(item.createdAt)}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Đơn / phiếu nguồn</dt><dd className="mt-0.5 break-all text-xs">{item.voucherId}</dd></div><div className="col-span-2"><dt className="text-xs text-secondary-text">Lý do / ghi chú</dt><dd className="mt-0.5 break-words">{item.reason || '—'}</dd></div></dl>
               </li>)}
             </ul>}
           </>

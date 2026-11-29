@@ -25,6 +25,7 @@ import { createCheckoutQuote } from '../checkout/quote-service.js';
 import Variant from '../models/Variant.js';
 import { initializeAuthIndexes } from '../auth/readiness.js';
 import { createCategory, createProduct, createVariant } from '../catalog/catalog-service.js';
+import { normalizeVariantAttributeMaps } from '../catalog/variant-attributes.js';
 import { initializeCatalogReadiness } from '../catalog/readiness.js';
 import { createOpeningBalance, postOpeningBalance } from '../inventory/inventory-service.js';
 import { initializeInventoryReadinessForDemoSeed } from '../inventory/readiness.js';
@@ -189,8 +190,11 @@ async function ensureProduct(categoryId: Types.ObjectId): Promise<Types.ObjectId
 }
 
 async function ensureVariant(productId: Types.ObjectId, groupId: Types.ObjectId): Promise<Types.ObjectId> {
+  // Catalog stores stable normalized attribute keys; compare the persisted shape,
+  // not the legacy labels supplied to createVariant on the first seed run.
+  const normalized = normalizeVariantAttributeMaps({ 'Chất liệu': 'Mẫu demo', 'Màu sắc': 'Nâu sáng' });
   const expected = {
-    productId: String(productId), sku: SKU, attributes: { 'Chất liệu': 'Mẫu demo', 'Màu sắc': 'Nâu sáng' },
+    productId: String(productId), sku: SKU, attributes: normalized.attributes,
     shippingGroupId: String(groupId), priceVnd: PRODUCT_PRICE_VND.toString(), isActive: true,
   };
   let variant = await Variant.findOne({ sku: SKU }).exec();
