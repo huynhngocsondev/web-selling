@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export interface CommuneWardOption {
   code: string;
@@ -15,10 +16,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function loadWardCatalog(): Map<string, readonly CommuneWardOption[]> {
-  const parsed: unknown = JSON.parse(readFileSync(
-    new URL('../../data/vietnamese-commune-wards-v5.2.0.json', import.meta.url),
-    'utf8',
-  ));
+  const dataUrl = new URL('../../data/vietnamese-commune-wards-v5.2.0.json', import.meta.url);
+  const candidates = [fileURLToPath(dataUrl), '/var/data/vietnamese-commune-wards-v5.2.0.json'];
+  let raw: string | undefined;
+  for (const candidate of candidates) {
+    try { raw = readFileSync(candidate, 'utf8'); break; } catch { /* try next */ }
+  }
+  if (!raw) throw new Error(`Unable to read pinned commune/ward catalogue. Tried: ${candidates.join(', ')}`);
+  const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed) || parsed.length !== 34) {
     throw new Error('The pinned commune/ward catalogue must contain 34 provinces.');
   }
