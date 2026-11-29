@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AuthApiError, uploadAdminRefundEvidence } from '../api';
+import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 
 export interface RefundEvidenceDraft {
@@ -22,9 +23,9 @@ export default function AdminRefundEvidencePicker({
   onChange: (value: RefundEvidenceDraft[]) => void;
   disabled?: boolean;
 }) {
+  const toast = useToast();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const [announcement, setAnnouncement] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -49,7 +50,6 @@ export default function AdminRefundEvidencePicker({
       return;
     }
     setUploading(true);
-    setAnnouncement('Đang tải ảnh chứng từ lên…');
     try {
        const uploaded = await uploadAdminRefundEvidence(kind, targetId, selected);
       const drafts = uploaded.map((item, index) => ({
@@ -58,10 +58,9 @@ export default function AdminRefundEvidencePicker({
         previewUrl: URL.createObjectURL(selected[index]!),
       }));
       onChange([...value, ...drafts]);
-      setAnnouncement(`Đã tải ${drafts.length} ảnh chứng từ lên.`);
+      toast.success({ title: 'Thành công', message: `Đã tải ${drafts.length} ảnh chứng từ lên.` });
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được ảnh. Hãy thử lại.');
-      setAnnouncement('');
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -73,7 +72,7 @@ export default function AdminRefundEvidencePicker({
     if (removed) URL.revokeObjectURL(removed.previewUrl);
     onChange(value.filter((item) => item.id !== id));
     setError('');
-    setAnnouncement('Đã gỡ ảnh khỏi lần hoàn này.');
+    toast.success({ title: 'Thành công', message: 'Đã gỡ ảnh khỏi lần hoàn này.' });
   }
 
   return (
@@ -93,7 +92,6 @@ export default function AdminRefundEvidencePicker({
       />
       <p className="text-xs text-secondary-text">JPEG, PNG hoặc WebP · tối đa 5 MB mỗi ảnh · còn {5 - value.length} ảnh.</p>
       {uploading && <p role="status" className="text-sm text-secondary-text">Đang tải ảnh lên…</p>}
-      {announcement && !uploading && <p role="status" className="text-sm text-secondary-text">{announcement}</p>}
       {error && <p id={`refund-evidence-error-${kind}-${targetId}`} role="alert" className="text-sm text-error">{error}</p>}
       {value.length > 0 && <ul className="flex flex-wrap gap-3">
         {value.map((item) => <li key={item.id} className="w-24">

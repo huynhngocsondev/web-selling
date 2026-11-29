@@ -17,6 +17,7 @@ import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
@@ -40,6 +41,7 @@ function dateLabel(value: string): string {
 }
 
 export default function InventoryOpeningPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedVariantId = searchParams.get('variantId') ?? '';
   const pendingQuery = searchParams.get('pendingQ') ?? '';
@@ -67,7 +69,6 @@ export default function InventoryOpeningPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmPostId, setConfirmPostId] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
   const [entryDialogOpen, setEntryDialogOpen] = useState(false);
@@ -157,7 +158,6 @@ export default function InventoryOpeningPage() {
     }
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const receivedAt = new Date(`${countDate}T12:00:00.000Z`).toISOString();
       const voucher = await saveOpeningBalance({
@@ -165,7 +165,7 @@ export default function InventoryOpeningPage() {
         note,
         lines: [{ variantId: selectedVariant.variantId, quantity, countSource, note }],
       });
-      setMessage(`Đã tạo bản nháp tồn đầu kỳ cho ${selectedVariant.sku}.`);
+      toast.success({ title: 'Thành công', message: `Đã tạo bản nháp tồn đầu kỳ cho ${selectedVariant.sku}.` });
       setQuantity('0');
       setCountSource('');
       setNote('');
@@ -183,10 +183,9 @@ export default function InventoryOpeningPage() {
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const voucher = await postOpeningBalance(voucherId);
-      setMessage(`Đã ghi sổ tồn đầu kỳ ${voucher.receiptCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã ghi sổ tồn đầu kỳ ${voucher.receiptCode}.` });
       setConfirmPostId('');
       await loadPage();
     } catch (caught) {
@@ -200,10 +199,9 @@ export default function InventoryOpeningPage() {
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       await cancelOpeningBalance(voucherId, version, 'Hủy bản nháp tồn đầu kỳ');
-      setMessage('Đã hủy bản nháp tồn đầu kỳ. Số dư chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã hủy bản nháp tồn đầu kỳ. Số dư chưa thay đổi.' });
       setConfirmCancelId('');
       await loadPage();
     } catch (caught) {
@@ -220,7 +218,6 @@ export default function InventoryOpeningPage() {
       </header>
 
       {error && <FormMessage title="Chưa hoàn tất thao tác kho" message={error} className="mt-5" action={<Button type="button" variant="outline" disabled={saving} onClick={() => void loadPage()}>Thử lại</Button>} />}
-      {message && <FormMessage title="Đã cập nhật phiếu kho" message={message} variant="success" className="mt-5" />}
         <div className="mt-6 grid min-w-0 gap-6">
           <section className="min-w-0 border border-border bg-surface p-4 sm:p-6" aria-labelledby="opening-pending-heading">
             <h2 id="opening-pending-heading" className="text-lg font-semibold text-ink">SKU chờ ghi tồn đầu kỳ</h2>

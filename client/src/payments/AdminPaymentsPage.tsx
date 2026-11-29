@@ -6,6 +6,7 @@ import AdminFinancialMetrics from '../components/AdminFinancialMetrics';
 import AdminStatusBadge from '../components/AdminStatusBadge';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
@@ -87,6 +88,7 @@ function hasUnresolvedCancelledReceipt(payment: AdminPaymentDto): boolean {
 }
 
 export default function AdminPaymentsPage() {
+  const toast = useToast();
   const { paymentId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -164,11 +166,12 @@ export default function AdminPaymentsPage() {
   }
 
   async function createExceptionRefund(eventId: string) {
-    if (!detail || working) return; setWorking(true); setError(''); setNotice('');
+    if (!detail || working) return; setWorking(true); setError('');
     exceptionKeys.current[eventId] ??= `vnpay-exception-${crypto.randomUUID()}`;
     try {
       const result = await createVnpayExceptionRefund(detail.id, { eventId, expectedOrderVersion: detail.order.version,
         expectedPaymentVersion: detail.version, idempotencyKey: exceptionKeys.current[eventId]! });
+      toast.success({ title: 'Đã cập nhật đối soát', message: 'Đã tạo hồ sơ hoàn tiền.' });
       setNotice(`Đã tạo hồ sơ hoàn ${result.refundCaseId}. Tiền chưa được ghi nhận là đã hoàn.`);
       delete exceptionKeys.current[eventId]; await load();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa tạo được hồ sơ hoàn.'); }
@@ -179,13 +182,13 @@ export default function AdminPaymentsPage() {
     if (!detail || selectedReceiptIds.length === 0 || working) return;
     setWorking(true);
     setError('');
-    setNotice('');
     try {
       const result = await reconcileAdminPayment(detail.id, {
         receiptEventIds: selectedReceiptIds,
         expectedOrderVersion: detail.order.version,
         expectedPaymentVersion: detail.version,
       });
+      toast.success({ title: 'Đã cập nhật đối soát', message: 'Đã ghi nhận quyết định đối soát.' });
       setNotice(`Đã ghi nhận quyết định đối soát. Tổng khoản nhận được dùng: ${formatVnd(result.eligibleTotalVnd)}.`);
       setSelectedReceiptIds([]);
       await load();
@@ -219,9 +222,9 @@ export default function AdminPaymentsPage() {
           <Link to={`/admin/payments${location.search}`} className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Hàng đợi thanh toán</Link>
         </div> : paymentId ? <Link to={`/admin/payments${location.search}`} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Hàng đợi thanh toán</Link> : null}
       </div>
-      {notice && <FormMessage title="Đã cập nhật đối soát" message={notice} variant="success" />}
       {paymentId && error && <FormMessage title="Chưa tải hoặc cập nhật được thanh toán" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
       {detailIsSample && <FormMessage title="Dữ liệu mẫu — mô phỏng" message="Các khoản tiền trong hồ sơ này chỉ để kiểm tra giao diện. Không có giao dịch thật và không thể đối soát như tiền ngân hàng." variant="info" />}
+      {notice && <FormMessage variant="info" title="Đã cập nhật đối soát" message={notice} />}
       {paymentId && loading && <LoadingStatus>Đang tải dữ liệu thanh toán…</LoadingStatus>}
 
       {!paymentId && <>

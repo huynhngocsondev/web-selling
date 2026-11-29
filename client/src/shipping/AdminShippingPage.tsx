@@ -13,6 +13,7 @@ import {
 import FormField from '../components/FormField';
 import ListSearchForm from '../components/ListSearchForm';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
 import SectionHeading from '../components/SectionHeading';
@@ -38,6 +39,7 @@ function errorText(error: unknown): string {
 }
 
 export default function AdminShippingPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState<ShippingGroupDto[]>([]);
   const [groupTotalItems, setGroupTotalItems] = useState(0);
@@ -51,7 +53,6 @@ export default function AdminShippingPage() {
   const [rateDialogOpen, setRateDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [groupSaveError, setGroupSaveError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const localityQuery = searchParams.get('localityQ') ?? '';
   const localityServiceValue = searchParams.get('localityService') ?? 'all';
@@ -125,20 +126,17 @@ export default function AdminShippingPage() {
     setEditingGroup(null);
     setGroupSaveError('');
     setGroupDialogOpen(true);
-    setSuccess('');
   }
 
   function openEditGroup(group: ShippingGroupDto) {
     setEditingGroup(group);
     setGroupSaveError('');
     setGroupDialogOpen(true);
-    setSuccess('');
   }
 
   function openEditRate(locality: AdminShippingLocality) {
     setEditingLocality(locality);
     setRateDialogOpen(true);
-    setSuccess('');
   }
 
   function applyLocalityFilters(event: FormEvent<HTMLFormElement>) {
@@ -186,7 +184,7 @@ export default function AdminShippingPage() {
         expectedRevision: editingGroup?.revision,
       }, editingGroup?.id);
       setGroupDialogOpen(false);
-      setSuccess(editingGroup ? 'Đã cập nhật nhóm vận chuyển.' : 'Đã thêm nhóm vận chuyển.');
+      toast.success({ title: 'Đã cập nhật cấu hình', message: editingGroup ? 'Đã cập nhật nhóm vận chuyển.' : 'Đã thêm nhóm vận chuyển.' });
       await reload();
     } catch (error) {
       setGroupSaveError(errorText(error));
@@ -207,7 +205,7 @@ export default function AdminShippingPage() {
         expectedRevision: editingLocality.rate?.revision,
       }, editingLocality.rate?.id);
       setRateDialogOpen(false);
-      setSuccess('Đã cập nhật phí giao hàng.');
+      toast.success({ title: 'Đã cập nhật cấu hình', message: 'Đã cập nhật phí giao hàng.' });
       await reload();
     } catch (error) {
       setPageError(errorText(error));
@@ -226,7 +224,6 @@ export default function AdminShippingPage() {
         level="h1"
       />
       {pageError && <FormMessage title="Chưa tải hoặc lưu được cấu hình" message={pageError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
-      {success && <FormMessage title="Đã cập nhật cấu hình" message={success} variant="success" />}
 
       <section aria-labelledby="shipping-locality-heading" className="grid gap-4 border border-line bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

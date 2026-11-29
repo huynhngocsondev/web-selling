@@ -5,6 +5,7 @@ import {
 } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatVnd } from '../payments/admin-financial-utils';
@@ -14,6 +15,7 @@ type OrderRef = Pick<OrderSnapshot, 'id' | 'version' | 'status' | 'orderCode' | 
 export default function OrderInTransitPanel({ order, onOrderChanged }: {
   order: OrderRef; onOrderChanged: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [items, setItems] = useState<InTransitLineDto[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -57,7 +59,8 @@ export default function OrderInTransitPanel({ order, onOrderChanged }: {
         lines: [{ orderItemId: selected.orderItemId, quantity, reason, evidenceReference: evidence }],
       });
       key.current = null; setSelected(null); setQuantity(''); setReason(''); setEvidence('');
-      setNotice('Đã xác nhận hàng chưa nhận được. Tồn kho và thanh toán không đổi.');
+      toast.success({ title: 'Đã ghi nhận', message: 'Đã xác nhận hàng chưa nhận được.' });
+      setNotice('Đã ghi nhận thất lạc hàng đang đối chiếu. Tồn kho và thanh toán hiện tại không đổi.');
       await onOrderChanged();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Chưa ghi nhận được thất lạc. Tải lại đơn và đối chiếu.');
@@ -68,7 +71,7 @@ export default function OrderInTransitPanel({ order, onOrderChanged }: {
     <p className="mt-2 text-sm text-secondary-text">Chỉ xác nhận thất lạc khi có biên bản. Xác nhận không thay đổi tồn kho, đơn hay khoản thanh toán.</p>
     {loadError && <FormMessage title="Chưa tải được đối chiếu" message={loadError} className="mt-3" />}
     {error && <FormMessage title="Chưa xác nhận được" message={error} className="mt-3" />}
-    {notice && <FormMessage title="Đã ghi nhận" message={notice} variant="success" className="mt-3" />}
+    {notice && <FormMessage variant="info" title="Đã cập nhật đối chiếu" message={notice} className="mt-3" />}
     <ul className="mt-4 divide-y divide-line border-t border-line">
       {items.map((item) => <li key={item.orderItemId} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">

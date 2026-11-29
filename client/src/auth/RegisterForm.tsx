@@ -3,6 +3,7 @@ import { AuthApiError } from '../api';
 import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -20,6 +21,7 @@ interface RegisterFormProps {
 }
 
 export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFormProps) {
+  const toast = useToast();
   const [values, setValues] = useState<RegisterValues>({
     email: '',
     displayName: '',
@@ -27,14 +29,14 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
     confirmation: '',
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof RegisterValues, string>>>({});
-  const [message, setMessage] = useState('');
+  const [rateLimitMessage, setRateLimitMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
   function update(field: keyof RegisterValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
-    setMessage('');
+    setRateLimitMessage('');
   }
 
   function validate(): boolean {
@@ -57,9 +59,9 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage('');
     if (!validate()) return;
 
+    setRateLimitMessage('');
     setIsSubmitting(true);
     try {
       await onRegister({
@@ -67,19 +69,20 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         displayName: values.displayName.trim(),
         password: values.password,
       });
+      toast.success('Tài khoản đã được tạo', 'Đăng nhập để tiếp tục mua sắm.');
       setSuccess(true);
       setValues({ email: '', displayName: '', password: '', confirmation: '' });
     } catch (error) {
       if (error instanceof AuthApiError && error.code === 'EMAIL_ALREADY_EXISTS') {
         setFieldErrors((current) => ({ ...current, email: 'Email này đã được đăng ký.' }));
       } else if (error instanceof AuthApiError && error.status === 429) {
-        setMessage(error.retryAfter
+        setRateLimitMessage(error.retryAfter
           ? `Bạn thao tác quá nhiều. Hãy thử lại sau ${error.retryAfter} giây.`
           : 'Bạn thao tác quá nhiều. Vui lòng thử lại sau.');
       } else {
-        setMessage(error instanceof Error
+        toast.error({ title: 'Không thể tạo tài khoản', message: error instanceof Error
           ? error.message
-          : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.');
+          : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.' });
       }
     } finally {
       setIsSubmitting(false);
@@ -89,7 +92,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
   if (success) {
     return (
       <section className="flex flex-col items-start gap-4">
-        <FormMessage variant="success" title="Tài khoản đã được tạo" message="Tạo tài khoản thành công. Hãy đăng nhập để tiếp tục." />
+        <p className="text-sm leading-6 text-secondary-text">Tài khoản của bạn đã sẵn sàng. Đăng nhập để tiếp tục mua sắm.</p>
         <Button type="button" size="auth" onClick={onNavigateLogin}>
           Đến trang đăng nhập
         </Button>
@@ -157,7 +160,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      {message && <FormMessage title="Không thể tạo tài khoản" message={message} />}
+      {rateLimitMessage && <FormMessage title="Không thể tạo tài khoản" message={rateLimitMessage} />}
       {isSubmitting && <LoadingStatus>Đang tạo tài khoản…</LoadingStatus>}
       <Button type="submit" size="auth" disabled={isSubmitting}>
         {isSubmitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}

@@ -18,6 +18,7 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -41,6 +42,7 @@ function availableQuantity(value: string | null): bigint {
 }
 
 export default function InventoryIssueEditorPage() {
+  const toast = useToast();
   const { user } = useAuth();
   const scope = user?.role === 'ADMIN' ? 'admin' : 'staff';
   const basePath = `/${scope}/inventory/issues`;
@@ -59,7 +61,6 @@ export default function InventoryIssueEditorPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmPost, setConfirmPost] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
@@ -135,7 +136,6 @@ export default function InventoryIssueEditorPage() {
     }
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const saved = await saveInventoryIssue(scope, {
         ...(voucher ? { version: voucher.version } : {}),
@@ -146,7 +146,7 @@ export default function InventoryIssueEditorPage() {
       setVoucher(saved);
       setLines(saved.lines.map((line) => ({ localId: line.id, variantId: line.variantId, quantity: line.quantity, note: line.note })));
       setEditorDirty(false);
-      setMessage('Đã lưu bản nháp phiếu xuất. Số dư kho chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã lưu bản nháp phiếu xuất. Số dư kho chưa thay đổi.' });
       if (isNew) navigate(`${basePath}/${saved.id}${location.search}`, { replace: true });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa lưu được bản nháp. Kiểm tra thông tin rồi thử lại.');
@@ -159,14 +159,13 @@ export default function InventoryIssueEditorPage() {
     if (!voucher || saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const posted = await postInventoryIssue(scope, voucher.id);
       setVoucher(posted);
       setLines(posted.lines.map((line) => ({ localId: line.id, variantId: line.variantId, quantity: line.quantity, note: line.note })));
       setEditorDirty(false);
       setConfirmPost(false);
-      setMessage(`Đã ghi sổ phiếu xuất ${posted.issueCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã ghi sổ phiếu xuất ${posted.issueCode}.` });
       await loadEditor();
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa ghi sổ được. Tải lại tồn kho rồi thử lại.');
@@ -179,13 +178,12 @@ export default function InventoryIssueEditorPage() {
     if (!voucher || saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const cancelled = await cancelInventoryIssue(scope, voucher.id, voucher.version, 'Hủy bản nháp phiếu xuất');
       setVoucher(cancelled);
       setConfirmCancel(false);
       setEditorDirty(false);
-      setMessage('Đã hủy phiếu xuất. Số dư kho chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã hủy phiếu xuất. Số dư kho chưa thay đổi.' });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa hủy được phiếu xuất. Tải lại rồi thử lại.');
     } finally {
@@ -204,7 +202,6 @@ export default function InventoryIssueEditorPage() {
       </header>
 
       {error && <FormMessage title="Chưa hoàn tất phiếu xuất" message={error} className="mt-5" />}
-      {message && <FormMessage title="Cập nhật phiếu xuất" message={message} variant="success" className="mt-5" />}
       {loading && <><LoadingStatus>Đang tải phiếu xuất…</LoadingStatus><p role="status" className="mt-5 border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải phiếu xuất…</p></>}
       {!loading && balances.length === 0 && isDraft && <p className="mt-5 border border-line-accent bg-surface-muted p-4 text-sm leading-6 text-ink">Chưa có SKU nào được ghi tồn đầu kỳ nên chưa thể lập phiếu xuất.</p>}
 

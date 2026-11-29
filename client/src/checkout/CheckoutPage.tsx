@@ -23,6 +23,7 @@ import { useCart } from '../cart/CartProvider';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
+import { useToast } from '../components/ToastProvider';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import { Button } from '../components/ui/button';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
@@ -42,6 +43,7 @@ function toErrorText(error: unknown): string {
 
 export default function CheckoutPage() {
   const { status: cartStatus, cart, error: cartError, reload: reloadCart } = useCart();
+  const toast = useToast();
   const [localityState, setLocalityState] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
   const [localities, setLocalities] = useState<Awaited<ReturnType<typeof getCheckoutLocalities>>['localities']>([]);
   const [wards, setWards] = useState<CheckoutWardOption[]>([]);
@@ -51,7 +53,7 @@ export default function CheckoutPage() {
   const [defaultAddress, setDefaultAddress] = useState<CustomerDefaultShippingAddress | null>(null);
   const [defaultAddressError, setDefaultAddressError] = useState('');
   const [saveAddressAsDefault, setSaveAddressAsDefault] = useState(false);
-  const [defaultAddressSaveState, setDefaultAddressSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [defaultAddressSaveState, setDefaultAddressSaveState] = useState<'idle' | 'saving' | 'error'>('idle');
   const [defaultAddressSaveError, setDefaultAddressSaveError] = useState('');
   const [addressPendingSave, setAddressPendingSave] = useState<CustomerDefaultShippingAddress | null>(null);
   const [paymentCapability, setPaymentCapability] = useState<CheckoutPaymentCapabilitiesResponse | null>(null);
@@ -210,7 +212,8 @@ export default function CheckoutPage() {
     try {
       const saved = await saveCustomerDefaultShippingAddress(addressToSave);
       setDefaultAddress(saved);
-      setDefaultAddressSaveState('saved');
+      setDefaultAddressSaveState('idle');
+      toast.success({ title: 'Đã lưu địa chỉ mặc định', message: 'Địa chỉ này sẽ được điền sẵn ở lần mua sau.' });
     } catch (error: unknown) {
       setDefaultAddressSaveState('error');
       setDefaultAddressSaveError(error instanceof AuthApiError
@@ -424,7 +427,6 @@ export default function CheckoutPage() {
         {placementError && <FormMessage title="Chưa tạo được đơn hàng" message={placementError} className="mt-3" />}
         {placementMessage && placementResult && <FormMessage title={placementMessage.title} message={placementMessage.message} variant={placementMessage.variant} className="mt-3" action={<div className="flex flex-wrap gap-2">{placementResult.payment.method === 'MOMO' && placementResult.handoffUrl && placementResult.order.paymentDueAt && now < Date.parse(placementResult.order.paymentDueAt) && <Button type="button" disabled={placementBusy} onClick={() => void openMomo()}>Mở MoMo Sandbox</Button>}{placementResult.payment.method === 'LOCAL_SIMULATOR' && placementResult.payment.providerId === 'LOCAL_SIMULATOR' && <Button asChild><Link to={`/payments/simulator/${encodeURIComponent(placementResult.order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}<Button asChild variant="outline"><Link to={`/orders/${encodeURIComponent(placementResult.order.id)}`}>Mở đơn hàng</Link></Button></div>} />}
         {defaultAddressSaveState === 'saving' && <div role="status" className="mt-3"><LoadingStatus>Đang lưu địa chỉ mặc định…</LoadingStatus></div>}
-        {defaultAddressSaveState === 'saved' && <FormMessage title="Đã lưu địa chỉ mặc định" message="Địa chỉ này sẽ được điền sẵn ở lần mua sau." variant="success" className="mt-3" />}
         {defaultAddressSaveState === 'error' && <FormMessage title="Đơn hàng đã tạo nhưng chưa lưu được địa chỉ mặc định" message={defaultAddressSaveError || 'Bạn có thể thử lưu lại; việc này không ảnh hưởng đến đơn hàng.'} className="mt-3" action={<Button type="button" variant="outline" disabled={!addressPendingSave} onClick={() => addressPendingSave && void persistDefaultAddress(addressPendingSave)}>Thử lưu lại</Button>} />}
         {placementBusy && <div role="status" className="mt-3"><LoadingStatus>{defaultAddressSaveState === 'saving' ? 'Đơn hàng đã tạo. Đang lưu địa chỉ mặc định…' : 'Đang tạo đơn và chuẩn bị thông tin thanh toán…'}</LoadingStatus></div>}
       </section>

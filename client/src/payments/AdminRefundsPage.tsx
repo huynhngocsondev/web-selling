@@ -6,6 +6,7 @@ import AdminStatusBadge from '../components/AdminStatusBadge';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import LoadingStatus from '../components/LoadingStatus';
@@ -51,6 +52,7 @@ const pageKeys = (tab: RefundTab) => tab === 'returns'
   : { q: 'refunds_q', status: 'refunds_status', reason: 'refunds_kind', from: 'refunds_from', to: 'refunds_to', page: 'refunds_page', limit: 'refunds_limit' };
 
 export default function AdminRefundsPage() {
+  const toast = useToast();
   const { refundCaseId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: RefundTab = 'refunds';
@@ -189,7 +191,6 @@ export default function AdminRefundsPage() {
         (detail.payment.method === 'VNPAY' && providerBlocked)) return;
     setSaving(true);
     setError('');
-    setNotice('');
     try {
       const result = await recordAdminRefundTransfer(detail.id, {
         amountVnd,
@@ -202,7 +203,10 @@ export default function AdminRefundsPage() {
         expectedVersion: detail.version,
       });
       transferKey.current = null;
-      setNotice(result.refundCase.status === 'REFUNDED' ? 'Đã xác nhận hoàn đủ số tiền mục tiêu.' : 'Đã ghi nhận lần hoàn thực tế.');
+      toast.success({ title: 'Đã cập nhật hồ sơ hoàn', message: 'Đã ghi nhận hoàn tiền.' });
+      setNotice(result.refundCase.status === 'REFUNDED'
+        ? 'Đã xác nhận hoàn đủ số tiền mục tiêu. Trạng thái hồ sơ hiện là Đã hoàn đủ.'
+        : 'Đã ghi nhận lần hoàn thực tế. Trạng thái hồ sơ vẫn cần theo dõi cho đến khi hoàn đủ.');
       setConfirmOpen(false);
       setAmountVnd('');
       setRefundMethod('');
@@ -245,9 +249,9 @@ export default function AdminRefundsPage() {
           <Link to={refundListUrl} className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Danh sách hoàn tiền</Link>
         </div> : refundCaseId ? <Link to={refundListUrl} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Danh sách hoàn tiền</Link> : null}
       </div>
-      {notice && <FormMessage title="Đã cập nhật hồ sơ hoàn" message={notice} variant="success" />}
       {refundCaseId && error && <FormMessage title="Chưa tải hoặc cập nhật được hồ sơ hoàn" message={error} action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>} />}
       {localDemo && <FormMessage title="Hồ sơ thanh toán mô phỏng — không dùng tiền thật" message="Không có khoản tiền thật được nhận hoặc chuyển hoàn; thao tác ghi nhận chuyển tiền được khóa cho hồ sơ này." variant="info" />}
+      {notice && <FormMessage variant="info" title="Đã ghi nhận hoàn tiền" message={notice} />}
       {refundCaseId && loading && <LoadingStatus>Đang tải hồ sơ hoàn tiền…</LoadingStatus>}
 
       {!refundCaseId && <>

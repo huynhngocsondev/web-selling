@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, History, ImagePlus, Trash2, X } from 'lucide-react';
 import { AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, uploadAdminProductImage, type CatalogCategory, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
+import { useToast } from '../../components/ToastProvider';
 import FormField from '../../components/FormField';
 import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../../components/UnsavedNavigationDialog';
@@ -36,13 +37,13 @@ function productFormSnapshot(product: CatalogProduct): string {
 }
 
 export default function ProductEditorPage() {
+  const toast = useToast();
   const { productId } = useParams();
   const isNew = !productId || productId === 'new';
   const navigate = useNavigate();
   const location = useLocation();
   const [product, setProduct] = useState<CatalogProduct>(emptyProduct);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -114,7 +115,7 @@ export default function ProductEditorPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    setSaving(true); setError(''); setMessage('');
+    setSaving(true); setError('');
     const uploadedUrls: string[] = [];
     try {
       const images = [];
@@ -141,7 +142,7 @@ export default function ProductEditorPage() {
       pendingImageFilesRef.current.clear();
       initialProductSnapshotRef.current = productFormSnapshot(saved);
       setProduct(saved);
-      setMessage('Đã lưu thông tin sản phẩm.');
+      toast.success({ title: 'Thành công', message: 'Đã lưu thông tin sản phẩm.' });
       if (isNew) navigate(`/admin/catalog/products/${saved.id}${location.search}`, { replace: true });
     } catch (reason) {
       const cleanupResults = await Promise.allSettled(uploadedUrls.map(discardUnattachedAdminProductImage));
@@ -256,7 +257,6 @@ export default function ProductEditorPage() {
         <p className="mt-2 text-sm text-secondary-text">Chọn danh mục lá phù hợp để sản phẩm xuất hiện đúng nhóm.</p>
         {!isNew && product.id && <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={(event) => { historyTriggerRef.current = event.currentTarget; setHistoryOpen(true); }}><History aria-hidden="true" />Lịch sử lưu trữ</Button>}
         {error && <div className="mt-5"><FormMessage title="Chưa lưu được sản phẩm" message={error} /></div>}
-        {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
         <section aria-label="Thông tin sản phẩm" className="mt-6 border border-border bg-surface p-4 sm:p-6">
         <form onSubmit={(event) => void submit(event)} className="grid gap-5" aria-busy={saving}>
           <fieldset className="grid gap-5 border-b border-line pb-5">

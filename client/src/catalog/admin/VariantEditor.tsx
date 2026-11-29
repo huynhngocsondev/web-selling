@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { archiveAdminCatalogRecord, AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminShippingGroups, saveAdminVariant, uploadAdminProductImage, type CatalogImage, type CatalogVariant, type ShippingGroupDto } from '../../api';
 import DiscardChangesPrompt from '../../components/DiscardChangesPrompt';
 import FormMessage from '../../components/FormMessage';
+import { useToast } from '../../components/ToastProvider';
 import AdminTableActions from '../../components/AdminTableActions';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
@@ -38,6 +39,7 @@ function suggestedAttributes(): VariantAttributeDraft[] {
 }
 
 export default function VariantEditor({ productId, variants, onSaved, onDirtyChange }: { productId: string; variants: CatalogVariant[]; onSaved: () => Promise<void>; onDirtyChange: (dirty: boolean) => void }) {
+  const toast = useToast();
   const [sku, setSku] = useState('');
   const [attributes, setAttributes] = useState<VariantAttributeDraft[]>(suggestedAttributes);
   const [price, setPrice] = useState('');
@@ -50,8 +52,8 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const [shippingGroupsLoading, setShippingGroupsLoading] = useState(false);
   const [editingId, setEditingId] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [archivedDuplicateSku, setArchivedDuplicateSku] = useState('');
-  const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [pendingVariantId, setPendingVariantId] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<CatalogVariant | null>(null);
@@ -115,7 +117,6 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     const uploadedUrls: string[] = [];
     try {
       let image = variantImage;
@@ -131,7 +132,8 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
         image,
       }, editingId || undefined);
       uploadedUrls.length = 0;
-      setMessage(editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.');
+      toast.success({ title: 'Thành công', message: editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.' });
+      setNotice(editingId ? 'Đã cập nhật biến thể. Các SKU khác trong sản phẩm không bị thay đổi.' : 'Đã thêm biến thể mới cho sản phẩm này.');
       await onSaved();
       resetForm();
       setDialogOpen(false);
@@ -151,10 +153,10 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const changeActive = async (variant: CatalogVariant) => {
     if (pendingVariantId) return;
     setPendingVariantId(variant.id);
-    setError(''); setMessage('');
+    setError('');
     try {
       await saveAdminVariant(productId, { isActive: !variant.isActive }, variant.id);
-      setMessage(variant.isActive ? 'Đã tắt biến thể.' : 'Đã bật biến thể.');
+      toast.success({ title: 'Thành công', message: variant.isActive ? 'Đã tắt biến thể.' : 'Đã bật biến thể.' });
       await onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Chưa cập nhật được biến thể.');
@@ -166,10 +168,11 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const archiveVariant = async () => {
     if (!archiveTarget || pendingVariantId) return;
     setPendingVariantId(archiveTarget.id);
-    setError(''); setMessage('');
+    setError('');
     try {
       await archiveAdminCatalogRecord('variants', archiveTarget.id);
-      setMessage(`Đã lưu trữ SKU ${archiveTarget.sku}. Các SKU cùng sản phẩm không bị lưu trữ.`);
+      toast.success({ title: 'Thành công', message: `Đã lưu trữ SKU ${archiveTarget.sku}.` });
+      setNotice(`Đã lưu trữ SKU ${archiveTarget.sku}. Các SKU khác trong sản phẩm không bị lưu trữ.`);
       await onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Chưa lưu trữ được SKU. Hãy thử lại.');
@@ -198,7 +201,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     setVariantImage(variant.image ?? null);
     setVariantImageFile(null);
     setVariantImageError('');
-    setError(''); setArchivedDuplicateSku(''); setMessage('');
+    setError(''); setArchivedDuplicateSku('');
     setConfirmDiscard(false);
     setDialogOpen(true);
   };
@@ -206,7 +209,6 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   function startCreate(trigger: HTMLButtonElement) {
     triggerRef.current = trigger;
     resetForm();
-    setMessage('');
     setDialogOpen(true);
   }
 
@@ -229,7 +231,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
         <Button type="button" variant="secondary" onClick={(event) => startCreate(event.currentTarget)} disabled={saving || pendingVariantId !== null} className="min-h-11"><Plus aria-hidden="true" />Thêm SKU</Button>
       </div>
       {error && !dialogOpen && <div className="mt-4"><FormMessage title="Chưa lưu được biến thể" message={error} /></div>}
-      {message && <div className="mt-4"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
+      {notice && !dialogOpen && <div className="mt-4"><FormMessage variant="info" title="Đã cập nhật SKU" message={notice} /></div>}
       {variants.length === 0 ? (
         <p className="mt-4 border-y border-line py-4 text-sm text-secondary-text">Chưa có biến thể.</p>
       ) : (

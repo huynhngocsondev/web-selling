@@ -4,15 +4,18 @@ import { getFailedDeliveryReturns, getOrderInTransit, recordFailedDeliveryReturn
   type FailedDeliveryReturnBatchDto, type InTransitLineDto, type OrderSnapshot } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 
 type Draft = { receivedQty: string; sellableQty: string; conditionNote: string; foundLossEventId: string };
 const empty = (): Draft => ({ receivedQty: '0', sellableQty: '0', conditionNote: '', foundLossEventId: '' });
 export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDirtyChange }: { order: Pick<OrderSnapshot, 'id' | 'version' | 'orderCode' | 'items'>; onOrderChanged: () => Promise<void>; onDirtyChange?: (key: string, dirty: boolean) => void }) {
+  const toast = useToast();
   const [batches, setBatches] = useState<FailedDeliveryReturnBatchDto[]>([]); const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [transit, setTransit] = useState<InTransitLineDto[]>([]);
-  const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [pending, setPending] = useState(false); const [confirmOpen, setConfirmOpen] = useState(false);
+  const [error, setError] = useState(''); const [pending, setPending] = useState(false); const [confirmOpen, setConfirmOpen] = useState(false);
+  const [notice, setNotice] = useState('');
   const key = useRef<string | null>(null); const trigger = useRef<HTMLElement | null>(null); const heading = useRef<HTMLHeadingElement>(null);
   const dirtyKey = 'failed-return';
   const hasDraft = Object.values(drafts).some((draft) =>
@@ -42,7 +45,7 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
       (sellable < received && !d.conditionNote.trim());
   });
   async function submit() {
-    if (pending) return; setPending(true); setError(''); setNotice(''); key.current ??= `failed-return-${crypto.randomUUID()}`;
+    if (pending) return; setPending(true); setError(''); key.current ??= `failed-return-${crypto.randomUUID()}`;
     try {
       const lines = order.items.filter((item) => /^[1-9]\d*$/.test(drafts[item.id]?.receivedQty ?? '')).map((item) => {
         const draft = drafts[item.id]!;
@@ -50,7 +53,9 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
           conditionNote: draft.conditionNote, ...(draft.foundLossEventId ? { foundLossEventId: draft.foundLossEventId } : {}) };
       });
       await recordFailedDeliveryReturn(order.id, { expectedVersion: order.version, idempotencyKey: key.current, lines });
-      setConfirmOpen(false); setDrafts({}); key.current = null; setNotice('Đã ghi nhận hàng đã nhận và kiểm tra.'); await onOrderChanged(); await load();
+      setConfirmOpen(false); setDrafts({}); key.current = null; toast.success({ title: 'Đã ghi nhận', message: 'Đã ghi nhận hàng đã nhận.' });
+      setNotice('Đã ghi nhận hàng đã nhận và kiểm tra. Chỉ lượng bán được mới được nhập kho; trạng thái đơn và khoản thu không đổi.');
+      await onOrderChanged(); await load();
     } catch (e) { setConfirmOpen(false); setError(e instanceof Error ? e.message : 'Chưa ghi nhận được hàng.'); } finally { setPending(false); }
   }
   const unresolvedTotal = order.items.reduce((sum, item) => {
@@ -63,12 +68,14 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
   const allReceived = !hasFoundLossRemaining && unresolvedTotal === 0n;
   if (allReceived) return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">Hàng giao thất bại quay về</h2>
     <p className="mt-2 text-sm text-secondary-text">Đã nhận đủ hàng. Không còn số lượng chưa nhận để ghi nhận thêm.</p>
-    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}{notice && <FormMessage title="Đã ghi nhận" message={notice} variant="success" className="mt-3" />}
+    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title="Đã ghi nhận hàng đã nhận" message={notice} className="mt-3" />}
     {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{new Date(batch.receivedAt).toLocaleString('vi-VN')} · Người ghi nhận {batch.actorId}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{line.sku}: nhận {line.receivedQty}, bán được {line.sellableQty}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>Xem phiếu nhập</Link>}</div>)}
   </section>;
   return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">Hàng giao thất bại quay về</h2>
     <p className="mt-2 text-sm text-secondary-text">Chỉ ghi nhận sau khi đã nhận và kiểm tra thực tế. Chỉ lượng bán được sẽ được nhập kho; có thể ghi nhiều đợt.</p>
-    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}{notice && <FormMessage title="Đã ghi nhận" message={notice} variant="success" className="mt-3" />}
+    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title="Đã ghi nhận hàng đã nhận" message={notice} className="mt-3" />}
     {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{new Date(batch.receivedAt).toLocaleString('vi-VN')} · Người ghi nhận {batch.actorId}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{line.sku}: nhận {line.receivedQty}, bán được {line.sellableQty}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>Xem phiếu nhập</Link>}</div>)}
     <div className="mt-4 grid gap-4 border-t border-line pt-4">{order.items.map((item) => { const d = drafts[item.id] ?? empty(); const received = batches.flatMap((batch) => batch.lines).filter((line) => line.orderItemId === item.id).reduce((sum, line) => sum + BigInt(line.receivedQty), 0n);
       const transitLine = transit.find((line) => line.orderItemId === item.id); const remaining = transitLine ? BigInt(transitLine.unresolvedQty) : BigInt(item.quantity) - received;

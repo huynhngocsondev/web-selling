@@ -45,8 +45,6 @@ export default function AdminOrderDetailPage() {
   const [skuImages, setSkuImages] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [decisionNotice, setDecisionNotice] = useState('');
-  const [codNotice, setCodNotice] = useState('');
   const [pendingStatus, setPendingStatus] = useState<'PROCESSING' | 'SHIPPING' | 'COMPLETED' | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
   const [failureOpen, setFailureOpen] = useState(false); const [failureReason, setFailureReason] = useState('');
@@ -109,8 +107,6 @@ export default function AdminOrderDetailPage() {
     }
   }, [orderId]);
   useEffect(() => {
-    setDecisionNotice('');
-    setCodNotice('');
     void reload();
     return () => { detailRequestVersion.current += 1; };
   }, [reload]);
@@ -204,17 +200,14 @@ export default function AdminOrderDetailPage() {
       </div>
       {!loading && order && <OrderProgress order={order} headingId="admin-order-progress-heading" />}
       {!loading && order && !order.demoOnly && (paymentMethod === 'COD'
-        ? <CodDeliveryReconciliationPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} onNotice={setCodNotice} />
+        ? <CodDeliveryReconciliationPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />
         : ['SHIPPING', 'CANCELLED'].includes(order.status) &&
           <OrderInTransitPanel order={order} onOrderChanged={reload} />)}
       {!loading && order && <OrderScopePanel orderId={order.id} />}
       {!loading && order?.status === 'COMPLETED' && <OrderDeductionDecisionPanel
         orderId={order.id} orderVersion={order.version} onDirtyChange={handlePanelDirty} onOrderChanged={async () => {
           await reload();
-          setDecisionNotice('Đã lưu quyết định giảm trừ. Việc hoàn tiền và xử lý hàng vẫn là các bước riêng.');
         }} />}
-      {decisionNotice && <FormMessage title="Đã lưu quyết định" message={decisionNotice} variant="success" />}
-      {codNotice && <FormMessage title="Đã ghi nhận" message={codNotice} variant="success" />}
       {!loading && order?.deliveryFailure && <FailedDeliveryReturnPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />}
       {demoPayment && <FormMessage title={sampleOnlyOrder ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={sampleOnlyOrder ? 'Đơn, số tiền và phí này chỉ phục vụ kiểm tra giao diện. Không có giao dịch thật; không thể hủy, đối soát, hoàn hoặc xử lý giao hàng.' : 'Khoản tiền và phí trong đơn không có giao dịch hoặc chuyển tiền thật.'} variant="info" />}
       {error && <FormMessage title="Chưa tải được dữ liệu đơn hàng" message={error} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}

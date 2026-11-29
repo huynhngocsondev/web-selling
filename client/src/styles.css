@@ -273,6 +273,66 @@ button:disabled {
 
 }
 
+.toast-viewport {
+  position: fixed;
+  right: max(1.5rem, env(safe-area-inset-right));
+  top: max(1.5rem, env(safe-area-inset-top));
+  z-index: 70;
+  display: flex;
+  width: min(380px, calc(100vw - 3rem));
+  max-height: calc(100dvh - 3rem);
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.toast-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .toast-viewport {
+    right: max(1rem, env(safe-area-inset-right));
+    top: max(1rem, env(safe-area-inset-top));
+    width: min(380px, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+.toast-enter {
+  animation: toast-in 300ms ease-out both;
+}
+
+.toast-exit {
+  animation: toast-out 400ms ease-in both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -286,6 +346,11 @@ button:disabled {
   }
 
   .hero-slide-progress {
+    animation: none;
+  }
+
+  .toast-enter,
+  .toast-exit {
     animation: none;
   }
 }

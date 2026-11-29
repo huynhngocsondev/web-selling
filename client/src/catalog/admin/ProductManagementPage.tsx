@@ -14,6 +14,7 @@ import {
   type CatalogProduct,
 } from '../../api';
 import FormMessage from '../../components/FormMessage';
+import { useToast } from '../../components/ToastProvider';
 import AdminStatusBadge from '../../components/AdminStatusBadge';
 import AdminTableActions from '../../components/AdminTableActions';
 import UnderlineTabs, { underlineTabId, underlineTabPanelId } from '../../components/UnderlineTabs';
@@ -56,6 +57,7 @@ type RestoreTarget =
   | { type: 'variants'; id: string; label: string; detail: string };
 
 export default function ProductManagementPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -78,13 +80,13 @@ export default function ProductManagementPage() {
     variantActive: variantActive ?? '',
   });
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [archiveTarget, setArchiveTarget] = useState<CatalogProduct | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<RestoreTarget | null>(null);
   const [restorePending, setRestorePending] = useState(false);
   const [restoreError, setRestoreError] = useState('');
+  const [lifecycleNotice, setLifecycleNotice] = useState('');
   const actionTriggerRef = useRef<HTMLButtonElement | null>(null);
   const restoreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -132,7 +134,6 @@ export default function ProductManagementPage() {
     setSearchParams((current) => {
       const next = view === 'archived' ? clearCatalogListSearch(current) : new URLSearchParams(current);
       if (view === 'active') for (const key of ['q', 'categoryId', 'businessStatus', 'variantActive', 'page']) next.delete(key);
-      setMessage('');
       return next;
     }, { replace: true });
   };
@@ -183,7 +184,6 @@ export default function ProductManagementPage() {
     setRestoreError('');
     setRestoreTarget(target);
     setError('');
-    setMessage('');
   };
 
   const confirmRestore = async () => {
@@ -192,7 +192,10 @@ export default function ProductManagementPage() {
     setRestoreError('');
     try {
       await restoreAdminCatalogRecord(restoreTarget.type, restoreTarget.id);
-      setMessage(restoreTarget.type === 'products' ? 'Đã khôi phục sản phẩm. Sản phẩm đang ở trạng thái ngừng kinh doanh.' : 'Đã khôi phục SKU. SKU đang ở trạng thái không hoạt động.');
+      toast.success({ title: 'Thành công', message: restoreTarget.type === 'products' ? 'Đã khôi phục sản phẩm.' : 'Đã khôi phục SKU.' });
+      setLifecycleNotice(restoreTarget.type === 'products'
+        ? `Đã khôi phục sản phẩm "${restoreTarget.label}". Sản phẩm đang ở trạng thái ngừng kinh doanh.`
+        : `Đã khôi phục ${restoreTarget.label}. SKU đang ở trạng thái không hoạt động và chưa thể bán.`);
       setRestoreTarget(null);
       setReload((value) => value + 1);
     } catch (reason) {
@@ -206,7 +209,8 @@ export default function ProductManagementPage() {
   const confirmArchive = async () => {
     if (!archiveTarget) return;
     await archiveAdminCatalogRecord('products', archiveTarget.id);
-    setMessage('Đã lưu trữ sản phẩm. Các SKU con không thể mua cho tới khi sản phẩm được khôi phục và bật bán lại.');
+    toast.success({ title: 'Thành công', message: 'Đã lưu trữ sản phẩm.' });
+    setLifecycleNotice(`Đã lưu trữ sản phẩm "${archiveTarget.name}". Các SKU con không thể mua cho tới khi sản phẩm được khôi phục và bật bán lại.`);
     setReload((value) => value + 1);
   };
 
@@ -227,7 +231,7 @@ export default function ProductManagementPage() {
       </header>
 
       {error && <div className="mt-5"><FormMessage title="Chưa tải hoặc hoàn tất được thao tác" message={error} action={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>Thử lại</Button>} /></div>}
-      {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
+      {lifecycleNotice && <div className="mt-5"><FormMessage variant="info" title="Đã cập nhật catalog" message={lifecycleNotice} /></div>}
 
       <div className="mt-3">
         <UnderlineTabs

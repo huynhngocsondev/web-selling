@@ -14,15 +14,8 @@ function formatVnd(value: string): string {
   return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
 }
 
-function successCopy(message: string) {
-  if (message === 'Đã cập nhật giỏ hàng.') return { title: 'Đã cập nhật giỏ hàng', message: 'Số lượng mới đã được lưu.' };
-  if (message === 'Đã xóa sản phẩm khỏi giỏ hàng.') return { title: 'Đã xóa sản phẩm', message: 'Dòng sản phẩm đã được gỡ khỏi giỏ hàng.' };
-  if (message === 'Đã thêm sản phẩm vào giỏ hàng.') return { title: 'Đã thêm vào giỏ', message: 'Sản phẩm đã có trong giỏ hàng.' };
-  return { title: 'Đã hoàn tất', message };
-}
-
 export default function CartPage() {
-  const { status, cart, error, success, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
+  const { status, cart, error, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const sectionRef = useRef<HTMLElement>(null);
   const savedByVariant = new Map((cart?.items ?? []).map((item) => [item.variantId, item.quantity]));
@@ -37,7 +30,6 @@ export default function CartPage() {
   const navigationGuard = useUnsavedNavigationGuard(isDirty);
   const count = cart?.items.reduce((sum, item) => sum + BigInt(item.quantity), 0n) ?? 0n;
   const subtotalHasNoPricedLines = Boolean(cart?.excludedUnavailableCount && !cart.items.some((item) => item.unitPriceVnd !== null));
-  const successMessage = success ? successCopy(success) : null;
 
   useEffect(() => {
     setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([variantId, quantity]) => {
@@ -106,7 +98,6 @@ export default function CartPage() {
 
           {status === 'ready' && cart && cart.items.length === 0 && (
             <div className="border-y border-line py-10 text-center sm:py-14">
-              {successMessage && <FormMessage title={successMessage.title} message={successMessage.message} variant="success" className="mb-4 text-left" />}
               <h2 className="text-lg font-semibold text-ink">Giỏ hàng đang trống</h2>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-secondary-text">Chọn một sản phẩm và biến thể phù hợp để thêm vào đây.</p>
               <Button asChild className="mt-5"><Link to="/products">Khám phá sản phẩm</Link></Button>
@@ -133,7 +124,6 @@ export default function CartPage() {
               </ul>
               <div className="mt-5 grid justify-items-start gap-3">
                 {isSaving && <p className="m-0 text-sm text-secondary-text" role="status" aria-live="polite">Đang cập nhật các thay đổi…</p>}
-                {successMessage && <FormMessage title={successMessage.title} message={successMessage.message} variant="success" />}
                 {error && Object.keys(lineErrors).length > 0 && <FormMessage title="Chưa cập nhật được giỏ hàng" message={error} />}
                 {isDirty && <p className="m-0 text-sm font-medium text-forest" role="status" aria-live="polite">Có thay đổi chưa lưu</p>}
                 {isDirty && <p className="m-0 text-sm text-secondary-text">Thành tiền vẫn theo số lượng đã lưu cho đến khi bạn cập nhật giỏ hàng.</p>}

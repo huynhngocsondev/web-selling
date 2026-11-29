@@ -7,6 +7,7 @@ import {
 } from '../api';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
@@ -16,6 +17,7 @@ import { readPositivePage, patchListQuery } from '../lib/list-query';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 
 export default function InventoryCostPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const appliedQuery = searchParams.get('q') ?? '';
   const page = readPositivePage(searchParams.get('page'));
@@ -31,7 +33,6 @@ export default function InventoryCostPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [reload, setReload] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const declarationDirty = selected !== null && (totalCostVnd !== '' || reason !== '' || sourceNote !== '' || confirmed);
@@ -62,7 +63,6 @@ export default function InventoryCostPage() {
     if (!selected || saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       await declareInventoryCost({
         variantId: selected.variantId, expectedOnHand: selected.onHand,
@@ -75,7 +75,7 @@ export default function InventoryCostPage() {
       setReason('');
       setSourceNote('');
       setConfirmed(false);
-      setMessage(`Đã khai báo giá vốn toàn bộ tồn cho ${selected.sku}.`);
+      toast.success({ title: 'Thành công', message: `Đã khai báo giá vốn toàn bộ tồn cho ${selected.sku}.` });
       setReload((value) => value + 1);
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa khai báo được giá vốn. Tải lại số dư rồi thử lại.');
@@ -94,7 +94,6 @@ export default function InventoryCostPage() {
         <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>Tải lại</Button>
       </div>
     </header>
-    {message && <FormMessage title="Đã cập nhật" message={message} variant="success" className="mt-5" />}
     {error && <FormMessage title="Chưa hoàn tất" message={error} className="mt-5" />}
     <form className="mt-6 flex flex-wrap items-end gap-3 border border-border bg-surface p-4"
       onSubmit={(event) => { event.preventDefault(); patchListQuery(setSearchParams, { q: draftQuery.trim() || undefined }); }}>

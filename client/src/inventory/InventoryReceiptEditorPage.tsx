@@ -17,6 +17,7 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -38,6 +39,7 @@ function dateInputValue(value: string): string {
 }
 
 export default function InventoryReceiptEditorPage() {
+  const toast = useToast();
   const { user } = useAuth();
   const scope = user?.role === 'ADMIN' ? 'admin' : 'staff';
   const basePath = `/${scope}/inventory/receipts`;
@@ -57,7 +59,6 @@ export default function InventoryReceiptEditorPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmPost, setConfirmPost] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const confirmationTriggerRef = useRef<HTMLElement | null>(null);
@@ -139,7 +140,6 @@ export default function InventoryReceiptEditorPage() {
     }
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const saved = await saveInventoryReceipt(scope, {
         ...(voucher ? { version: voucher.version } : {}),
@@ -153,7 +153,7 @@ export default function InventoryReceiptEditorPage() {
       setVoucher(saved);
       setLines(saved.lines.map((line) => ({ localId: line.id, variantId: line.variantId, quantity: line.quantity, note: line.note })));
       setEditorDirty(false);
-      setMessage('Đã lưu bản nháp phiếu nhập. Số dư kho chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã lưu bản nháp phiếu nhập. Số dư kho chưa thay đổi.' });
       if (isNew) navigate(`${basePath}/${saved.id}${location.search}`, { replace: true });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa lưu được bản nháp. Kiểm tra thông tin rồi thử lại.');
@@ -166,14 +166,13 @@ export default function InventoryReceiptEditorPage() {
     if (!voucher || saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const posted = await postInventoryReceipt(scope, voucher.id);
       setVoucher(posted);
       setLines(posted.lines.map((line) => ({ localId: line.id, variantId: line.variantId, quantity: line.quantity, note: line.note })));
       setEditorDirty(false);
       setConfirmPost(false);
-      setMessage(`Đã ghi sổ phiếu nhập ${posted.receiptCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã ghi sổ phiếu nhập ${posted.receiptCode}.` });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa ghi sổ được. Tải lại tồn kho rồi thử lại.');
     } finally {
@@ -185,7 +184,6 @@ export default function InventoryReceiptEditorPage() {
     if (!voucher || saving || editorDirty) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const price = prices[lineId];
       const updated = await approveInventoryReceiptPrice(voucher.id, {
@@ -196,7 +194,7 @@ export default function InventoryReceiptEditorPage() {
         } : {}),
       });
       setVoucher(updated);
-      setMessage('Đã xác nhận giá nhập cho số lượng hiện tại.');
+      toast.success({ title: 'Thành công', message: 'Đã xác nhận giá nhập cho số lượng hiện tại.' });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa xác nhận được giá. Tải lại phiếu và thử lại.');
     } finally {
@@ -208,13 +206,12 @@ export default function InventoryReceiptEditorPage() {
     if (!voucher || saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const cancelled = await cancelInventoryReceipt(scope, voucher.id, voucher.version, 'Hủy bản nháp phiếu nhập');
       setVoucher(cancelled);
       setConfirmCancel(false);
       setEditorDirty(false);
-      setMessage('Đã hủy phiếu nhập. Số dư kho chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã hủy phiếu nhập. Số dư kho chưa thay đổi.' });
     } catch (caught) {
       setError(caught instanceof AuthApiError ? caught.message : 'Chưa hủy được phiếu nhập. Tải lại rồi thử lại.');
     } finally {
@@ -237,7 +234,6 @@ export default function InventoryReceiptEditorPage() {
       </header>
 
       {error && <FormMessage title="Chưa hoàn tất phiếu nhập" message={error} className="mt-5" />}
-      {message && <FormMessage title="Cập nhật phiếu nhập" message={message} variant="success" className="mt-5" />}
       {loading && <><LoadingStatus>Đang tải phiếu nhập…</LoadingStatus><p role="status" className="mt-5 border border-border bg-surface px-4 py-6 text-sm text-secondary-text">Đang tải phiếu nhập…</p></>}
       {!loading && voucher?.status === 'POSTED' && (
         <section className="mt-6 border border-border bg-surface p-4 sm:p-6" aria-labelledby="posted-receipt-heading">

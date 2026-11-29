@@ -4,6 +4,7 @@ import { AuthApiError, getReturnHandlingQueue, submitReturnHandling, type Return
 import { useAuth } from '../auth/AuthProvider';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import { Button } from '../components/ui/button';
@@ -13,12 +14,14 @@ type DraftLine = { receivedQty: string; sellableQty: string; unsellableQty: stri
 const emptyLine = (): DraftLine => ({ receivedQty: '0', sellableQty: '0', unsellableQty: '0', note: '' });
 
 export default function ReturnHandlingPage() {
+  const toast = useToast();
   const { user } = useAuth();
   const isStaff = user?.role === 'STAFF';
   const [queue, setQueue] = useState<ReturnHandlingQueueDto | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Record<string, DraftLine>>>({});
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { setQueue(await getReturnHandlingQueue(isStaff)); }
@@ -28,7 +31,7 @@ export default function ReturnHandlingPage() {
   useEffect(() => { void load(); }, [load]);
   function update(requestId: string, lineId: string, patch: Partial<DraftLine>) {
     setDrafts((current) => ({ ...current, [requestId]: { ...(current[requestId] ?? {}), [lineId]: { ...(current[requestId]?.[lineId] ?? emptyLine()), ...patch } } }));
-    setError(''); setNotice('');
+    setError('');
   }
   async function submit(request: ReturnHandlingQueueDto['requests'][number]) {
     if (busy) return;
@@ -39,10 +42,13 @@ export default function ReturnHandlingPage() {
       (BigInt(line.unsellableQty) > 0n && !line.note.trim()))) {
       setError('Kiểm tra số thực nhận, số bán được, số không bán được và ghi chú cho từng sản phẩm.'); return;
     }
-    setBusy(request.requestId); setError(''); setNotice('');
+    setBusy(request.requestId); setError('');
     try {
       const result = await submitReturnHandling(request.requestId, lines, isStaff);
-      setNotice(result.handling.receiptId ? 'Đã ghi nhận kết quả kho và lập phiếu nhập cho lượng bán được.' : 'Đã ghi nhận hàng trả. Không lập phiếu nhập vì không có hàng bán được.');
+      toast.success({ title: 'Đã cập nhật kho', message: 'Đã ghi nhận xử lý hàng trả.' });
+      setNotice(result.handling.receiptId
+        ? 'Đã ghi nhận kết quả kho và lập phiếu nhập cho lượng bán được.'
+        : 'Đã ghi nhận xử lý hàng trả. Không lập phiếu nhập vì không có hàng bán được.');
       await load();
     } catch (e) { setError(e instanceof AuthApiError ? e.message : e instanceof Error ? e.message : 'Chưa ghi nhận được kết quả kho.'); }
     finally { setBusy(null); }
@@ -50,7 +56,7 @@ export default function ReturnHandlingPage() {
   return <div className="grid gap-6">
     <SectionHeading icon={<PackageCheck aria-hidden="true" className="size-4" />} title="Hàng trả cần xử lý" description="Ghi nhận số lượng thực nhận và tình trạng hàng. Chỉ hàng bán được mới làm tăng tồn kho." level="h1" />
     {error && <FormMessage title="Chưa hoàn tất thao tác" message={error} action={<Button type="button" variant="outline" onClick={() => void load()}>Tải lại</Button>} />}
-    {notice && <FormMessage title="Đã cập nhật kho" message={notice} variant="success" />}
+    {notice && <FormMessage variant="info" title="Đã ghi nhận xử lý hàng trả" message={notice} />}
     {loading && <LoadingStatus>Đang tải yêu cầu trả hàng…</LoadingStatus>}
     {!loading && queue?.requests.length === 0 && <p className="border-y border-line py-5 text-sm text-secondary-text">Hiện không có hàng trả nào cần kho xử lý.</p>}
     {!loading && queue?.requests.map((request) => <section key={request.requestId} className="grid gap-4 border border-line bg-surface p-5 sm:p-6" aria-labelledby={`return-stock-${request.requestId}`}>

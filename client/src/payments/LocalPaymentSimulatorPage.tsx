@@ -12,6 +12,7 @@ import {
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
+import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 
 const scenarios: Array<{ id: LocalPaymentSimulatorScenario; label: string; helper: string }> = [
@@ -38,9 +39,15 @@ function actionResultText(status: string): string {
     case 'EXPIRED': return 'Đã hết hạn thanh toán.';
     case 'READY_TO_SUBMIT': return 'Chưa bắt đầu lần thử.';
     case 'SUBMITTING': return 'Đang gửi yêu cầu mô phỏng.';
-    case 'SUCCEEDED_VERIFIED': return 'Đã xác minh kết quả mô phỏng.';
-    default: return 'Đã tải trạng thái mô phỏng từ đơn hàng.';
+    default: return 'Đã ghi nhận kết quả thử nghiệm. Kiểm tra chi tiết đơn để biết trạng thái xác nhận.';
   }
+}
+
+function notifySimulatorResult(toast: ReturnType<typeof useToast>, status: string, message: string) {
+  if (status === 'SUCCEEDED_VERIFIED') toast.success({ title: 'Kết quả mô phỏng', message });
+  else if (status === 'FAILED_CONFIRMED') toast.error({ title: 'Kết quả mô phỏng', message });
+  else if (['PENDING', 'UNKNOWN', 'RECONCILIATION_REQUIRED'].includes(status)) toast.warning({ title: 'Kết quả mô phỏng', message });
+  else toast.info({ title: 'Kết quả mô phỏng', message });
 }
 
 function paymentStatusText(status: NonNullable<OrderSnapshot['paymentSummary']>['status']): string {
@@ -62,7 +69,7 @@ export default function LocalPaymentSimulatorPage() {
   const [busyScenario, setBusyScenario] = useState<LocalPaymentSimulatorScenario | null>(null);
   const [retryBusy, setRetryBusy] = useState(false);
   const [error, setError] = useState('');
-  const [resultMessage, setResultMessage] = useState('');
+  const toast = useToast();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -83,10 +90,9 @@ export default function LocalPaymentSimulatorPage() {
     if (!order || busyScenario) return;
     setBusyScenario(scenario);
     setError('');
-    setResultMessage('');
     try {
       const result = await createLocalPaymentSimulatorAction(order.id, scenario);
-      setResultMessage(`${actionResultText(result.status)}${result.duplicate ? ' Sự kiện trùng đã được bỏ qua.' : ''}`);
+      notifySimulatorResult(toast, result.status, `${actionResultText(result.status)}${result.duplicate ? ' Sự kiện trùng đã được bỏ qua.' : ''}`);
       await reload();
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa xử lý được kịch bản mô phỏng. Hãy tải lại đơn rồi thử lại.');
@@ -99,10 +105,9 @@ export default function LocalPaymentSimulatorPage() {
     if (!order || retryBusy) return;
     setRetryBusy(true);
     setError('');
-    setResultMessage('');
     try {
       await retryCustomerPaymentAttempt(order.id);
-      setResultMessage('Đã bắt đầu một lần thử mô phỏng mới cùng phương thức. Hạn thanh toán của đơn không thay đổi.');
+      toast.info({ title: 'Kết quả mô phỏng', message: 'Đã bắt đầu một lần thử mô phỏng mới cùng phương thức. Hạn thanh toán của đơn không thay đổi.' });
       await reload();
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa bắt đầu được lần thử mới. Hãy tải lại đơn hàng.');
@@ -151,7 +156,6 @@ export default function LocalPaymentSimulatorPage() {
             <h2 id="simulator-scenarios-heading" className="text-lg font-semibold text-ink">Kết quả mô phỏng</h2>
             <p className="mt-1 text-sm leading-6 text-secondary-text">Chọn một tình huống để kiểm tra hành vi của cùng đơn và lần thử hiện tại.</p>
           </div>
-          {resultMessage && <FormMessage title="Đã xử lý kịch bản mô phỏng" message={resultMessage} variant="info" />}
           {canRetry && <Button type="button" variant="outline" className="min-h-11 w-fit" disabled={retryBusy || busyScenario !== null} aria-busy={retryBusy} onClick={() => void retryFailedAttempt()}>{retryBusy ? 'Đang thử lại…' : 'Thử lại thanh toán mô phỏng'}</Button>}
           <div className="grid gap-3 sm:grid-cols-2">
             {scenarioList.map(({ id, label, helper }) => (

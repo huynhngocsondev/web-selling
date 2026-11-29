@@ -4,6 +4,7 @@ import {
 } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatVnd } from '../payments/admin-financial-utils';
@@ -12,6 +13,7 @@ export default function OrderDeductionDecisionPanel({ orderId, orderVersion, onO
   orderId: string; orderVersion: number; onOrderChanged: () => Promise<void>;
   onDirtyChange?: (key: string, dirty: boolean) => void;
 }) {
+  const toast = useToast();
   const [lines, setLines] = useState<SaleDeductionLineDto[] | null>(null);
   const [eligible, setEligible] = useState(false);
   const [selected, setSelected] = useState<SaleDeductionLineDto | null>(null);
@@ -20,7 +22,6 @@ export default function OrderDeductionDecisionPanel({ orderId, orderVersion, onO
   const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const key = useRef<string | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -73,7 +74,7 @@ export default function OrderDeductionDecisionPanel({ orderId, orderVersion, onO
         idempotencyKey: key.current,
       });
       key.current = null; setSelected(null);
-      setNotice('Đã lưu quyết định giảm trừ. Việc chuyển tiền và xử lý hàng vẫn là các bước riêng.');
+      toast.success({ title: 'Đã lưu quyết định', message: 'Đã lưu quyết định giảm trừ. Việc chuyển tiền và xử lý hàng vẫn là các bước riêng.' });
       await onOrderChanged();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Chưa lưu được quyết định. Tải lại đơn để đối chiếu.');
@@ -84,7 +85,6 @@ export default function OrderDeductionDecisionPanel({ orderId, orderVersion, onO
     <p className="mt-2 text-sm text-secondary-text">Phân loại khoản giảm giá trị hàng đã giao theo từng dòng có căn cứ. Thao tác này không hoàn tiền, không nhận hàng về và không thay đổi giá vốn.</p>
     {!eligible && <FormMessage title="Cần đối soát trước" message="Đơn không còn đủ điều kiện hoặc có khoản hoàn ngoại lệ. Không dùng quyết định này để phân loại tiền về muộn hay phần dư." variant="info" className="mt-3" />}
     {error && <FormMessage title="Chưa lưu được quyết định" message={error} className="mt-3" />}
-    {notice && <FormMessage title="Đã lưu quyết định" message={notice} variant="success" className="mt-3" />}
     <ul className="mt-4 divide-y divide-line border-t border-line">
       {lines.map((line) => <li key={line.orderItemId} className="flex flex-wrap items-center justify-between gap-3 py-3">
         <div className="min-w-0 text-sm text-ink">

@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
+import { ToastProvider } from './components/ToastProvider';
 import LoginRoute from './auth/LoginRoute';
 import RegisterRoute from './auth/RegisterRoute';
 import AccountPage from './pages/AccountPage';
@@ -75,8 +76,9 @@ function NotFoundPage() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Routes>
+    <ToastProvider>
+      <AuthProvider>
+        <Routes>
         <Route element={<RequireStorefront />}>
           <Route element={<StorefrontLayout />}>
             <Route index element={<StorefrontHomePage />} />
@@ -166,7 +168,8 @@ export default function App() {
             </Route>
           </Route>
         </Route>
-      </Routes>
-    </AuthProvider>
+        </Routes>
+      </AuthProvider>
+    </ToastProvider>
   );
 }

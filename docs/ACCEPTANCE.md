@@ -39,6 +39,17 @@ Danh sách TC-01–TC-30 (có TC-03b) trong `specs/012-cost-profit-reporting/tes
 
 **Bổ sung sau mốc rollout, trên code cuối:** browser `422 REPORT_SOURCE_TOO_LARGE` (“Kỳ báo cáo quá lớn”), device emulation `360px` thật, keyboard/focus/focus return/reduced-motion, phân trang 3 trang, E2E no-return và return→stock→refund `TEST_ONLY`→report đã chạy. Đã có thêm native `beforeunload` riêng cho unsaved guard (Cancel/Leave/reload sạch/submit reset), browser loss/found panel COD `ok:true` (stale 409/role 403/console sạch, thông báo thành công sống qua reload) và browser late receipt `ok:true` (`refundTotals` AVAILABLE, CUSTOMER/ADMIN đọc đúng Cần hoàn/Đã hoàn/Còn phải hoàn, không lộ giá vốn). Sửa source: `order-query-service.ts` đọc đúng int64 từ `.lean()`, `CodDeliveryReconciliationPanel` dùng alert cấp trang. **Tách riêng/chưa kiểm:** screen reader do owner điền `SR-01…SR-05`, production gate chưa mở, MoMo per-line/found-goods `DEFERRED`, không chuyển tiền thật. Migration/gán giá 65 SKU đã được phê duyệt và apply (AC-012-PROPOSAL-02). Không coi đây là nghiệm thu toàn Feature 012: **COD development 22/29**, T002 là ngoại lệ test-first đã được owner chấp thuận; bảng 4 cột tại `docs/STATUS.md` mục đầu.
 
+## Toast thông báo dùng chung — 2026-11-30
+
+| Mã | Tình huống | Kết quả mong đợi | Ghi chú |
+|---|---|---|---|
+| AC-TOAST-01 | Gọi lần lượt `toast.success/error/warning/info` từ harness tạm hoặc màn hình đã migrate. | Bốn variant có icon, màu, tiêu đề/nội dung đúng; không có toast trùng cho một thao tác; SUCCESS chỉ xuất hiện sau mutation thành công. | Trạng thái và bằng chứng tại `docs/STATUS.md` mục đầu. |
+| AC-TOAST-02 | Đo viewport toast ở desktop và mobile 360px, cuộn trang, mở dialog. | `position: fixed`, desktop cách phải/trên 24px, mobile 16px kèm safe area, rộng tối đa 380px, `z-index=70` trên dialog, không đổi vị trí khi cuộn, không tràn ngang. | Kiểm bằng browser thật. |
+| AC-TOAST-03 | Quan sát animation khi thêm và đóng toast, bật `prefers-reduced-motion`. | Vào từ bên phải `translateX(24px)`→`0` + fade 300ms ease-out; ra fade + `translateX(16px)` 400ms ease-in rồi mới xóa DOM; reduced-motion bỏ animation và delay thoát. | Đo bằng browser thật/harness. |
+| AC-TOAST-04 | Tạo bốn toast rồi lần lượt hover/focus/touch từng toast. | Mỗi toast tự đóng đúng 3/4/5/6 giây khi không tương tác; khi hover/focus/touch thì timer tạm dừng và chạy tiếp phần còn lại; nút đóng vẫn chạy animation; ID riêng nên timer của toast cũ không đóng toast mới. | `npm test` kiểm logic hỗ trợ; browser kiểm hành vi. |
+| AC-TOAST-05 | Tạo 8 toast cùng lúc. | 5 toast hiển thị, mới nhất ở trên; 3 toast còn lại nằm hàng đợi và tự vào khi có chỗ; không chồng lấn hay vượt viewport, không hiện thanh cuộn cạnh cửa sổ. | `toast-core.test.ts` kiểm thuật toán; browser kiểm hiển thị. |
+| AC-TOAST-06 | Mở màn hình Admin/Storefront đã migrate và kiểm lỗi validation/load/context. | `FormMessage` field/load/retry và `Alert` ngữ cảnh vẫn còn đúng chỗ; không đổi backend, validation, phân quyền; console sạch. | Các route kiểm tại STATUS. |
+
 ## Dữ liệu tài khoản local — 2026-11-24
 
 | Mã | Tình huống | Kết quả cần đạt | Căn cứ |

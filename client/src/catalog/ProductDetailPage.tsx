@@ -212,7 +212,6 @@ export default function ProductDetailPage() {
                     {addPending ? 'Đang thêm vào giỏ…' : cart.status === 'loading' ? 'Đang tải giỏ hàng…' : 'Thêm vào giỏ'}
                   </Button>
                   {cart.error && <FormMessage title="Chưa thêm được sản phẩm" message={addStockMessage ?? cart.error} action={<Button type="button" variant="outline" onClick={() => void cart.reload()}>Tải lại giỏ</Button>} />}
-                  {cart.success && <FormMessage title="Đã thêm sản phẩm" message={cart.success} variant="success" />}
                 </div>
               )}
               <div className="mt-8 border-t border-line-accent pt-6">

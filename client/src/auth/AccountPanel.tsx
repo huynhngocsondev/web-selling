@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { useAuth } from './AuthProvider';
 import { AuthApiError, changeAccountPassword } from '../api';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import FormField from '../components/FormField';
 import LoadingStatus from '../components/LoadingStatus';
 import PasswordInput from '../components/PasswordInput';
@@ -11,27 +12,26 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 
 export default function AccountPanel() {
+  const toast = useToast();
   const { user, logout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [error, setError] = useState('');
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [passwordValues, setPasswordValues] = useState({ current: '', next: '', confirmation: '' });
   const [passwordErrors, setPasswordErrors] = useState<Partial<Record<keyof typeof passwordValues, string>>>({});
   const [passwordError, setPasswordError] = useState('');
-  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   if (!user) return null;
 
   async function submitLogout() {
-    setError('');
     setIsLoggingOut(true);
     try {
       await logout();
     } catch (caught) {
-      setError(caught instanceof Error
+      toast.error({ title: 'Chưa thể đăng xuất', message: caught instanceof Error
         ? caught.message
-        : 'Chưa đăng xuất được. Kiểm tra kết nối rồi thử lại.');
+        : 'Chưa đăng xuất được. Kiểm tra kết nối rồi thử lại.' });
     } finally {
       setIsLoggingOut(false);
     }
@@ -41,14 +41,13 @@ export default function AccountPanel() {
     setPasswordValues((current) => ({ ...current, [field]: value }));
     setPasswordErrors((current) => ({ ...current, [field]: undefined }));
     setPasswordError('');
+    setPasswordNotice('');
   }
 
   function closePasswordDialog(open: boolean) {
     if (isChangingPassword) return;
     setPasswordDialogOpen(open);
-    if (open) {
-      setPasswordSuccess('');
-    } else {
+    if (!open) {
       setPasswordValues({ current: '', next: '', confirmation: '' });
       setPasswordErrors({});
       setPasswordError('');
@@ -80,7 +79,8 @@ export default function AccountPanel() {
       setPasswordValues({ current: '', next: '', confirmation: '' });
       setPasswordErrors({});
       setPasswordDialogOpen(false);
-      setPasswordSuccess('Mật khẩu đã được cập nhật. Các phiên đăng nhập khác đã bị đăng xuất.');
+      setPasswordNotice('Các phiên đăng nhập khác đã được đăng xuất. Nếu bạn đang dùng thiết bị khác, hãy đăng nhập lại.');
+      toast.success({ title: 'Đổi mật khẩu thành công', message: 'Mật khẩu đã được cập nhật.' });
     } catch (caught) {
       setPasswordError(caught instanceof Error
         ? caught.message
@@ -139,14 +139,17 @@ export default function AccountPanel() {
           </Button>
         </DialogTrigger>
       </div>
-      {passwordSuccess && <div className="mt-4"><FormMessage variant="success" title="Đổi mật khẩu thành công" message={passwordSuccess} /></div>}
+      {passwordNotice && (
+        <div className="mt-4 border-b border-line pb-5">
+          <FormMessage variant="info" title="Đã cập nhật mật khẩu" message={passwordNotice} />
+        </div>
+      )}
       {user.role === 'STAFF' && (
         <Link to="/staff/inventory" className="mb-4 inline-flex min-h-11 items-center gap-2 border border-line-hover bg-surface px-4 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:border-forest hover:bg-surface-muted hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <Boxes aria-hidden="true" className="size-4" />
           Quản lý kho
         </Link>
       )}
-      {error && <div className="mb-4"><FormMessage title="Chưa thể đăng xuất" message={error} /></div>}
         <DialogContent
           className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6"
           onEscapeKeyDown={(event) => { if (isChangingPassword) event.preventDefault(); }}

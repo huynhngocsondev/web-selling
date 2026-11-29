@@ -8,6 +8,7 @@ import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import DiscardChangesPrompt from '../components/DiscardChangesPrompt';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import AdminTableActions from '../components/AdminTableActions';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
@@ -25,6 +26,7 @@ function adjustmentLabel(adjustment: InventoryAdjustmentVoucher): string {
 }
 
 export default function InventoryAdjustmentPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
   const statusParam = searchParams.get('status') ?? 'all';
@@ -52,7 +54,6 @@ export default function InventoryAdjustmentPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmPostId, setConfirmPostId] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -155,14 +156,13 @@ export default function InventoryAdjustmentPage() {
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const adjustment = await saveInventoryAdjustment({
         kind: 'COUNT_ADJUSTMENT',
         reason: countReason.trim(),
         lines: [{ variantId: countVariantId, quantity: countQuantity, direction: countDirection }],
       });
-      setMessage(`Đã tạo bản nháp ${adjustment.adjustmentCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã tạo bản nháp ${adjustment.adjustmentCode}.` });
       setCountReason('');
       setFormDirty(false); setConfirmFormDiscard(false); setFormDialog(null);
       await loadPage();
@@ -190,7 +190,6 @@ export default function InventoryAdjustmentPage() {
     }
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const adjustment = await saveInventoryAdjustment({
         kind: 'REVERSAL',
@@ -204,7 +203,7 @@ export default function InventoryAdjustmentPage() {
           physicalGoodsConfirmed,
         }],
       });
-      setMessage(`Đã tạo bản nháp đảo ${adjustment.adjustmentCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã tạo bản nháp đảo ${adjustment.adjustmentCode}.` });
       setReversalReason('');
       setPhysicalGoodsConfirmed(false);
       setFormDirty(false); setConfirmFormDiscard(false); setFormDialog(null);
@@ -220,10 +219,9 @@ export default function InventoryAdjustmentPage() {
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       const posted = await postInventoryAdjustment(adjustmentId);
-      setMessage(`Đã ghi sổ ${adjustmentLabel(posted).toLowerCase()} ${posted.adjustmentCode}.`);
+      toast.success({ title: 'Thành công', message: `Đã ghi sổ ${adjustmentLabel(posted).toLowerCase()} ${posted.adjustmentCode}.` });
       setConfirmPostId('');
       await loadPage();
     } catch (caught) {
@@ -237,10 +235,9 @@ export default function InventoryAdjustmentPage() {
     if (saving) return;
     setSaving(true);
     setError('');
-    setMessage('');
     try {
       await cancelInventoryAdjustment(adjustmentId, version, 'Hủy bản nháp điều chỉnh');
-      setMessage('Đã hủy bản nháp điều chỉnh. Số dư kho chưa thay đổi.');
+      toast.success({ title: 'Thành công', message: 'Đã hủy bản nháp điều chỉnh. Số dư kho chưa thay đổi.' });
       setConfirmCancelId('');
       await loadPage();
     } catch (caught) {
@@ -254,7 +251,6 @@ export default function InventoryAdjustmentPage() {
     <section aria-labelledby="inventory-adjustment-heading" className="min-w-0">
       <header ref={returnFocusRef} tabIndex={-1} className="flex flex-wrap items-end justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"><SectionHeading level="h1" icon={<ClipboardCheck className="size-4" />} titleId="inventory-adjustment-heading" title="Điều chỉnh và đảo phiếu" description="Chứng từ đã ghi sổ không bị sửa. Ghi nhận sai lệch bằng lý do và nguồn đối chiếu." className="mb-0" /><div className="flex flex-wrap gap-2"><Button type="button" onClick={(event) => openCountDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Điều chỉnh theo kiểm kê</Button><Button type="button" variant="outline" onClick={(event) => openReversalDialog(event.currentTarget)} disabled={loading || saving} className="min-h-11">Đảo dòng đã ghi sổ</Button></div></header>
       {error && <FormMessage title="Chưa hoàn tất thao tác kho" message={error} className="mt-5" action={<Button type="button" variant="outline" disabled={saving} onClick={() => setReloadKey((key) => key + 1)}>Tải lại</Button>} />}
-      {message && <FormMessage title="Cập nhật phiếu điều chỉnh" message={message} variant="success" className="mt-5" />}
       <section className="mt-6 border border-border bg-surface p-4 sm:p-6" aria-labelledby="adjustments-list-heading">
         <h2 id="adjustments-list-heading" className="text-lg font-semibold text-ink">Phiếu điều chỉnh đã tạo</h2>
         <ListSearchForm id="adjustment-search" label="Tìm mã phiếu hoặc SKU" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập mã phiếu hoặc SKU" onSubmit={applyAdjustmentFilters} onClear={clearAdjustmentFilters} clearDisabled={!filterDraft.q && filterDraft.status === 'all' && filterDraft.kind === 'all' && !filterDraft.from && !filterDraft.to && !query && statusValue === 'all' && kindValue === 'all' && !from && !to} className="mt-4 border-y border-line py-4" fieldsClassName="sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(14rem,1fr)_minmax(11rem,.5fr)_minmax(11rem,.5fr)_minmax(10rem,.45fr)_minmax(10rem,.45fr)]">

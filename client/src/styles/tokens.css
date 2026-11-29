@@ -8,6 +8,7 @@
   --surface: #ffffff;
   --surface-muted: #edf2ef;
   --surface-success: #e5f2eb;
+  --surface-warning: #fff8ef;
   --surface-error: #fff5f3;
   --surface-error-icon: #f8e4e0;
   --art-surface: #d7e1d9;
@@ -30,6 +31,10 @@
   --error-text: #633c38;
   --error-border: #d9a7a1;
   --error-dark: #8e2922;
+  --warning: #9b633a;
+  --warning-strong: #6f4426;
+  --warning-text: #6b4a34;
+  --warning-border: #e5c39f;
   --success: #176b4d;
   --role-surface: #edf2ee;
   --role-ink: #445b50;
@@ -85,6 +90,7 @@
   --color-foreground: var(--foreground);
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
   --color-ink: var(--ink);
   --color-forest: var(--forest);
   --color-forest-hover: var(--forest-hover);
@@ -95,7 +101,12 @@
   --color-surface-error: var(--surface-error);
   --color-surface-error-icon: var(--surface-error-icon);
   --color-surface-success: var(--surface-success);
+  --color-surface-warning: var(--surface-warning);
   --color-art-surface: var(--art-surface);
+  --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-text: var(--warning-text);
+  --color-warning-border: var(--warning-border);
   --color-success: var(--success);
   --color-role: var(--role-surface);
   --color-role-ink: var(--role-ink);

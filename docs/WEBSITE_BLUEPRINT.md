@@ -52,6 +52,8 @@ Feature 004 triển khai ba layout và tổ chức URL cửa hàng/auth/Admin; b
 
 Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặt trong shell minh họa đăng nhập.
 
+**Overlay thông báo dùng chung (29–30/11, spec mới 30/11):** `ToastProvider` nằm ngoài ba layout; `ToastViewport` render qua portal ra `document.body` để phản hồi sau thao tác hiển thị ở góc phải trên trên cả Storefront/Auth/Admin/Staff. Toast mới ở trên, tối đa 5 có hàng đợi, tự đóng theo trạng thái (3/4/5/6 giây), tạm dừng khi tương tác, animation vào 300ms/ra 400ms và hỗ trợ reduced-motion. Toast không thay thế `FormMessage`/Alert nội tuyến cho lỗi field, lỗi tải, dữ liệu cần duy trì hoặc thông tin cần hành động tại chỗ. Không thêm provider, dependency hay alert nổi riêng theo từng trang.
+
 ### StorefrontLayout — cửa hàng và tài khoản
 
 - Dùng cho `/`, `/products`, `/products/:slug`, `/account` và các trang CUSTOMER sau này.

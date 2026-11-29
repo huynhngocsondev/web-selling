@@ -5,6 +5,7 @@ import {
 } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -13,15 +14,16 @@ import { formatVnd } from '../payments/admin-financial-utils';
 type OrderRef = Pick<AdminOrderDetailSnapshot, 'id' | 'version' | 'status' | 'orderCode'>;
 type Loss = InTransitLineDto['losses'][number];
 
-export default function CodDeliveryReconciliationPanel({ order, onOrderChanged, onDirtyChange, onNotice }: {
+export default function CodDeliveryReconciliationPanel({ order, onOrderChanged, onDirtyChange }: {
   order: OrderRef; onOrderChanged: () => Promise<void>;
   onDirtyChange?: (key: string, dirty: boolean) => void;
-  onNotice: (message: string) => void;
 }) {
+  const toast = useToast();
   const [data, setData] = useState<CodDeliveryReconciliationDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<InTransitLineDto | null>(null);
   const [found, setFound] = useState<{ item: InTransitLineDto; loss: Loss } | null>(null);
   const [quantity, setQuantity] = useState('');
@@ -82,7 +84,8 @@ export default function CodDeliveryReconciliationPanel({ order, onOrderChanged, 
         lines: [{ orderItemId: selected.orderItemId, quantity, reason, evidenceReference: evidence }],
       });
       key.current = null; setSelected(null); setQuantity(''); setReason(''); setEvidence('');
-      onNotice('Đã ghi nhận thất lạc COD. Tồn, trạng thái đơn và khoản thu không đổi.');
+      toast.success({ title: 'Đã ghi nhận', message: 'Đã ghi nhận thất lạc COD.' });
+      setNotice('Đã ghi nhận thất lạc COD. Tồn kho, trạng thái đơn và khoản thu hiện tại không đổi.');
       await onOrderChanged();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Chưa ghi nhận được thất lạc COD.');
@@ -100,7 +103,8 @@ export default function CodDeliveryReconciliationPanel({ order, onOrderChanged, 
           conditionNote: conditionNote.trim(), foundLossEventId: found.loss.id }],
       });
       key.current = null; setFound(null); setQuantity(''); setSellable(''); setConditionNote('');
-      onNotice('Đã nhận hàng tìm lại và ghi bù thất lạc trong cùng giao dịch. Trạng thái đơn và thanh toán không đổi.');
+      toast.success({ title: 'Đã ghi nhận', message: 'Đã nhận hàng COD tìm lại.' });
+      setNotice('Đã nhận hàng tìm lại và ghi bù thất lạc trong cùng giao dịch. Trạng thái đơn và thanh toán hiện tại không đổi.');
       await onOrderChanged();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Chưa ghi nhận được hàng tìm lại COD.');
@@ -113,6 +117,7 @@ export default function CodDeliveryReconciliationPanel({ order, onOrderChanged, 
     {loading && <LoadingStatus>Đang tải đối chiếu COD…</LoadingStatus>}
     {loadError && <FormMessage title="Chưa tải được đối chiếu" message={loadError} className="mt-3" />}
     {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title="Đã cập nhật đối chiếu COD" message={notice} className="mt-3" />}
     <ul className="mt-4 grid gap-4">
       {data.items.map((item) => <li key={item.orderItemId} className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">

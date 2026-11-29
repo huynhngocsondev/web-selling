@@ -12,6 +12,7 @@ import {
 import { useAuth } from './AuthProvider';
 import FormField from '../components/FormField';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -42,6 +43,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function CustomerAddressPanel() {
+  const toast = useToast();
   const { user } = useAuth();
   const [address, setAddress] = useState<AddressDraft>(emptyAddress);
   const [localities, setLocalities] = useState<CheckoutLocalityOption[]>([]);
@@ -51,8 +53,6 @@ export default function CustomerAddressPanel() {
   const [wardState, setWardState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [wardError, setWardError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [savedMessage, setSavedMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AddressField, string>>>({});
   const [reloadKey, setReloadKey] = useState(0);
   const wardRequestId = useRef(0);
@@ -120,8 +120,6 @@ export default function CustomerAddressPanel() {
       ...(field === 'localityId' && value !== current.localityId ? { wardCode: '' } : {}),
     }));
     setFieldErrors((current) => ({ ...current, [field]: undefined, ...(field === 'localityId' ? { wardCode: undefined } : {}) }));
-    setSaveError('');
-    setSavedMessage('');
   }
 
   function validateAddress(): Partial<Record<AddressField, string>> {
@@ -148,8 +146,6 @@ export default function CustomerAddressPanel() {
     event.preventDefault();
     const errors = validateAddress();
     setFieldErrors(errors);
-    setSaveError('');
-    setSavedMessage('');
     if (Object.keys(errors).length > 0) return;
 
     setSaving(true);
@@ -161,11 +157,11 @@ export default function CustomerAddressPanel() {
         streetAddress: address.streetAddress.trim(),
       });
       setAddress({ ...saved, wardCode: saved.wardCode ?? '' });
-      setSavedMessage('Địa chỉ mặc định đã được lưu cho lần mua sau.');
+      toast.success({ title: 'Đã lưu địa chỉ', message: 'Địa chỉ mặc định đã được lưu cho lần mua sau.' });
     } catch (error: unknown) {
-      setSaveError(error instanceof AuthApiError
+      toast.error({ title: 'Chưa lưu được địa chỉ', message: error instanceof AuthApiError
         ? error.message
-        : 'Chưa lưu được địa chỉ. Kiểm tra kết nối rồi thử lại.');
+        : 'Chưa lưu được địa chỉ. Kiểm tra kết nối rồi thử lại.' });
     } finally {
       setSaving(false);
     }
@@ -288,16 +284,6 @@ export default function CustomerAddressPanel() {
               aria-describedby={fieldErrors.streetAddress ? 'account-address-street-error' : undefined}
             />
           </FormField>
-          {saveError && (
-            <div className="sm:col-span-2">
-              <FormMessage title="Chưa lưu được địa chỉ" message={saveError} />
-            </div>
-          )}
-          {savedMessage && (
-            <div className="sm:col-span-2">
-              <FormMessage variant="success" title="Đã lưu địa chỉ" message={savedMessage} />
-            </div>
-          )}
           <div className="sm:col-span-2">
             <Button type="submit" disabled={saving || wardState !== 'ready' || savedWardNoLongerListed}>
               {saving ? 'Đang lưu…' : 'Lưu địa chỉ'}

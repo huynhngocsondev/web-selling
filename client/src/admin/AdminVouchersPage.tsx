@@ -9,6 +9,7 @@ import ListPagination from '../components/ListPagination';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { useToast } from '../components/ToastProvider';
 import { buildVoucherPayload, emptyVoucherDraft, normalizeVoucherCodeInput, voucherDraftFromDto, type VoucherFormDraft } from './voucher-form';
 
 type VoucherStatusFilter = 'all' | 'ACTIVE' | 'INACTIVE' | 'EXPIRED';
@@ -21,8 +22,8 @@ export default function AdminVouchersPage() {
   const [vouchers, setVouchers] = useState<AdminVoucherDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [formError, setFormError] = useState('');
+  const toast = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<AdminVoucherDto | null>(null);
   const [draft, setDraft] = useState<VoucherFormDraft>(emptyVoucherDraft);
@@ -100,15 +101,14 @@ export default function AdminVouchersPage() {
     event.preventDefault();
     setBusy(true);
     setFormError('');
-    setSuccess('');
     try {
       const payload = buildVoucherPayload(draft);
       if (editingVoucher) {
         await updateAdminVoucher(editingVoucher.id, payload);
-        setSuccess('Đã cập nhật voucher.');
+        toast.success({ title: 'Thành công', message: 'Đã cập nhật voucher.' });
       } else {
         await createAdminVoucher(payload);
-        setSuccess('Đã tạo voucher.');
+        toast.success({ title: 'Thành công', message: 'Đã tạo voucher.' });
       }
       setDialogOpen(false);
       await reload(page);
@@ -122,13 +122,12 @@ export default function AdminVouchersPage() {
   async function toggleStatus(voucher: AdminVoucherDto) {
     setBusy(true);
     setError('');
-    setSuccess('');
     try {
       await updateAdminVoucherStatus(voucher.id, voucher.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE');
-      setSuccess('Đã cập nhật trạng thái voucher.');
+      toast.success({ title: 'Thành công', message: 'Đã cập nhật trạng thái voucher.' });
       await reload(page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Chưa cập nhật được voucher.');
+      toast.error({ title: 'Chưa cập nhật được voucher', message: err instanceof Error ? err.message : 'Thử lại sau.' });
     } finally {
       setBusy(false);
     }
@@ -167,7 +166,6 @@ export default function AdminVouchersPage() {
         <Button type="button" onClick={openCreateDialog}><Plus className="size-4" aria-hidden="true" /> Tạo voucher</Button>
       </div>
       {error && <FormMessage title="Lỗi" message={error} />}
-      {success && <FormMessage title="Thành công" message={success} variant="success" />}
 
       <form onSubmit={handleSearch} className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-4">
         <FormField id="voucher-search" label="Tìm voucher">
@@ -262,7 +260,7 @@ export default function AdminVouchersPage() {
                 <option value="INACTIVE">Ngừng hoạt động</option>
               </select>
             </FormField>
-            {formError && <FormMessage title={editingVoucher ? 'Chưa cập nhật được voucher' : 'Chưa tạo được voucher'} message={formError} />}
+            {formError && <div className="sm:col-span-2"><FormMessage title={editingVoucher ? 'Chưa cập nhật được voucher' : 'Chưa tạo được voucher'} message={formError} /></div>}
             <DialogFooter className="sm:col-span-2">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={busy}>Hủy</Button>
               <Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : editingVoucher ? 'Cập nhật voucher' : 'Tạo voucher'}</Button>

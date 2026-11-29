@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Archive, Check, ChevronDown, ChevronRight, CornerDownRight, FolderPlus, FolderTree, History, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { archiveAdminCategoryBranch, AuthApiError, getAdminArchivedCategories, getAdminCategoryArchivePreview, getAdminCatalogCategories, restoreAdminCategory, saveAdminCategory, type AdminArchivedCategory, type AdminCategoryArchivePreview, type CatalogCategory, type CatalogPage } from '../../api';
 import FormMessage from '../../components/FormMessage';
+import { useToast } from '../../components/ToastProvider';
 import SectionHeading from '../../components/SectionHeading';
 import AdminTableActions from '../../components/AdminTableActions';
 import UnderlineTabs, { underlineTabId, underlineTabPanelId } from '../../components/UnderlineTabs';
@@ -97,6 +98,7 @@ function CategoryActions({
 }
 
 export default function CategoryManagementPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = readCatalogArchiveView(searchParams);
   const query = searchParams.get('q') ?? '';
@@ -116,7 +118,6 @@ export default function CategoryManagementPage() {
   const focusReturnRef = useRef<{ kind: 'root' } | { kind: 'action'; categoryName: string; actionName: string } | null>(null);
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
-  const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [archiveTarget, setArchiveTarget] = useState<CatalogCategory | null>(null);
   const [archivePreview, setArchivePreview] = useState<AdminCategoryArchivePreview | null>(null);
@@ -127,6 +128,7 @@ export default function CategoryManagementPage() {
   const [restoreParentId, setRestoreParentId] = useState('');
   const [lifecyclePending, setLifecyclePending] = useState(false);
   const [lifecycleError, setLifecycleError] = useState('');
+  const [lifecycleNotice, setLifecycleNotice] = useState<{ title: string; message: string } | null>(null);
   const [lifecycleReload, setLifecycleReload] = useState(0);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const foldedQuery = foldSearchText(query);
@@ -221,7 +223,6 @@ export default function CategoryManagementPage() {
     focusReturnRef.current = { kind: 'root' };
     setEditorMode({ kind: 'root' });
     setError('');
-    setMessage('');
   };
 
   const saveFromDialog = async (input: CategoryEditorInput, categoryId?: string) => {
@@ -237,7 +238,7 @@ export default function CategoryManagementPage() {
     } else {
       focusReturnRef.current = { kind: 'root' };
     }
-    setMessage(categoryId ? 'Đã lưu danh mục.' : input.parentId ? 'Đã tạo danh mục con.' : 'Đã tạo danh mục gốc.');
+    toast.success({ title: 'Thành công', message: categoryId ? 'Đã lưu danh mục.' : input.parentId ? 'Đã tạo danh mục con.' : 'Đã tạo danh mục gốc.' });
     await load(false);
     closeEditorDialog();
   };
@@ -251,7 +252,6 @@ export default function CategoryManagementPage() {
     focusReturnRef.current = { kind: 'action', categoryName: category.name, actionName: 'Sửa' };
     setEditorMode({ kind: 'edit', category });
     setError('');
-    setMessage('');
   };
 
   const openChildDialog = (parent: CatalogCategory, trigger: HTMLButtonElement) => {
@@ -259,7 +259,6 @@ export default function CategoryManagementPage() {
     focusReturnRef.current = { kind: 'action', categoryName: parent.name, actionName: 'Thêm danh mục con' };
     setEditorMode({ kind: 'child', parent });
     setError('');
-    setMessage('');
   };
 
   const openArchivePreview = async (category: CatalogCategory, trigger?: HTMLButtonElement) => {
@@ -269,7 +268,6 @@ export default function CategoryManagementPage() {
     setArchiveError('');
     setArchivePreviewLoading(true);
     setError('');
-    setMessage('');
     try {
       setArchivePreview(await getAdminCategoryArchivePreview(category.id));
     } catch (reason) {
@@ -286,7 +284,8 @@ export default function CategoryManagementPage() {
     try {
       const result = await archiveAdminCategoryBranch(archiveTarget.id);
       const archivedCount = result.categoryIds.length;
-      setMessage(`Đã lưu trữ ${archivedCount} danh mục trong nhánh “${archiveTarget.name}”.`);
+      toast.success({ title: 'Thành công', message: `Đã lưu trữ ${archivedCount} danh mục.` });
+      setLifecycleNotice({ title: 'Đã lưu trữ nhánh danh mục', message: `Nhánh “${archiveTarget.name}” đã được lưu trữ. Các danh mục con thuộc nhánh này cũng đã chuyển vào danh sách Đã lưu trữ.` });
       setArchiveTarget(null);
       setArchivePreview(null);
       setLifecycleReload((value) => value + 1);
@@ -316,7 +315,11 @@ export default function CategoryManagementPage() {
     try {
       await restoreAdminCategory(restoreTarget.id, restoreTarget.parentId && restoreParentId && restoreParentId !== restoreTarget.parentId ? restoreParentId : undefined);
       setRestoreTarget(null);
-      setMessage(`Đã khôi phục danh mục ${restoreTarget.name}. Danh mục con vẫn ở trạng thái lưu trữ; trạng thái hiển thị hiện có được giữ nguyên.`);
+      toast.success({ title: 'Thành công', message: `Đã khôi phục danh mục ${restoreTarget.name}.` });
+      setLifecycleNotice({
+        title: 'Đã khôi phục danh mục',
+        message: `Danh mục “${restoreTarget.name}” đã quay lại danh sách chính. Danh mục con vẫn ở trạng thái lưu trữ; trạng thái hiển thị hiện có được giữ nguyên.`,
+      });
       setLifecycleReload((value) => value + 1);
       await load(false);
     } catch (reason) {
@@ -394,7 +397,7 @@ export default function CategoryManagementPage() {
       </header>
 
       {error && <div className="mt-5"><FormMessage title="Chưa hoàn tất thao tác" message={error} /></div>}
-      {message && <div className="mt-5"><FormMessage title="Đã cập nhật" message={message} variant="success" /></div>}
+      {lifecycleNotice && <div className="mt-5"><FormMessage variant="info" title={lifecycleNotice.title} message={lifecycleNotice.message} /></div>}
 
       <div className="mt-3">
         <UnderlineTabs

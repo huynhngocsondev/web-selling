@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import AdminTableActions from '../components/AdminTableActions';
 import FormField from '../components/FormField';
 import SectionHeading from '../components/SectionHeading';
@@ -33,6 +34,7 @@ function roleLabel(role: ManagedAccount['role']): string {
 }
 
 export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
   const roleValue = searchParams.get('role');
@@ -48,7 +50,6 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
   const [confirming, setConfirming] = useState<ManagedAccount | null>(null);
   const [error, setError] = useState('');
   const [rowError, setRowError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -107,7 +108,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
     setRowError('');
     try {
       const updated = await setManagedAccountStatus(confirming.id, !confirming.isActive);
-      setSuccessMessage(`${updated.displayName} đã ${updated.isActive ? 'được kích hoạt' : 'được vô hiệu hóa'}.`);
+      toast.success({ title: 'Đã cập nhật trạng thái', message: `${updated.displayName} đã ${updated.isActive ? 'được kích hoạt' : 'được vô hiệu hóa'}.` });
       setConfirming(null);
       setReloadKey((current) => current + 1);
     } catch (caught) {
@@ -154,8 +155,6 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
         </FormField>
       </ListSearchForm>
 
-      {successMessage && <FormMessage variant="success" title="Đã cập nhật trạng thái" message={successMessage} className="mb-3" />}
-
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
               <thead className="bg-surface-muted text-secondary-text">
@@ -176,7 +175,7 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
                       <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></td>
                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></td>
                       <td className="px-4 py-3 text-right">
-                        <AdminTableActions recordLabel={`${account.displayName} · ${account.email}`} disabled={pendingId !== null} primary={<Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); setSuccessMessage(''); }} disabled={pendingId !== null}>
+                        <AdminTableActions recordLabel={`${account.displayName} · ${account.email}`} disabled={pendingId !== null} primary={<Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); }} disabled={pendingId !== null}>
                           {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                           {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
                         </Button>} />

@@ -3,6 +3,7 @@ import { PackageCheck } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { actOnAdminReturn, getAdminReturn, getAdminReturns, refundEvidenceUrl, returnEvidenceUrl, type CustomerReturnRequestDto } from '../api';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import FormField from '../components/FormField';
 import AdminTableActions from '../components/AdminTableActions';
 import ListPagination from '../components/ListPagination';
@@ -22,13 +23,14 @@ const formatVnd = (value: string) => `${new Intl.NumberFormat('vi-VN').format(Bi
 type LineDraft = { approvedQty: string; decisionReason: string; receivedQty: string; acceptedQty: string; inspectionReason: string; storeFault: boolean };
 
 export default function AdminReturnsPage() {
+  const toast = useToast();
   const { returnId } = useParams(); const [params, setParams] = useSearchParams();
   const returnsListHref = `/admin/refunds${params.size ? `?${params.toString()}` : ''}`;
   const q = params.get('q') ?? ''; const status = params.get('status') ?? ''; const page = readPositivePage(params.get('page')); const limit = readAdminPageSize(params.get('limit'));
   const [draftQ, setDraftQ] = useState(q); const [draftStatus, setDraftStatus] = useState(status);
   const [list, setList] = useState<Awaited<ReturnType<typeof getAdminReturns>> | null>(null); const [detail, setDetail] = useState<CustomerReturnRequestDto | null>(null);
   const [lines, setLines] = useState<Record<string, LineDraft>>({}); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
-   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [reference, setReference] = useState(''); const [amount, setAmount] = useState(''); const [refundMethod, setRefundMethod] = useState<'' | 'BANK_TRANSFER' | 'CASH'>(''); const [refundEvidence, setRefundEvidence] = useState<RefundEvidenceDraft[]>([]); const [refundNote, setRefundNote] = useState('');
+   const [error, setError] = useState(''); const [reference, setReference] = useState(''); const [amount, setAmount] = useState(''); const [refundMethod, setRefundMethod] = useState<'' | 'BANK_TRANSFER' | 'CASH'>(''); const [refundEvidence, setRefundEvidence] = useState<RefundEvidenceDraft[]>([]); const [refundNote, setRefundNote] = useState('');
   const [confirmed, setConfirmed] = useState(false); const key = useRef<string | null>(null);
   const [manualShipping, setManualShipping] = useState(''); const [manualReason, setManualReason] = useState('');
   const [cancelDecisionReason, setCancelDecisionReason] = useState('');
@@ -54,7 +56,7 @@ export default function AdminReturnsPage() {
   function change(id: string, patch: Partial<LineDraft>) { setLines((current) => ({ ...current, [id]: { ...current[id]!, ...patch } })); actionKeys.current = { review: null, inspect: null }; }
   function filter(event: FormEvent) { event.preventDefault(); patchListQuery(setParams, { q: draftQ.trim() || undefined, status: draftStatus || undefined }); }
   async function act(action: 'review' | 'inspect' | 'refund-transfers' | 'cancel-approve' | 'cancel-reject') {
-    if (!detail || busy) return; setError(''); setNotice(''); setBusy(true);
+    if (!detail || busy) return; setError(''); setBusy(true);
     try {
       let body: unknown;
       if (action === 'cancel-approve' || action === 'cancel-reject') { actionKeys.current.review ??= `paid-cancel-review-${crypto.randomUUID()}`; body = { idempotencyKey: actionKeys.current.review, expectedVersion: detail.version, decision: action === 'cancel-approve' ? 'APPROVE' : 'REJECT', reason: cancelDecisionReason }; }
@@ -68,7 +70,7 @@ export default function AdminReturnsPage() {
            ...(refundMethod === 'BANK_TRANSFER' ? { transferReference: reference.trim() } : {}), evidenceIds: refundEvidence.map((item) => item.id),
            ...(refundNote.trim() ? { refundNote: refundNote.trim() } : {}), idempotencyKey: key.current, actualTransferConfirmed: true };
       }
-      await actOnAdminReturn(detail.id, action === 'cancel-approve' || action === 'cancel-reject' ? 'paid-cancellation-review' : action, body); setNotice('Đã cập nhật yêu cầu.');
+      await actOnAdminReturn(detail.id, action === 'cancel-approve' || action === 'cancel-reject' ? 'paid-cancellation-review' : action, body); toast.success({ title: 'Đã cập nhật', message: 'Đã cập nhật yêu cầu.' });
       if (action === 'cancel-approve' || action === 'cancel-reject') { actionKeys.current.review = null; setCancelDecisionReason(''); }
       if (action === 'review' || action === 'inspect') actionKeys.current[action] = null;
       if (action === 'inspect') { setManualShipping(''); setManualReason(''); }
@@ -79,7 +81,7 @@ export default function AdminReturnsPage() {
   return <div className="grid gap-6">
     <SectionHeading icon={<PackageCheck className="size-4" />} title={returnId ? `Yêu cầu trả hàng ${detail?.orderCode ?? ''}` : 'Yêu cầu trả hàng'} titleId="admin-returns-heading" description="Theo dõi sản phẩm trả và tiến độ hoàn tiền." level="h1" />
     {returnId && <Link className="text-forest underline underline-offset-4" to={returnsListHref}>Quay lại yêu cầu trả hàng</Link>}
-    {error && <FormMessage title="Chưa hoàn tất thao tác" message={error} />}{notice && <FormMessage title="Đã cập nhật" message={notice} variant="success" />}{loading && <LoadingStatus>Đang tải yêu cầu…</LoadingStatus>}
+    {error && <FormMessage title="Chưa hoàn tất thao tác" message={error} />}{loading && <LoadingStatus>Đang tải yêu cầu…</LoadingStatus>}
     {!returnId && !loading && <><form onSubmit={filter} className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-3">
       <label htmlFor="return-search">Mã đơn<Input id="return-search" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} /></label>
       <label htmlFor="return-status">Trạng thái<select id="return-status" className="block min-h-11 w-full border border-line bg-surface px-3" value={draftStatus} onChange={(e) => setDraftStatus(e.target.value)}><option value="">Tất cả</option>{Object.entries(statusText).map(([code, text]) => <option value={code} key={code}>{text}</option>)}</select></label><Button type="submit" className="self-end">Tìm kiếm</Button></form>

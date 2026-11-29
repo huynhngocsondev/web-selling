@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AuthApiError, deleteCartItem, getCart, putCartItem, putCartItems, type CartDto } from '../api';
 import { useAuth } from '../auth/AuthProvider';
+import { useToast } from '../components/ToastProvider';
 
 type CartStatus = 'loading' | 'ready' | 'error';
 interface CartMutationOutcome { ok: boolean; code?: string }
@@ -9,7 +10,6 @@ interface CartContextValue {
   status: CartStatus;
   cart: CartDto | null;
   error: string;
-  success: string;
   lineErrors: Readonly<Record<string, string>>;
   savingVariants: ReadonlySet<string>;
   drawerOpen: boolean;
@@ -33,11 +33,11 @@ function errorMessage(error: unknown): string {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { status: authStatus, user } = useAuth();
+  const toast = useToast();
   const [status, setStatus] = useState<CartStatus>('loading');
   const [cart, setCart] = useState<CartDto | null>(null);
   const [cartOwnerIdentity, setCartOwnerIdentity] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const [savingCounts, setSavingCounts] = useState<Record<string, number>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -117,7 +117,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCart(null);
     setCartOwnerIdentity(null);
     setError('');
-    setSuccess('');
     setLineErrors({});
     setSavingCounts({});
     setDrawerOpen(false);
@@ -143,7 +142,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!requestedIdentity) return Promise.resolve({ ok: false });
     const requestNumber = ++mutationSequence.current;
     setError('');
-    setSuccess('');
     setAddFailure(null);
     setLineErrors((current) => {
       if (!(variantId in current)) return current;
@@ -209,7 +207,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
           setDrawerOpen(true);
         }
         if (requestNumber === mutationSequence.current) {
-          setSuccess(kind === 'delete' ? 'Đã xóa sản phẩm khỏi giỏ hàng.' : kind === 'add' ? 'Đã thêm sản phẩm vào giỏ hàng.' : 'Đã cập nhật giỏ hàng.');
+          const message = kind === 'delete'
+            ? 'Đã xóa sản phẩm khỏi giỏ hàng.'
+            : kind === 'add'
+              ? 'Đã thêm sản phẩm vào giỏ hàng.'
+              : 'Đã cập nhật giỏ hàng.';
+          toast.success({ title: 'Giỏ hàng', message });
         }
         return { ok: true };
       } catch (reason) {
@@ -238,7 +241,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return next;
       });
     });
-  }, [identity]);
+  }, [identity, toast]);
 
   const addItem = useCallback((variantId: string, quantity: string, trigger?: HTMLElement) => mutate('add', variantId, quantity, trigger), [mutate]);
   const setQuantity = useCallback((variantId: string, quantity: string) => mutate('put', variantId, quantity), [mutate]);
@@ -249,7 +252,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!requestedIdentity || !items.length || variants.length !== items.length) return Promise.resolve({ ok: false });
     const requestNumber = ++mutationSequence.current;
     setError('');
-    setSuccess('');
     setAddFailure(null);
     setLineErrors((current) => {
       const next = { ...current };
@@ -292,7 +294,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           variants.forEach((variantId) => { delete next[variantId]; });
           return next;
         });
-        if (requestNumber === mutationSequence.current) setSuccess('Đã cập nhật giỏ hàng.');
+        if (requestNumber === mutationSequence.current) toast.success({ title: 'Giỏ hàng', message: 'Đã cập nhật giỏ hàng.' });
         return { ok: true };
       } catch (reason) {
         const message = errorMessage(reason);
@@ -326,7 +328,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return next;
       });
     });
-  }, [identity]);
+  }, [identity, toast]);
   const savingVariants = useMemo(() => new Set(Object.keys(savingCounts)), [savingCounts]);
   const openCartDrawer = useCallback((trigger?: HTMLElement) => {
     if (trigger) drawerTriggerRef.current = trigger;
@@ -336,8 +338,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const closeCartDrawer = useCallback(() => setDrawerOpen(false), []);
   const restoreCartFocus = useCallback(() => { drawerTriggerRef.current?.focus(); }, []);
 
-  const value = useMemo(() => ({ status: currentStatus, cart: currentCart, error, success, lineErrors, savingVariants, drawerOpen, addFailure, openCartDrawer, closeCartDrawer, restoreCartFocus, reload, addItem, setQuantity, saveItems, removeItem }),
-    [currentStatus, currentCart, error, success, lineErrors, savingVariants, drawerOpen, addFailure, openCartDrawer, closeCartDrawer, restoreCartFocus, reload, addItem, setQuantity, saveItems, removeItem]);
+  const value = useMemo(() => ({ status: currentStatus, cart: currentCart, error, lineErrors, savingVariants, drawerOpen, addFailure, openCartDrawer, closeCartDrawer, restoreCartFocus, reload, addItem, setQuantity, saveItems, removeItem }),
+    [currentStatus, currentCart, error, lineErrors, savingVariants, drawerOpen, addFailure, openCartDrawer, closeCartDrawer, restoreCartFocus, reload, addItem, setQuantity, saveItems, removeItem]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

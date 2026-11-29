@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { AuthApiError, cancelCustomerOrder, getCustomerOrder, getCustomerPaymentLink, refundEvidenceUrl, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
+import { useToast } from '../components/ToastProvider';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
@@ -49,6 +50,7 @@ function formatTimestamp(value: string | null): string {
 }
 
 export default function OrderDetailPage() {
+  const toast = useToast();
   const location = useLocation();
   const { orderId = '' } = useParams();
   const [order, setOrder] = useState<OrderSnapshot | null>(null);
@@ -56,7 +58,6 @@ export default function OrderDetailPage() {
   const [error, setError] = useState('');
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [message, setMessage] = useState('');
   const [paymentLink, setPaymentLink] = useState<string | null>(null); const [paymentBusy, setPaymentBusy] = useState(false);
   const [now, setNow] = useState(Date.now()); const retryKey = useRef<string | null>(null);
   const cancelTriggerRef = useRef<HTMLElement | null>(null);
@@ -123,7 +124,7 @@ export default function OrderDetailPage() {
     try {
       const result = await cancelCustomerOrder(order.id, order.version);
       setCancelDialogOpen(false);
-      setMessage(result.idempotent ? 'Đơn hàng đã được hủy.' : 'Đã hủy đơn hàng và giải phóng lượng giữ.');
+      toast.success({ title: 'Đã cập nhật đơn hàng', message: result.idempotent ? 'Đơn hàng đã được hủy.' : 'Đã hủy đơn hàng và giải phóng lượng giữ.' });
       await reload();
     } catch (reason) {
       setCancelDialogOpen(false);
@@ -144,7 +145,6 @@ export default function OrderDetailPage() {
           <Link to={`/orders${location.search}`} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />Đơn hàng của tôi</Link>
         </div>
       </div>
-      {message && <FormMessage title="Đã cập nhật đơn hàng" message={message} variant="success" className="mb-5" />}
       {error && <FormMessage title="Không thể hoàn tất yêu cầu" message={error} className="mb-5" action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
       {loading && <div className="border-y border-line py-8"><LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus></div>}
       {!loading && order && (
