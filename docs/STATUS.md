@@ -9,6 +9,12 @@
 - **Giới hạn:** lượt này **không** chạy lại integration/browser, không ghi `furniture_dev`, không gọi provider/chuyển tiền thật, không mở production/MoMo, không migration. Bằng chứng integration/browser trước đó vẫn giữ nguyên trong các mục dưới; screen reader vẫn do owner điền. Phạm vi đã đẩy lên `origin/main` là toàn bộ working tree hiện tại, trong đó có xóa hai file nguồn `TLCN_NghiepVu.docx`/`TLCN_Database_Diagram.docx` vốn đã bị xóa trước khi nhận yêu cầu này; không đưa `.env`, khóa hay chứng từ cá nhân vào commit.
 - **Kết quả Git:** nội dung rà chốt/code Feature 012 đã commit tại `3a7ddab` (`feat: Feature 012 COD cost/report and close spec audit (22/29 in dev scope)`) và push thành công `f0d8419..3a7ddab main -> main` lên `https://github.com/huynhngocsondev/web-selling.git`. Dòng ghi nhận kết quả push này được commit/push riêng để không tự tham chiếu hash của chính nó. Không commit/push nhánh khác, không merge PR.
 
+## Cấu hình deploy Vercel — 29/11/2026
+
+- Nội dung do chủ dự án tạo sau lần push chốt spec 012: `vercel.json` khai báo hai service `client` (Vite) và `server` (Express) với rewrite `/api/(.*)` về server, còn lại về client; `client/src/api.ts` chuẩn hóa base URL, cho phép gọi same-origin thay vì bắt buộc `VITE_API_BASE_URL`; `server/src/app.ts` bật `trust proxy` khi có `VERCEL`; `server/src/index.ts` export default app cho serverless và chỉ `listen`/đăng ký shutdown ngoài Vercel, vẫn khởi tạo DB/service trên cold start.
+- Kiểm tra đã chạy trên working tree này: server `typecheck`/`build` EXITCODE 0, server unit **231/231 + 47/47, 0 fail**; client `typecheck`/`build` EXITCODE 0 (chỉ cảnh báo chunk >500 kB), client `npm test` **67/67, 0 fail**; `git diff --check` sạch (chỉ cảnh báo CRLF). Không chạy lại integration/browser; không đổi nghiệp vụ/payment/kho, không ghi DB, không bật provider thật.
+- Phạm vi đẩy lên `origin/main`: bốn file nêu trên cộng phần ghi nhận trạng thái này. Không kéo theo file `.env`, khóa hay chứng từ cá nhân.
+
 ## Đổi chọn SKU thành cửa sổ chọn có tìm kiếm trong form tạo phiếu nhập — 29/11/2026
 
 - **Vấn đề chủ dự án báo:** form “Tạo phiếu nhập” chỉ hiện ít sản phẩm, sản phẩm vừa thêm “đèn bàn” không chọn được. Rà chỉ đọc trên `furniture_dev` xác nhận sản phẩm hợp lệ: API tồn kho trả `SP000001-V001` (“đèn bàn học”) và `SP000002-V001` (“đèn bàn học 21A”), cả hai `openingStatus=OPENING_RECORDED`. Không phải lỗi tạo biến thể hay tồn đầu kỳ.

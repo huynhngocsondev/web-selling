@@ -6,6 +6,9 @@ import { apiRouter } from './routes/index.js';
 export function createApp(clientOrigin: string) {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.VERCEL) {
+    app.set('trust proxy', 1);
+  }
 
   app.use((request, response, next) => {
     if (request.method === 'POST' && request.path === '/api/payments/momo/ipn') {

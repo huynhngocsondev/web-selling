@@ -38,7 +38,7 @@ export type { CustomerPaymentSummaryDto, CustomerRefundSummaryDto } from './orde
 export type { AdminOrderFinancialSummaryDto, AdminFinancialRefundRecordDto } from './orders/admin-financial-dto.js';
 export type { InventoryMovementItem, InventoryMovementKind } from './inventory/movement-dto.js';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
 let csrfTokenInMemory: string | null = null;
 const authInvalidationListeners = new Set<(code: string) => void>();
 
@@ -465,15 +465,12 @@ export class AuthApiError extends Error {
 }
 
 function authUrl(path: string): string {
-  if (!apiBaseUrl) {
-    throw new AuthApiError('Thiếu VITE_API_BASE_URL trong cấu hình frontend.', 0, 'CONFIGURATION_ERROR');
-  }
-  return `${apiBaseUrl.replace(/\/$/, '')}${path}`;
+  return `${apiBaseUrl}${path}`;
 }
 
 export function catalogImageSrc(path: string): string {
   if (!path.startsWith('/api/catalog/images/')) return path;
-  return apiBaseUrl ? `${apiBaseUrl.replace(/\/$/, '')}${path}` : path;
+  return `${apiBaseUrl}${path}`;
 }
 
 async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -2774,22 +2771,15 @@ async function getJson<T>(
   path: string,
   validator: ApiResponseValidator<T>,
 ): Promise<ApiResult<T>> {
-  if (!apiBaseUrl) {
-    return {
-      ok: false,
-      message: 'Thiếu VITE_API_BASE_URL trong cấu hình frontend.',
-    };
-  }
-
   try {
-    const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}${path}`, {
+    const response = await fetch(`${apiBaseUrl}${path}`, {
       headers: { Accept: 'application/json' },
     });
     return await decodeApiResponse(response, validator);
   } catch {
     return {
       ok: false,
-      message: 'Không gọi được backend. Kiểm tra server và VITE_API_BASE_URL.',
+      message: 'Không gọi được backend. Kiểm tra cấu hình kết nối API.',
     };
   }
 }
