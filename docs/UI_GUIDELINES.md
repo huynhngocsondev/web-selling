@@ -1,5 +1,12 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
+## Làm rõ cần đăng nhập để đặt hàng trên `/cart` — 30/11/2026
+
+- Quyết định 2026-10-27/Q-05 và `specs/007-checkout-orders/spec.md` FR-001 vẫn giữ nguyên: guest xem/dùng giỏ được, chỉ CUSTOMER đã đăng nhập mới vào `/checkout`. Chủ dự án chọn phương án “giữ rule, làm rõ UI”.
+- **Trước (suy ra từ code, chưa đo browser riêng):** summary `/cart` luôn có link “Tiến hành đặt hàng” tới `/checkout`; theo `RequireRole`, guest sẽ được chuyển tới `/login?returnTo=/checkout` mà không có giải thích trên `/cart`.
+- **Sau:** `client/src/cart/CartPage.tsx` dùng `useAuth()`. CUSTOMER vẫn thấy “Tiến hành đặt hàng” như cũ. Guest thấy nút “Đăng nhập để đặt hàng” (`Button asChild` + `Link` tới `createLoginRedirect('/checkout')`) và helper “Giỏ hàng hiện tại được giữ lại khi bạn đăng nhập.” Trong lúc auth còn `loading`, `RequireCartAccess` vẫn là màn hình chờ chung; không thêm CTA checkout cho guest và không đổi backend/quyền/API.
+- Kiểm tra: client `typecheck` PASS, `npm test` **81/81** PASS, `build` PASS (chỉ cảnh báo chunk >500 kB). Browser thật trên Vite `localhost:5175` với API giả (không ghi database) xác nhận guest có đúng link `href="/login?returnTo=%2Fcheckout"`, có helper, không có link “Tiến hành đặt hàng”, bấm vào tới `/login?returnTo=/checkout`; console chỉ có 401 giả của `/api/auth/me` cho trạng thái guest. Nhánh CUSTOMER không đổi nên không kiểm lại riêng trong lượt này; chưa kiểm production sau deploy bản này, chưa kiểm screen reader.
+
 ## Feature 012 — chuẩn trình bày đã được chủ dự án chốt, UI staging một phần
 
 **Trạng thái cuối 29/11:** COD development đạt **22/29** task; các mục bên dưới có đoạn mang tính lịch sử (staging/`_test`), đọc cùng mục “Chốt rà soát COD development” trong `docs/STATUS.md`. **Quyết định mới 29/11:** bỏ hẳn nhãn `DEMO` khỏi nguồn số liệu báo cáo; scope chỉ còn `REAL`/`UNCLASSIFIED`. Mọi đoạn bên dưới nhắc filter `DEMO`, scope `DEMO/fixed` hay report `DEMO` là bản ghi trước quyết định, không phải UI hiện hành. Kết quả screen reader do owner điền; production gate và vế MoMo DEFERRED tách riêng, không chặn COD.

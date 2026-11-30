@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router';
+import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 import SectionHeading from '../components/SectionHeading';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
+import { createLoginRedirect } from '../routes/safeReturnTo';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import CartLine from './CartLine';
 import { useCart } from './CartProvider';
@@ -15,7 +17,9 @@ function formatVnd(value: string): string {
 }
 
 export default function CartPage() {
+  const { status: authStatus, user } = useAuth();
   const { status, cart, error, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
+  const canCheckout = authStatus === 'signed-in' && user?.role === 'CUSTOMER';
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const sectionRef = useRef<HTMLElement>(null);
   const savedByVariant = new Map((cart?.items ?? []).map((item) => [item.variantId, item.quantity]));
@@ -145,9 +149,14 @@ export default function CartPage() {
             <p className="mt-3 text-sm leading-6 text-secondary-text">Tổng chưa đầy đủ; chưa bao gồm {cart.excludedUnavailableCount} dòng chưa có giá hiện hành.</p>
           )}
           <p className="mt-3 text-xs leading-5 text-secondary-text">Chưa tính giao hàng. Giá và tồn có thể thay đổi; chưa tạo đơn hàng hoặc giữ sản phẩm.</p>
-          {status === 'ready' && cart && cart.items.length > 0 && (
+          {status === 'ready' && cart && cart.items.length > 0 && (canCheckout ? (
             <Button asChild className="mt-4 w-full"><Link to="/checkout">Tiến hành đặt hàng</Link></Button>
-          )}
+          ) : (
+            <div className="mt-4 grid gap-2">
+              <Button asChild className="w-full"><Link to={createLoginRedirect('/checkout')}>Đăng nhập để đặt hàng</Link></Button>
+              <p className="m-0 text-xs leading-5 text-secondary-text">Giỏ hàng hiện tại được giữ lại khi bạn đăng nhập.</p>
+            </div>
+          ))}
           <Button asChild variant="outline" className="mt-5 w-full"><Link to="/products">Tiếp tục mua sắm</Link></Button>
         </aside>
       </div>

@@ -1,5 +1,13 @@
 # Trạng thái và việc tiếp theo
 
+## Làm rõ “cần đăng nhập để đặt hàng” trên `/cart` — 30/11/2026
+
+- **Yêu cầu/chọn hướng:** chủ dự án hỏi ý kiến về việc bắt đăng nhập để mua hàng rồi chọn “giữ rule, làm rõ UI”. Quyết định cũ 2026-10-27/Q-05 và `specs/007-checkout-orders/spec.md` FR-001 vẫn là nguồn: guest dùng giỏ được, chỉ CUSTOMER vào `/checkout`; backend đã chặn guest/STAFF/ADMIN.
+- **Trước (suy ra từ code, chưa đo browser riêng):** `client/src/cart/CartPage.tsx` luôn render link “Tiến hành đặt hàng” tới `/checkout`; theo `RequireRole`, guest sẽ bị chuyển tiếp sang login (có `returnTo` an toàn nhưng không giải thích trên `/cart`).
+- **Đã đổi:** `CartPage.tsx` dùng `useAuth()`; CUSTOMER giữ nguyên CTA “Tiến hành đặt hàng”. Guest thấy nút “Đăng nhập để đặt hàng” (`Button asChild` + `Link` tới `createLoginRedirect('/checkout')`) và helper “Giỏ hàng hiện tại được giữ lại khi bạn đăng nhập.” Không đổi route, backend, quyền, D-01–D-06, reservation hay thanh toán. Cập nhật `docs/UI_GUIDELINES.md`, `specs/007-checkout-orders/spec.md` FR-001a, `specs/007-checkout-orders/tasks.md` T060 và ghi chú trong `specs/006-shopping-cart/contracts/cart-ui.md`.
+- **Kiểm tra trước/sau:** trước đổi chỉ đối chiếu code (`RequireRole` + `createLoginRedirect`), không có browser baseline riêng cho nhánh này. Sau đổi: `npm run typecheck --workspace=client` PASS; `npm test --workspace=client` **81/81** PASS (gồm test checkout safe return); `npm run build --workspace=client` PASS (chỉ cảnh báo chunk >500 kB). Browser thật qua Vite `localhost:5175` với API giả trên `localhost:3002` (không ghi database, không gọi provider): guest có đúng `href="/login?returnTo=%2Fcheckout"`, có helper, không có link “Tiến hành đặt hàng”, click đi tới `/login?returnTo=/checkout` và render form đăng nhập; console có 401 của `/api/auth/me` — trạng thái guest bình thường. Nhánh CUSTOMER không đổi nên không test browser riêng; chưa kiểm screen reader; chưa kiểm production sau deploy bản này.
+- **Git/Cần làm tiếp:** bản UI này được commit/push riêng; phần `.gitignore` unrelated giữ nguyên. Sau deploy mới request/browser lại `/cart` guest trên production nếu cần xác nhận thực tế; không đăng nhập thật hay tạo giao dịch.
+
 ## Sửa cart 503 trên Vercel bằng readiness trong request — 30/11/2026
 
 - **Yêu cầu:** chủ dự án yêu cầu kiểm tra luôn production sau khi Vercel tự deploy; phát hiện `/api/cart` vẫn trả 503 `CART_UNAVAILABLE` dù deep link và health đã xanh.
