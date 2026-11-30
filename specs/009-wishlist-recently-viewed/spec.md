@@ -25,7 +25,7 @@ CUSTOMER thêm hoặc bỏ yêu thích khi duyệt danh sách sản phẩm hoặ
 1. **Given** CUSTOMER đang xem một sản phẩm công khai, **When** họ chọn điều khiển yêu thích trên thẻ sản phẩm hoặc trang chi tiết, **Then** sản phẩm được thêm vào Wishlist của chính tài khoản đó.
 2. **Given** sản phẩm đã có trong Wishlist, **When** khách lặp lại thao tác thêm do bấm lại hoặc gửi lại yêu cầu, **Then** danh sách vẫn chỉ có một mục sản phẩm.
 3. **Given** sản phẩm có trong Wishlist, **When** CUSTOMER bỏ yêu thích từ danh sách, thẻ sản phẩm hoặc trang Yêu thích, **Then** mục đó bị bỏ khỏi Wishlist của tài khoản.
-4. **Given** khách chưa đăng nhập, **When** họ chọn yêu thích, **Then** hệ thống hướng dẫn đăng nhập và quay lại ngữ cảnh an toàn sau đăng nhập; không ghi Wishlist guest trước khi xác thực, CUSTOMER có thể thực hiện lại thao tác lưu.
+4. **Given** khách chưa đăng nhập, **When** họ chọn yêu thích, **Then** hệ thống mở dialog yêu cầu đăng nhập ngay tại chỗ, giữ nguyên trang hiện tại; chỉ khi khách xác nhận “Đăng nhập” mới chuyển tới `/login` với `returnTo` an toàn để quay lại ngữ cảnh. Không ghi Wishlist guest trước khi xác thực; CUSTOMER có thể thực hiện lại thao tác lưu.
 5. **Given** hai CUSTOMER khác nhau, **When** mỗi người mở trang Yêu thích, **Then** mỗi người chỉ thấy các mục do chính tài khoản đó lưu.
 6. **Given** sản phẩm còn được yêu thích khi lịch sử xem của nó đã hết hạn, **When** CUSTOMER mở hai trang, **Then** mục Wishlist vẫn còn cho đến khi chính CUSTOMER bỏ yêu thích.
 
@@ -92,7 +92,7 @@ Người dùng xem Wishlist hoặc lịch sử sau khi trạng thái sản phẩ
 - **FR-001**: CUSTOMER MUST có thể thêm và bỏ yêu thích một sản phẩm từ thẻ trong danh sách catalog và từ trang chi tiết sản phẩm.
 - **FR-002**: Wishlist MUST được gắn với CUSTOMER đã đăng nhập; mỗi sản phẩm chỉ xuất hiện một lần trong Wishlist của một tài khoản. Gửi lại thao tác thêm MUST NOT tạo mục trùng.
 - **FR-003**: CUSTOMER MUST có một trang Yêu thích riêng, hiển thị các mục bằng thẻ sản phẩm và trạng thái rỗng khi danh sách không có mục.
-- **FR-004**: Khách chưa đăng nhập chọn yêu thích MUST được hướng dẫn đăng nhập để lưu và sau đăng nhập quay lại trang nguồn an toàn; hệ thống MUST NOT tạo Wishlist guest hoặc ghi vào tài khoản trước khi CUSTOMER thực hiện thao tác lưu.
+- **FR-004**: Khách chưa đăng nhập chọn yêu thích MUST thấy dialog giải thích cần đăng nhập và MUST NOT bị điều hướng trước khi xác nhận; chỉ nút “Đăng nhập” trong dialog dùng `createLoginRedirect` để quay lại trang nguồn an toàn. Hệ thống MUST NOT tạo Wishlist guest hoặc ghi vào tài khoản trước khi CUSTOMER thực hiện thao tác lưu.
 - **FR-005**: Khi mở trang chi tiết một sản phẩm công khai, hệ thống MUST ghi nhận sản phẩm đó vào lịch sử xem phù hợp với trạng thái guest/account hiện tại.
 - **FR-006**: Sản phẩm đã xem MUST được sắp xếp mới nhất trước; xem lại sản phẩm MUST cập nhật vị trí/thời điểm và MUST NOT tạo mục trùng.
 - **FR-007**: Guest MUST xem lịch sử theo trình duyệt hiện tại; CUSTOMER đăng nhập MUST xem lịch sử gắn với tài khoản. Mỗi dạng lịch sử MUST có trang/thẻ sản phẩm, trạng thái rỗng và thao tác xóa lịch sử.

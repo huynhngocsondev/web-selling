@@ -5,9 +5,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
+import LoginRequiredDialog from '../components/LoginRequiredDialog';
 import SectionHeading from '../components/SectionHeading';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
-import { createLoginRedirect } from '../routes/safeReturnTo';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import CartLine from './CartLine';
 import { useCart } from './CartProvider';
@@ -21,7 +21,9 @@ export default function CartPage() {
   const { status, cart, error, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
   const canCheckout = authStatus === 'signed-in' && user?.role === 'CUSTOMER';
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [loginOpen, setLoginOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const loginTriggerRef = useRef<HTMLButtonElement>(null);
   const savedByVariant = new Map((cart?.items ?? []).map((item) => [item.variantId, item.quantity]));
   const dirtyItems = (cart?.items ?? []).filter((item) => drafts[item.variantId] !== undefined && drafts[item.variantId] !== item.quantity);
   const isDirty = dirtyItems.length > 0;
@@ -153,8 +155,27 @@ export default function CartPage() {
             <Button asChild className="mt-4 w-full"><Link to="/checkout">Tiến hành đặt hàng</Link></Button>
           ) : (
             <div className="mt-4 grid gap-2">
-              <Button asChild className="w-full"><Link to={createLoginRedirect('/checkout')}>Đăng nhập để đặt hàng</Link></Button>
+              <Button
+                ref={loginTriggerRef}
+                type="button"
+                className="w-full"
+                aria-haspopup="dialog"
+                aria-expanded={loginOpen}
+                onClick={() => setLoginOpen(true)}
+              >
+                Đăng nhập để đặt hàng
+              </Button>
               <p className="m-0 text-xs leading-5 text-secondary-text">Giỏ hàng hiện tại được giữ lại khi bạn đăng nhập.</p>
+              <LoginRequiredDialog
+                open={loginOpen}
+                title="Cần đăng nhập để đặt hàng"
+                description="Đăng nhập để tiếp tục đặt hàng. Giỏ hàng hiện tại được giữ lại."
+                impact="Sau khi đăng nhập, bạn quay lại giỏ hàng để hoàn tất. Chưa tạo đơn hàng hoặc giữ sản phẩm."
+                returnTo="/checkout"
+                triggerRef={loginTriggerRef}
+                fallbackFocusRef={sectionRef}
+                onOpenChange={setLoginOpen}
+              />
             </div>
           ))}
           <Button asChild variant="outline" className="mt-5 w-full"><Link to="/products">Tiếp tục mua sắm</Link></Button>

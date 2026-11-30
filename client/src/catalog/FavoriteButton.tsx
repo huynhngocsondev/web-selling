@@ -1,12 +1,12 @@
 import { Heart, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { AuthApiError } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
+import LoginRequiredDialog from '../components/LoginRequiredDialog';
 import { Button } from '../components/ui/button';
 import { useWishlist } from '../customer-products/WishlistProvider';
-import { createLoginRedirect } from '../routes/safeReturnTo';
 
 export default function FavoriteButton({ productId, productName, disabled = false, onChanged, iconOnly = false }: {
   productId: string;
@@ -20,6 +20,9 @@ export default function FavoriteButton({ productId, productName, disabled = fals
   const location = useLocation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [loginOpen, setLoginOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const fallbackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (authStatus !== 'signed-in' || user?.role !== 'CUSTOMER') return;
     wishlist.ensureProduct(productId);
@@ -53,14 +56,35 @@ export default function FavoriteButton({ productId, productName, disabled = fals
   }
 
   return (
-    <div className="grid justify-items-start gap-1">
+    <div ref={fallbackRef} className="grid justify-items-start gap-1">
       {authStatus === 'signed-out' ? (
-        <Button asChild variant="outline" size={iconOnly ? 'icon' : 'default'} className={iconClassName}>
-          <Link to={createLoginRedirect(loginReturn)} aria-label={label} title="Đăng nhập để lưu sản phẩm">
+        <>
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant="outline"
+            size={iconOnly ? 'icon' : 'default'}
+            className={iconClassName}
+            aria-label={label}
+            title="Đăng nhập để lưu sản phẩm"
+            aria-haspopup="dialog"
+            aria-expanded={loginOpen}
+            onClick={() => setLoginOpen(true)}
+          >
             <Heart aria-hidden="true" className="size-5" />
             {!iconOnly && <span>Yêu thích</span>}
-          </Link>
-        </Button>
+          </Button>
+          <LoginRequiredDialog
+            open={loginOpen}
+            title="Cần đăng nhập để lưu yêu thích"
+            description={`Đăng nhập để lưu “${productName}” vào danh sách yêu thích.`}
+            impact="Sau khi đăng nhập, bạn quay lại sản phẩm và bấm yêu thích lại. Chưa có mục nào được lưu trước đó."
+            returnTo={loginReturn}
+            triggerRef={triggerRef}
+            fallbackFocusRef={fallbackRef}
+            onOpenChange={setLoginOpen}
+          />
+        </>
       ) : (
       <Button
         type="button"

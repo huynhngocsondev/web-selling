@@ -41,6 +41,7 @@ const customerOrder = {
   verificationEndsAt: null,
   subtotalVnd: '12500000',
   shippingFeeVnd: '100000',
+  discountVnd: '0',
   totalVnd: '12600000',
   shippingAddress: {
     recipientName: 'Khách hàng A nhận', phone: '0900000000', streetAddress: '12 Đường Gỗ',
@@ -90,8 +91,10 @@ function userFromRequest(request) {
 function productById(id) { return products.find((product) => product.id === id); }
 function productBySlug(slug) { return products.find((product) => product.slug === slug); }
 async function openRecentlyViewed(browser) {
+  await browser.waitFor('Array.from(document.querySelectorAll("a")).some(link => new URL(link.href).pathname === "/account")', 'account navigation link');
   await browser.evaluate(`Array.from(document.querySelectorAll('a')).find(link => new URL(link.href).pathname === '/account')?.click()`);
   await browser.waitFor('location.pathname === "/account"', 'customer account dashboard navigation');
+  await browser.waitFor('Boolean(document.querySelector(`nav[aria-label="Điều hướng tài khoản"] a[href="/recently-viewed"]`))', 'account Recently Viewed link');
   await browser.evaluate(`document.querySelector('nav[aria-label="Điều hướng tài khoản"] a[href="/recently-viewed"]')?.click()`);
   await browser.waitFor('location.pathname === "/recently-viewed"', 'Recently Viewed internal navigation');
 }
@@ -246,18 +249,23 @@ try {
   await browser.command('Page.reload');
   console.log('Customer-products browser smoke: opening guest product list.');
   await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Tìm món đồ hợp với không gian sống"', 'guest product catalog');
-  await browser.waitFor('Boolean(document.querySelector(`a[aria-label^="Đăng nhập để yêu thích"]`))', 'guest authentication resolution');
-  assert.equal(await browser.evaluate(`(() => { const link = document.querySelector('a[aria-label="Đăng nhập để yêu thích Ghế thử 1"]'); return Boolean(link && !link.textContent.trim() && link.querySelector('svg')); })()`), true, 'Guest product card uses only a heart control, without a text row.');
+  await browser.waitFor('Boolean(document.querySelector(`button[aria-label^="Đăng nhập để yêu thích"]`))', 'guest authentication resolution');
+  assert.equal(await browser.evaluate(`(() => { const button = document.querySelector('button[aria-label="Đăng nhập để yêu thích Ghế thử 1"]'); return Boolean(button && !button.textContent.trim() && button.querySelector('svg') && button.getAttribute('aria-haspopup') === 'dialog'); })()`), true, 'Guest product card uses only a heart control that opens a login prompt, without a text row.');
   console.log('Customer-products browser smoke: guest catalog loaded.');
-  const guestFavoriteLink = await browser.evaluate(`(() => { const link = document.querySelector('a[aria-label^="Đăng nhập để yêu thích"]'); return link ? { href: link.href, label: link.getAttribute('aria-label') } : null; })()`);
-  if (!guestFavoriteLink) throw new Error(`Guest favorite link missing. Requests: ${JSON.stringify(seenRequests)} DOM: ${await browser.evaluate('document.body.innerText')}`);
-  console.log('Customer-products browser smoke: guest favorite target', guestFavoriteLink);
-  await browser.evaluate(`document.querySelector('a[aria-label^="Đăng nhập để yêu thích"]')?.click()`);
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  console.log('Customer-products browser smoke: after guest favorite click', await browser.evaluate('location.pathname + location.search'));
+  const guestFavoriteControl = await browser.evaluate(`(() => { const button = document.querySelector('button[aria-label^="Đăng nhập để yêu thích"]'); return button ? { label: button.getAttribute('aria-label'), opensDialog: button.getAttribute('aria-haspopup') === 'dialog' } : null; })()`);
+  if (!guestFavoriteControl?.opensDialog) throw new Error(`Guest favorite control missing. Requests: ${JSON.stringify(seenRequests)} DOM: ${await browser.evaluate('document.body.innerText')}`);
+  console.log('Customer-products browser smoke: guest favorite control', guestFavoriteControl);
+  await browser.evaluate(`document.querySelector('button[aria-label^="Đăng nhập để yêu thích"]')?.click()`);
+  await browser.waitFor('document.body.innerText.includes("Cần đăng nhập để lưu yêu thích")', 'guest favorite login prompt');
+  assert.equal(await browser.evaluate('location.pathname'), '/products', 'Guest favorite prompt must not navigate away before confirmation.');
+  await browser.setViewport(360, 800);
+  assert.equal(await browser.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'Guest favorite login prompt must fit a 360px viewport.');
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Cần đăng nhập để lưu yêu thích")'), true, 'Guest favorite login prompt stays visible at 360px.');
+  await browser.setViewport(1280, 800);
+  await browser.evaluate(`Array.from(document.querySelectorAll('a')).find((link) => link.innerText.trim() === 'Đăng nhập')?.click()`);
   await browser.waitFor('location.pathname === "/login"', 'guest favorite login guidance');
   assert.match(await browser.evaluate('location.search'), /returnTo=/);
-  console.log('Customer-products browser smoke: safe return after favorite passed.');
+  console.log('Customer-products browser smoke: safe return after favorite prompt passed.');
   await browser.navigate(`${applicationUrl}/wishlist`);
   await browser.waitFor('location.pathname === "/login"', 'guest direct Wishlist route');
   assert.match(await browser.evaluate('location.search'), /wishlist/);
@@ -298,7 +306,11 @@ try {
   await browser.waitFor('document.body.innerText.includes("Danh sách yêu thích") && document.body.innerText.includes("Sản phẩm vừa xem")', 'account saved-product previews');
 
   await browser.navigate(`${applicationUrl}/orders`);
-  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(customerOrder.orderCode)})`, 'customer order list');
+  try {
+    await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(customerOrder.orderCode)})`, 'customer order list');
+  } catch (error) {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; seen API requests: ${JSON.stringify(seenRequests.slice(-20))}; body: ${await browser.evaluate('document.body.innerText')}`);
+  }
   const ordersBody = await browser.evaluate('document.body.innerText');
   for (const field of [customerOrder.orderCode, 'Ngày tạo', 'Trạng thái', 'Tổng tiền', 'Xem đơn hàng']) assert.ok(ordersBody.includes(field), `Customer order list must retain ${field}.`);
   assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('a')).some(link => link.innerText.trim() === 'Quay lại tài khoản' && new URL(link.href).pathname === '/account')`), true);
@@ -331,10 +343,9 @@ try {
   const requestsBeforeBReturns = mergeRequests.length;
   await browser.command('Network.setCookie', { name: 'auth.sid', value: 'customer-b-smoke', url: applicationUrl, sameSite: 'Lax' });
   await browser.command('Page.reload');
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await browser.waitFor('document.querySelector("h1")?.innerText.trim() === "Sản phẩm vừa xem"', 'Account B Recently Viewed page');
   const customerBPage = JSON.parse(await browser.evaluate('JSON.stringify({ path: location.pathname, heading: document.querySelector("h1")?.innerText.trim(), body: document.body.innerText })'));
   assert.equal(customerBPage.path, '/recently-viewed', `Account B route changed: ${JSON.stringify(customerBPage)}`);
-  assert.equal(customerBPage.heading, 'Sản phẩm vừa xem', `Account B history page not rendered: ${JSON.stringify(customerBPage)}`);
   await new Promise((resolve) => setTimeout(resolve, 400));
   assert.equal(requestsBeforeBReturns, mergeRequests.length, 'B must not submit A pending snapshot.');
 

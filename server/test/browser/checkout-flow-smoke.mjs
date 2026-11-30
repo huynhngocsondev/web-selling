@@ -71,6 +71,16 @@ const authStub = createServer(async (request, response) => {
   }));
     return;
   }
+  if (request.method === 'GET' && request.url === '/api/catalog/categories') {
+    if (!customer) {
+      response.writeHead(401);
+      response.end(JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Vui lòng đăng nhập.' } }));
+      return;
+    }
+    response.writeHead(200);
+    response.end(JSON.stringify({ categories: [] }));
+    return;
+  }
   if (request.url === '/api/checkout/localities') {
     if (!customer) {
       response.writeHead(401);
@@ -106,7 +116,7 @@ const authStub = createServer(async (request, response) => {
     response.writeHead(200);
     response.end(JSON.stringify({ methods: [
       { method: 'COD', available: false, reasonCode: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
-      { method: 'VNPAY', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+      { method: 'MOMO', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
     ] }));
     return;
   }
@@ -246,16 +256,23 @@ try {
   assert.ok(guestAuthMeRequests <= 4, `guest cart should settle after auth resolution, but auth was revalidated ${guestAuthMeRequests} times.`);
   await browser.evaluate(`(async () => {
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      const link = Array.from(document.querySelectorAll('a')).find((item) => item.innerText.trim() === 'Tiến hành đặt hàng');
-      if (link) { link.click(); return; }
+      const button = Array.from(document.querySelectorAll('button')).find((item) => item.innerText.trim() === 'Đăng nhập để đặt hàng');
+      if (button) { button.click(); return; }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    throw new Error('A populated guest cart must provide the checkout entry point.');
+    throw new Error('A populated guest cart must show a clear login entry point.');
   })()`);
+  await browser.waitFor('document.body.innerText.includes("Cần đăng nhập để đặt hàng")', 'guest cart login prompt');
+  assert.equal(await browser.evaluate('location.pathname'), '/cart', 'Guest cart prompt must not navigate before confirmation.');
+  await browser.setViewport(360, 800);
+  assert.equal(await browser.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'Guest cart login prompt must fit a 360px viewport.');
+  assert.equal(await browser.evaluate('document.body.innerText.includes("Cần đăng nhập để đặt hàng")'), true, 'Guest cart login prompt stays visible at 360px.');
+  await browser.setViewport(1280, 800);
+  await browser.evaluate(`Array.from(document.querySelectorAll('a')).find((link) => link.innerText.trim() === 'Đăng nhập')?.click()`);
   await browser.waitFor('location.pathname === "/login"', 'guest cart checkout entry requires login');
   const cartLoginUrl = await browser.evaluate('location.pathname + location.search');
   assert.match(cartLoginUrl, /returnTo=%2Fcheckout|returnTo=\/checkout/);
-  console.log('Cart entry baseline passed: guest cart routes to login with a safe checkout return.');
+  console.log('Cart entry baseline passed: guest cart explains login, then routes with a safe checkout return.');
 
   await browser.navigate(browserPageUrl);
   await browser.waitFor('location.pathname === "/login"', 'guest safe-return to login');
