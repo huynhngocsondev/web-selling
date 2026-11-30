@@ -1,5 +1,16 @@
 # Trạng thái và việc tiếp theo
 
+## Kiểm tra lại production sau push và sửa readiness trên Vercel — 30/11/2026
+
+- **Yêu cầu:** chủ dự án yêu cầu kiểm tra luôn phần production sau khi Vercel deploy hai commit trước đó, đồng thời làm rõ preview còn bị chặn hay không.
+- **Production sau deploy:** `/`, `/login`, `/products`, `/account`, `/cart` đều trả HTML SPA HTTP 200; `/api/health`, `/api/health/database`, `/api/auth/csrf` đều 200. Browser thật `/login` render form đăng nhập, 401 từ `/api/auth/me` là trạng thái guest bình thường; `/cart` và `/account` redirect về login đúng luồng guest.
+- **Lỗi mới phát hiện:** trên `/products`, `GET /api/cart` trả **503 `CART_UNAVAILABLE`** liên tục dù database health `connected`; local cùng endpoint trả 200. Catalog vẫn đọc được, nên đây không phải lỗi deep link hay CORS.
+- **Nguyên nhân:** `server/api/index.mts` (entrypoint Vercel) import thẳng `../src/app.js`, bỏ qua `../src/index.ts` — nơi gọi `initializeDatabaseBackedServices()`/khởi tạo cart, auth, inventory, order, shipping readiness trên cold start. Vì vậy mọi request Vercel chạy với `cartReadiness` mặc định `false`.
+- **Đã sửa:** entrypoint Vercel import `../src/index.js` để chạy bootstrap/readiness, vẫn export cùng Express app. Thêm unit test `server/test/unit/vercel-entrypoint.test.ts` chặn regression import ngược về `app.js`. Không đổi logic nghiệp vụ, không seed/migration thủ công, không gọi provider hay mở MoMo.
+- **Kiểm tra bản vá:** server unit **242/242** + checkout unit **47/47** PASS; `npm run typecheck` và `npm run build` PASS (client vẫn chỉ cảnh báo chunk >500 kB); `git diff --check` không có lỗi whitespace. Chưa có bằng chứng production hết 503 cho đến khi Vercel deploy bản push mới.
+- **Preview:** `https://web-selling-k0jylcorw-huynhngocsondev.vercel.app/` và `/login` vẫn trả **302** tới `vercel.com/sso-api` kèm “Protected by Vercel Authentication”; `/api/health` cũng bị chặn. Không thể kiểm nội bộ preview từ phiên này; cần owner cấu hình Deployment Protection/env cho target Preview.
+- **Git:** bản vá readiness này sẽ được commit/push riêng sau khi ghi trạng thái; phần `.gitignore` unrelated vẫn giữ nguyên.
+
 ## Đăng nhập Vercel và các lần ngắt tiến trình nền — 30/11/2026
 
 - **Triệu chứng:** người dùng báo login tại `https://web-selling-k0jylcorw-huynhngocsondev.vercel.app/login` hiện “Đăng nhập chưa hoàn tất / Dịch vụ tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.” và dịch vụ hay bị ngắt kết nối.
@@ -25,7 +36,7 @@
 - **Nguyên nhân/Theo dõi tài liệu chính thức:** ở chế độ `services` của Vercel, rewrite cấp cao nhất vào `client` là lần routing cuối; service nhận `/login`, nhưng service Vite không có fallback `/index.html` nên trả 404 của chính service. Đối chiếu Vercel Services/Routing và Vite on Vercel (truy cập 30/11/2026): SPA cần rewrite nội bộ `{ "source": "/(.*)", "destination": "/index.html" }` trong cấu hình service.
 - **Đã sửa:** `vercel.json` giữ nguyên hai rewrite công khai (`/api/(.*)` → `server`, phần còn lại → `client`) và thêm rewrite SPA bên trong `services.client`. Chưa đổi Dashboard, env, DB, provider hay nghiệp vụ.
 - **Kiểm tra bổ sung:** `vercel.json` parse JSON hợp lệ; cấu hình khớp field `rewrites` được Vercel Service Configuration Reference hỗ trợ. `vercel dev --local` thử trên Windows lỗi `EPERM symlink` trong cache của Vercel CLI trước khi server chạy, nên **không dùng làm bằng chứng routing**. Để kiểm SPA fallback độc lập, chạy `npm run preview --workspace=client` trên bản build cuối: `/login`, `/products`, `/account`, `/cart` đều trả HTML `index.html` HTTP 200. Chạy `npm test` (wrapper temp dùng DB `_test` riêng, không in URI) PASS: client **81/81**, server unit **241/241** + checkout unit **47/47**, auth **8/8**, catalog **9/9**, inventory **12/12**, cart **22/22**, customer-products **19/19**, checkout **0 fail/3 skip** (chạy riêng với DB guard `webselling_auth_checkout_*_test`). `npm run typecheck` và `npm run build` PASS với cùng cảnh báo chunk >500 kB. Chưa khẳng định deep link production đã xanh cho đến khi bản push được Vercel deploy xong và requests được kiểm lại.
-- **Git:** commit `665d925` (`fix: cho phep nhieu origin Vercel va deep link SPA`) đã push lên `origin/main`. Phần `.gitignore` (`.vercel`, `.env*`) từ đợt trước vẫn là thay đổi unrelated, không đưa vào commit. Chưa kiểm lại production sau Vercel tự deploy bản push này.
+- **Git:** commit `665d925` (`fix: cho phep nhieu origin Vercel va deep link SPA`) đã push lên `origin/main`. Phần `.gitignore` (`.vercel`, `.env*`) từ đợt trước vẫn là thay đổi unrelated, không đưa vào commit. Production đã được kiểm lại ở mục đầu; kết quả deep link PASS nhưng phát hiện lỗi cart readiness riêng.
 
 ## Khôi phục kết nối API local — 30/11/2026
 
