@@ -7,7 +7,7 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 | Trạng thái | Hiển thị |
 |---|---|
 | Đang tải `/api/auth/me` | Loading rõ ràng; không flash control được bảo vệ. |
-| Chưa đăng nhập (`401`) | Lối vào “Đăng nhập” và “Tạo tài khoản”; không hiện tài khoản/admin actions. |
+| Chưa đăng nhập (`401`) | Header Storefront luôn có “Đăng nhập” ở góc phải trên desktop và mobile (dùng `createLoginRedirect` với đường dẫn hiện tại); menu mobile giữ cùng lối vào. Không hiện tài khoản/admin actions. |
 | CUSTOMER | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện form ADMIN. |
 | STAFF | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện quản lý account. |
 | ADMIN | Email/tên/role, “Đăng xuất”, tạo STAFF và quản lý trạng thái CUSTOMER/STAFF. Không có thao tác thay đổi ADMIN. |

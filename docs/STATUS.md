@@ -1,5 +1,14 @@
 # Trạng thái và việc tiếp theo
 
+## Lối vào đăng nhập trên góc header cho guest — 30/11/2026
+
+- **Yêu cầu/quyết định:** chủ dự án nói guest không thấy nút tài khoản trên góc; khi được hỏi, chọn “Hiện nút đăng nhập trên góc”. Giữ nguyên rule checkout CUSTOMER-only và dialog cho action bị chặn; chỉ thêm lối vào đăng nhập rõ ràng cho guest.
+- **Trước (suy ra từ code):** `StorefrontLayout.tsx` render `accountLink` với class `hidden ... sm:inline-flex`, nhãn luôn là “Tài khoản”, guest dẫn `/login` không có `returnTo`. Trên mobile guest chỉ còn link trong menu hamburger.
+- **Đã đổi:** `StorefrontLayout.tsx` dùng `isSignedIn`, `accountLabel` và `createLoginRedirect(currentPath)`. Guest thấy “Đăng nhập” ở góc phải trên mọi breakpoint (icon-only 44×44px dưới `sm`, kèm `aria-label`/`title`), signed-in CUSTOMER/STAFF vẫn thấy “Tài khoản” → `/account`. Menu mobile dùng chung nhãn. Link guest giữ `returnTo` an toàn theo path/query/hash hiện tại. Không đổi backend/quyền/order/payment; không mở guest checkout.
+- **Kiểm tra code:** `npm run typecheck --workspace=client` PASS, `npm test --workspace=client` **81/81** PASS, `npm run build --workspace=client` PASS (chỉ cảnh báo JS chunk >500 kB).
+- **Browser thật:** Vite `localhost:5173` + API local; guest `/products` có link header `href="/login?returnTo=%2Fproducts"`, `title="Đăng nhập"`, bấm đi `/login?returnTo=%2Fproducts`. CDP `Emulation.setDeviceMetricsOverride` ở 360×800: link hiện, 44×44px, `document.documentElement.scrollWidth=360`, `href` vẫn giữ `returnTo` kèm query; 1280×800 link có text “Đăng nhập”, không tràn. Console chỉ có 401 `/api/auth/me` của guest. Cập nhật `docs/UI_GUIDELINES.md`, `docs/WEBSITE_BLUEPRINT.md`, `specs/002-auth-access/spec.md` FR-019, contract `auth-ui.md` và tasks T046 trong cùng tác vụ.
+- **Chưa làm/chưa kiểm/chưa commit:** chưa chạy screen reader; chưa kiểm browser nhánh đã đăng nhập/ADMIN trong lượt này; chưa commit/push hay kiểm production sau bản này. File `.gitignore` modified unrelated vẫn giữ ra khỏi commit.
+
 ## Thông báo cần đăng nhập trước khi chuyển trang — 30/11/2026
 
 - **Yêu cầu mới:** chủ dự án nêu ví dụ nút “Thích sản phẩm” văng thẳng tới `/login` mà không có thông báo; yêu cầu các nút cần đăng nhập phải hiện thông báo/yêu cầu đăng nhập trước khi chuyển trang. Không mở guest checkout; giữ checkout CUSTOMER-only theo Q-05 và `createLoginRedirect`/safe return.

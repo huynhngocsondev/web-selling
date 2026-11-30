@@ -9,6 +9,7 @@ import { RecentlyViewedSyncProvider } from '../recently-viewed/RecentlyViewedSyn
 import CartHeaderLink from '../cart/CartHeaderLink';
 import CartDrawer from '../cart/CartDrawer';
 import useListFilterDraft from '../lib/useListFilterDraft';
+import { createLoginRedirect } from '../routes/safeReturnTo';
 import { Button } from '../components/ui/button';
 import {
   Dialog,
@@ -132,7 +133,10 @@ function StorefrontLayoutContent() {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [categoryError, setCategoryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const currentAccountPath = status === 'signed-in' && user ? '/account' : '/login';
+  const isSignedIn = status === 'signed-in' && Boolean(user);
+  const currentPath = `${location.pathname}${location.search}${location.hash}`;
+  const accountLabel = isSignedIn ? 'Tài khoản' : 'Đăng nhập';
+  const currentAccountPath = isSignedIn ? '/account' : createLoginRedirect(currentPath);
   const showGuestHistoryLink = status === 'signed-out';
   useEffect(() => {
     let current = true;
@@ -174,13 +178,13 @@ function StorefrontLayoutContent() {
   const accountLink = (
     <Link
       to={currentAccountPath}
-      aria-label="Tài khoản"
-      title="Tài khoản"
+      aria-label={accountLabel}
+      title={accountLabel}
       aria-current={location.pathname === '/account' ? 'page' : undefined}
-      className="hidden min-h-11 min-w-11 items-center justify-center gap-2 rounded-sm px-2 text-sm text-secondary-text hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex sm:min-w-0"
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-sm px-2 text-sm text-secondary-text hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <UserRound aria-hidden="true" className="size-5" />
-      <span className="hidden sm:inline">Tài khoản</span>
+      <span className="hidden sm:inline">{accountLabel}</span>
     </Link>
   );
 
@@ -259,7 +263,7 @@ function StorefrontLayoutContent() {
                 </ul>
                 {categoryError && <p role="status" className="px-3 py-2 text-sm text-secondary-text">Danh mục chưa tải được; bạn vẫn có thể xem tất cả sản phẩm.</p>}
                 <DialogClose asChild>
-                  <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Tài khoản</NavLink>
+                  <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{accountLabel}</NavLink>
                 </DialogClose>
                 {showGuestHistoryLink && <DialogClose asChild>
                   <NavLink to="/recently-viewed" aria-current={location.pathname === '/recently-viewed' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm vừa xem</NavLink>

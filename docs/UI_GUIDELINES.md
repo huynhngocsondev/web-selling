@@ -1,5 +1,12 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
+## Lối vào đăng nhập trên header Storefront cho guest — 30/11/2026
+
+- **Yêu cầu chủ dự án:** guest vào cửa hàng phải thấy nút đăng nhập ở góc header trên mọi kích thước; trước đây nút “Tài khoản” bị ẩn ở mobile (`hidden sm:inline-flex`) và chỉ nằm trong menu hamburger.
+- **Trước (suy ra từ code):** `client/src/layouts/StorefrontLayout.tsx` dùng một `accountLink` ẩn dưới `sm`, luôn có nhãn “Tài khoản” và dẫn `/login` khi guest. Vì vậy guest trên 360px không thấy lối vào này trên góc.
+- **Sau:** guest thấy link “Đăng nhập” có icon `UserRound` ngay góc phải header ở desktop lẫn mobile (icon-only 44×44px trên mobile, có `aria-label`/`title`); CUSTOMER/STAFF vẫn thấy “Tài khoản” dẫn `/account`. Link guest dùng `createLoginRedirect(pathname + search + hash)` để quay lại đúng trang sau đăng nhập. Menu mobile giữ link cùng nhãn “Đăng nhập”. Đây là chính action đăng nhập nên đi thẳng `/login?returnTo=...`, không mở `LoginRequiredDialog` (dialog chỉ dành cho action bị chặn như yêu thích/đặt hàng). Không đổi backend, quyền, route hay D-01–D-06.
+- Kiểm tra: client `typecheck` PASS, `npm test` **81/81** PASS, `build` PASS (chỉ cảnh báo chunk >500 kB). Browser thật trên Vite `localhost:5173` + API local: desktop 1280px link “Đăng nhập” hiện, `href="/login?returnTo=%2Fproducts"`, bấm tới `/login?returnTo=%2Fproducts`; CDP device metrics 360×800 link vẫn hiện, 44×44px, `scrollWidth=360` không tràn, `href` giữ query; console chỉ có 401 `/api/auth/me` của guest. Chưa kiểm screen reader và chưa kiểm nhánh đã đăng nhập/ADMIN trong lượt này.
+
 ## Làm rõ cần đăng nhập cho các action của guest — 30/11/2026
 
 - Quyết định 2026-10-27/Q-05 và `specs/007-checkout-orders/spec.md` FR-001 vẫn giữ nguyên: guest xem/dùng giỏ được, chỉ CUSTOMER đã đăng nhập mới vào `/checkout`. Chủ dự án chọn “giữ rule, làm rõ UI”, rồi yêu cầu các nút cần đăng nhập phải **hiện thông báo trước khi chuyển trang** (ví dụ “Thích sản phẩm” không được văng thẳng tới `/login`).

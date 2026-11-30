@@ -104,6 +104,7 @@ Hệ thống phân biệt CUSTOMER, STAFF và ADMIN. Tài khoản ADMIN đầu t
 - **FR-016**: ADMIN nhập initial password khi tạo STAFF; UI/API không gửi email và không cung cấp chức năng quên/đặt lại password. ADMIN chuyển initial password cho nhân viên ngoài ứng dụng; mọi password/hash MUST NOT xuất hiện trong response/log. *(US3/AC3, Edge Cases)*
 - **FR-017**: Feature MUST giữ nguyên D-01 đến D-04 và MUST NOT triển khai nghiệp vụ bán hàng ngoài phạm vi xác thực, cấp role và quản lý active status của CUSTOMER/STAFF được mô tả ở đây.
 - **FR-018**: CUSTOMER/STAFF MUST có thể đổi mật khẩu trong dialog trên `/account` bằng cách xác minh mật khẩu hiện tại; backend MUST lưu hash Argon2id và tăng `authVersion` nguyên tử, cập nhật version của phiên gửi để giữ phiên đó, đồng thời vô hiệu hóa các phiên khác ở request bảo vệ kế tiếp. Endpoint MUST yêu cầu CSRF, giới hạn tần suất và không trả/log mật khẩu hoặc hash. *(Owner decision 2026-11-06; US2/AC-83)*
+- **FR-019**: Guest MUST thấy lối vào “Đăng nhập” ở góc header Storefront trên mọi breakpoint, kể cả mobile; lối vào này MUST dùng `createLoginRedirect` với đường dẫn/query/hash hiện tại và MUST NOT hiện nhãn “Tài khoản” hay action/admin khi chưa xác thực. CUSTOMER/STAFF giữ “Tài khoản” → `/account`. Đây là action đăng nhập nên đi thẳng `/login`; `LoginRequiredDialog` chỉ dành cho action bị chặn. *(Owner decision 2026-11-30; FR-008)*
 
 ### Liên kết yêu cầu nghiệp vụ R-xx
 

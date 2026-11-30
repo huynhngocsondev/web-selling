@@ -57,7 +57,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 ### StorefrontLayout — cửa hàng và tài khoản
 
 - Dùng cho `/`, `/products`, `/products/:slug`, `/account` và các trang CUSTOMER sau này.
-- Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront.
+- Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront. Guest luôn thấy lối vào “Đăng nhập” ở góc phải trên mọi breakpoint (icon-only 44×44px trên mobile, `returnTo` an toàn theo trang hiện tại); CUSTOMER/STAFF thấy “Tài khoản” → `/account`. Menu mobile giữ cùng nhãn. Lối vào này là action đăng nhập nên đi thẳng `/login`, không dùng `LoginRequiredDialog` dành cho action bị chặn.
 - Main content dùng danh mục và dữ liệu sản phẩm từ API; ảnh catalog demo được phục vụ từ storage cục bộ qua API theo xác nhận của chủ dự án. Không mặc định ảnh tham khảo là đúng mẫu sản phẩm hoặc nguồn ảnh production. Footer là thông tin chung, không chứa chỉ số giả.
 - Catalog Nhà Xinh local theo owner request 2026-11-19 dùng URL ảnh nguồn HTTPS trực tiếp đã ghi trong manifest, không tải qua cơ chế né bảo vệ. Zero/unconfirmed stock không ẩn sản phẩm; trạng thái hiện theo biến thể và cart/checkout vẫn bị backend chặn nếu tồn chưa xác nhận hoặc không đủ.
 - Hero trang chủ dùng ba ảnh nội thất chủ dự án cung cấp, tự chuyển 5 giây/lần; chỉ có một dấu chọn cho mỗi ảnh, không có mũi tên hay nền capsule. Dấu ảnh đang chọn dài ra trên nền trong suốt, thanh sáng chạy hết trước khi chuyển. Reduced motion tắt tự chạy và animation tiến trình; nội dung, CTA và hành trình catalog không đổi.
