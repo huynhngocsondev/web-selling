@@ -107,7 +107,7 @@ Copy-Item client/.env.example client/.env
 Copy-Item server/.env.example server/.env
 ~~~
 
-Trong `client/.env`, giữ `VITE_API_BASE_URL=http://localhost:3000`. Trong `server/.env`, đặt `CLIENT_ORIGIN=http://localhost:5173` và `MONGODB_URI` tới MongoDB local. Chạy `npm run setup:auth --workspace=server` để sinh hai session secret độc lập (`SESSION_SECRET` và `SESSION_STORE_ENCRYPTION_KEY`) và lưu trực tiếp vào `server/.env` mà không in giá trị; tệp `.env` không được commit. Khi hai session secret thiếu hoặc trùng, auth routes trả `503 AUTH_CONFIGURATION_REQUIRED` cùng hướng dẫn cấu hình; trạng thái MongoDB vẫn được báo riêng.
+Trong `client/.env`, giữ `VITE_API_BASE_URL=http://localhost:3000`. Trong `server/.env`, đặt `CLIENT_ORIGIN=http://localhost:5173` và `MONGODB_URI` tới MongoDB local. `CLIENT_ORIGIN` có thể liệt kê nhiều origin cách nhau bằng dấu phẩy (ví dụ alias production và preview); khi chạy trên Vercel, các URL deployment do Vercel cung cấp (`VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`) được tự thêm vào danh sách cho phép. Origin lạ vẫn bị từ chối và `http://` chỉ dùng cho localhost. Chạy `npm run setup:auth --workspace=server` để sinh hai session secret độc lập (`SESSION_SECRET` và `SESSION_STORE_ENCRYPTION_KEY`) và lưu trực tiếp vào `server/.env` mà không in giá trị; tệp `.env` không được commit. Khi hai session secret thiếu hoặc trùng, auth routes trả `503 AUTH_CONFIGURATION_REQUIRED` cùng hướng dẫn cấu hình; trạng thái MongoDB vẫn được báo riêng.
 
 Mở hai cửa sổ PowerShell tại repo:
 

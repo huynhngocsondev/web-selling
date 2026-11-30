@@ -16,7 +16,7 @@
 **Cookie/CORS/CSRF**:
 
 - `HttpOnly`, `SameSite=Strict`, `Path=/`, không `Domain`; `Secure=true` trên HTTPS, chỉ false cho localhost HTTP dev. Tên cookie không dùng default `connect.sid`; production có thể dùng `__Host-` prefix khi đáp ứng Secure/Path/no-Domain.
-- CORS credential chỉ cho `CLIENT_ORIGIN=http://localhost:5173` exact match; client gửi `credentials: 'include'`, server không dùng wildcard origin.
+- CORS credential chỉ cho allowlist từ `CLIENT_ORIGIN` (mặc định local `http://localhost:5173`; mở rộng 30/11/2026 cho phép nhiều origin và URL do Vercel cung cấp); client gửi `credentials: 'include'`, server không dùng wildcard origin.
 - Hai cổng là cross-origin nhưng cùng scheme/host localhost. SameSite giúp defense-in-depth, nhưng cookie auth vẫn cần CSRF protection.
 - Dùng synchronizer token gắn với session, server trả token qua JSON và client gửi custom header cho mọi mutation (kể cả register/login/logout); kiểm tra Origin allowlist. Không log token.
 

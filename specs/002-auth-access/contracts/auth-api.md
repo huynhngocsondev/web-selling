@@ -4,7 +4,7 @@ Contract đề xuất cho auth routes mới trong Express API hiện có. JSON r
 
 ## Shared conventions
 
-- All browser auth calls use credentials (`HttpOnly` cookie); accepted client origin is exactly configured `CLIENT_ORIGIN`, not wildcard.
+- All browser auth calls use credentials (`HttpOnly` cookie); accepted client origin must match the allowlist built from `CLIENT_ORIGIN` (plus Vercel-provided deployment URLs when running on Vercel), never a wildcard. Local default remains exactly `http://localhost:5173`. Ngoài ra, nếu API trả HTML trang “Login – Vercel” thay vì JSON, client báo `VERCEL_PROTECTION` chứ không gọi là lỗi backend.
 - Every state-changing route requires valid synchronizer CSRF token in `X-CSRF-Token` and a permitted `Origin`. `GET` endpoints do not mutate business state.
 - Response errors use the existing safe envelope shape:
 

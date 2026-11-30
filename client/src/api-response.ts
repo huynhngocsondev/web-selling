@@ -111,15 +111,37 @@ export const isDatabaseReadinessResponse: ApiResponseValidator<DatabaseReadiness
   );
 };
 
+export const VERCEL_PROTECTION_MESSAGE =
+  'Truy cập bị chặn bởi Vercel Authentication. Đăng nhập Vercel hoặc dùng https://web-selling.vercel.app/login.';
+
+/** Vercel Deployment Protection answers with an HTML login page instead of API JSON. */
+export function isVercelProtectedResponse(response: Response): Promise<boolean> {
+  if (!(response.headers.get('content-type') ?? '').includes('text/html')) {
+    return Promise.resolve(false);
+  }
+  return response.clone().text().then(
+    (text) => /Vercel/i.test(text),
+    () => false,
+  );
+}
+
 export async function decodeApiResponse<T>(
   response: Response,
   validator: ApiResponseValidator<T>,
 ): Promise<ApiResult<T>> {
+  const protectionCheck = isVercelProtectedResponse(response);
   let data: unknown;
 
   try {
     data = await response.json();
   } catch {
+    if (await protectionCheck) {
+      return {
+        ok: false,
+        statusCode: response.status,
+        message: VERCEL_PROTECTION_MESSAGE,
+      };
+    }
     return {
       ok: false,
       statusCode: response.status,

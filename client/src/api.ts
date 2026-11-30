@@ -3,6 +3,8 @@ import {
   isApiHealthResponse,
   isDatabaseReadinessResponse,
   isDemoResponse,
+  isVercelProtectedResponse,
+  VERCEL_PROTECTION_MESSAGE,
   type ApiResponseValidator,
   type ApiHealthResponse,
   type ApiResult,
@@ -38,7 +40,7 @@ export type { CustomerPaymentSummaryDto, CustomerRefundSummaryDto } from './orde
 export type { AdminOrderFinancialSummaryDto, AdminFinancialRefundRecordDto } from './orders/admin-financial-dto.js';
 export type { InventoryMovementItem, InventoryMovementKind } from './inventory/movement-dto.js';
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
+const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
 let csrfTokenInMemory: string | null = null;
 const authInvalidationListeners = new Set<(code: string) => void>();
 
@@ -503,10 +505,14 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new AuthApiError('Chưa kết nối được. Kiểm tra kết nối rồi thử lại.', 0, 'NETWORK_ERROR');
   }
 
+  const protectionCheck = isVercelProtectedResponse(response);
   let body: unknown;
   try {
     body = await response.json();
   } catch {
+    if (await protectionCheck) {
+      throw new AuthApiError(VERCEL_PROTECTION_MESSAGE, response.status, 'VERCEL_PROTECTION');
+    }
     if (response.status === 204) return undefined as T;
     throw new AuthApiError('Backend trả về phản hồi không hợp lệ.', response.status, 'INVALID_RESPONSE');
   }

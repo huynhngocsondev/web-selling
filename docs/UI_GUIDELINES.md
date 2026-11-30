@@ -348,6 +348,7 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Success: phản hồi thống nhất với action; đăng ký báo “Tài khoản đã được tạo” bằng toast rồi giữ nút “Đến trang đăng nhập” tại chỗ; cập nhật trạng thái account thông báo đã hoàn tất.
 - Field errors gắn đúng input. Email trùng nói rõ đã được đăng ký; login error không tiết lộ email có tồn tại hay không.
 - Network/503: hiển thị shared alert block có nền, viền, icon và nội dung retry rõ như “Chưa kết nối được. Kiểm tra kết nối rồi thử lại.” Không hiển thị thành công giả.
+- **Vercel Deployment Protection (30/11):** khi API trả HTML trang “Login – Vercel” thay vì JSON, `decodeApiResponse` và `authRequest` cùng trả thông báo “Truy cập bị chặn bởi Vercel Authentication. Đăng nhập Vercel hoặc dùng https://web-selling.vercel.app/login.”, mã `VERCEL_PROTECTION`. Không gọi đây là lỗi backend hay “dịch vụ tài khoản chưa sẵn sàng”; vẫn dùng shared alert/live status hiện có, không tạo toast cho lỗi tải trang.
 - 401/session expired/account disabled: clear user/CSRF state trong memory, yêu cầu đăng nhập lại, không replay mutation.
 - 403: shared alert/error block với “Bạn không có quyền thực hiện thao tác này.” Không hiển thị dữ liệu được bảo vệ.
 - 429: hiển thị thời gian chờ nếu server cung cấp `Retry-After`, không lộ rate-limit key.

@@ -5,8 +5,13 @@ import { config } from './config.js';
 import { ensureAuthServicesReady } from './runtime-readiness.js';
 import { apiRouter } from './routes/index.js';
 
-export function createApp(clientOrigin = config.clientOrigin) {
+export function createApp(
+  clientOrigin = config.clientOrigin,
+  allowedOrigins: readonly string[] = config.clientOrigins,
+) {
   const app = express();
+  const origins = new Set(allowedOrigins);
+  origins.add(clientOrigin);
   app.disable('x-powered-by');
   if (process.env.VERCEL) {
     app.set('trust proxy', 1);
@@ -17,17 +22,19 @@ export function createApp(clientOrigin = config.clientOrigin) {
       response.locals.momoIpnReceivedAt = new Date();
     }
     const origin = request.get('origin');
+    response.locals.allowedClientOrigins = origins;
+    const allowedOrigin = origin && origins.has(origin) ? origin : null;
+    response.setHeader('Vary', 'Origin');
 
-    if (origin === clientOrigin) {
-      response.setHeader('Access-Control-Allow-Origin', clientOrigin);
-      response.setHeader('Vary', 'Origin');
+    if (allowedOrigin) {
+      response.setHeader('Access-Control-Allow-Origin', allowedOrigin);
       response.setHeader('Access-Control-Allow-Credentials', 'true');
       response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
     }
 
     if (request.method === 'OPTIONS') {
-      if (origin !== clientOrigin) {
+      if (!allowedOrigin) {
         response.status(403).json({
           error: {
             code: 'ORIGIN_NOT_ALLOWED',
