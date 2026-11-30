@@ -3,7 +3,7 @@ import { requireAuth } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import { config } from '../config.js';
 import { cartUnavailable, sendCartError } from '../cart/cart-errors.js';
-import { cartWriteUnavailable } from '../cart/readiness.js';
+import { cartWriteUnavailable, ensureCartReadiness } from '../cart/readiness.js';
 import { clearGuestCartCookie, guestCartCookieName, readGuestCartToken, setGuestCartCookie } from '../cart/guest-cookie.js';
 import {
   deleteGuestCartItem,
@@ -56,11 +56,13 @@ const resolveCartOwner: RequestHandler = (request, response, next) => {
 };
 
 const requireCartReady: RequestHandler = (_request, response, next) => {
-  if (cartWriteUnavailable(true)) {
-    sendCartError(response, cartUnavailable());
-    return;
-  }
-  next();
+  void ensureCartReadiness().then(() => {
+    if (cartWriteUnavailable(true)) {
+      sendCartError(response, cartUnavailable());
+      return;
+    }
+    next();
+  }, next);
 };
 
 function sendGuestCartFailure(response: Parameters<RequestHandler>[1], error: unknown): void {

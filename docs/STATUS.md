@@ -1,5 +1,14 @@
 # Trạng thái và việc tiếp theo
 
+## Sửa cart 503 trên Vercel bằng readiness trong request — 30/11/2026
+
+- **Yêu cầu:** chủ dự án yêu cầu kiểm tra luôn production sau khi Vercel tự deploy; phát hiện `/api/cart` vẫn trả 503 `CART_UNAVAILABLE` dù deep link và health đã xanh.
+- **Kiểm tra sau deploy commit `51ec2d7`:** Vercel build đúng commit (`web-selling-257x8yain-huynhngocsondev.vercel.app`, alias `web-selling.vercel.app`, `READY` lúc 10:18:52). Các request `/api/cart` lúc 10:23 vẫn trả 503 liên tục; log runtime chỉ có dòng inject env lúc import module, không có log readiness hoàn tất. Đây là hành vi serverless: khởi tạo nền `void initializeDatabaseBackedServices()` bị treo sau khi response trả về, nên `cartReadiness` không bao giờ chuyển `true` trong isolate đang phục vụ.
+- **Đã sửa:** `server/src/cart/readiness.ts` thêm `ensureCartReadiness()` — nếu state chưa sẵn sàng thì gọi `initializeCartReadiness()` (có cache), không chạy lại `Cart.init()` trên mọi request. `server/src/routes/cart.ts` dùng hàm này trong `requireCartReady` trước khi đọc trạng thái đồng bộ `cartWriteUnavailable(true)`. Giữ nguyên điều kiện transaction và mọi quy tắc nghiệp vụ; không seed/migration, không gọi provider, không mở MoMo/production gate.
+- **Kiểm tra bản vá:** server unit **243/243** + checkout unit **47/47** PASS (gồm test regression `server/test/unit/cart-request-readiness.test.ts`); cart integration **22/22** PASS khi chạy tuần tự với DB `_test` riêng (`webselling_auth_cart_repo_fix_serial_test`). Lần chạy song song trước đó bị lỗi `database is in the process of being dropped` do các file test cùng drop chung một DB — lỗi harness, không phải code; chạy tuần tự thì xanh. `npm run typecheck`, `npm run build` PASS; `git diff --check` không có lỗi whitespace.
+- **Preview:** vẫn bị Vercel Authentication chặn 302 tới `vercel.com/sso-api` cho cả trang và `/api/health`; không kiểm được nội bộ, cần owner cấu hình Deployment Protection/env cho target Preview.
+- **Git/Cần làm tiếp:** bản vá này sẽ commit/push riêng. Production chỉ xác nhận hết 503 sau khi Vercel deploy commit mới và request lại `/api/cart`, `/products`.
+
 ## Kiểm tra lại production sau push và sửa readiness trên Vercel — 30/11/2026
 
 - **Yêu cầu:** chủ dự án yêu cầu kiểm tra luôn phần production sau khi Vercel deploy hai commit trước đó, đồng thời làm rõ preview còn bị chặn hay không.
@@ -7,9 +16,9 @@
 - **Lỗi mới phát hiện:** trên `/products`, `GET /api/cart` trả **503 `CART_UNAVAILABLE`** liên tục dù database health `connected`; local cùng endpoint trả 200. Catalog vẫn đọc được, nên đây không phải lỗi deep link hay CORS.
 - **Nguyên nhân:** `server/api/index.mts` (entrypoint Vercel) import thẳng `../src/app.js`, bỏ qua `../src/index.ts` — nơi gọi `initializeDatabaseBackedServices()`/khởi tạo cart, auth, inventory, order, shipping readiness trên cold start. Vì vậy mọi request Vercel chạy với `cartReadiness` mặc định `false`.
 - **Đã sửa:** entrypoint Vercel import `../src/index.js` để chạy bootstrap/readiness, vẫn export cùng Express app. Thêm unit test `server/test/unit/vercel-entrypoint.test.ts` chặn regression import ngược về `app.js`. Không đổi logic nghiệp vụ, không seed/migration thủ công, không gọi provider hay mở MoMo.
-- **Kiểm tra bản vá:** server unit **242/242** + checkout unit **47/47** PASS; `npm run typecheck` và `npm run build` PASS (client vẫn chỉ cảnh báo chunk >500 kB); `git diff --check` không có lỗi whitespace. Chưa có bằng chứng production hết 503 cho đến khi Vercel deploy bản push mới.
+- **Kiểm tra bản vá:** server unit **242/242** + checkout unit **47/47** PASS; `npm run typecheck` và `npm run build` PASS (client vẫn chỉ cảnh báo chunk >500 kB); `git diff --check` không có lỗi whitespace. **Sau khi deploy commit này, request thực tế vẫn trả 503** — nguyên nhân và bản vá tiếp theo ghi ở mục đầu.
 - **Preview:** `https://web-selling-k0jylcorw-huynhngocsondev.vercel.app/` và `/login` vẫn trả **302** tới `vercel.com/sso-api` kèm “Protected by Vercel Authentication”; `/api/health` cũng bị chặn. Không thể kiểm nội bộ preview từ phiên này; cần owner cấu hình Deployment Protection/env cho target Preview.
-- **Git:** bản vá readiness này sẽ được commit/push riêng sau khi ghi trạng thái; phần `.gitignore` unrelated vẫn giữ nguyên.
+- **Git:** bản vá readiness này đã đưa vào commit `51ec2d7` và push `origin/main`; phần `.gitignore` unrelated vẫn giữ nguyên. Production vẫn 503 sau deploy, nên có bản vá tiếp theo ở mục đầu.
 
 ## Đăng nhập Vercel và các lần ngắt tiến trình nền — 30/11/2026
 

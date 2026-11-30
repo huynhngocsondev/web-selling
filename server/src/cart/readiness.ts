@@ -38,6 +38,16 @@ export function initializeCartReadiness(): Promise<CartReadiness> {
   return initialization;
 }
 
+/**
+ * On serverless platforms a fire-and-forget cold-start bootstrap can be frozen
+ * before it finishes. Call this from the request path so readiness is observed
+ * before the cart responds, without re-running Cart.init() on every request.
+ */
+export async function ensureCartReadiness(): Promise<CartReadiness> {
+  if (state.indexesReady) return state;
+  return initializeCartReadiness();
+}
+
 export function getCartReadiness(): CartReadiness {
   return state;
 }
