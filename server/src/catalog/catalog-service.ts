@@ -42,6 +42,7 @@ import {
   touchCategoryLifecycleFences,
 } from './catalog-lifecycle-service.js';
 import { getPublicProductReviewSummary } from '../reviews/review-service.js';
+import { startStage } from '../observability/instrumentation.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
@@ -558,7 +559,9 @@ export async function listPublicProducts(query: Record<string, unknown>) {
     throw invalidCatalogInput('Bộ lọc trạng thái chỉ dành cho quản trị.');
   }
 
+  const endCategories = startStage('categories');
   const categories = await loadCategories();
+  endCategories?.();
   let categoryIds: string[] | undefined;
   if (query.categoryId !== undefined) {
     const categoryId = requireObjectId(query.categoryId, 'Danh mục').toHexString();
@@ -572,13 +575,19 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   const filters: Record<string, unknown>[] = [{ businessStatus: 'ACTIVE' }, { isArchived: { $ne: true } }];
   if (categoryIds) filters.push({ categoryId: { $in: categoryIds.map((id) => new Types.ObjectId(id)) } });
   if (regex) {
+    const endSearchBySku = startStage('searchBySku');
     const skuProductIds = await searchProductIdsBySku(regex);
+    endSearchBySku?.();
     filters.push({ $or: [{ name: regex }, { productCode: regex }, { _id: { $in: skuProductIds } }] });
   }
 
+  const endProductsQuery = startStage('productsQuery');
   const products = await Product.find({ $and: filters }).lean<ProductRecord[]>().exec();
+  endProductsQuery?.();
   const eligibleProducts = products.filter((product) => !product.isArchived && isCategoryPathActive(product.categoryId, categories));
+  const endVariantsQuery = startStage('variantsQuery');
   const variants = await queryVariantsForProducts(eligibleProducts.map((product) => product._id), { includeArchived: false });
+  endVariantsQuery?.();
   eligibleProducts.sort((a, b) => sort === 'name'
     ? (direction === 'asc' ? 1 : -1) * (a.name.localeCompare(b.name, 'vi') || String(a._id).localeCompare(String(b._id)))
     : comparePrice(a, b, variants, direction));
@@ -588,9 +597,13 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   const start = (page - 1) * PAGE_SIZE;
   const pageProducts = eligibleProducts.slice(start, start + PAGE_SIZE);
   const pageVariants = pageProducts.flatMap((product) => variants.get(String(product._id)) ?? []);
+  const endAvailability = startStage('availability');
   const availability = await publicAvailabilityByVariant(pageVariants);
+  endAvailability?.();
+  const endDtoBuild = startStage('dtoBuild');
   const items = pageProducts
     .map((product) => publicProductSummary(product, variants.get(String(product._id)) ?? [], availability));
+  endDtoBuild?.();
   return { items, page, pageSize: PAGE_SIZE, totalItems, totalPages: Math.ceil(totalItems / PAGE_SIZE) };
 }
 

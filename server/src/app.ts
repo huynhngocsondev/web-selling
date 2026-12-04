@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { sessionMiddleware } from './auth/session.js';
 import { CatalogError, sendCatalogError } from './catalog/errors.js';
 import { config } from './config.js';
+import { createRequestTimingMiddleware, startStage } from './observability/instrumentation.js';
 import { ensureAuthServicesReady } from './runtime-readiness.js';
 import { apiRouter } from './routes/index.js';
 
@@ -16,6 +17,9 @@ export function createApp(
   if (process.env.VERCEL) {
     app.set('trust proxy', 1);
   }
+
+  // Passive observer: không đổi thứ tự middleware hiện có. Khi flag tắt, đây là passthrough.
+  app.use(createRequestTimingMiddleware());
 
   app.use((request, response, next) => {
     if (request.method === 'POST' && request.path === '/api/payments/momo/ipn') {
@@ -54,7 +58,11 @@ export function createApp(
   app.use(sessionMiddleware);
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', (request, response, next) => {
-    void ensureAuthServicesReady().then(() => next(), next);
+    const endAuthReadiness = startStage('authReadiness');
+    void ensureAuthServicesReady().then(
+      () => { endAuthReadiness?.(); next(); },
+      (error) => { endAuthReadiness?.(); next(error); },
+    );
   });
   app.use('/api', apiRouter);
 

@@ -27,6 +27,8 @@ export interface AppConfig {
   sessionConfigurationReady: boolean;
   initialDatabaseState: InitialDatabaseState;
   guestCartInactivityDays: number;
+  /** Bật log stage timing của request; mặc định tắt, chỉ bật khi chẩn đoán. */
+  performanceInstrumentationEnabled: boolean;
   localPaymentSimulatorEnabled: boolean;
   localPaymentSimulatorMode: 'DISABLED' | 'LOCAL_DEMO' | 'TEST_ONLY';
   momoSandbox: MomoSandboxConfiguration;
@@ -51,6 +53,11 @@ export function readGuestCartInactivityDays(rawValue: string | undefined): numbe
     throw new Error('GUEST_CART_INACTIVITY_DAYS exceeds the supported date range.');
   }
   return days;
+}
+
+/** Chỉ giá trị "true" (không phân biệt hoa thường) bật instrumentation; mọi giá trị khác là tắt. */
+export function readPerformanceInstrumentationEnabled(rawValue: string | undefined): boolean {
+  return rawValue?.trim().toLowerCase() === 'true';
 }
 
 function readPort(rawPort: string | undefined): number {
@@ -189,6 +196,7 @@ const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
 const sessionCookieSecure = clientOrigins.cookieSecure;
 const guestCartInactivityDays = readGuestCartInactivityDays(process.env.GUEST_CART_INACTIVITY_DAYS);
+const performanceInstrumentationEnabled = readPerformanceInstrumentationEnabled(process.env.PERFORMANCE_INSTRUMENTATION_ENABLED);
 
 export const config: AppConfig = {
   port: readPort(process.env.PORT),
@@ -205,6 +213,7 @@ export const config: AppConfig = {
     sessionSecret !== sessionStoreEncryptionKey,
   ),
   guestCartInactivityDays,
+  performanceInstrumentationEnabled,
   localPaymentSimulatorEnabled: localPaymentSimulator.enabled,
   localPaymentSimulatorMode: localPaymentSimulator.mode,
   momoSandbox: resolveMomoSandboxConfiguration({ enabled: process.env.MOMO_SANDBOX_ENABLED, contractVerified: process.env.MOMO_CONTRACT_VERIFIED, nodeEnv,
