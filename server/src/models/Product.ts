@@ -1,4 +1,4 @@
-import { Schema, model, type InferSchemaType } from 'mongoose';
+import { Schema, Types, model, type InferSchemaType } from 'mongoose';
 
 const imageSchema = new Schema({
   url: {
@@ -24,6 +24,11 @@ const imageSchema = new Schema({
     trim: true,
     minlength: 1,
   },
+}, { _id: false });
+
+const specificationSchema = new Schema({
+  label: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
+  value: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
 }, { _id: false });
 
 const productSchema = new Schema({
@@ -57,6 +62,30 @@ const productSchema = new Schema({
   description: {
     type: String,
     default: '',
+  },
+  shortDescription: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 500,
+  },
+  highlights: {
+    type: [String],
+    default: [],
+    validate: {
+      validator: (values: string[]) => Array.isArray(values) && values.length <= 6 &&
+        values.every((value) => typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= 160) &&
+        new Set(values.map((value) => value.trim())).size === values.length,
+      message: 'Điểm nổi bật không hợp lệ.',
+    },
+  },
+  specifications: {
+    type: [specificationSchema],
+    default: [],
+    validate: {
+      validator: (values: unknown[]) => Array.isArray(values) && values.length <= 20,
+      message: 'Thông số kỹ thuật không hợp lệ.',
+    },
   },
   images: {
     type: [imageSchema],

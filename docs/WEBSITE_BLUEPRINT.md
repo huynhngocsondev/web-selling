@@ -57,7 +57,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 ### StorefrontLayout — cửa hàng và tài khoản
 
 - Dùng cho `/`, `/products`, `/products/:slug`, `/account` và các trang CUSTOMER sau này.
-- Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront. Guest luôn thấy lối vào “Đăng nhập” ở góc phải trên mọi breakpoint (icon-only 44×44px trên mobile, `returnTo` an toàn theo trang hiện tại); CUSTOMER/STAFF thấy “Tài khoản” → `/account`. Menu mobile giữ cùng nhãn. Lối vào này là action đăng nhập nên đi thẳng `/login`, không dùng `LoginRequiredDialog` dành cho action bị chặn.
+- Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront. Guest thấy cặp nút cạnh nhau ở góc phải: “Đăng nhập” (brand outline) → `/login?returnTo=...` và “Đăng ký” (primary) → `/register?returnTo=...`, cùng chiều cao; dưới `sm` là icon 44×44px, menu mobile giữ cả hai nhãn với `returnTo` an toàn theo trang hiện tại. CUSTOMER/STAFF thay bằng “Tài khoản” → `/account`; không hiện cả cặp nút guest. Đây là action xác thực nên đi thẳng route tương ứng, không dùng `LoginRequiredDialog` dành cho action bị chặn. Theo yêu cầu 30/11, guest không còn link “Sản phẩm vừa xem” ở header/menu; route `/recently-viewed` vẫn dùng được qua URL trực tiếp. Không đổi form/auth page hay backend trong bản thiết kế header này.
 - Main content dùng danh mục và dữ liệu sản phẩm từ API; ảnh catalog demo được phục vụ từ storage cục bộ qua API theo xác nhận của chủ dự án. Không mặc định ảnh tham khảo là đúng mẫu sản phẩm hoặc nguồn ảnh production. Footer là thông tin chung, không chứa chỉ số giả.
 - Catalog Nhà Xinh local theo owner request 2026-11-19 dùng URL ảnh nguồn HTTPS trực tiếp đã ghi trong manifest, không tải qua cơ chế né bảo vệ. Zero/unconfirmed stock không ẩn sản phẩm; trạng thái hiện theo biến thể và cart/checkout vẫn bị backend chặn nếu tồn chưa xác nhận hoặc không đủ.
 - Hero trang chủ dùng ba ảnh nội thất chủ dự án cung cấp, tự chuyển 5 giây/lần; chỉ có một dấu chọn cho mỗi ảnh, không có mũi tên hay nền capsule. Dấu ảnh đang chọn dài ra trên nền trong suốt, thanh sáng chạy hết trước khi chuyển. Reduced motion tắt tự chạy và animation tiến trình; nội dung, CTA và hành trình catalog không đổi.
@@ -110,11 +110,13 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** guest/CUSTOMER/STAFF xem mô tả, ảnh, chọn biến thể hoạt động và giá chính xác; ADMIN chuyển về `/admin`.
 - **Layout:** StorefrontLayout; gallery sản phẩm bên cạnh thông tin/biến thể trên desktop, xếp dọc trên mobile.
-- **Nội dung / hành động:** ảnh/alt/fallback, mô tả, SKU/thuộc tính, giá; biến thể inactive hiện disabled. Gallery mặc định và card/list dùng ảnh product; khi SKU được chọn có ảnh riêng thì gallery ưu tiên ảnh SKU, còn SKU không có ảnh dùng lại gallery product. Ảnh catalog Nhà Xinh local giữ nguồn theo manifest; không khẳng định lựa chọn màu local là dữ liệu nguồn. Guest/CUSTOMER chọn số lượng bằng shared QuantityStepper và Add to cart chỉ cho catalog active; backend kiểm tra tồn trước add, lỗi nêu số liệu khả dụng hiện thời; success mở shared drawer. STAFF không thấy cart action; Admin về `/admin`.
-- **Đi vào / đi tiếp:** từ trang chủ, tìm kiếm hoặc danh mục; quay về danh sách/danh mục.
-- **Data/API:** `GET /api/catalog/products/:slug`, `GET /api/cart`, `PUT /api/cart/items/:variantId`; cart API là nguồn của số lượng, tồn/tổng/giá hiện hành.
-- **Loading / empty / error / quyền:** loading, không tìm thấy hoặc category path bị tắt trả trạng thái không hiển thị, lỗi ảnh dùng fallback; không cần login để duyệt. Add errors không mở drawer và không báo success; tồn không được giữ nên checkout tương lai kiểm tra lại.
-- **Trạng thái:** **ĐÃ TRIỂN KHAI** trong StorefrontLayout; cart add, direct route/reload, drawer và stock rejection nằm trong feature 006.
+- **Nội dung / hành động:** ảnh/alt/fallback, mô tả, SKU/thuộc tính, giá; mọi option thật luôn hiển thị theo thứ tự catalog, click lại để bỏ từng nhóm, không nút reset. Gallery mặc định và card/list dùng ảnh product; khi SKU được chọn có ảnh riêng thì gallery ưu tiên ảnh SKU, còn SKU không có ảnh dùng lại gallery product. Ảnh catalog Nhà Xinh local giữ nguồn theo manifest; không khẳng định lựa chọn màu local là dữ liệu nguồn. Guest/CUSTOMER chọn số lượng bằng shared QuantityStepper và Add to cart chỉ cho catalog active; backend kiểm tra tồn trước add, lỗi nêu số liệu khả dụng hiện thời; success mở shared drawer. STAFF không thấy cart action; Admin về `/admin`.
+- **Feature 014 (quyết định 30/11):** sau thông tin mua là chi tiết/thông số/chính sách hiển thị, đánh giá đã duyệt, liên quan, bán chạy, bộ sưu tập, đã xem gần đây và tiện ích mua. Chỉ hiện nội dung có nguồn; không tạo review/rating/sold count/policy giả. Lightbox gallery, thanh mua mobile, “Mua ngay” CUSTOMER-only sau `addItem` thành công và SEO head dùng DTO thật.
+- **Carousel 01/12:** “Sản phẩm bán chạy” trên trang chi tiết dùng `ProductCarousel`: mỗi trang là một hàng 4 card trên desktop (3 tablet, 2/1 mobile), điều hướng trái/phải đè lên vùng carousel chính giữa chiều dọc sát mép trái/phải và vuốt ngang trên mobile. Không đổi route, nguồn dữ liệu, card, link hay bộ chọn biến thể; best sellers vẫn chỉ từ API thật và bị giới hạn 12 item cho payload. Trang chi tiết không còn dãy “Sản phẩm vừa xem”; `/recently-viewed` vẫn là trang riêng.
+- **Đi vào / đi tiếp:** từ trang chủ, tìm kiếm hoặc danh mục; quay về danh sách/danh mục. Link card gợi ý dẫn tới `/products/:slug` tương ứng; guest action CUSTOMER-only mở `LoginRequiredDialog`.
+- **Data/API:** `GET /api/catalog/products/:slug`, `GET /api/catalog/products/:slug/reviews`, `GET /api/customer/reviews/eligibility`, `GET /api/cart`, `PUT /api/cart/items/:variantId`; cart API là nguồn của số lượng, tồn/tổng/giá hiện hành. Review/best sellers/related chỉ đọc từ API; CUSTOMER review write có CSRF. Backend tự sinh related/best sellers, không có bundle.
+- **Loading / empty / error / quyền:** loading, không tìm thấy hoặc category path bị tắt trả trạng thái không hiển thị, lỗi ảnh dùng fallback; không cần login để duyệt. Add errors không mở drawer và không báo success; tồn không được giữ nên checkout tương lai kiểm tra lại. Review PENDING không public; guest/STAFF không thấy form đánh giá.
+- **Trạng thái:** phần gallery/biến thể/cart/recently-viewed/wishlist **ĐÃ TRIỂN KHAI**; phần mở rộng Feature 014 ghi theo tiến độ thực tế tại `docs/STATUS.md`, không tự coi bản thiết kế là hoàn tất.
 
 #### 3.4 Đăng nhập — `/login`
 
@@ -231,11 +233,11 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 - **Mục đích / vai trò:** ADMIN quản lý mẫu sản phẩm, ảnh tham chiếu và biến thể/SKU.
 - **Layout:** AdminLayout với nội dung rộng, section rõ theo sản phẩm/ảnh/biến thể.
-- **Nội dung / hành động:** tên; productCode read-only, backend tự cấp khi tạo và giữ nguyên khi sửa; slug được gợi ý từ tên nhưng ADMIN có thể sửa; picker danh mục leaf dùng API search/paging và hiển thị full path; mô tả/status/ảnh; SKU/thuộc tính/giá/status riêng trong bảng biến thể. File ảnh được kiểm tra và tải lên khi lưu sản phẩm; không hiển thị kho.
-- **Đi vào / đi tiếp:** danh sách sản phẩm; lưu quay về editor hoặc list.
-- **Data/API:** admin product create allocates productCode atomically, updates preserve code, create slug deduplication and paged `/api/admin/catalog/categories/selectable`; product/variant endpoints và ADMIN product-image upload; public catalog image serving.
+- **Nội dung / hành động:** tên; productCode read-only, backend tự cấp khi tạo và giữ nguyên khi sửa; slug được gợi ý từ tên nhưng ADMIN có thể sửa; picker danh mục leaf dùng API search/paging và hiển thị full path; mô tả/status/ảnh; SKU/thuộc tính/giá/status riêng trong bảng biến thể. Feature 014 bổ sung mô tả ngắn, điểm nổi bật (mỗi dòng một ý) và thông số `Tên: Giá trị`. Không còn ô nhập ID sản phẩm liên quan/bundle; backend tự sinh gợi ý. Không tạo SKU/giá/tồn/combo mới. File ảnh được kiểm tra và tải lên khi lưu sản phẩm; không hiển thị kho.
+- **Đi vào / đi tiếp:** danh sách sản phẩm; lưu quay về editor hoặc list; card sản phẩm liên quan trên storefront dẫn tới `/products/:slug` tương ứng.
+- **Data/API:** admin product create allocates productCode atomically, updates preserve code, create slug deduplication and paged `/api/admin/catalog/categories/selectable`; product/variant endpoints và ADMIN product-image upload; public catalog image serving; `shortDescription/highlights/specifications` đi cùng payload create/update và được public detail đọc lại. Related suggestions are generated automatically by backend; bundle suggestions are removed.
 - **Loading / empty / error / quyền:** field errors and identifier conflicts; slug create suffix resolves duplicate, slug edit validates uniqueness; category picker search-submit/pagination/stale-category errors hold draft. Transaction conflict hiển thị retry; ẩn các thao tác với role khác.
-- **Trạng thái:** **ĐÃ TRIỂN KHAI TRONG MÃ HIỆN TẠI** trong AdminLayout; upload ảnh sản phẩm file local ngoài Git theo quyết định chủ dự án 2026-11-06. Chưa xác minh production.
+- **Trạng thái:** phần tên/slug/danh mục/mô tả/status/ảnh/biến thể **ĐÃ TRIỂN KHAI** trong AdminLayout; upload ảnh sản phẩm file local ngoài Git theo quyết định chủ dự án 2026-11-06. Trường bổ sung Feature 014 ghi theo tiến độ thực tế tại `docs/STATUS.md`, không tự coi bản thiết kế là hoàn tất. Chưa xác minh production.
 
 #### 3.15 Quản lý tài khoản CUSTOMER/STAFF — `/admin/accounts`
 
@@ -246,6 +248,16 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 - **Data/API:** `POST /api/auth/admin/staff`, `GET /api/auth/admin/accounts`, `PATCH /api/auth/admin/accounts/:userId/status` hiện có.
 - **Loading / empty / error / quyền:** ADMIN only ở backend; email trùng, network, 403 và status conflicts báo rõ; không tiết lộ mật khẩu. Role/status/text là một applied query duy nhất; chỉnh draft không gửi request và pagination không áp dụng draft.
 - **Trạng thái:** **ĐÃ TRIỂN KHAI** tại `/admin/accounts`; STAFF create, CUSTOMER/STAFF list/filter/status dùng auth API hiện có.
+
+#### 3.15a Duyệt đánh giá sản phẩm — `/admin/reviews`
+
+- **Mục đích / vai trò:** ADMIN xem đánh giá từ đơn đã giao, duyệt hoặc từ chối trước khi nội dung hiển thị công khai; STAFF/guest/CUSTOMER không vào workspace này.
+- **Layout:** AdminLayout; sidebar có mục “Đánh giá” cạnh Danh mục/Sản phẩm. Desktop dùng bảng có header rõ, mobile dùng card có nhãn từng trường và action group riêng.
+- **Nội dung / hành động:** tab trạng thái, tìm kiếm, phân trang, dialog xem và quyết định; từ chối bắt buộc có lý do và CAS theo version. Không gọi provider/refund hay sửa đơn/kho từ trang này.
+- **Đi vào / đi tiếp:** sidebar Admin hoặc link từ chi tiết sản phẩm/workspace catalog; sau duyệt quay lại đúng bộ lọc/trang.
+- **Data/API:** `GET /api/admin/reviews`, `PATCH /api/admin/reviews/:id/review`; backend kiểm ADMIN và CSRF cho mọi write.
+- **Loading / empty / error / quyền:** loading/empty/error/retry riêng; replay idempotency không tạo quyết định trùng, conflict báo rõ; public chỉ đọc bản đã duyệt.
+- **Trạng thái:** lối vào/route/navigation được bổ sung theo Feature 014; trạng thái kiểm chứng thực tế tại `docs/STATUS.md`.
 
 #### 3.16 Tổng quan kho — `/admin/inventory`, `/staff/inventory`
 
@@ -378,7 +390,7 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 
 ### ADMIN quản trị
 
-`/login` → ADMIN mặc định `/admin` → dashboard có lối tắt đến catalog/account/kho → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/accounts`, `/admin/inventory`, `/admin/shipping`, `/admin/vouchers`, `/admin/orders` → catalog, kho, nhóm/SKU shipping, voucher, order fulfillment và payment/refund workspaces đã triển khai một phần; locality list fail-closed, live VNPAY checkout chưa sẵn sàng vì config/HTTPS IPN merchant thiếu. Logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
+`/login` → ADMIN mặc định `/admin` → dashboard có lối tắt đến catalog/account/kho → `/admin/catalog/categories`, `/admin/catalog/products`, `/admin/reviews`, `/admin/accounts`, `/admin/inventory`, `/admin/shipping`, `/admin/vouchers`, `/admin/orders` → catalog, duyệt đánh giá, kho, nhóm/SKU shipping, voucher, order fulfillment và payment/refund workspaces đã triển khai một phần; locality list fail-closed, live VNPAY checkout chưa sẵn sàng vì config/HTTPS IPN merchant thiếu. Logo luôn ở `/admin`; logout về `/login`. Không có route, menu hoặc action trong AdminLayout dẫn tới Storefront.
 
 ### STAFF và truy cập sai quyền
 

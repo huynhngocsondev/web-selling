@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adminSections } from '../src/layouts/admin-navigation.ts';
-import { canAccessPath, createLoginRedirect, getRoleLanding, getSafeReturnCandidate, sanitizeReturnTo } from '../src/routes/safeReturnTo.ts';
+import { canAccessPath, createLoginRedirect, createRegisterRedirect, getRoleLanding, getSafeReturnCandidate, sanitizeReturnTo } from '../src/routes/safeReturnTo.ts';
 
 test('role landing defaults match the owner-confirmed destinations', () => {
   assert.equal(getRoleLanding('ADMIN'), '/admin');
@@ -206,6 +206,15 @@ test('a protected Admin path can be captured before role is known and validated 
 test('login redirect contains only a safe known internal route', () => {
   assert.equal(createLoginRedirect('https://outside.example/path'), '/login');
   assert.equal(createLoginRedirect('/unknown'), '/login');
+});
+
+test('register redirect mirrors login safe return without targeting auth routes', () => {
+  assert.equal(createRegisterRedirect('/products'), '/register?returnTo=%2Fproducts');
+  assert.equal(createRegisterRedirect('/products?q=sofa#list'), '/register?returnTo=%2Fproducts%3Fq%3Dsofa%23list');
+  assert.equal(createRegisterRedirect('/login'), '/register');
+  assert.equal(createRegisterRedirect('/register'), '/register');
+  assert.equal(createRegisterRedirect('https://outside.example/path'), '/register');
+  assert.equal(createRegisterRedirect('/unknown'), '/register');
 });
 
 test('empty return target falls back to role landing', () => {

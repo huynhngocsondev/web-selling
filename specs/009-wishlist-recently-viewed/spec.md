@@ -107,6 +107,7 @@ Người dùng xem Wishlist hoặc lịch sử sau khi trạng thái sản phẩ
 - **FR-016**: Hai danh sách MUST phản ánh trạng thái catalog hiện hành. Sản phẩm ẩn MUST theo chính sách hiển thị công khai hiện có và không được hiện như món có thể mua; sản phẩm còn hiển thị nhưng ngừng bán/không khả dụng MUST được thể hiện là không mua được và MUST NOT có thao tác mua.
 - **FR-017**: Dữ liệu Wishlist và lịch sử account MUST được cách ly giữa các CUSTOMER; mọi thao tác đọc/xóa phải gắn đúng người dùng hiện tại. Guest history thuộc browser hiện tại và không được xem là dữ liệu account.
 - **FR-018**: Lưu/xóa yêu thích và ghi/xóa lịch sử MUST NOT tạo order, thay đổi cart, giữ hàng, cập nhật tồn kho hoặc thay đổi trạng thái thanh toán.
+- **FR-019**: Theo owner decision 2026-11-30, Storefront MUST NOT render liên kết điều hướng “Sản phẩm vừa xem” cho guest ở header hay menu mobile vì giao diện thừa. Route `/recently-viewed`, trang lịch sử và mọi quy tắc ghi/xóa/merge ở FR-005–FR-014 vẫn giữ nguyên, truy cập bằng URL trực tiếp/tải lại. Không đổi auth, storage hay dữ liệu lịch sử. *(FR-005–FR-008)*
 
 ### Key Entities *(include if data involved)*
 

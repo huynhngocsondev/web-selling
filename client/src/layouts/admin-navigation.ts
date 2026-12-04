@@ -1,4 +1,4 @@
-import { Boxes, ChartNoAxesColumn, CircleDollarSign, ClipboardList, CreditCard, LayoutDashboard, PackageCheck, PackageMinus, PackageSearch, RefreshCw, Tags, Truck, UsersRound, type LucideIcon } from 'lucide-react';
+import { Boxes, ChartNoAxesColumn, CircleDollarSign, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, PackageCheck, PackageMinus, PackageSearch, RefreshCw, Tags, Truck, UsersRound, type LucideIcon } from 'lucide-react';
 
 export interface AdminNavItem {
   to: string;
@@ -23,9 +23,15 @@ export const adminProducts: AdminNavItem = {
   description: 'Tìm sản phẩm, chỉnh thông tin và quản lý biến thể.',
 };
 
+export const adminReviews: AdminNavItem = {
+  to: '/admin/reviews', label: 'Đánh giá', icon: MessageSquare,
+  description: 'Xem đánh giá từ đơn đã giao và duyệt nội dung trước khi hiển thị.',
+};
+
 export const adminSections: AdminNavItem[] = [
   adminCategories,
   adminProducts,
+  adminReviews,
   { to: '/admin/inventory', label: 'Kho', icon: Boxes, description: 'Tra cứu tồn theo SKU, lập phiếu và xem lịch sử kho.' },
   { to: '/admin/inventory/returns', label: 'Hàng trả', icon: PackageCheck, description: 'Ghi nhận hàng trả thực nhận và phân loại theo khả năng bán lại.' },
   { to: '/admin/inventory/in-transit', label: 'Hàng đang đối chiếu', icon: PackageMinus, description: 'Xem hàng đã xuất đang giao hoặc chờ đối chiếu kết quả giao.' },

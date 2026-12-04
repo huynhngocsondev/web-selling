@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, History, ImagePlus, Trash2, X } from 'lucide-react';
-import { AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, uploadAdminProductImage, type CatalogCategory, type CatalogProduct } from '../../api';
+import { AuthApiError, catalogImageSrc, discardUnattachedAdminProductImage, getAdminCatalogCategories, getAdminCatalogProduct, saveAdminProduct, uploadAdminProductImage, type AdminCatalogProduct, type CatalogCategory, type CatalogProduct } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import { useToast } from '../../components/ToastProvider';
 import FormField from '../../components/FormField';
@@ -16,6 +16,12 @@ import VariantEditor from './VariantEditor';
 import CatalogLifecycleHistoryDialog from './CatalogLifecycleHistoryDialog';
 import ProductCategoryPickerDialog from './ProductCategoryPickerDialog';
 import { suggestProductSlug } from './product-slug';
+import {
+  linesToValues,
+  parseSpecifications,
+  specificationsToLines,
+  valuesToLines,
+} from './product-enrichment';
 
 function findCategoryPath(categories: CatalogCategory[], categoryId: string, parentPath = ''): string | null {
   for (const category of categories) {
@@ -27,13 +33,43 @@ function findCategoryPath(categories: CatalogCategory[], categoryId: string, par
   return null;
 }
 
-const emptyProduct: CatalogProduct = {
-  id: '', name: '', productCode: '', slug: '', categoryId: '', businessStatus: 'ACTIVE',
-  images: [], startingPriceVnd: null, hasPriceRange: false, description: '', variants: [],
+type ProductEnrichmentFields = Pick<
+  AdminCatalogProduct,
+  'shortDescription' | 'highlights' | 'specifications'
+>;
+
+type ProductForm = AdminCatalogProduct;
+
+interface EnrichmentDrafts {
+  shortDescription: string;
+  highlights: string;
+  specifications: string;
+}
+
+const emptyDrafts: EnrichmentDrafts = {
+  shortDescription: '', highlights: '', specifications: '',
 };
 
-function productFormSnapshot(product: CatalogProduct): string {
-  return JSON.stringify({ name: product.name, productCode: product.productCode, slug: product.slug, categoryId: product.categoryId, businessStatus: product.businessStatus, images: product.images, description: product.description });
+function draftsFromProduct(product: ProductForm): EnrichmentDrafts {
+  return {
+    shortDescription: product.shortDescription ?? '',
+    highlights: valuesToLines(product.highlights ?? []),
+    specifications: specificationsToLines(product.specifications ?? []),
+  };
+}
+
+const emptyProduct: ProductForm = {
+  id: '', name: '', productCode: '', slug: '', categoryId: '', businessStatus: 'ACTIVE',
+  images: [], startingPriceVnd: null, hasPriceRange: false, description: '', variants: [],
+  shortDescription: '', highlights: [], specifications: [],
+};
+
+function productFormSnapshot(product: ProductForm, drafts: EnrichmentDrafts): string {
+  return JSON.stringify({
+    name: product.name, productCode: product.productCode, slug: product.slug,
+    categoryId: product.categoryId, businessStatus: product.businessStatus,
+    images: product.images, description: product.description, drafts,
+  });
 }
 
 export default function ProductEditorPage() {
@@ -42,7 +78,8 @@ export default function ProductEditorPage() {
   const isNew = !productId || productId === 'new';
   const navigate = useNavigate();
   const location = useLocation();
-  const [product, setProduct] = useState<CatalogProduct>(emptyProduct);
+  const [product, setProduct] = useState<ProductForm>(emptyProduct);
+  const [drafts, setDrafts] = useState<EnrichmentDrafts>(emptyDrafts);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
@@ -65,8 +102,8 @@ export default function ProductEditorPage() {
   const imageInitialValuesRef = useRef<{ file: File | null; altText: string }>({ file: null, altText: '' });
   const pendingImageFilesRef = useRef(new Map<string, File>());
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const initialProductSnapshotRef = useRef(productFormSnapshot(emptyProduct));
-  const isProductDirty = productFormSnapshot(product) !== initialProductSnapshotRef.current ||
+  const initialProductSnapshotRef = useRef(productFormSnapshot(emptyProduct, emptyDrafts));
+  const isProductDirty = productFormSnapshot(product, drafts) !== initialProductSnapshotRef.current ||
     (imageDialogOpen && (imageFile !== imageInitialValuesRef.current.file || imageAlt !== imageInitialValuesRef.current.altText)) || variantDialogDirty;
   const navigationGuard = useUnsavedNavigationGuard(isProductDirty);
 
@@ -75,14 +112,18 @@ export default function ProductEditorPage() {
     try {
       const nextCategories = await getAdminCatalogCategories();
       if (!isNew && productId) {
-        const loadedProduct = await getAdminCatalogProduct(productId);
-        initialProductSnapshotRef.current = productFormSnapshot(loadedProduct);
+        const loadedProduct = await getAdminCatalogProduct(productId) as ProductForm;
+        const loadedDrafts = draftsFromProduct(loadedProduct);
+        initialProductSnapshotRef.current = productFormSnapshot(loadedProduct, loadedDrafts);
         setProduct(loadedProduct);
+        setDrafts(loadedDrafts);
         setSelectedCategoryPath(findCategoryPath(nextCategories, loadedProduct.categoryId) ?? '');
         setSlugManuallyEdited(false);
       } else {
         setSelectedCategoryPath('');
         setSlugManuallyEdited(false);
+        setProduct(emptyProduct);
+        setDrafts(emptyDrafts);
       }
     } catch (reason) {
       setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được dữ liệu sản phẩm.');
@@ -96,7 +137,7 @@ export default function ProductEditorPage() {
     for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
   }, []);
 
-  const update = <K extends keyof CatalogProduct>(key: K, value: CatalogProduct[K]) => setProduct((current) => ({ ...current, [key]: value }));
+  const update = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => setProduct((current) => ({ ...current, [key]: value }));
 
   const updateProductName = (name: string) => {
     setProduct((current) => ({
@@ -116,6 +157,20 @@ export default function ProductEditorPage() {
     event.preventDefault();
     if (saving) return;
     setSaving(true); setError('');
+    let enrichment: ProductEnrichmentFields;
+    try {
+      const shortDescription = drafts.shortDescription.trim();
+      if (shortDescription.length > 500) throw new Error('Mô tả ngắn tối đa 500 ký tự.');
+      enrichment = {
+        shortDescription,
+        highlights: linesToValues(drafts.highlights, 6, 160, 'Điểm nổi bật'),
+        specifications: parseSpecifications(drafts.specifications),
+      };
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Thông tin bổ sung không hợp lệ.');
+      setSaving(false);
+      return;
+    }
     const uploadedUrls: string[] = [];
     try {
       const images = [];
@@ -136,12 +191,16 @@ export default function ProductEditorPage() {
         description: product.description,
         businessStatus: product.businessStatus,
         images,
+        ...enrichment,
       }, isNew ? undefined : productId);
       uploadedUrls.length = 0;
       for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
       pendingImageFilesRef.current.clear();
-      initialProductSnapshotRef.current = productFormSnapshot(saved);
-      setProduct(saved);
+      const savedForm = saved as ProductForm;
+      const savedDrafts = draftsFromProduct(savedForm);
+      initialProductSnapshotRef.current = productFormSnapshot(savedForm, savedDrafts);
+      setProduct(savedForm);
+      setDrafts(savedDrafts);
       toast.success({ title: 'Thành công', message: 'Đã lưu thông tin sản phẩm.' });
       if (isNew) navigate(`/admin/catalog/products/${saved.id}${location.search}`, { replace: true });
     } catch (reason) {
@@ -270,6 +329,50 @@ export default function ProductEditorPage() {
             </div>
             <FormField id="product-description" label="Mô tả"><textarea id="product-description" rows={5} value={product.description} disabled={saving} onChange={(event) => update('description', event.target.value)} className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /></FormField>
           </fieldset>
+
+          <section aria-labelledby="product-enrichment-heading" className="border-t border-line pt-5">
+            <h2 id="product-enrichment-heading" className="text-lg font-semibold">Thông tin chi tiết công khai</h2>
+            <p className="mt-1 text-sm text-secondary-text">Các nội dung này hiển thị trên trang chi tiết sản phẩm sau khi lưu. Trường để trống sẽ không hiển thị; không tự tạo điểm nổi bật, thông số hay sản phẩm gợi ý.</p>
+            <div className="mt-4 grid gap-5">
+              <FormField id="product-short-description" label="Mô tả ngắn">
+                <textarea
+                  id="product-short-description"
+                  rows={3}
+                  maxLength={500}
+                  value={drafts.shortDescription}
+                  disabled={saving}
+                  onChange={(event) => setDrafts((current) => ({ ...current, shortDescription: event.target.value }))}
+                  aria-describedby="product-short-description-help"
+                  className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                />
+                <p id="product-short-description-help" className="text-xs text-secondary-text">Tối đa 500 ký tự; ưu tiên dùng làm mô tả tìm kiếm.</p>
+              </FormField>
+              <FormField id="product-highlights" label="Điểm nổi bật">
+                <textarea
+                  id="product-highlights"
+                  rows={4}
+                  value={drafts.highlights}
+                  disabled={saving}
+                  onChange={(event) => setDrafts((current) => ({ ...current, highlights: event.target.value }))}
+                  aria-describedby="product-highlights-help"
+                  className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                />
+                <p id="product-highlights-help" className="text-xs text-secondary-text">Mỗi dòng một ý, tối đa 6 dòng và 160 ký tự mỗi dòng; không trùng nhau.</p>
+              </FormField>
+              <FormField id="product-specifications" label="Thông số kỹ thuật">
+                <textarea
+                  id="product-specifications"
+                  rows={5}
+                  value={drafts.specifications}
+                  disabled={saving}
+                  onChange={(event) => setDrafts((current) => ({ ...current, specifications: event.target.value }))}
+                  aria-describedby="product-specifications-help"
+                  className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                />
+                <p id="product-specifications-help" className="text-xs text-secondary-text">Mỗi dòng dạng “Tên: Giá trị”, tối đa 20 dòng; cả tên và giá trị đều bắt buộc.</p>
+              </FormField>
+            </div>
+          </section>
 
           <section ref={imageSectionRef} tabIndex={-1} className="border-t border-line pt-5" aria-labelledby="product-images-heading">
             <h2 id="product-images-heading" className="text-lg font-semibold">Ảnh sản phẩm</h2>

@@ -23,6 +23,8 @@ import customerWishlistRouter from './customer-wishlist.js';
 import customerRecentlyViewedRouter from './customer-recently-viewed.js';
 import refundEvidenceRouter from './refund-evidence.js';
 import adminReportsRouter from './admin-reports.js';
+import customerReviewsRouter from './customer-reviews.js';
+import adminReviewsRouter from './admin-reviews.js';
 
 export const apiRouter = Router();
 
@@ -38,6 +40,8 @@ apiRouter.use('/staff/inventory', staffInventoryRouter);
 apiRouter.use('/cart', cartRouter);
 apiRouter.use('/customer/wishlist', customerWishlistRouter);
 apiRouter.use('/customer/recently-viewed', customerRecentlyViewedRouter);
+apiRouter.use('/customer/reviews', customerReviewsRouter);
+apiRouter.use('/admin/reviews', adminReviewsRouter);
 apiRouter.use('/checkout', checkoutRouter);
 apiRouter.use('/admin/shipping', adminShippingRouter);
 apiRouter.use('/admin/vouchers', adminVouchersRouter);

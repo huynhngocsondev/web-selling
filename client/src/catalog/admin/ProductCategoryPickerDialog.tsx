@@ -121,7 +121,8 @@ export default function ProductCategoryPickerDialog({
           clearDisabled={!query && !queryDraft}
           placeholder="Ví dụ: Phòng khách / Sofa"
           className="border border-border bg-surface p-4"
-          fieldsClassName="sm:grid-cols-[minmax(16rem,1fr)]"
+          fieldsClassName="sm:grid-cols-[minmax(0,1fr)_auto]"
+          inlineActions
         />
 
         <section aria-labelledby="product-category-picker-results" className="min-w-0 border border-border bg-surface p-4 sm:p-5">

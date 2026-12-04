@@ -11,6 +11,8 @@ const buttonVariants = cva(
         default: "border-forest bg-primary text-primary-foreground hover:border-forest-hover hover:bg-forest-hover active:border-forest-hover active:bg-forest-hover",
         outline:
           "border-line-hover bg-surface text-ink hover:border-forest hover:bg-surface-muted active:bg-secondary aria-expanded:border-forest aria-expanded:bg-surface-muted",
+        brandOutline:
+          "border-forest bg-surface text-forest hover:border-forest hover:bg-surface-muted active:border-forest active:bg-secondary aria-expanded:border-forest aria-expanded:bg-surface-muted",
         secondary:
           "border-line bg-secondary text-secondary-foreground hover:border-line-hover hover:bg-surface-muted active:bg-secondary/80 aria-expanded:border-line-hover aria-expanded:bg-surface-muted",
         ghost:

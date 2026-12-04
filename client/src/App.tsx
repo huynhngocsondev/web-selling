@@ -46,6 +46,7 @@ import AdminPaymentsPage from './payments/AdminPaymentsPage';
 import AdminRefundsPage from './payments/AdminRefundsPage';
 import AdminReturnsPage from './payments/AdminReturnsPage';
 import AdminUnlinkedRefundObligationPage from './payments/AdminUnlinkedRefundObligationPage';
+import AdminReviewModerationPage from './catalog/admin/AdminReviewModerationPage';
 
 function LegacyAdminRefundListRoute() {
   const location = useLocation();
@@ -133,6 +134,7 @@ export default function App() {
             <Route element={<AdminLayout />}>
               <Route index element={<AdminDashboardPage />} />
               <Route path="accounts" element={<AdminAccountsPage />} />
+              <Route path="reviews" element={<AdminReviewModerationPage />} />
               <Route path="shipping" element={<AdminShippingPage />} />
                <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="orders" element={<AdminOrderListPage />} />

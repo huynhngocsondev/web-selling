@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Armchair, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
+import { Armchair, ChevronDown, Menu, Search, UserPlus, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthApiError, getCatalogCategories, type CatalogCategory } from '../api';
@@ -9,7 +9,7 @@ import { RecentlyViewedSyncProvider } from '../recently-viewed/RecentlyViewedSyn
 import CartHeaderLink from '../cart/CartHeaderLink';
 import CartDrawer from '../cart/CartDrawer';
 import useListFilterDraft from '../lib/useListFilterDraft';
-import { createLoginRedirect } from '../routes/safeReturnTo';
+import { createLoginRedirect, createRegisterRedirect } from '../routes/safeReturnTo';
 import { Button } from '../components/ui/button';
 import {
   Dialog,
@@ -137,7 +137,7 @@ function StorefrontLayoutContent() {
   const currentPath = `${location.pathname}${location.search}${location.hash}`;
   const accountLabel = isSignedIn ? 'Tài khoản' : 'Đăng nhập';
   const currentAccountPath = isSignedIn ? '/account' : createLoginRedirect(currentPath);
-  const showGuestHistoryLink = status === 'signed-out';
+  const currentRegisterPath = createRegisterRedirect(currentPath);
   useEffect(() => {
     let current = true;
     void getCatalogCategories().then((result) => {
@@ -175,17 +175,33 @@ function StorefrontLayoutContent() {
     navigate(`/products${suffix}`);
   };
 
-  const accountLink = (
+  const accountLink = isSignedIn ? (
     <Link
-      to={currentAccountPath}
-      aria-label={accountLabel}
-      title={accountLabel}
+      to="/account"
+      aria-label="Tài khoản"
+      title="Tài khoản"
       aria-current={location.pathname === '/account' ? 'page' : undefined}
       className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-sm px-2 text-sm text-secondary-text hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <UserRound aria-hidden="true" className="size-5" />
-      <span className="hidden sm:inline">{accountLabel}</span>
+      <span className="hidden sm:inline">Tài khoản</span>
     </Link>
+  ) : (
+    <Button asChild variant="brandOutline" className="min-w-11 px-2 sm:px-3">
+      <Link to={currentAccountPath} aria-label="Đăng nhập" title="Đăng nhập">
+        <UserRound aria-hidden="true" />
+        <span className="hidden sm:inline">Đăng nhập</span>
+      </Link>
+    </Button>
+  );
+
+  const registerLink = isSignedIn ? null : (
+    <Button asChild className="min-w-11 px-2 sm:px-3">
+      <Link to={currentRegisterPath} aria-label="Đăng ký" title="Đăng ký">
+        <UserPlus aria-hidden="true" />
+        <span className="hidden sm:inline">Đăng ký</span>
+      </Link>
+    </Button>
   );
 
   return (
@@ -217,9 +233,7 @@ function StorefrontLayoutContent() {
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <CartHeaderLink />
             {accountLink}
-            {showGuestHistoryLink && <nav aria-label="Lịch sử xem" className="hidden items-center gap-2 xl:flex">
-              <Link to="/recently-viewed" className="min-h-11 rounded-sm px-2 py-3 text-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm vừa xem</Link>
-            </nav>}
+            {registerLink}
           </div>
 
           <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
@@ -262,12 +276,16 @@ function StorefrontLayoutContent() {
                   <MobileCategoryItems categories={categories} categoryId={categoryFromUrl} categoryTarget={categoryTarget} />
                 </ul>
                 {categoryError && <p role="status" className="px-3 py-2 text-sm text-secondary-text">Danh mục chưa tải được; bạn vẫn có thể xem tất cả sản phẩm.</p>}
-                <DialogClose asChild>
-                  <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="mt-2 flex min-h-11 items-center rounded-sm border-t border-border px-3 pt-2 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{accountLabel}</NavLink>
-                </DialogClose>
-                {showGuestHistoryLink && <DialogClose asChild>
-                  <NavLink to="/recently-viewed" aria-current={location.pathname === '/recently-viewed' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm vừa xem</NavLink>
-                </DialogClose>}
+                <div className="mt-2 border-t border-border pt-2">
+                  <DialogClose asChild>
+                    <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{accountLabel}</NavLink>
+                  </DialogClose>
+                  {!isSignedIn && (
+                    <DialogClose asChild>
+                      <NavLink to={currentRegisterPath} aria-current={location.pathname === '/register' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm font-semibold text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Đăng ký</NavLink>
+                    </DialogClose>
+                  )}
+                </div>
               </nav>
             </DialogContent>
           </Dialog>

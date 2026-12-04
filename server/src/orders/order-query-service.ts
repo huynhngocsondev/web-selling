@@ -1,5 +1,7 @@
 import { Types } from 'mongoose';
 import Order from '../models/Order.js';
+import Product from '../models/Product.js';
+import Variant from '../models/Variant.js';
 import InventoryReservation from '../models/InventoryReservation.js';
 import InventoryIssue from '../models/InventoryIssue.js';
 import Payment from '../models/Payment.js';
@@ -104,7 +106,7 @@ function isSerializablePaymentSummary(value: any): boolean {
 }
 
 
-async function orderDto(order: any, options: { includeRefundSummary?: boolean; tolerateMissingFinancialData?: boolean } = {}) {
+async function orderDto(order: any, options: { includeRefundSummary?: boolean; tolerateMissingFinancialData?: boolean; includeProductRefs?: boolean } = {}) {
   const isV1DeadlinePolicy = order.deadlinePolicyVersion === '008_V1';
   const includeRefundSummary = options.includeRefundSummary !== false;
   const tolerateMissingFinancialData = options.tolerateMissingFinancialData === true;
@@ -281,23 +283,45 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
       groupRevisions: order.shippingRateSnapshot.groupRevisions,
       assignmentRevisions: order.shippingRateSnapshot.assignmentRevisions,
     },
-    items: order.items.map((item: any) => ({
-      id: String(item._id),
-      variantId: String(item.variantId),
-      productName: item.productName,
-      sku: item.sku,
-      attributes: item.attributes instanceof Map ? Object.fromEntries(item.attributes) : item.attributes,
-      unitPriceVnd: String(item.unitPriceVnd),
-      quantity: String(item.quantity),
-      lineTotalVnd: String(item.lineTotalVnd),
-      shippingGroup: {
-        code: item.shippingGroupSnapshot.groupCode,
-        name: item.shippingGroupSnapshot.groupName,
-        perUnitSurchargeVnd: String(item.shippingGroupSnapshot.perUnitSurchargeVnd),
-        quantityCharged: String(item.shippingGroupSnapshot.quantityCharged),
-        surchargeTotalVnd: String(item.shippingGroupSnapshot.surchargeTotalVnd),
-      },
-    })),
+    items: await (async () => {
+      // The list projection stays lightweight; only the detail read resolves the
+      // product link used to deep-link the review form.
+      const variantProductIds = new Map<string, string>();
+      const productSlugs = new Map<string, string>();
+      if (options.includeProductRefs) {
+        const variantIds = [...new Set(order.items.map((item: any) => String(item.variantId)).filter((id: string) => Types.ObjectId.isValid(id)))];
+        const variants = variantIds.length
+          ? await Variant.find({ _id: { $in: variantIds.map((id) => new Types.ObjectId(id as string)) } }).select('productId').lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId }>>().exec()
+          : [];
+        for (const variant of variants) variantProductIds.set(String(variant._id), String(variant.productId));
+        const productIds = [...new Set([...variantProductIds.values()].filter((id) => Types.ObjectId.isValid(id)))];
+        const products = productIds.length
+          ? await Product.find({ _id: { $in: productIds.map((id) => new Types.ObjectId(id)) } }).select('slug').lean<Array<{ _id: Types.ObjectId; slug: string }>>().exec()
+          : [];
+        for (const product of products) productSlugs.set(String(product._id), product.slug);
+      }
+      return order.items.map((item: any) => {
+        const productId = variantProductIds.get(String(item.variantId)) ?? '';
+        return {
+          id: String(item._id),
+          variantId: String(item.variantId),
+          ...(productId ? { productId, productSlug: productSlugs.get(productId) ?? '' } : {}),
+          productName: item.productName,
+          sku: item.sku,
+          attributes: item.attributes instanceof Map ? Object.fromEntries(item.attributes) : item.attributes,
+          unitPriceVnd: String(item.unitPriceVnd),
+          quantity: String(item.quantity),
+          lineTotalVnd: String(item.lineTotalVnd),
+          shippingGroup: {
+            code: item.shippingGroupSnapshot.groupCode,
+            name: item.shippingGroupSnapshot.groupName,
+            perUnitSurchargeVnd: String(item.shippingGroupSnapshot.perUnitSurchargeVnd),
+            quantityCharged: String(item.shippingGroupSnapshot.quantityCharged),
+            surchargeTotalVnd: String(item.shippingGroupSnapshot.surchargeTotalVnd),
+          },
+        };
+      });
+    })(),
     statusHistory: order.statusHistory.map((entry: any) => ({
       status: entry.status,
       at: entry.at.toISOString(),
@@ -469,7 +493,7 @@ export async function getCustomerOrder(customerId: string, orderId: string) {
   await expirePendingOrder(orderId);
   const order = await Order.findOne(filter).exec();
   if (!order) throw orderNotFound();
-  return orderDto(order);
+  return orderDto(order, { includeProductRefs: true });
 }
 
 export async function getAdminOrder(orderId: string) {

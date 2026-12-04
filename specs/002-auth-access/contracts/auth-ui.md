@@ -7,7 +7,7 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 | Trạng thái | Hiển thị |
 |---|---|
 | Đang tải `/api/auth/me` | Loading rõ ràng; không flash control được bảo vệ. |
-| Chưa đăng nhập (`401`) | Header Storefront luôn có “Đăng nhập” ở góc phải trên desktop và mobile (dùng `createLoginRedirect` với đường dẫn hiện tại); menu mobile giữ cùng lối vào. Không hiện tài khoản/admin actions. |
+| Chưa đăng nhập (`401`) | Header Storefront có cặp “Đăng nhập” (brand outline) và “Đăng ký” (primary) cạnh nhau ở góc phải trên mọi breakpoint, dùng `createLoginRedirect`/`createRegisterRedirect` với đường dẫn hiện tại; menu mobile giữ cả hai. Không hiện tài khoản/admin actions. |
 | CUSTOMER | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện form ADMIN. |
 | STAFF | Email/tên/role, mục bảo mật với action mở dialog đổi mật khẩu, “Đăng xuất”; không hiện quản lý account. |
 | ADMIN | Email/tên/role, “Đăng xuất”, tạo STAFF và quản lý trạng thái CUSTOMER/STAFF. Không có thao tác thay đổi ADMIN. |
@@ -16,6 +16,14 @@ Frontend tích hợp vào `client/` hiện có. UI tiếng Việt và tuân theo
 | Không đủ quyền (`403`) | Thông báo không có quyền; không hiện hoặc giữ dữ liệu bảo vệ. |
 
 Ứng dụng kiểm tra current account khi khởi động. Profile và CSRF token chỉ giữ trong React memory; session cookie do browser quản lý với HttpOnly. Mọi state-changing request gửi `credentials: 'include'` và CSRF header.
+
+### Lối vào xác thực trên header Storefront
+
+- Guest: hai `Button asChild` cạnh nhau, cùng `min-h-11`. “Đăng nhập” dùng `brandOutline` + `UserRound`, “Đăng ký” dùng primary + `UserPlus`; cả hai có `aria-label`/`title`, icon `aria-hidden`, ring focus-visible và active feedback của shared primitive. Dưới `sm` chỉ hiện icon trong target 44×44px; từ `sm` hiện cả icon lẫn nhãn.
+- `returnTo` lấy từ `pathname + search + hash` hiện tại. `createRegisterRedirect` dùng cùng nguyên tắc với `createLoginRedirect`: auth route và URL ngoài rơi về `/register`. Không đưa return target vào Web Storage.
+- Menu mobile có hai `NavLink` với cùng đích và `returnTo`, mỗi link đóng `Dialog` khi chọn và có vùng nhạy ≥44px. Không thêm separator thừa.
+- CUSTOMER/STAFF chỉ thấy “Tài khoản” → `/account`; ADMIN không render Storefront. Cặp nút guest không xuất hiện cho người đã đăng nhập và không thay thế `LoginRequiredDialog` cho action bị chặn.
+- Không đổi nội dung `/login`, `/register`, `AuthLayout`, routing/API/session/role hay giao diện Admin.
 
 ## Trang đăng nhập và đăng ký
 

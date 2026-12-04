@@ -3,6 +3,9 @@ import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import CatalogIdentifierSequence from '../models/CatalogIdentifierSequence.js';
 import Variant from '../models/Variant.js';
+import Order from '../models/Order.js';
+import CustomerReturnRequest from '../models/CustomerReturnRequest.js';
+import SalesDeductionDecision from '../models/SalesDeductionDecision.js';
 import { compareDisplayedPrices, minimumDisplayedPrice } from './catalog-display.js';
 import {
   assertCategoryCanReceiveChild,
@@ -38,13 +41,22 @@ import {
   listAdminVariants,
   touchCategoryLifecycleFences,
 } from './catalog-lifecycle-service.js';
+import { getPublicProductReviewSummary } from '../reviews/review-service.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
 const MAX_PAGE = 1_000_000;
+/** Detail carousel shows more than one desktop page while keeping the payload bounded. */
+const MAX_DETAIL_BEST_SELLERS = 12;
 
 interface ImageInput { url: string; altText: string }
-interface ProductInput {
+interface SpecificationInput { label: string; value: string }
+interface ProductEnrichmentInput {
+  shortDescription?: string;
+  highlights?: string[];
+  specifications?: SpecificationInput[];
+}
+interface ProductInput extends ProductEnrichmentInput {
   name: string;
   productCode?: string;
   slug: string;
@@ -97,6 +109,9 @@ interface ProductRecord {
   categoryId: Types.ObjectId;
   name: string;
   description: string;
+  shortDescription?: string;
+  highlights?: string[];
+  specifications?: SpecificationInput[];
   images: ImageInput[];
   businessStatus: 'ACTIVE' | 'DISCONTINUED';
   isArchived: boolean;
@@ -182,7 +197,82 @@ function readImages(value: unknown): ImageInput[] {
   });
 }
 
-function parseProductInput(value: unknown): ProductInput {
+function readShortDescription(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string' || value.trim().length > 500) {
+    throw invalidCatalogInput('Mô tả ngắn tối đa 500 ký tự.');
+  }
+  return value.trim();
+}
+
+function readHighlights(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 6) throw invalidCatalogInput('Tối đa 6 điểm nổi bật.');
+  const items = value.map((item) => {
+    if (typeof item !== 'string') throw invalidCatalogInput('Điểm nổi bật không hợp lệ.');
+    const text = item.trim();
+    if (!text || text.length > 160) throw invalidCatalogInput('Mỗi điểm nổi bật phải có từ 1 đến 160 ký tự.');
+    return text;
+  });
+  if (new Set(items).size !== items.length) throw invalidCatalogInput('Điểm nổi bật không được trùng nhau.');
+  return items;
+}
+
+function readSpecifications(value: unknown): SpecificationInput[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 20) throw invalidCatalogInput('Tối đa 20 thông số kỹ thuật.');
+  return value.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw invalidCatalogInput('Thông số kỹ thuật không hợp lệ.');
+    const row = item as Record<string, unknown>;
+    return {
+      label: readText(row.label, 'Tên thông số', 120),
+      value: readText(row.value, 'Giá trị thông số', 120),
+    };
+  });
+}
+
+function readProductReferenceIds(value: unknown, field: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 8) throw invalidCatalogInput(`${field} có tối đa 8 sản phẩm.`);
+  const ids = value.map((item) => requireObjectId(item, field).toHexString());
+  if (new Set(ids).size !== ids.length) throw invalidCatalogInput(`${field} không được trùng nhau.`);
+  return ids;
+}
+
+export function parseProductEnrichmentInput(
+  value: Record<string, unknown>,
+  options: { partial?: boolean; excludeProductId?: string } = {},
+): ProductEnrichmentInput {
+  const result: ProductEnrichmentInput = {};
+  if (!options.partial || Object.hasOwn(value, 'shortDescription')) {
+    result.shortDescription = readShortDescription(value.shortDescription);
+  }
+  if (!options.partial || Object.hasOwn(value, 'highlights')) result.highlights = readHighlights(value.highlights);
+  if (!options.partial || Object.hasOwn(value, 'specifications')) {
+    result.specifications = readSpecifications(value.specifications);
+  }
+  return result;
+}
+
+async function assertProductReferences(
+  ids: string[] | undefined,
+  field: string,
+  session: ClientSession,
+  excludeProductId?: string,
+): Promise<void> {
+  if (!ids?.length) return;
+  const found = await Product.find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+    .select('_id')
+    .session(session)
+    .lean<Array<{ _id: Types.ObjectId }>>()
+    .exec();
+  const foundIds = new Set(found.map((product) => String(product._id)));
+  if (ids.some((id) => id === excludeProductId || !foundIds.has(id))) {
+    throw invalidCatalogInput(`${field} phải là sản phẩm khác còn tồn tại.`);
+  }
+}
+
+function parseProductInput(value: unknown, excludeProductId?: string): ProductInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
   const businessStatus = input.businessStatus ?? 'ACTIVE';
@@ -197,6 +287,7 @@ function parseProductInput(value: unknown): ProductInput {
     description: readOptionalText(input.description, 'Mô tả'),
     businessStatus,
     images: readImages(input.images),
+    ...parseProductEnrichmentInput(input, { excludeProductId }),
   };
 }
 
@@ -323,10 +414,19 @@ function summarizeAvailability(variants: VariantRecord[], availability: Map<stri
   return 'OUT_OF_STOCK';
 }
 
+function productEnrichmentDto(product: ProductRecord) {
+  return {
+    shortDescription: product.shortDescription ?? '',
+    highlights: product.highlights ?? [],
+    specifications: product.specifications ?? [],
+  };
+}
+
 function publicProductDetail(product: ProductRecord, variants: VariantRecord[], availability: Map<string, PublicAvailability>) {
   const activeVariants = variants.filter((variant) => variant.isActive);
   return {
     ...productDto(product, activeVariants, false),
+    ...productEnrichmentDto(product),
     availability: summarizeAvailability(activeVariants, availability),
     variants: variants.map((variant) => publicVariantDto(variant, availability.get(String(variant._id)))),
   };
@@ -494,16 +594,209 @@ export async function listPublicProducts(query: Record<string, unknown>) {
   return { items, page, pageSize: PAGE_SIZE, totalItems, totalPages: Math.ceil(totalItems / PAGE_SIZE) };
 }
 
-export async function getPublicProduct(slug: string) {
+export async function resolvePublicProductBySlug(slug: string): Promise<{ product: ProductRecord; categories: CategoryRecord[] }> {
   const normalizedSlug = readText(slug, 'Slug', 160).toLowerCase();
   const product = await Product.findOne({ slug: normalizedSlug }).lean<ProductRecord>().exec();
   if (!product || product.isArchived === true) throw catalogNotFound();
   const categories = await loadCategories();
   if (!isCategoryPathActive(product.categoryId, categories)) throw catalogNotFound();
+  return { product, categories };
+}
+
+async function publicSummaries(
+  products: ProductRecord[],
+  categories: CategoryRecord[],
+): Promise<ReturnType<typeof publicProductSummary>[]> {
+  const eligible = products.filter((product) =>
+    !product.isArchived && product.businessStatus === 'ACTIVE' && isCategoryPathActive(product.categoryId, categories));
+  if (!eligible.length) return [];
+  const variants = await queryVariantsForProducts(eligible.map((product) => product._id), { includeArchived: false });
+  const availability = await publicAvailabilityByVariant(eligible.flatMap((product) => variants.get(String(product._id)) ?? []));
+  return eligible.map((product) => publicProductSummary(product, variants.get(String(product._id)) ?? [], availability));
+}
+
+async function coPurchasedProductIds(productId: Types.ObjectId, limit: number): Promise<string[]> {
+  const now = new Date();
+  const from = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const orders = await Order.find({
+    status: 'COMPLETED',
+    deliveredAt: { $gte: from, $lte: now },
+    demoOnly: { $ne: true },
+    simulationProviderId: { $ne: 'LOCAL_SIMULATOR' },
+  }).select('items').lean<Array<{ items: Array<{ variantId: Types.ObjectId }> }>>().exec();
+
+  const currentVariants = await Variant.find({ productId }).select('_id').lean<Array<{ _id: Types.ObjectId }>>().exec();
+  const currentVariantIds = new Set(currentVariants.map((variant) => String(variant._id)));
+  const matchingOrders = orders.filter((order) => (order.items ?? []).some((item) => currentVariantIds.has(String(item.variantId))));
+  if (!matchingOrders.length) return [];
+
+  const allVariantIds = [...new Set(matchingOrders.flatMap((order) => (order.items ?? []).map((item) => String(item.variantId))))];
+  const variants = await Variant.find({ _id: { $in: allVariantIds.map((id) => new Types.ObjectId(id)) } })
+    .select('_id productId')
+    .lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId }>>()
+    .exec();
+  const variantToProduct = new Map(variants.map((variant) => [String(variant._id), String(variant.productId)]));
+
+  const counts = new Map<string, number>();
+  for (const order of matchingOrders) {
+    const productsInOrder = new Set<string>();
+    for (const item of order.items ?? []) {
+      const relatedProductId = variantToProduct.get(String(item.variantId));
+      if (relatedProductId && relatedProductId !== String(productId)) productsInOrder.add(relatedProductId);
+    }
+    for (const relatedProductId of productsInOrder) {
+      counts.set(relatedProductId, (counts.get(relatedProductId) ?? 0) + 1);
+    }
+  }
+
+  return [...counts.entries()]
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .slice(0, limit)
+    .map(([id]) => id);
+}
+
+async function relatedProductsForDetail(product: ProductRecord, categories: CategoryRecord[]) {
+  // Related products are generated automatically from completed-order
+  // co-purchase data, with a same-category fallback. Manual ID selection is
+  // no longer used.
+  let selected: ProductRecord[] = [];
+  const autoIds = await coPurchasedProductIds(product._id, 8);
+  if (autoIds.length) {
+    const found = await Product.find({ _id: { $in: autoIds.map((id) => new Types.ObjectId(id)) } })
+      .lean<ProductRecord[]>()
+      .exec();
+    const byId = new Map(found.map((item) => [String(item._id), item]));
+    selected = autoIds
+      .map((id) => byId.get(id))
+      .filter((item): item is ProductRecord => Boolean(item))
+      .filter((candidate) => candidate.businessStatus === 'ACTIVE' && candidate.isArchived !== true && isCategoryPathActive(candidate.categoryId, categories));
+  }
+  if (!selected.length) {
+    const candidates = await Product.find({
+      _id: { $ne: product._id },
+      categoryId: product.categoryId,
+      businessStatus: 'ACTIVE',
+      isArchived: { $ne: true },
+    }).sort({ name: 1, _id: 1 }).lean<ProductRecord[]>().exec();
+    selected = candidates.filter((candidate) => isCategoryPathActive(candidate.categoryId, categories)).slice(0, 4);
+  }
+  return publicSummaries(selected, categories);
+}
+
+interface BestSellerOrderRecord {
+  items: Array<{ _id: Types.ObjectId; variantId: Types.ObjectId; quantity: bigint | number | string }>;
+}
+interface BestSellerReturnRecord {
+  lines: Array<{ orderItemId: Types.ObjectId; requestedQty: bigint | number | string; approvedQty: bigint | number | string }>;
+}
+
+function quantityAsBigInt(value: bigint | number | string): bigint {
+  return BigInt(value);
+}
+
+async function bestSellersForDetail(product: ProductRecord, categories: CategoryRecord[]) {
+  const now = new Date();
+  const from = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const orders = await Order.find({
+    status: 'COMPLETED',
+    deliveredAt: { $gte: from, $lte: now },
+    demoOnly: { $ne: true },
+    simulationProviderId: { $ne: 'LOCAL_SIMULATOR' },
+  }).select('items deliveredAt').lean<BestSellerOrderRecord[]>().exec();
+  if (!orders.length) return [];
+  const orderItemIds = orders.flatMap((order) => order.items.map((item) => item._id));
+  const [returnRequests, deductions] = await Promise.all([
+    CustomerReturnRequest.find({ status: { $ne: 'REJECTED' }, 'lines.orderItemId': { $in: orderItemIds } })
+      .select('lines')
+      .lean<BestSellerReturnRecord[]>()
+      .exec(),
+    SalesDeductionDecision.find({ orderItemId: { $in: orderItemIds } })
+      .select('orderItemId')
+      .lean<Array<{ orderItemId: Types.ObjectId }>>()
+      .exec(),
+  ]);
+  const deductedLines = new Set(deductions.map((decision) => String(decision.orderItemId)));
+  const returnedByLine = new Map<string, bigint>();
+  for (const request of returnRequests) {
+    for (const line of request.lines) {
+      const lineId = String(line.orderItemId);
+      const approved = quantityAsBigInt(line.approvedQty);
+      const returned = approved > 0n ? approved : quantityAsBigInt(line.requestedQty);
+      returnedByLine.set(lineId, (returnedByLine.get(lineId) ?? 0n) + returned);
+    }
+  }
+  const soldByVariant = new Map<string, bigint>();
+  for (const order of orders) {
+    for (const item of order.items) {
+      const lineId = String(item._id);
+      if (deductedLines.has(lineId)) continue;
+      const quantity = quantityAsBigInt(item.quantity) - (returnedByLine.get(lineId) ?? 0n);
+      if (quantity <= 0n) continue;
+      const variantId = String(item.variantId);
+      soldByVariant.set(variantId, (soldByVariant.get(variantId) ?? 0n) + quantity);
+    }
+  }
+  if (!soldByVariant.size) return [];
+  const variants = await Variant.find({ _id: { $in: [...soldByVariant.keys()].map((id) => new Types.ObjectId(id)) } })
+    .select('productId isActive isArchived')
+    .lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId; isActive: boolean; isArchived: boolean }>>()
+    .exec();
+  const activeVariants = variants.filter((variant) => variant.isActive && variant.isArchived !== true);
+  const productIds = [...new Set(activeVariants.map((variant) => String(variant.productId)))];
+  if (!productIds.length) return [];
+  const products = await Product.find({
+    _id: { $in: productIds.map((id) => new Types.ObjectId(id)), $ne: product._id },
+    businessStatus: 'ACTIVE',
+    isArchived: { $ne: true },
+  }).lean<ProductRecord[]>().exec();
+  const eligible = products.filter((candidate) => isCategoryPathActive(candidate.categoryId, categories));
+  if (!eligible.length) return [];
+  const eligibleIds = new Set(eligible.map((candidate) => String(candidate._id)));
+  const variantRecords = await queryVariantsForProducts(eligible.map((candidate) => candidate._id), { includeArchived: false });
+  const soldByProduct = new Map<string, bigint>();
+  for (const variant of activeVariants) {
+    const productId = String(variant.productId);
+    if (!eligibleIds.has(productId)) continue;
+    soldByProduct.set(productId, (soldByProduct.get(productId) ?? 0n) + (soldByVariant.get(String(variant._id)) ?? 0n));
+  }
+  return eligible
+    .filter((candidate) => (soldByProduct.get(String(candidate._id)) ?? 0n) > 0n)
+    .map((candidate) => {
+      const variantsForPrice = (variantRecords.get(String(candidate._id)) ?? []).filter((variant) => variant.isActive);
+      return {
+        productId: String(candidate._id),
+        name: candidate.name,
+        slug: candidate.slug,
+        startingPriceVnd: serializeVnd(minimumDisplayedPrice(variantsForPrice)),
+        soldQuantity: String(soldByProduct.get(String(candidate._id)) ?? 0n),
+        imageUrl: candidate.images[0]?.url ?? null,
+      };
+    })
+    .sort((left, right) => {
+      const quantityComparison = BigInt(right.soldQuantity) > BigInt(left.soldQuantity)
+        ? 1
+        : BigInt(right.soldQuantity) < BigInt(left.soldQuantity) ? -1 : 0;
+      return quantityComparison || left.name.localeCompare(right.name, 'vi') || left.productId.localeCompare(right.productId);
+    })
+    .slice(0, MAX_DETAIL_BEST_SELLERS);
+}
+
+export async function getPublicProduct(slug: string) {
+  const { product, categories } = await resolvePublicProductBySlug(slug);
   const variantsByProduct = await queryVariantsForProducts([product._id], { includeArchived: false });
   const variants = variantsByProduct.get(String(product._id)) ?? [];
   const availability = await publicAvailabilityByVariant(variants);
-  return { product: publicProductDetail(product, variants, availability) };
+  const [reviewSummary, relatedProducts, bestSellers] = await Promise.all([
+    getPublicProductReviewSummary(product._id),
+    relatedProductsForDetail(product, categories),
+    bestSellersForDetail(product, categories),
+  ]);
+  return {
+    product: publicProductDetail(product, variants, availability),
+    reviewSummary,
+    relatedProducts,
+    bestSellers,
+  };
 }
 
 export async function getPublicProductById(productIdValue: string) {
@@ -721,13 +1014,14 @@ export async function getAdminProduct(productIdValue: string) {
   const product = await Product.findById(productId).lean<ProductRecord>().exec();
   if (!product) throw catalogNotFound();
   const variants = await queryVariantsForProducts([product._id], { includeArchived: false });
-  return { product: productDto(product, variants.get(String(product._id)) ?? [], true) };
+  return { product: { ...productDto(product, variants.get(String(product._id)) ?? [], true), ...productEnrichmentDto(product) } };
 }
 
 export async function createProduct(value: unknown, options: { autoAssignProductCode?: boolean; requireParentCategory?: boolean } = {}) {
   await requireIndexReadiness();
   await requireTransactionalWrite();
-  const input = parseProductInput(value);
+  const productId = new Types.ObjectId();
+  const input = parseProductInput(value, productId.toHexString());
   const categoryId = requireObjectId(input.categoryId, 'Danh mục');
   let productCode = options.autoAssignProductCode ? await nextProductCode() : input.productCode;
   if (!productCode) throw invalidCatalogInput('Mã sản phẩm bắt buộc nếu mã không được hệ thống tự cấp.');
@@ -749,6 +1043,7 @@ export async function createProduct(value: unknown, options: { autoAssignProduct
         ));
         await touchCategoryLifecycleFences(categoryId, session);
         const [product] = await Product.create([{
+          _id: productId,
           ...input,
           productCode,
           slug,
@@ -769,7 +1064,7 @@ export async function createProduct(value: unknown, options: { autoAssignProduct
     }
   }
   if (!created) throw catalogUnavailable();
-  return productDto(created, [], true, true);
+  return { ...productDto(created, [], true, true), ...productEnrichmentDto(created) };
 }
 
 export async function updateProduct(productIdValue: string, value: unknown, options: { requireParentCategory?: boolean } = {}) {
@@ -785,6 +1080,7 @@ export async function updateProduct(productIdValue: string, value: unknown, opti
   const targetCategoryId = input.categoryId === undefined ? null : requireObjectId(input.categoryId, 'Danh mục');
   const normalizedImages = input.images === undefined ? undefined : normalizeImageUrls(readImages(input.images));
   const requestedSlug = input.slug === undefined ? undefined : readText(input.slug, 'Slug', 160).toLowerCase();
+  const enrichment = parseProductEnrichmentInput(input, { partial: true, excludeProductId: productId.toHexString() });
   await requireTransactionalWrite();
   let updated: ProductRecord | undefined;
 
@@ -814,6 +1110,9 @@ export async function updateProduct(productIdValue: string, value: unknown, opti
       product.slug = newSlug;
     }
     if (input.description !== undefined) product.description = readOptionalText(input.description, 'Mô tả');
+    if (enrichment.shortDescription !== undefined) product.shortDescription = enrichment.shortDescription;
+    if (enrichment.highlights !== undefined) product.highlights = enrichment.highlights;
+    if (enrichment.specifications !== undefined) product.set('specifications', enrichment.specifications);
     if (input.businessStatus !== undefined) {
       if (input.businessStatus !== 'ACTIVE' && input.businessStatus !== 'DISCONTINUED') throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
       product.businessStatus = input.businessStatus;
@@ -848,7 +1147,7 @@ export async function updateProduct(productIdValue: string, value: unknown, opti
   });
   if (!updated) throw catalogUnavailable();
   const variants = await queryVariantsForProducts([updated._id], { includeArchived: false });
-  return productDto(updated, variants.get(String(updated._id)) ?? [], true, true);
+  return { ...productDto(updated, variants.get(String(updated._id)) ?? [], true, true), ...productEnrichmentDto(updated) };
 }
 
 export async function createVariant(productIdValue: string, value: unknown, options: { autoAssignSku?: boolean } = {}) {

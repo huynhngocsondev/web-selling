@@ -294,6 +294,21 @@ button:disabled {
   display: none;
 }
 
+/* Product carousels scroll full-width pages; the page itself never scrolls sideways. */
+.product-carousel-viewport {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+}
+
+.product-carousel-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.text-star {
+  color: var(--star);
+}
+
 @media (max-width: 480px) {
   .toast-viewport {
     right: max(1rem, env(safe-area-inset-right));

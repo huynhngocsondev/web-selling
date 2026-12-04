@@ -17,9 +17,10 @@ interface ListSearchFormProps {
   children?: ReactNode;
   onClear?: () => void;
   clearDisabled?: boolean;
+  inlineActions?: boolean;
 }
 
-export default function ListSearchForm({ id, label, value, onChange, onSubmit, placeholder, maxLength = 100, className = '', fieldsClassName = '', children, onClear, clearDisabled = false }: ListSearchFormProps) {
+export default function ListSearchForm({ id, label, value, onChange, onSubmit, placeholder, maxLength = 100, className = '', fieldsClassName = '', children, onClear, clearDisabled = false, inlineActions = false }: ListSearchFormProps) {
   const submitButtonClicked = useRef(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -33,6 +34,13 @@ export default function ListSearchForm({ id, label, value, onChange, onSubmit, p
     }
     onSubmit(event);
   }
+
+  const actions = (
+    <div className={`flex items-end gap-2 ${inlineActions ? '' : 'border-t border-line pt-3 sm:justify-end'}`}>
+      <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={(event) => { if (event.detail > 0 || document.activeElement === event.currentTarget) submitButtonClicked.current = true; }}><Search aria-hidden="true" />Tìm kiếm</Button>
+      {onClear && <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={clearDisabled} onClick={onClear}>Xóa bộ lọc</Button>}
+    </div>
+  );
 
   return (
     <form role="search" onSubmit={handleSubmit} className={`grid min-w-0 gap-4 ${className}`}>
@@ -54,11 +62,13 @@ export default function ListSearchForm({ id, label, value, onChange, onSubmit, p
           />
         </FormField>
         {children}
+        {inlineActions && actions}
       </div>
-      <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-        <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={(event) => { if (event.detail > 0 || document.activeElement === event.currentTarget) submitButtonClicked.current = true; }}><Search aria-hidden="true" />Tìm kiếm</Button>
-        {onClear && <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={clearDisabled} onClick={onClear}>Xóa bộ lọc</Button>}
-      </div>
+      {!inlineActions && (
+        <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
+          {actions}
+        </div>
+      )}
     </form>
   );
 }

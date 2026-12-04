@@ -12,6 +12,7 @@ export interface ListPaginationProps {
   pageSizeLabel?: string;
   showOnlyWhenMultiplePages?: boolean;
   alwaysShowControls?: boolean;
+  showPageNumbers?: boolean;
 }
 
 export default function ListPagination({
@@ -25,6 +26,7 @@ export default function ListPagination({
   pageSizeLabel = 'Số dòng',
   showOnlyWhenMultiplePages = false,
   alwaysShowControls = false,
+  showPageNumbers = false,
 }: ListPaginationProps) {
   const pageSizeId = `list-page-size-${label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -63,7 +65,25 @@ export default function ListPagination({
             <Button type="button" variant="outline" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)}>
               Trang trước
             </Button>
-            <span aria-live="polite" className="min-w-20 text-center text-sm text-secondary-text">Trang {safePage} / {totalPages}</span>
+            {showPageNumbers ? (
+              <ol className="flex items-center gap-1" aria-label="Các trang">
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
+                  <li key={pageNumber}>
+                    <Button
+                      type="button"
+                      variant={pageNumber === safePage ? 'default' : 'outline'}
+                      aria-current={pageNumber === safePage ? 'page' : undefined}
+                      className="min-h-11 min-w-11"
+                      onClick={() => onPageChange(pageNumber)}
+                    >
+                      {pageNumber}
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <span aria-live="polite" className="min-w-20 text-center text-sm text-secondary-text">Trang {safePage} / {totalPages}</span>
+            )}
             <Button type="button" variant="outline" disabled={safePage >= totalPages} onClick={() => onPageChange(safePage + 1)}>
               Trang sau
             </Button>

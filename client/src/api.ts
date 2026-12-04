@@ -242,6 +242,8 @@ export type OrderStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'SHIP
 export interface OrderItemSnapshot {
   id: string;
   variantId: string;
+  productId?: string;
+  productSlug?: string;
   productName: string;
   sku: string;
   attributes: Record<string, string>;
@@ -347,6 +349,150 @@ export interface CatalogProductSummary {
 export interface CatalogProduct extends CatalogProductSummary {
   description: string;
   variants: CatalogVariant[];
+}
+
+/**
+ * Admin editor payload. Older records may omit enrichment fields; the admin
+ * wrappers normalize them to empty values so the editor can always render
+ * controlled inputs without inventing content.
+ */
+export interface AdminCatalogProduct extends CatalogProduct {
+  shortDescription: string;
+  highlights: string[];
+  specifications: ProductSpecification[];
+}
+
+export type ReviewRating = 1 | 2 | 3 | 4 | 5;
+export type ReviewDistribution = Record<ReviewRating, number>;
+
+export interface ProductReviewSummary {
+  count: number;
+  average: number | null;
+  distribution: ReviewDistribution;
+  helpfulCount: number;
+  reviewsWithImages: number;
+}
+
+export interface ProductSpecification {
+  label: string;
+  value: string;
+}
+
+/** A real best-seller row from the detail endpoint, not a fabricated product summary. */
+export interface BestSellerItem {
+  productId: string;
+  name: string;
+  slug: string;
+  startingPriceVnd: string | null;
+  /** Backend may serialize quantities as decimal strings; neither form is fabricated. */
+  soldQuantity: number | string;
+  imageUrl: string | null;
+}
+
+/**
+ * Public detail payload. The base CatalogProduct validator is deliberately left
+ * untouched for wishlist / recently-viewed projections; only this endpoint
+ * requires the expanded fields.
+ */
+export interface CatalogProductDetail extends CatalogProduct {
+  shortDescription: string;
+  highlights: string[];
+  specifications: ProductSpecification[];
+  relatedProducts: CatalogProductSummary[];
+  bestSellers: BestSellerItem[];
+  reviewSummary: ProductReviewSummary;
+}
+
+export interface CatalogProductReview {
+  id: string;
+  rating: ReviewRating;
+  title: string;
+  content: string;
+  createdAt: string;
+  reviewerLabel: string;
+  reviewerName: string;
+  variantAttributes: Record<string, string>;
+  images: string[];
+  helpfulCount: number;
+}
+
+export interface CatalogProductReviewPage {
+  items: CatalogProductReview[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  summary: ProductReviewSummary;
+}
+
+export type CustomerReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface CustomerReview {
+  id: string;
+  productId: string;
+  orderItemId: string | null;
+  rating: ReviewRating;
+  title: string;
+  content: string;
+  status: CustomerReviewStatus;
+  reviewerName: string;
+  submittedAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+  version: number;
+  productName: string | null;
+  variantAttributes: Record<string, string>;
+  images?: string[];
+}
+
+export interface CustomerReviewPage {
+  items: CustomerReview[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface ReviewEligibilityItem {
+  orderId: string;
+  orderItemId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  orderedQuantity: number;
+  reviewedQuantity: number;
+  remainingReviews: number;
+  variantAttributes: Record<string, string>;
+}
+
+export interface ReviewEligibility {
+  productId: string;
+  items: ReviewEligibilityItem[];
+}
+
+export interface AdminReviewItem {
+  id: string;
+  productId: string;
+  productName: string;
+  rating: ReviewRating;
+  title: string;
+  content: string;
+  status: CustomerReviewStatus;
+  reviewerLabel: string;
+  reviewerName: string;
+  version: number;
+  submittedAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+  sku: string;
+}
+
+export interface AdminReviewPage {
+  items: AdminReviewItem[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
 }
 
 export interface CatalogPage<T> {
@@ -940,6 +1086,43 @@ function isCatalogProduct(value: unknown): value is CatalogProduct {
     typeof product.description === 'string' && Array.isArray(product.variants) && product.variants.every(isCatalogVariant);
 }
 
+function isOptionalStringArray(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
+}
+
+function isOptionalSpecifications(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((entry) =>
+    isRecord(entry) && typeof entry.label === 'string' && typeof entry.value === 'string'));
+}
+
+/** Enrichment is optional on old records, but malformed enrichment is rejected. */
+export function isAdminCatalogProduct(value: unknown): value is AdminCatalogProduct {
+  if (!isCatalogProduct(value)) return false;
+  const product = value as unknown as Record<string, unknown>;
+  return (product.shortDescription === undefined || typeof product.shortDescription === 'string') &&
+    isOptionalStringArray(product.highlights) &&
+    isOptionalSpecifications(product.specifications);
+}
+
+function normalizeAdminCatalogProduct(value: unknown): AdminCatalogProduct | null {
+  if (!isAdminCatalogProduct(value)) return null;
+  const product = value as AdminCatalogProduct & Record<string, unknown>;
+  return {
+    ...product,
+    shortDescription: product.shortDescription ?? '',
+    highlights: product.highlights ?? [],
+    specifications: product.specifications ?? [],
+  };
+}
+
+function normalizeAdminCatalogProductPage(value: unknown): CatalogPage<AdminCatalogProduct> | null {
+  if (!isCatalogPage(value, isAdminCatalogProduct)) return null;
+  const page = value as CatalogPage<AdminCatalogProduct>;
+  const items = page.items.map((item) => normalizeAdminCatalogProduct(item));
+  if (items.some((item) => item === null)) return null;
+  return { ...page, items: items as AdminCatalogProduct[] };
+}
+
 function isCatalogProductSummary(value: unknown): value is CatalogProductSummary {
   if (!value || typeof value !== 'object') return false;
   const product = value as Record<string, unknown>;
@@ -952,6 +1135,153 @@ function isCatalogProductSummary(value: unknown): value is CatalogProductSummary
     (product.startingPriceVnd === null || typeof product.startingPriceVnd === 'string') &&
     typeof product.hasPriceRange === 'boolean' &&
     (product.availability === undefined || ['AVAILABLE', 'OUT_OF_STOCK', 'STOCK_NOT_CONFIRMED'].includes(String(product.availability)));
+}
+
+function isReviewRating(value: unknown): value is ReviewRating {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');
+}
+
+function isNonEmptyText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isSafeCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function isProductReviewSummary(value: unknown): value is ProductReviewSummary {
+  if (!isRecord(value) || !isRecord(value.distribution) || !isSafeCount(value.helpfulCount) || !isSafeCount(value.reviewsWithImages)) return false;
+  const distribution = value.distribution;
+  const ratings: ReviewRating[] = [1, 2, 3, 4, 5];
+  const keys = Object.keys(distribution);
+  if (keys.length !== ratings.length || !keys.every((key) => ratings.some((rating) => String(rating) === key))) return false;
+  if (!ratings.every((rating) => isSafeCount(distribution[String(rating)]))) return false;
+  const total = ratings.reduce((sum, rating) => sum + Number(distribution[String(rating)]), 0);
+  if (!isSafeCount(value.count) || total !== value.count) return false;
+  if (value.count === 0) return value.average === null && isSafeCount(value.helpfulCount);
+  return typeof value.average === 'number' &&
+    Number.isFinite(value.average) && value.average >= 1 && value.average <= 5 &&
+    isSafeCount(value.helpfulCount);
+}
+
+export function isCatalogProductReview(value: unknown): value is CatalogProductReview {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && isReviewRating(value.rating) &&
+    typeof value.title === 'string' && typeof value.content === 'string' &&
+    isIsoDate(value.createdAt) && value.reviewerLabel === 'Khách hàng đã mua' &&
+    typeof value.reviewerName === 'string' && value.reviewerName.length > 0 &&
+    isStringRecord(value.variantAttributes) && isSafeCount(value.helpfulCount) &&
+    Array.isArray(value.images) && value.images.every((item) => typeof item === 'string');
+}
+
+function isNonNegativeCatalogPage<T>(value: unknown, itemValidator: (item: unknown) => item is T): value is CatalogPage<T> {
+  if (!isCatalogPage(value, itemValidator)) return false;
+  const page = value as CatalogPage<T>;
+  return isSafeCount(page.page) && isSafeCount(page.pageSize) &&
+    isSafeCount(page.totalItems) && isSafeCount(page.totalPages);
+}
+
+export function isCatalogProductReviewPage(value: unknown): value is CatalogProductReviewPage {
+  return isNonNegativeCatalogPage(value, isCatalogProductReview) && isProductReviewSummary((value as CatalogProductReviewPage).summary);
+}
+
+function isBestSellerItem(value: unknown): value is BestSellerItem {
+  if (!isRecord(value)) return false;
+  return isNonEmptyText(value.productId) && typeof value.name === 'string' &&
+    isNonEmptyText(value.slug) &&
+    (value.startingPriceVnd === null ||
+      (typeof value.startingPriceVnd === 'string' && decimalIntegerPattern.test(value.startingPriceVnd))) &&
+    (isSafeCount(value.soldQuantity) ||
+      (typeof value.soldQuantity === 'string' && /^(0|[1-9]\d*)$/.test(value.soldQuantity))) &&
+    (value.imageUrl === null || typeof value.imageUrl === 'string');
+}
+
+/** Strict detail validator; existing CatalogProduct validation is unchanged. */
+export function isCatalogProductDetail(value: unknown): value is CatalogProductDetail {
+  if (!isCatalogProduct(value) || !isRecord(value)) return false;
+  return typeof value.shortDescription === 'string' &&
+    Array.isArray(value.highlights) && value.highlights.every(isNonEmptyText) &&
+    Array.isArray(value.specifications) && value.specifications.every((entry) =>
+      isRecord(entry) && isNonEmptyText(entry.label) && typeof entry.value === 'string') &&
+    Array.isArray(value.relatedProducts) && value.relatedProducts.every(isCatalogProductSummary) &&
+    Array.isArray(value.bestSellers) && value.bestSellers.every(isBestSellerItem) &&
+    isProductReviewSummary(value.reviewSummary);
+}
+
+/**
+ * The detail endpoint may put enrichment either inside `product` or beside it.
+ * Both are validated by the same strict detail guard after normalization, so
+ * the UI never invents missing content.
+ */
+function normalizeCatalogProductDetail(body: unknown): CatalogProductDetail | null {
+  if (!isRecord(body) || !isCatalogProduct(body.product)) return null;
+  const product = body.product as unknown as Record<string, unknown>;
+  const pick = (key: string): unknown => Object.prototype.hasOwnProperty.call(product, key) ? product[key] : body[key];
+  const detail = {
+    ...product,
+    shortDescription: pick('shortDescription'),
+    highlights: pick('highlights'),
+    specifications: pick('specifications'),
+    relatedProducts: pick('relatedProducts'),
+    bestSellers: pick('bestSellers'),
+    reviewSummary: pick('reviewSummary'),
+  };
+  return isCatalogProductDetail(detail) ? detail : null;
+}
+
+export function isCustomerReview(value: unknown): value is CustomerReview {
+  if (!isRecord(value)) return false;
+  return isNonEmptyText(value.id) && isNonEmptyText(value.productId) &&
+    (value.orderItemId === null || typeof value.orderItemId === 'string') &&
+    isReviewRating(value.rating) && typeof value.title === 'string' && typeof value.content === 'string' &&
+    (value.status === 'PENDING' || value.status === 'APPROVED' || value.status === 'REJECTED') &&
+    typeof value.reviewerName === 'string' && value.reviewerName.length > 0 &&
+    isIsoDate(value.submittedAt) &&
+    (value.reviewedAt === null || isIsoDate(value.reviewedAt)) &&
+    (value.rejectionReason === null || typeof value.rejectionReason === 'string') &&
+    typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version >= 0 &&
+    (value.productName === null || typeof value.productName === 'string') &&
+    isStringRecord(value.variantAttributes) &&
+    (value.images === undefined || (Array.isArray(value.images) && value.images.every((item) => typeof item === 'string')));
+}
+
+export function isCustomerReviewPage(value: unknown): value is CustomerReviewPage {
+  return isNonNegativeCatalogPage(value, isCustomerReview);
+}
+
+export function isReviewEligibilityItem(value: unknown): value is ReviewEligibilityItem {
+  return isRecord(value) && isNonEmptyText(value.orderId) && isNonEmptyText(value.orderItemId) &&
+    isNonEmptyText(value.productId) && typeof value.productName === 'string' &&
+    typeof value.sku === 'string' && isSafeCount(value.orderedQuantity) && value.orderedQuantity >= 1 &&
+    isSafeCount(value.reviewedQuantity) && isSafeCount(value.remainingReviews) && value.remainingReviews >= 1 &&
+    isStringRecord(value.variantAttributes);
+}
+
+export function isReviewEligibility(value: unknown): value is ReviewEligibility {
+  return isRecord(value) && isNonEmptyText(value.productId) &&
+    Array.isArray(value.items) && value.items.every(isReviewEligibilityItem);
+}
+
+export function isAdminReviewItem(value: unknown): value is AdminReviewItem {
+  if (!isRecord(value)) return false;
+  return isNonEmptyText(value.id) && isNonEmptyText(value.productId) &&
+    typeof value.productName === 'string' && typeof value.sku === 'string' && isReviewRating(value.rating) &&
+    typeof value.title === 'string' && typeof value.content === 'string' &&
+    (value.status === 'PENDING' || value.status === 'APPROVED' || value.status === 'REJECTED') &&
+    typeof value.reviewerLabel === 'string' && value.reviewerLabel.length > 0 &&
+    typeof value.reviewerName === 'string' && value.reviewerName.length > 0 &&
+    typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version >= 0 &&
+    isIsoDate(value.submittedAt) &&
+    (value.reviewedAt === null || isIsoDate(value.reviewedAt)) &&
+    (value.rejectionReason === null || typeof value.rejectionReason === 'string');
+}
+
+export function isAdminReviewPage(value: unknown): value is AdminReviewPage {
+  return isNonNegativeCatalogPage(value, isAdminReviewItem);
 }
 
 function isObjectIdString(value: unknown): value is string {
@@ -1122,19 +1452,168 @@ export async function getCatalogProducts(filters: {
     isCatalogPage(value, isCatalogProductSummary));
 }
 
-export async function getCatalogProduct(slug: string): Promise<CatalogProduct> {
-  const body = await catalogRequest(`/api/catalog/products/${encodeURIComponent(slug)}`,
-    (value): value is { product: CatalogProduct } =>
-      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
-  return body.product;
+export async function getCatalogProduct(slug: string): Promise<CatalogProductDetail> {
+  const body = await authRequest<unknown>(`/api/catalog/products/${encodeURIComponent(slug)}`);
+  const detail = normalizeCatalogProductDetail(body);
+  if (!detail) throw new AuthApiError('Backend trả về dữ liệu chi tiết sản phẩm không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return detail;
 }
 
 export async function getCatalogProductById(productId: string): Promise<CatalogProduct> {
   const body = await catalogRequest(`/api/catalog/products/by-id/${encodeURIComponent(productId)}`,
     (value): value is { product: CatalogProduct } =>
-      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
+      Boolean(isRecord(value) && isCatalogProduct((value as { product?: unknown }).product)));
   if (body.product.id !== productId) throw new AuthApiError('Backend trả về sai sản phẩm.', 0, 'INVALID_RESPONSE');
   return body.product;
+}
+
+export async function getCatalogProductReviews(
+  slug: string,
+  options: { rating?: ReviewRating | ''; sort?: 'newest' | 'oldest' | 'highest' | 'lowest' | 'helpful'; hasImages?: boolean; page?: number; limit?: number } = {},
+): Promise<CatalogProductReviewPage> {
+  const query = new URLSearchParams();
+  if (options.rating) query.set('rating', String(options.rating));
+  if (options.sort) query.set('sort', options.sort);
+  if (options.hasImages) query.set('hasImages', 'true');
+  if (options.page !== undefined) query.set('page', String(options.page));
+  if (options.limit !== undefined) query.set('limit', String(options.limit));
+  const suffix = query.size ? `?${query.toString()}` : '';
+  return catalogRequest(`/api/catalog/products/${encodeURIComponent(slug)}/reviews${suffix}`, isCatalogProductReviewPage);
+}
+
+export async function getReviewEligibility(productId: string): Promise<ReviewEligibility> {
+  if (!isObjectIdString(productId)) {
+    throw new AuthApiError('Sản phẩm yêu cầu đánh giá không hợp lệ.', 400, 'INVALID_INPUT');
+  }
+  const body = await authRequest<unknown>(`/api/customer/reviews/eligibility?productId=${encodeURIComponent(productId)}`);
+  if (!isReviewEligibility(body) || body.productId !== productId ||
+      body.items.some((item) => item.productId !== productId)) {
+    throw new AuthApiError('Backend trả về thông tin đánh giá không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body;
+}
+
+export async function listMyReviews(productId: string, options: { page?: number; limit?: number } = {}): Promise<CustomerReviewPage> {
+  if (!isObjectIdString(productId)) {
+    throw new AuthApiError('Sản phẩm yêu cầu đánh giá không hợp lệ.', 400, 'INVALID_INPUT');
+  }
+  const query = new URLSearchParams({ productId });
+  if (options.page !== undefined) query.set('page', String(options.page));
+  if (options.limit !== undefined) query.set('limit', String(options.limit));
+  const body = await authRequest<unknown>(`/api/customer/reviews?${query.toString()}`);
+  if (!isCustomerReviewPage(body) || body.items.some((item) => item.productId !== productId)) {
+    throw new AuthApiError('Backend trả về danh sách đánh giá của bạn không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body;
+}
+
+function customerReviewResponse(value: unknown): CustomerReview | null {
+  if (isCustomerReview(value)) return value;
+  if (isRecord(value) && isCustomerReview(value.review)) return value.review;
+  return null;
+}
+
+function optionalReviewTitle(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === 'string' && value.length <= 120);
+}
+
+export async function createProductReview(input: {
+  orderItemId: string;
+  rating: ReviewRating;
+  title?: string;
+  content: string;
+  imageUrls?: string[];
+  idempotencyKey: string;
+}): Promise<CustomerReview> {
+  if (!isNonEmptyText(input.orderItemId) || !isReviewRating(input.rating) ||
+      !optionalReviewTitle(input.title) || !isNonEmptyText(input.content) || !isNonEmptyText(input.idempotencyKey)) {
+    throw new AuthApiError('Thông tin đánh giá chưa đầy đủ.', 400, 'INVALID_INPUT');
+  }
+  const csrfToken = await ensureCsrfToken();
+  const payload = {
+    orderItemId: input.orderItemId,
+    rating: input.rating,
+    ...(input.title === undefined ? {} : { title: input.title }),
+    content: input.content,
+    ...(input.imageUrls === undefined ? {} : { imageUrls: input.imageUrls }),
+    idempotencyKey: input.idempotencyKey,
+  };
+  const body = await authRequest<unknown>('/api/customer/reviews', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(payload),
+  });
+  const review = customerReviewResponse(body);
+  if (!review) throw new AuthApiError('Backend không xác nhận đã lưu đánh giá.', 0, 'INVALID_RESPONSE');
+  return review;
+}
+
+export async function toggleReviewHelpful(reviewId: string): Promise<{ helpful: boolean; helpfulCount: number }> {
+  if (!isNonEmptyText(reviewId)) throw new AuthApiError('Đánh giá không hợp lệ.', 400, 'INVALID_INPUT');
+  const csrfToken = await ensureCsrfToken();
+  const body = await authRequest<unknown>(`/api/customer/reviews/${encodeURIComponent(reviewId)}/helpful`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+  });
+  if (!isRecord(body) || typeof body.helpful !== 'boolean' || !isSafeCount(body.helpfulCount)) {
+    throw new AuthApiError('Backend trả về kết quả đánh dấu hữu ích không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return { helpful: body.helpful, helpfulCount: body.helpfulCount };
+}
+
+export async function uploadReviewImage(file: File): Promise<{ url: string; contentType: string; sizeBytes: number }> {
+  const csrfToken = await ensureCsrfToken();
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await authRequest<unknown>('/api/customer/reviews/images', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: formData,
+  });
+  if (!isRecord(response) || typeof response.url !== 'string' || typeof response.contentType !== 'string' || !isSafeCount(response.sizeBytes)) {
+    throw new AuthApiError('Backend trả về ảnh đánh giá không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return { url: response.url, contentType: response.contentType, sizeBytes: response.sizeBytes };
+}
+
+export async function getMyHelpfulReviews(productId: string): Promise<string[]> {
+  if (!isObjectIdString(productId)) {
+    throw new AuthApiError('Sản phẩm yêu cầu đánh giá không hợp lệ.', 400, 'INVALID_INPUT');
+  }
+  const body = await authRequest<unknown>(`/api/customer/reviews/helpful?productId=${encodeURIComponent(productId)}`);
+  if (!isRecord(body) || !Array.isArray(body.reviewIds) || !body.reviewIds.every((item) => typeof item === 'string')) {
+    throw new AuthApiError('Backend trả về danh sách đánh dấu hữu ích không hợp lệ.', 0, 'INVALID_RESPONSE');
+  }
+  return body.reviewIds;
+}
+
+export async function updateProductReview(id: string, input: {
+  expectedVersion: number;
+  rating: ReviewRating;
+  title?: string;
+  content: string;
+  imageUrls?: string[];
+}): Promise<CustomerReview> {
+  if (!isNonEmptyText(id) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+      !isReviewRating(input.rating) || !optionalReviewTitle(input.title) || !isNonEmptyText(input.content)) {
+    throw new AuthApiError('Thông tin cập nhật đánh giá chưa đầy đủ.', 400, 'INVALID_INPUT');
+  }
+  const csrfToken = await ensureCsrfToken();
+  const payload = {
+    expectedVersion: input.expectedVersion,
+    rating: input.rating,
+    ...(input.title === undefined ? {} : { title: input.title }),
+    content: input.content,
+    ...(input.imageUrls === undefined ? {} : { imageUrls: input.imageUrls }),
+  };
+  const body = await authRequest<unknown>(`/api/customer/reviews/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(payload),
+  });
+  const review = customerReviewResponse(body);
+  if (!review || review.id !== id) throw new AuthApiError('Backend không xác nhận đã cập nhật đánh giá.', 0, 'INVALID_RESPONSE');
+  return review;
 }
 
 export async function getCustomerWishlist(options: { page?: number; limit?: number } = {}): Promise<WishlistPageDto> {
@@ -1241,6 +1720,34 @@ async function catalogMutation<T>(path: string, method: 'POST' | 'PATCH', payloa
   });
 }
 
+export async function getAdminReviews(query: {
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | '';
+  q?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<AdminReviewPage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const suffix = params.size ? `?${params.toString()}` : '';
+  return catalogRequest(`/api/admin/reviews${suffix}`, isAdminReviewPage);
+}
+
+export async function moderateAdminReview(id: string, input: {
+  expectedVersion: number;
+  decision: 'APPROVE' | 'REJECT';
+  reason?: string;
+  idempotencyKey: string;
+}): Promise<AdminReviewItem> {
+  if (!isNonEmptyText(id) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+      (input.decision !== 'APPROVE' && input.decision !== 'REJECT') || !isNonEmptyText(input.idempotencyKey)) {
+    throw new AuthApiError('Thông tin duyệt đánh giá chưa đầy đủ.', 400, 'INVALID_INPUT');
+  }
+  return catalogMutation(`/api/admin/reviews/${encodeURIComponent(id)}/review`, 'PATCH', input,
+    (value): value is AdminReviewItem => isAdminReviewItem(value) && value.id === id);
+}
+
 export async function getAdminCatalogCategories(): Promise<CatalogCategory[]> {
   const body = await catalogRequest('/api/admin/catalog/categories', (value): value is { categories: CatalogCategory[] } =>
     Boolean(value && typeof value === 'object' && Array.isArray((value as { categories?: unknown }).categories) &&
@@ -1264,21 +1771,27 @@ export async function getAdminCatalogProducts(filters: {
   variantActive?: boolean;
   page?: number;
   limit?: number;
-} = {}): Promise<CatalogPage<CatalogProduct>> {
+} = {}): Promise<CatalogPage<AdminCatalogProduct>> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '') query.set(key, String(value));
   }
   const suffix = query.size ? `?${query.toString()}` : '';
-  return catalogRequest(`/api/admin/catalog/products${suffix}`, (value): value is CatalogPage<CatalogProduct> =>
-    isCatalogPage(value, isCatalogProduct));
+  const body = await catalogRequest(`/api/admin/catalog/products${suffix}`,
+    (value): value is CatalogPage<AdminCatalogProduct> =>
+      Boolean(isCatalogPage(value, isAdminCatalogProduct)));
+  const page = normalizeAdminCatalogProductPage(body);
+  if (!page) throw new AuthApiError('Backend trả về danh sách sản phẩm không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return page;
 }
 
-export async function getAdminCatalogProduct(id: string): Promise<CatalogProduct> {
+export async function getAdminCatalogProduct(id: string): Promise<AdminCatalogProduct> {
   const body = await catalogRequest(`/api/admin/catalog/products/${encodeURIComponent(id)}`,
-    (value): value is { product: CatalogProduct } =>
-      Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
-  return body.product;
+    (value): value is { product: AdminCatalogProduct } =>
+      Boolean(isRecord(value) && isAdminCatalogProduct(value.product)));
+  const product = normalizeAdminCatalogProduct(body.product);
+  if (!product) throw new AuthApiError('Backend trả về sản phẩm không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return product;
 }
 
 function isAdminSelectableProductCategory(value: unknown): value is AdminSelectableProductCategory {
@@ -1423,10 +1936,13 @@ export async function saveAdminCategory(input: { name?: string; parentId?: strin
   return body.category;
 }
 
-export async function saveAdminProduct(input: Record<string, unknown>, id?: string): Promise<CatalogProduct> {
+export async function saveAdminProduct(input: Record<string, unknown>, id?: string): Promise<AdminCatalogProduct> {
   const body = await catalogMutation(id ? `/api/admin/catalog/products/${encodeURIComponent(id)}` : '/api/admin/catalog/products', id ? 'PATCH' : 'POST', input,
-    (value): value is { product: CatalogProduct } => Boolean(value && typeof value === 'object' && isCatalogProduct((value as { product?: unknown }).product)));
-  return body.product;
+    (value): value is { product: AdminCatalogProduct } =>
+      Boolean(isRecord(value) && isAdminCatalogProduct(value.product)));
+  const product = normalizeAdminCatalogProduct(body.product);
+  if (!product) throw new AuthApiError('Backend trả về sản phẩm không hợp lệ.', 0, 'INVALID_RESPONSE');
+  return product;
 }
 
 export async function uploadAdminProductImage(file: File): Promise<CatalogImage> {
@@ -1650,6 +2166,8 @@ function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
   const decimalFields = ['unitPriceVnd', 'quantity', 'lineTotalVnd'];
   const feeFields = ['perUnitSurchargeVnd', 'quantityCharged', 'surchargeTotalVnd'];
   return typeof value.id === 'string' && typeof value.variantId === 'string' &&
+    (value.productId === undefined || typeof value.productId === 'string') &&
+    (value.productSlug === undefined || typeof value.productSlug === 'string') &&
     typeof value.productName === 'string' && typeof value.sku === 'string' &&
     Object.values(value.attributes).every((item) => typeof item === 'string') &&
     decimalFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&

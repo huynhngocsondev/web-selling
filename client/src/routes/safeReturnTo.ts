@@ -92,3 +92,10 @@ export function createLoginRedirect(candidate: string | null | undefined): strin
   const search = new URLSearchParams({ returnTo: safeCandidate });
   return `/login?${search.toString()}`;
 }
+
+export function createRegisterRedirect(candidate: string | null | undefined): string {
+  const safeCandidate = getSafeReturnCandidate(candidate);
+  if (!safeCandidate) return '/register';
+  const search = new URLSearchParams({ returnTo: safeCandidate });
+  return `/register?${search.toString()}`;
+}
