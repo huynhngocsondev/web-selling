@@ -3,7 +3,7 @@ import { model, Schema } from 'mongoose';
 const refundEvidenceSchema = new Schema({
   customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true, immutable: true },
-  targetKind: { type: String, enum: ['CASE', 'RETURN', 'NO_RETURN', 'MOMO_DELIVERY'], required: true, immutable: true },
+  targetKind: { type: String, enum: ['CASE', 'RETURN', 'NO_RETURN', 'VNPAY_DELIVERY'], required: true, immutable: true },
   targetId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   paymentEventId: { type: Schema.Types.ObjectId, ref: 'PaymentEvent', default: null },

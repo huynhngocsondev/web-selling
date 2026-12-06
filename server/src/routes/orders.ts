@@ -5,12 +5,12 @@ import { orderConflict, orderInvalid, sendOrderError } from '../orders/order-err
 import { checkoutUnavailable, sendCheckoutError } from '../checkout/checkout-errors.js';
 import { createInternalOrder } from '../orders/order-service.js';
 import Order from '../models/Order.js';
-import { getLocalSimulatorCapability, getMomoSandboxCapability, getUnconfiguredPaymentCapability, resolvePlacementReadiness } from '../payments/payment-capabilities.js';
+import { getLocalSimulatorCapability, getUnconfiguredPaymentCapability, getVnpaySandboxCapability, resolvePlacementReadiness } from '../payments/payment-capabilities.js';
 import Payment from '../models/Payment.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
 import { parseOrderPlacementRequest, parseRetryPaymentAttemptRequest } from '../payments/payment-validation.js';
 import { handoffPaymentAttempt, MongoPaymentAttemptStore, retryPaymentAttempt } from '../payments/payment-orchestration-service.js';
-import { isMomoSandboxUrl } from '../payments/payment-orchestration-service.js';
+import { matchesCurrentVnpayPayUrl } from '../payments/providers/vnpay-provider.js';
 import { createOrderWithPaymentIntent } from '../payments/payment-intent-service.js';
 import { getConfiguredPaymentProvider } from '../payments/payment-provider.js';
 import { createDeliveredReturnRequest } from '../orders/return-request-service.js';
@@ -19,7 +19,7 @@ import { listCustomerReturnRequests } from '../orders/return-request-query.js';
 import { executeLocalPaymentSimulatorAction } from '../payments/local-payment-simulator-service.js';
 import { cancelCustomerOrder } from '../orders/order-expiry-service.js';
 import { recordCodDeliveryFailure, transitionAdminOrder } from '../orders/order-admin-service.js';
-import { listFailedDeliveryReturns, recordFailedDeliveryReturn, recordMomoFoundDeliveryReturn } from '../inventory/failed-delivery-return-service.js';
+import { listFailedDeliveryReturns, recordFailedDeliveryReturn, recordVnpayFoundDeliveryReturn } from '../inventory/failed-delivery-return-service.js';
 import { confirmDeliveryLoss } from '../inventory/delivery-loss-service.js';
 import { confirmCodDeliveryLoss, readCodDeliveryReconciliation, recordCodFoundDeliveryReturn } from '../inventory/cod-delivery-reconciliation.js';
 import {
@@ -49,26 +49,27 @@ customerOrdersRouter.post('/', requireCsrf, voucherAttemptRateLimiter, async (re
   try {
     const placement = parseOrderPlacementRequest(request.body);
     const customerId = String(request.authUser!._id);
-    if (placement.method === 'MOMO') {
+    if (placement.method === 'VNPAY') {
       const existing = await Order.findOne({ customerId, idempotencyKey: placement.idempotencyKey }).select('_id').lean().exec();
       if (existing) {
         const existingPayment = await Payment.findOne({ orderId: existing._id }).select('method').lean().exec();
-        if (existingPayment?.method !== 'MOMO') throw orderConflict('IDEMPOTENCY_KEY_REUSED', 'Khóa yêu cầu đã được dùng cho phương thức khác.');
+        if (existingPayment?.method !== 'VNPAY') throw orderConflict('IDEMPOTENCY_KEY_REUSED', 'Khóa yêu cầu đã được dùng cho phương thức khác.');
       }
-      const capability = getMomoSandboxCapability();
+      const capability = getVnpaySandboxCapability();
       const readiness = resolvePlacementReadiness(capability, { ready: true });
-      const provider = getConfiguredPaymentProvider('MOMO');
-      if (readiness.status !== 'READY' || !provider) throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'MoMo Sandbox hiện chưa sẵn sàng. Giỏ hàng chưa được đặt.');
-      const intent = await createOrderWithPaymentIntent(customerId, placement.quoteRequest, placement.quoteFingerprint, placement.idempotencyKey, 'MOMO', {
-        providerId: 'MOMO',
-        recheckPaymentCapability: async () => resolvePlacementReadiness(getMomoSandboxCapability(), { ready: true }),
+      const provider = getConfiguredPaymentProvider('VNPAY');
+      if (readiness.status !== 'READY' || !provider) throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'VNPAY Sandbox hiện chưa sẵn sàng. Giỏ hàng chưa được đặt.');
+      const intent = await createOrderWithPaymentIntent(customerId, placement.quoteRequest, placement.quoteFingerprint, placement.idempotencyKey, 'VNPAY', {
+        providerId: 'VNPAY',
+        paymentClientIp: request.socket.remoteAddress ?? null,
+        recheckPaymentCapability: async () => resolvePlacementReadiness(getVnpaySandboxCapability(), { ready: true }),
       });
       const handoff = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
       const order = await getCustomerOrder(customerId, intent.order.id);
-      const attempt = await PaymentAttempt.findOne({ attemptId: intent.attemptId, orderId: intent.order.id, method: 'MOMO', providerId: 'MOMO' }).exec();
+      const attempt = await PaymentAttempt.findOne({ attemptId: intent.attemptId, orderId: intent.order.id, method: 'VNPAY', providerId: 'VNPAY' }).exec();
       const payment = await Payment.findById(intent.paymentId).exec();
       const handoffUrl = order.status === 'PENDING_PAYMENT' && attempt?.status === 'PENDING' && payment?.paymentDueAt && Date.now() < payment.paymentDueAt.getTime() &&
-        isMomoSandboxUrl(attempt.providerRedirectUrl) ? attempt.providerRedirectUrl : null;
+        matchesCurrentVnpayPayUrl(attempt.providerRedirectUrl, attempt.vnpTxnRef, payment.amountDueVnd, payment.paymentDueAt) ? attempt.providerRedirectUrl : null;
       response.status(intent.status === 'CREATED' ? 201 : 200).json({ order, payment: order.paymentSummary, handoffStatus: handoff.status, handoffUrl });
       return;
     }
@@ -91,9 +92,8 @@ customerOrdersRouter.post('/:orderId/payment-attempts', requireCsrf, async (requ
     const payment = await Payment.findOne({ orderId, customerId }).lean().exec();
     if (!payment) throw orderConflict('PAYMENT_NOT_RETRYABLE', 'Đơn hàng này chưa có payment attempt để thử lại.');
     if (payment.method === 'COD') throw orderConflict('PAYMENT_NOT_RETRYABLE', 'Đơn COD không có lần thử thanh toán online.');
-    if (payment.method === 'VNPAY') throw orderConflict('PAYMENT_NOT_RETRYABLE', 'VNPAY chỉ được giữ để tra cứu lịch sử; không tạo lần thử mới.');
     const paymentCapability = payment.method === 'LOCAL_SIMULATOR' ? getLocalSimulatorCapability()
-      : payment.method === 'MOMO' ? getMomoSandboxCapability() : getUnconfiguredPaymentCapability(payment.method);
+      : payment.method === 'VNPAY' ? getVnpaySandboxCapability() : getUnconfiguredPaymentCapability(payment.method);
     const readiness = resolvePlacementReadiness(paymentCapability, { ready: true });
     if (readiness.status !== 'READY') {
       throw checkoutUnavailable(readiness.code, 'Phương thức thanh toán này hiện chưa sẵn sàng. Chưa tạo lần thử mới.');
@@ -111,10 +111,10 @@ customerOrdersRouter.post('/:orderId/payment-attempts', requireCsrf, async (requ
     if (!('attempt' in result) || !result.attempt) {
       throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Không thể bắt đầu lần thử thanh toán mới.');
     }
-    const attempt = payment.method === 'MOMO' ? await PaymentAttempt.findOne({ attemptId: result.attempt.attemptId, orderId }).exec() : null;
+    const attempt = payment.method === 'VNPAY' ? await PaymentAttempt.findOne({ attemptId: result.attempt.attemptId, orderId }).exec() : null;
     const handoffUrl = attempt?.status === 'PENDING' && payment.paymentDueAt && Date.now() < payment.paymentDueAt.getTime() &&
-      isMomoSandboxUrl(attempt.providerRedirectUrl) ? attempt.providerRedirectUrl : null;
-    response.status(200).json({ attempt: { id: result.attempt.attemptId, status: result.attempt.status }, ...(payment.method === 'MOMO' ? { handoffUrl } : {}) });
+      matchesCurrentVnpayPayUrl(attempt.providerRedirectUrl, attempt.vnpTxnRef, payment.amountDueVnd, payment.paymentDueAt) ? attempt.providerRedirectUrl : null;
+    response.status(200).json({ attempt: { id: result.attempt.attemptId, status: result.attempt.status }, ...(payment.method === 'VNPAY' ? { handoffUrl } : {}) });
   } catch (error) {
     sendCheckoutError(response, error);
   }
@@ -167,10 +167,10 @@ customerOrdersRouter.get('/:orderId/payment-link', async (request, response) => 
   try {
     const orderId = request.params.orderId; if (typeof orderId !== 'string') throw orderInvalid('Đơn hàng không hợp lệ.');
     const customerId = String(request.authUser!._id); const order = await getCustomerOrder(customerId, orderId);
-    const payment = await Payment.findOne({ orderId, customerId, method: 'MOMO', providerId: 'MOMO' }).exec();
+    const payment = await Payment.findOne({ orderId, customerId, method: 'VNPAY', providerId: 'VNPAY' }).exec();
     if (!payment || !['UNPAID', 'PENDING'].includes(payment.status) || order.status !== 'PENDING_PAYMENT' || !payment.paymentDueAt || Date.now() >= payment.paymentDueAt.getTime()) { response.status(200).json({ handoffUrl: null }); return; }
     const attempt = await PaymentAttempt.findOne({ paymentId: payment._id }).sort({ createdAt: -1, _id: -1 }).exec();
-    response.status(200).json({ handoffUrl: attempt?.status === 'PENDING' && isMomoSandboxUrl(attempt.providerRedirectUrl) ? attempt.providerRedirectUrl : null });
+    response.status(200).json({ handoffUrl: attempt?.status === 'PENDING' && matchesCurrentVnpayPayUrl(attempt.providerRedirectUrl, attempt.vnpTxnRef, payment.amountDueVnd, payment.paymentDueAt) ? attempt.providerRedirectUrl : null });
   } catch (error) { sendOrderError(response, error); }
 });
 
@@ -259,7 +259,7 @@ adminOrdersRouter.post('/:orderId/found-delivery-returns', requireCsrf, async (r
   try {
     const orderId = request.params.orderId;
     if (typeof orderId !== 'string') throw orderInvalid();
-    response.status(200).json(await recordMomoFoundDeliveryReturn(String(request.authUser!._id), orderId, request.body));
+    response.status(200).json(await recordVnpayFoundDeliveryReturn(String(request.authUser!._id), orderId, request.body));
   } catch (error) { sendOrderError(response, error); }
 });
 adminOrdersRouter.post('/:orderId/delivery-losses', requireCsrf, async (request, response) => {
@@ -272,7 +272,7 @@ adminOrdersRouter.post('/:orderId/delivery-losses', requireCsrf, async (request,
 });
 
 // Dedicated COD entry point. It reuses the staged delivery-loss and
-// failed-delivery-return services; the MoMo found route is not used here.
+// failed-delivery-return services; the VNPAY found route is not used here.
 adminOrdersRouter.get('/:orderId/cod-delivery-reconciliation', async (request, response) => {
   try {
     const orderId = request.params.orderId;

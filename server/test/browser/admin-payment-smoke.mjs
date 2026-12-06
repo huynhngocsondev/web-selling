@@ -281,7 +281,7 @@ try {
   await browser.waitFor('!document.body.innerText.includes("TEST_ONLY-ORDER-ADMIN-001") && !document.body.innerText.includes("Đang kiểm tra phiên đăng nhập")', 'STAFF receives no protected payment data');
   assert.equal((await browser.evaluate('document.body.innerText')).includes('TEST_ONLY-CANCELLED-ORDER'), false);
   assert.equal(requestLog.length > initialRequests, true);
-  console.log('Admin payment browser smoke passed with TEST_ONLY API fixtures; no bank/MoMo/provider evidence was simulated as real.');
+  console.log('Admin payment browser smoke passed with TEST_ONLY API fixtures; no bank/VNPAY/provider evidence was simulated as real.');
 } finally {
   await browser.close();
   api.closeAllConnections();

@@ -22,8 +22,8 @@ export function createApp(
   app.use(createRequestTimingMiddleware());
 
   app.use((request, response, next) => {
-    if (request.method === 'POST' && request.path === '/api/payments/momo/ipn') {
-      response.locals.momoIpnReceivedAt = new Date();
+    if (request.method === 'GET' && request.path === '/api/payments/vnpay/ipn') {
+      response.locals.vnpayIpnReceivedAt = new Date();
     }
     const origin = request.get('origin');
     response.locals.allowedClientOrigins = origins;

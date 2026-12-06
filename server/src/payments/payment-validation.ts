@@ -10,7 +10,7 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 export interface OrderPlacementRequest {
   quoteRequest: CheckoutQuoteRequest;
   quoteFingerprint: string;
-  method: 'COD' | 'MOMO';
+  method: 'COD' | 'VNPAY';
   idempotencyKey: string;
 }
 
@@ -35,7 +35,7 @@ export function parseOrderPlacementRequest(value: unknown): OrderPlacementReques
   if (typeof input.quoteFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.quoteFingerprint)) {
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');
   }
-  if (input.method !== 'COD' && input.method !== 'MOMO') {
+  if (input.method !== 'COD' && input.method !== 'VNPAY') {
     throw checkoutInvalid('Phương thức thanh toán không hợp lệ.');
   }
   if (typeof input.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(input.idempotencyKey)) {

@@ -1,5 +1,7 @@
 # MoMo Sandbox captureWallet/IPN contract gate
 
+> Bản ghi lịch sử: adapter này đã bị gỡ ngày 06/12/2026. Hợp đồng hiện hành: [VNPAY Sandbox PAY](vnpay-provider.md).
+
 **Scope:** new checkout only. COD remains independent. VNPAY is legacy/history only; existing VNPAY payment/event/attempt records, admin lookup and manual refund flows are retained. No MoMo refund API is used.
 
 ## Official sources supplied by owner

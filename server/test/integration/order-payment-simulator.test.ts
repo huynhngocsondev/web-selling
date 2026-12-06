@@ -113,7 +113,7 @@ test('legacy guarded local-simulator order retains handoff and owner-authorized 
 
     const paymentForGuard = await Payment.findOne({ orderId: body.order.id }).lean().exec();
     assert.ok(paymentForGuard);
-    await Payment.collection.updateOne({ _id: paymentForGuard._id }, { $set: { providerId: 'MOMO' } });
+    await Payment.collection.updateOne({ _id: paymentForGuard._id }, { $set: { providerId: 'VNPAY' } });
     const crossProviderAction = await checkoutApi.checkoutApiRequest(`/api/orders/${body.order.id}/local-simulator/actions`, 'POST', {
       scenario: 'SUCCESS', idempotencyKey: 'TEST_ONLY_CROSS_PROVIDER_ACTION',
     }, customerSession);

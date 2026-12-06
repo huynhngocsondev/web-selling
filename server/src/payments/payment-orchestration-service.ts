@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PaymentMethod } from './payment-capabilities.js';
 import { normalizeProviderSubmissionResult, type PaymentProvider, type PaymentProviderSubmissionResult } from './payment-provider.js';
+import { matchesCurrentVnpayPayUrl } from './providers/vnpay-provider.js';
 import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
@@ -123,7 +124,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
           status: 'UNKNOWN',
           failureCode: 'HANDOFF_UNKNOWN_AFTER_RESTART',
           resultSource: 'RECOVERY',
-          nextStatusCheckAt: attempt.method === 'MOMO' ? new Date(now.getTime() + 60_000) : null,
+          nextStatusCheckAt: attempt.method === 'VNPAY' ? new Date(now.getTime() + 60_000) : null,
         },
         $inc: { version: 1 },
       }, { returnDocument: 'after', runValidators: true }).session(session).exec();
@@ -152,7 +153,8 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
 
       const normalized = normalizeHandoffResult(rawResult);
-      const result: PaymentProviderSubmissionResult = attempt.method === 'MOMO' && normalized.status === 'PENDING' && !isMomoSandboxUrl(normalized.redirectUrl)
+      const result: PaymentProviderSubmissionResult = attempt.method === 'VNPAY' && normalized.status === 'PENDING' &&
+        !matchesCurrentVnpayPayUrl(normalized.redirectUrl, attempt.vnpTxnRef, payment.amountDueVnd, payment.paymentDueAt)
         ? { status: 'UNKNOWN' } : normalized;
       const status = result.status === 'PENDING' ? 'PENDING' : result.status;
       const set: Record<string, unknown> = {
@@ -162,9 +164,9 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         failureCode: result.status === 'FAILED_CONFIRMED' ? result.failureCode :
           result.status === 'UNKNOWN' ? 'HANDOFF_RESULT_UNKNOWN' : null,
         resultSource: 'PROVIDER_HANDOFF',
-        nextStatusCheckAt: attempt.method === 'MOMO' && (result.status === 'PENDING' || result.status === 'UNKNOWN') ? new Date(now.getTime() + 60_000) : null,
+        nextStatusCheckAt: attempt.method === 'VNPAY' && (result.status === 'PENDING' || result.status === 'UNKNOWN') ? new Date(now.getTime() + 60_000) : null,
         ...(result.status === 'FAILED_CONFIRMED' ? { resolvedAt: now } : {}),
-        ...(attempt.method === 'MOMO' && result.status === 'PENDING' ? { providerRedirectUrl: result.redirectUrl } : {}),
+        ...(attempt.method === 'VNPAY' && result.status === 'PENDING' ? { providerRedirectUrl: result.redirectUrl } : {}),
       };
       const savedAttempt = await PaymentAttempt.findOneAndUpdate({
         _id: attempt._id, status: 'SUBMITTING', version: expectedVersion,
@@ -315,6 +317,7 @@ export async function retryPaymentAttempt(input: {
         paymentId: payment._id,
         orderId: order._id,
         attemptId,
+        ...(payment.method === 'VNPAY' ? { vnpTxnRef: attemptId.replace('-', ''), vnpClientIp: input.clientIp ?? null } : {}),
         method: payment.method,
         providerId: input.provider.providerId ?? null,
         idempotencyKey,
@@ -392,10 +395,4 @@ function normalizeHandoffResult(result: PaymentProviderSubmissionResult): Paymen
     return { status: 'UNKNOWN', providerRequestReference: result.providerRequestReference.trim() };
   }
   return { status: 'UNKNOWN' };
-}
-
-export function isMomoSandboxUrl(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'test-payment.momo.vn' && !url.username && !url.password && !url.hash; }
-  catch { return false; }
 }

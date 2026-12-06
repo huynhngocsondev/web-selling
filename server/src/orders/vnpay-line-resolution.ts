@@ -2,7 +2,7 @@ import { OrderValidationError, orderInvalid } from './order-errors.js';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 
-export interface MoMoMinuteLine {
+export interface VnpayMinuteLine {
   orderItemId: string;
   orderedQty: bigint;
   deliveredQty: bigint;
@@ -12,9 +12,9 @@ export interface MoMoMinuteLine {
   evidenceReference: string;
 }
 
-export interface MoMoMinuteInput {
+export interface VnpayMinuteInput {
   shippingFeeVnd: bigint;
-  lines: MoMoMinuteLine[];
+  lines: VnpayMinuteLine[];
   /** Required only when a partial delivery changes the shipping refund from the default. */
   shippingRefundVnd?: bigint;
   shippingAdjustmentReason?: string;
@@ -25,11 +25,11 @@ function nonnegative(value: bigint): boolean {
 }
 
 /**
- * Pure arithmetic for the owner's 2026-11-28 MoMo found-goods minute. It does
+ * Pure arithmetic for the owner's 2026-11-28 VNPAY found-goods minute. It does
  * not write stock, cost, order, payment or refund records; the guarded service
  * must apply the result atomically.
  */
-export function resolveMoMoDeliveryLines(input: MoMoMinuteInput) {
+export function resolveVnpayDeliveryLines(input: VnpayMinuteInput) {
   if (!input || !Array.isArray(input.lines) || input.lines.length === 0 ||
       !nonnegative(input.shippingFeeVnd) || input.lines.length > 100) {
     throw orderInvalid('Biên bản giao hàng không hợp lệ.');
@@ -73,7 +73,7 @@ export function resolveMoMoDeliveryLines(input: MoMoMinuteInput) {
   } else {
     if (!nonnegative(input.shippingRefundVnd) || input.shippingRefundVnd > input.shippingFeeVnd ||
         typeof input.shippingAdjustmentReason !== 'string' || !input.shippingAdjustmentReason.trim()) {
-      throw new OrderValidationError('Điều chỉnh phí giao cần lý do và không vượt phí đã thu.', 'MOMO_SHIPPING_REASON_REQUIRED');
+      throw new OrderValidationError('Điều chỉnh phí giao cần lý do và không vượt phí đã thu.', 'VNPAY_SHIPPING_REASON_REQUIRED');
     }
     shippingRefundVnd = input.shippingRefundVnd;
   }

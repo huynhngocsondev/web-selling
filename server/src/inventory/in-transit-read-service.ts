@@ -5,7 +5,7 @@ import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
 import InventoryIssue from '../models/InventoryIssue.js';
 import IssuedLineCostSnapshot from '../models/IssuedLineCostSnapshot.js';
 import Order from '../models/Order.js';
-import MoMoDeliveryResolution from '../models/MoMoDeliveryResolution.js';
+import VnpayDeliveryResolution from '../models/VnpayDeliveryResolution.js';
 import User from '../models/User.js';
 import { inventoryForbidden, inventoryInvalid, inventoryNotFound, inventoryUnavailable } from './inventory-errors.js';
 import { costStockTransitionStaged } from './cost-stock-transition.js';
@@ -40,7 +40,7 @@ export async function readOrderInTransit(adminValue: string, orderValue: string)
     BusinessEvent.find({ orderId, kind: 'LOSS_COMPENSATION', sourceType: 'DELIVERY_LOSS_FOUND' }).exec(),
     BusinessEvent.find({ orderId, kind: 'DELIVERY_LOSS', sourceType: 'DELIVERY_LOSS_CONFIRM' }).exec(),
   ]);
-  const resolution = await MoMoDeliveryResolution.findOne({ orderId }).exec();
+  const resolution = await VnpayDeliveryResolution.findOne({ orderId }).exec();
   const costByIssueLine = new Map(snapshots.map((snapshot) => [String(snapshot.issueLineId), snapshot]));
   const items = issue.lines.map((line) => {
     if (!line.orderItemId) throw inventoryInvalid('Phiếu xuất thiếu liên kết dòng đơn.');

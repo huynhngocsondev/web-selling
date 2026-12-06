@@ -1,4 +1,12 @@
-# Quickstart — kiểm chứng COD, MoMo Sandbox và trả hàng
+# Quickstart — kiểm chứng COD, VNPAY Sandbox và trả hàng
+
+## Kiểm chứng hiện hành — 06/12/2026
+
+- Từ thư mục gốc: `npm run typecheck`, `npm run build`, `npm run test:unit --workspace=server`, `npm test --workspace=client`.
+- Với MongoDB replica set local và `MONGODB_TEST_URI` trỏ tới DB `_test` theo guard, chạy `npm run test:integration:checkout --workspace=server`. `order-vnpay.test.ts` dùng thông tin merchant giả và IPN ký tại chỗ. `order-vnpay-refund.test.ts` kiểm giữ hạn mức và hoàn thủ công lịch sử. Các fixture không kết nối VNPAY.
+- Mặc định checkout dùng COD. Khi test qua merchant Sandbox, cấu hình riêng phía server theo [hợp đồng PAY](contracts/vnpay-provider.md) và khai báo IPN HTTPS. Kiểm tra IPN trỏ đúng backend đang dùng DB thử nghiệm trước khi đặt đơn. Giao dịch thành công phải chuyển PAID qua IPN; hủy có xác nhận từ IPN phải giải phóng hàng; Return chỉ đọc. `docs/STATUS.md` ghi rõ các ca đã chạy qua merchant.
+
+Các lệnh riêng cho MoMo trong phần dưới là lịch sử và không còn chạy được.
 
 **Checkpoint 2026-11-13: 31/35 task hoàn tất.** MoMo owner decision mới dùng server ingress time của IPN hợp lệ, tách query requestId khỏi create ID và giữ payment orderId. T024/T026/T027 còn mở do current Developers pages trả HTTP 403 nên canonical/query/ack wire contract chưa được xác minh; T030 chờ merchant Test credentials, IPN HTTPS và giao dịch Sandbox thật. T034/T035 đã hoàn tất trước đó; COD/MoMo refund mới manual-only; VNPAY history/manual lookup giữ nguyên. Xem `docs/STATUS.md` và `tasks.md`.
 

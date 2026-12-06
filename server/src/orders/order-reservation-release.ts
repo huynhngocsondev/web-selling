@@ -5,7 +5,7 @@ import InventoryReservation from '../models/InventoryReservation.js';
 import Order from '../models/Order.js';
 import { orderConflict } from './order-errors.js';
 
-export type ReservationReleaseReason = 'CUSTOMER_REQUEST' | 'EXPIRED' | 'PAID_CANCEL_APPROVED';
+export type ReservationReleaseReason = 'CUSTOMER_REQUEST' | 'EXPIRED' | 'PAID_CANCEL_APPROVED' | 'VNPAY_CUSTOMER_CANCELLED';
 
 /** Caller owns the transaction/session; every line and the terminal Order transition commit together. */
 export async function releaseHeldReservations(

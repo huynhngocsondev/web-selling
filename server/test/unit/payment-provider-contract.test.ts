@@ -19,19 +19,19 @@ test('TEST_ONLY fake provider responses normalize handoff acceptance without cla
 
 test('a fake response cannot satisfy official contract, provider selection or sandbox evidence gates', () => {
   const configured = resolvePaymentCapability({
-    method: 'MOMO',
-    providerId: 'TEST_ONLY_MOMO',
+    method: 'BANK_TRANSFER',
+    providerId: 'TEST_ONLY_BANK_FEED',
     providerSelected: false,
     officialContractVerified: false,
     configurationVerified: true,
-    environment: 'SANDBOX',
+    environment: 'TEST_MODE',
     testEvidencePassed: false,
   });
   assert.equal(configured.status, 'UNAVAILABLE');
   if (configured.status === 'UNAVAILABLE') {
     assert.ok(configured.missing.includes('PROVIDER_UNSELECTED'));
     assert.ok(configured.missing.includes('OFFICIAL_CONTRACT_UNVERIFIED'));
-    assert.ok(configured.missing.includes('SANDBOX_EVIDENCE_MISSING'));
+    assert.ok(configured.missing.includes('TEST_MODE_EVIDENCE_MISSING'));
   }
 });
 

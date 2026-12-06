@@ -2,7 +2,15 @@
 description: "Feature 008 COD, MoMo Sandbox, customer cancellation and line-level returns"
 ---
 
-# Tasks: COD, MoMo Sandbox và yêu cầu hủy/trả/hoàn
+# Tasks: COD, VNPAY Sandbox và yêu cầu hủy/trả/hoàn
+
+## Chuyển đổi 06/12/2026 (R-05–R-10)
+
+- [x] Chuyển checkout, IPN và Return sang VNPAY PAY 2.1.0; giữ COD và tra cứu/đối soát/hoàn thủ công VNPAY lịch sử.
+- [x] Gỡ cấu hình, adapter, route, enum và fixture MoMo; kiểm thử checkout VNPAY với dữ liệu `_test` và IPN ký bằng khóa fixture.
+- [x] Kiểm chứng thanh toán thành công và chủ động hủy qua merchant VNPAY Sandbox, callback HTTPS về DB `_test`. Xem kết quả và giới hạn kiểm chứng Return tại `docs/STATUS.md`.
+
+Bảng task bên dưới giữ nguyên mã và bằng chứng lịch sử. Task riêng cho MoMo đã bị thay thế; không dùng kết quả lịch sử làm bằng chứng VNPAY Sandbox.
 
 Input: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`; các file `legacy-*` chỉ lưu lịch sử. Test trước implementation khi có thể; kiểm chứng trước đánh dấu `[X]`. Giữ nhánh/worktree, không reset database/commit/push/merge. Dùng MongoDB local rs0 `_test` có guard; COD và return không phụ thuộc MoMo credentials.
 

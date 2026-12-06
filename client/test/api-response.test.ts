@@ -195,8 +195,8 @@ test('requires coherent local simulator identity on customer payment summaries a
     reconciliations: [],
   };
   assert.equal(isCustomerPaymentSummaryDto(summary), true);
-  assert.equal(isCustomerPaymentSummaryDto({ ...summary, providerId: 'MOMO' }), false);
-  assert.equal(isCustomerPaymentSummaryDto({ ...summary, attempts: [{ ...summary.attempts[0], providerId: 'MOMO' }] }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, providerId: 'VNPAY' }), false);
+  assert.equal(isCustomerPaymentSummaryDto({ ...summary, attempts: [{ ...summary.attempts[0], providerId: 'VNPAY' }] }), false);
 });
 
 test('accepts the separate read-only ADMIN_DEMO_FIXTURE identity but rejects missing demo markers', () => {

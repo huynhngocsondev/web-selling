@@ -1,4 +1,8 @@
-# Feature Specification: COD, MoMo Sandbox và yêu cầu hủy/trả/hoàn tiền
+# Feature Specification: COD, VNPAY Sandbox và yêu cầu hủy/trả/hoàn tiền
+
+**Phạm vi hiện hành — 06/12/2026 (R-01, R-05–R-10):** checkout mới chỉ có COD và VNPAY Sandbox PAY 2.1.0. VNPAY chỉ tự xác nhận qua IPN đúng chữ ký, khớp giao dịch và đáp ứng hai mốc D-01/D-02 theo thời điểm server nhận, xác minh. Return chỉ tra cứu đơn của khách. Giữ tra cứu, đối soát và hoàn thủ công cho VNPAY lịch sử; giữ các quy tắc COD, hủy và trả hàng. [Kế hoạch](plan.md), [hợp đồng PAY](contracts/vnpay-provider.md), [kiểm chứng](quickstart.md).
+
+Phần dưới giữ yêu cầu và mã FR/SC của mốc cũ để đối chiếu lịch sử. Các đoạn mô tả MoMo, checkout chỉ COD và VNPAY chỉ tra cứu không còn hiệu lực.
 
 **Feature**: `008-payment-integration` | **Created**: 2026-11-02 | **Updated**: 2026-11-19 | **Status**: Đang triển khai; xem `docs/STATUS.md` để biết gate còn lại
 

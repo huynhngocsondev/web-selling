@@ -1,3 +1,4 @@
+import '../helpers/setup-checkout-payment-env.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
@@ -85,7 +86,7 @@ test('Order, snapshots, HELD reservations, cart CAS and initial Payment/Attempt 
     testCase.input,
     testCase.quote.quoteFingerprint,
     'TEST_ONLY_PAYMENT_INTENT_KEY_001',
-    'MOMO',
+    'BANK_TRANSFER',
   );
   assert.equal(result.status, 'CREATED');
   assert.ok(result.order && result.paymentId && result.attemptId);
@@ -98,13 +99,13 @@ test('Order, snapshots, HELD reservations, cart CAS and initial Payment/Attempt 
   assert.equal(payment.orderId.toString(), order._id.toString());
   assert.equal(BigInt(String(payment.amountDueVnd)), order.totalVnd);
   assert.equal(payment.status, 'UNPAID');
-  assert.equal(payment.method, 'MOMO');
+  assert.equal(payment.method, 'BANK_TRANSFER');
   assert.equal(payment.paymentDueAt?.getTime(), order.paymentDueAt?.getTime());
   assert.equal(payment.verificationEndsAt?.getTime(), order.verificationEndsAt?.getTime());
   assert.equal(attempt.orderId.toString(), order._id.toString());
   assert.equal(attempt.paymentId.toString(), payment._id.toString());
   assert.equal(attempt.status, 'READY_TO_SUBMIT');
-  assert.equal(attempt.method, 'MOMO');
+  assert.equal(attempt.method, 'BANK_TRANSFER');
   assert.equal(await InventoryReservation.countDocuments({ orderId: order._id, status: 'HELD' }), 2);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: order._id, kind: 'RESERVATION' }), 2);
   assert.equal((await Cart.findById(testCase.cartId).lean().exec())?.items.length, 0);
@@ -115,7 +116,7 @@ test('Order, snapshots, HELD reservations, cart CAS and initial Payment/Attempt 
     testCase.input,
     testCase.quote.quoteFingerprint,
     'TEST_ONLY_PAYMENT_INTENT_KEY_001',
-    'MOMO',
+    'BANK_TRANSFER',
   );
   assert.equal(replay.status, 'REPLAY');
   assert.equal(replay.order?.id, result.order.id);
@@ -142,7 +143,7 @@ test('a later-line failure rolls back Order, Payment, Attempt, reservations, mov
       testCase.input,
       testCase.quote.quoteFingerprint,
       'TEST_ONLY_PAYMENT_INTENT_LINE_ROLLBACK',
-      'MOMO',
+      'BANK_TRANSFER',
     ), /TEST_ONLY second-line payment intent rollback/);
   } finally {
     restore();
@@ -168,7 +169,7 @@ test('a Payment participant failure rolls back the already-written order and all
       testCase.input,
       testCase.quote.quoteFingerprint,
       'TEST_ONLY_PAYMENT_INTENT_PARTICIPANT_ROLLBACK',
-      'MOMO',
+      'BANK_TRANSFER',
     ), /TEST_ONLY initial attempt participant failure/);
   } finally {
     restore();
@@ -181,8 +182,8 @@ test('a Payment participant failure rolls back the already-written order and all
 test('payment capability revoked after TEST_ONLY preflight is rechecked inside the order transaction', async () => {
   const testCase = await fixture('capability-recheck');
   const preflight = resolvePlacementReadiness(resolvePaymentCapability({
-    method: 'MOMO',
-    providerId: 'TEST_ONLY_MOMO_SANDBOX',
+    method: 'VNPAY',
+    providerId: 'VNPAY',
     providerSelected: true,
     officialContractVerified: true,
     configurationVerified: true,
@@ -200,8 +201,9 @@ test('payment capability revoked after TEST_ONLY preflight is rechecked inside t
     testCase.input,
     testCase.quote.quoteFingerprint,
     'TEST_ONLY_PAYMENT_INTENT_CAPABILITY_REVOKED',
-    'MOMO',
+    'VNPAY',
     {
+      providerId: 'VNPAY',
       recheckPaymentCapability: async () => ({
         status: 'UNAVAILABLE',
         code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
@@ -217,11 +219,11 @@ test('payment capability revoked after TEST_ONLY preflight is rechecked inside t
 test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pending replay does not call twice', async () => {
   const testCase = await fixture('handoff');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_KEY_001', 'MOMO',
+    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_KEY_001', 'BANK_TRANSFER',
   );
   let providerCalls = 0;
   const provider: PaymentProvider = {
-    method: 'MOMO',
+    method: 'BANK_TRANSFER',
     async submit(input) {
       providerCalls += 1;
       const attempt = await PaymentAttempt.findOne({ attemptId: input.attemptId }).lean().exec();
@@ -229,7 +231,7 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
       assert.equal(attempt?.status, 'SUBMITTING', 'SUBMITTING must be committed before provider I/O begins.');
       assert.equal(payment?.status, 'PENDING');
       assert.equal((await Order.findById(input.orderId).lean().exec())?.status, 'PENDING_PAYMENT');
-      return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' };
+      return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001', redirectUrl: 'https://test-payment.bank.example.test/pay?test=1' };
     },
   };
   const store = new MongoPaymentAttemptStore();
@@ -255,11 +257,11 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
 test('lost provider response and stale SUBMITTING recovery stay UNKNOWN without a second charge', async () => {
   const testCase = await fixture('handoff-unknown');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_UNKNOWN_KEY', 'MOMO',
+    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_UNKNOWN_KEY', 'BANK_TRANSFER',
   );
   let providerCalls = 0;
   const provider: PaymentProvider = {
-    method: 'MOMO',
+    method: 'BANK_TRANSFER',
     async submit() { providerCalls += 1; throw new Error('TEST_ONLY response lost'); },
   };
   const store = new MongoPaymentAttemptStore();
@@ -272,7 +274,7 @@ test('lost provider response and stale SUBMITTING recovery stay UNKNOWN without 
 
   const secondFixture = await fixture('handoff-restart');
   const secondIntent = await createOrderWithPaymentIntent(
-    secondFixture.customerId, secondFixture.input, secondFixture.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_RESTART_KEY', 'MOMO',
+    secondFixture.customerId, secondFixture.input, secondFixture.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_RESTART_KEY', 'BANK_TRANSFER',
   );
   await PaymentAttempt.updateOne({ attemptId: secondIntent.attemptId }, { $set: { status: 'SUBMITTING', submittedAt: new Date() }, $inc: { version: 1 } }).exec();
   await Payment.updateOne({ _id: secondIntent.paymentId }, { $set: { status: 'PENDING' }, $inc: { version: 1 } }).exec();
@@ -285,12 +287,12 @@ test('lost provider response and stale SUBMITTING recovery stay UNKNOWN without 
 test('same-method retry needs a definitive failure, preserves the order/deadline and replays one attempt', async () => {
   const testCase = await fixture('same-method-retry');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_INITIAL_RETRY_KEY', 'MOMO',
+    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_INITIAL_RETRY_KEY', 'BANK_TRANSFER',
   );
   const store = new MongoPaymentAttemptStore();
   let providerCalls = 0;
   const failedProvider: PaymentProvider = {
-    method: 'MOMO',
+    method: 'BANK_TRANSFER',
     async submit() { providerCalls += 1; return { status: 'FAILED_CONFIRMED', failureCode: 'TEST_ONLY_DECLINED' }; },
   };
   assert.equal((await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider: failedProvider, store })).status, 'FAILED_CONFIRMED');
@@ -298,8 +300,8 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
   const reservationsBefore = await InventoryReservation.find({ orderId: intent.order.id }).sort({ orderItemId: 1 }).lean().exec();
   const movementsBefore = await InventoryMovement.countDocuments({ referenceId: intent.order.id });
   const pendingProvider: PaymentProvider = {
-    method: 'MOMO',
-    async submit() { providerCalls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_RETRY_REQUEST', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=retry' }; },
+    method: 'BANK_TRANSFER',
+    async submit() { providerCalls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_RETRY_REQUEST', redirectUrl: 'https://test-payment.bank.example.test/pay?test=retry' }; },
   };
 
   const retry = await retryPaymentAttempt({
@@ -313,7 +315,7 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
   assert.equal(retry.status, 'HANDOFF_CREATED');
   if (retry.status === 'NOT_CHARGEABLE' || retry.status === 'METHOD_MISMATCH') return;
   assert.notEqual(retry.attempt.attemptId, intent.attemptId);
-  assert.equal(retry.attempt.method, 'MOMO');
+  assert.equal(retry.attempt.method, 'BANK_TRANSFER');
   const replay = await retryPaymentAttempt({
     customerId: testCase.customerId,
     orderId: intent.order.id,
@@ -357,11 +359,11 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
 test('CUSTOMER cancellation can win after an ambiguous handoff starts and handoff cannot reopen the Order', async () => {
   const testCase = await fixture('cancel-handoff-race');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_CANCEL_HANDOFF_KEY', 'MOMO',
+    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_CANCEL_HANDOFF_KEY', 'BANK_TRANSFER',
   );
   let cancelResult: Awaited<ReturnType<typeof cancelCustomerOrder>> | undefined;
   const provider: PaymentProvider = {
-    method: 'MOMO',
+    method: 'BANK_TRANSFER',
     async submit() {
       cancelResult = await cancelCustomerOrder(testCase.customerId, intent.order.id);
       return { status: 'UNKNOWN' };
@@ -383,11 +385,11 @@ test('CUSTOMER cancellation can win after an ambiguous handoff starts and handof
 });
 test('late handoff result cannot overwrite a settlement that committed while provider was responding', async () => {
   const testCase = await fixture('settlement-handoff-race');
-  const intent = await createOrderWithPaymentIntent(testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_SETTLEMENT_HANDOFF', 'MOMO');
-  const provider: PaymentProvider = { method: 'MOMO', async submit() {
+  const intent = await createOrderWithPaymentIntent(testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_SETTLEMENT_HANDOFF', 'BANK_TRANSFER');
+  const provider: PaymentProvider = { method: 'BANK_TRANSFER', async submit() {
     await Payment.updateOne({ _id: intent.paymentId }, { $set: { status: 'PAID', verifiedReceivedAmountVnd: BigInt(intent.order.totalVnd) }, $inc: { version: 1 } });
     await Order.updateOne({ _id: intent.order.id }, { $set: { status: 'CONFIRMED' }, $inc: { version: 1 } });
-    return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_LATE_HANDOFF', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=late' };
+    return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_LATE_HANDOFF', redirectUrl: 'https://test-payment.bank.example.test/pay?test=late' };
   } };
   await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
   assert.equal((await Order.findById(intent.order.id))?.status, 'CONFIRMED');

@@ -1,7 +1,7 @@
 import { model, Schema } from 'mongoose';
 
 const MAX_INT64 = 9_223_372_036_854_775_807n;
-const PAYMENT_METHODS = ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'] as const;
+const PAYMENT_METHODS = ['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'] as const;
 const PAYMENT_STATUSES = ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'] as const;
 
 function nonNegativeInt64(value: unknown): boolean {

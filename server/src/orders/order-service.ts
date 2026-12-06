@@ -15,7 +15,7 @@ import { createOrderDeadlinesV1, type OrderStatus } from './order-validation.js'
 import { orderConflict } from './order-errors.js';
 import { acquireCheckoutShippingFences } from '../shipping/shipping-fence.js';
 import type { PaymentMethod, PlacementReadinessResult } from '../payments/payment-capabilities.js';
-import { assertMomoAmount } from '../payments/providers/momo-contract.js';
+import { encodeVnpayAmount } from '../payments/providers/vnpay-codec.js';
 import { consumeVoucherUsage } from '../vouchers/voucher-service.js';
 import { acquireCatalogLifecycleFences } from '../catalog/catalog-lifecycle-service.js';
 
@@ -69,7 +69,7 @@ function requestFingerprint(input: {
     quoteFingerprint: input.quoteFingerprint,
     voucherCode: input.quoteRequest.voucherCode ?? null,
     // Preserve previously stored online fingerprints, while binding COD to its method.
-    ...(input.paymentMethod === 'COD' || input.paymentMethod === 'MOMO' || input.paymentMethod === 'VNPAY' ? { paymentMethod: input.paymentMethod } : {}),
+    ...(input.paymentMethod === 'COD' || input.paymentMethod === 'VNPAY' ? { paymentMethod: input.paymentMethod } : {}),
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
@@ -153,9 +153,9 @@ export async function createInternalOrder(
         });
       }
       await acquireCatalogLifecycleFences(currentQuote.revisions.catalogLifecycle, session);
-      if (options.paymentMethod === 'MOMO') {
-        try { assertMomoAmount(BigInt(currentQuote.totalVnd)); }
-        catch { throw checkoutInvalid('Tổng đơn không thể biểu diễn an toàn cho MoMo Sandbox.'); }
+      if (options.paymentMethod === 'VNPAY') {
+        try { encodeVnpayAmount(BigInt(currentQuote.totalVnd)); }
+        catch { throw checkoutInvalid('Tổng đơn không nằm trong giới hạn thanh toán VNPAY sandbox.'); }
       }
       await acquireCheckoutShippingFences(currentQuote.revisions.fences, orderId, session);
       if (options.paymentMethod && options.recheckPaymentCapability) {
@@ -324,6 +324,7 @@ export async function createInternalOrder(
           paymentId,
           orderId,
           attemptId,
+          ...(options.paymentMethod === 'VNPAY' ? { vnpTxnRef: attemptId.replace('-', ''), vnpClientIp: options.paymentClientIp ?? null } : {}),
           method: options.paymentMethod,
           providerId: options.paymentProviderId ?? null,
           idempotencyKey: `initial:${idempotencyKey}`,

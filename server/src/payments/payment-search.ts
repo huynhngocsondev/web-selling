@@ -2,7 +2,7 @@ import { orderInvalid } from '../orders/order-errors.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 
 const PAYMENT_STATUSES = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const PAYMENT_METHODS = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
+const PAYMENT_METHODS = new Set(['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 
 export interface AdminPaymentSearch {
   page: number;

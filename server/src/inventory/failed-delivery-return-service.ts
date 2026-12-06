@@ -29,13 +29,13 @@ export async function recordFailedDeliveryReturn(adminValue: string, orderValue:
   return recordIssuedGoodsReturn(adminValue, orderValue, raw, now, 'COD_FAILED');
 }
 
-/** Only stock explicitly found after an evidenced MoMo loss is received; payment/order remain unchanged. */
-export async function recordMomoFoundDeliveryReturn(adminValue: string, orderValue: string, raw: unknown, now = new Date()): Promise<{ batchId: string; receiptId: string | null; idempotent: boolean }> {
+/** Only stock explicitly found after an evidenced VNPAY loss is received; payment/order remain unchanged. */
+export async function recordVnpayFoundDeliveryReturn(adminValue: string, orderValue: string, raw: unknown, now = new Date()): Promise<{ batchId: string; receiptId: string | null; idempotent: boolean }> {
   if (!costStockTransitionStaged()) throw orderConflict('COST_UNAVAILABLE', 'Nhận hàng tìm lại chưa được mở.');
-  return recordIssuedGoodsReturn(adminValue, orderValue, raw, now, 'MOMO_FOUND');
+  return recordIssuedGoodsReturn(adminValue, orderValue, raw, now, 'VNPAY_FOUND');
 }
 
-async function recordIssuedGoodsReturn(adminValue: string, orderValue: string, raw: unknown, now: Date, mode: 'COD_FAILED' | 'MOMO_FOUND'): Promise<{ batchId: string; receiptId: string | null; idempotent: boolean }> {
+async function recordIssuedGoodsReturn(adminValue: string, orderValue: string, raw: unknown, now: Date, mode: 'COD_FAILED' | 'VNPAY_FOUND'): Promise<{ batchId: string; receiptId: string | null; idempotent: boolean }> {
   if (!Types.ObjectId.isValid(adminValue) || !Types.ObjectId.isValid(orderValue) || !Number.isFinite(now.getTime()) || !raw || typeof raw !== 'object' || Array.isArray(raw)) throw orderInvalid('Thông tin nhận hàng không hợp lệ.');
   const input = raw as Record<string, unknown>;
   if (Object.keys(input).some((key) => !['expectedVersion', 'idempotencyKey', 'lines'].includes(key)) || !Number.isSafeInteger(input.expectedVersion) || Number(input.expectedVersion) < 0 ||
@@ -54,7 +54,7 @@ async function recordIssuedGoodsReturn(adminValue: string, orderValue: string, r
       conditionNote: line.conditionNote.trim(), foundLossEventId: typeof line.foundLossEventId === 'string' ? line.foundLossEventId.toLowerCase() : null };
   }).sort((a, b) => a.orderItemId.localeCompare(b.orderItemId));
   if (new Set(lines.map((line) => line.orderItemId)).size !== lines.length) throw orderInvalid('Dòng nhận hàng bị trùng.');
-  if (mode === 'MOMO_FOUND' && lines.some((line) => !line.foundLossEventId)) {
+  if (mode === 'VNPAY_FOUND' && lines.some((line) => !line.foundLossEventId)) {
     throw orderInvalid('Hàng tìm lại cần biên bản thất lạc của từng dòng.');
   }
   if (lines.some((line) => line.foundLossEventId) && !costStockTransitionStaged()) {
@@ -83,7 +83,7 @@ async function recordIssuedGoodsReturn(adminValue: string, orderValue: string, r
        }
        const payment = await Payment.findOne(mode === 'COD_FAILED'
          ? { orderId, method: 'COD', status: 'CANCELLED', verifiedReceivedAmountVnd: 0n }
-         : { orderId, method: 'MOMO', providerId: 'MOMO', status: 'PAID', verifiedReceivedAmountVnd: order.totalVnd })
+         : { orderId, method: 'VNPAY', providerId: 'VNPAY', status: 'PAID', verifiedReceivedAmountVnd: order.totalVnd })
          .session(session).exec();
       if (!payment) throw orderConflict('ORDER_STATE_CHANGED', 'Thanh toán không phù hợp để ghi nhận hàng về.');
       const issue = await InventoryIssue.findOne({ orderId }).session(session).exec(); assertMatchingPostedIssue(order, issue);

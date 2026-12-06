@@ -116,7 +116,7 @@ const authStub = createServer(async (request, response) => {
     response.writeHead(200);
     response.end(JSON.stringify({ methods: [
       { method: 'COD', available: false, reasonCode: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
-      { method: 'MOMO', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+      { method: 'VNPAY', available: paymentReady, reasonCode: paymentReady ? null : 'PAYMENT_CAPABILITY_UNAVAILABLE' },
     ] }));
     return;
   }

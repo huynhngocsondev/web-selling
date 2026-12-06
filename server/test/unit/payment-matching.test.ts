@@ -72,7 +72,7 @@ test('multiple receipts never auto-sum and an ineligible/cancelled order is not 
     status: 'RECONCILIATION', reason: 'MULTIPLE_RECEIPTS',
   });
   assert.equal(evaluateBankReceiptMatch(order({ status: 'CANCELLED' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
-  assert.equal(evaluateBankReceiptMatch(order({ method: 'MOMO' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
+  assert.equal(evaluateBankReceiptMatch(order({ method: 'VNPAY' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
 });
 
 test('receivedAt and verifiedAt use strict independent cutoff comparisons', () => {

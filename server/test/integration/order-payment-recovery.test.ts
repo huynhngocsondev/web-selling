@@ -266,7 +266,7 @@ test('server startup runs payment recovery after order readiness and drains it b
       const now = new Date();
       const attempt = await PaymentAttempt.create({
         paymentId: new mongoose.Types.ObjectId(), orderId: new mongoose.Types.ObjectId(),
-        attemptId: 'TEST_ONLY_STARTUP_UNKNOWN', method: 'MOMO', idempotencyKey: 'TEST_ONLY_STARTUP_UNKNOWN_KEY',
+        attemptId: 'TEST_ONLY_STARTUP_UNKNOWN', method: 'VNPAY', idempotencyKey: 'TEST_ONLY_STARTUP_UNKNOWN_KEY',
         requestFingerprint: 'b'.repeat(64), status: 'UNKNOWN', createdAt: now,
         expiresAt: new Date(now.getTime() + 60_000), nextStatusCheckAt: new Date(now.getTime() - 1),
       });
@@ -346,7 +346,7 @@ test('unknown payment attempts stay pending when no verified provider query hand
         paymentId: new mongoose.Types.ObjectId(),
         orderId: new mongoose.Types.ObjectId(),
         attemptId: 'TEST_ONLY_UNKNOWN_ATTEMPT',
-        method: 'MOMO',
+        method: 'VNPAY',
         idempotencyKey: 'TEST_ONLY_UNKNOWN_IDEMPOTENCY',
         requestFingerprint: 'a'.repeat(64),
         status: 'UNKNOWN',

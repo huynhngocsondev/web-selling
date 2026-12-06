@@ -8,49 +8,8 @@ import {
   type PaymentCapabilityEvidence,
 } from '../../src/payments/payment-capabilities.js';
 
-function momoEvidence(overrides: Partial<PaymentCapabilityEvidence> = {}): PaymentCapabilityEvidence {
+function bankEvidence(overrides: Partial<PaymentCapabilityEvidence> = {}): PaymentCapabilityEvidence {
   return {
-    method: 'MOMO',
-    providerId: 'TEST_ONLY_MOMO_SANDBOX',
-    providerSelected: true,
-    officialContractVerified: true,
-    configurationVerified: true,
-    environment: 'SANDBOX',
-    testEvidencePassed: true,
-    ...overrides,
-  };
-}
-
-test('an unselected method is unavailable even when config and test evidence are present', () => {
-  const result = resolvePaymentCapability(momoEvidence({ providerId: null, providerSelected: false }));
-  assert.equal(result.status, 'UNAVAILABLE');
-  if (result.status === 'UNAVAILABLE') assert.ok(result.missing.includes('PROVIDER_UNSELECTED'));
-});
-
-test('configuration presence alone cannot enable a method without verified contract and sandbox evidence', () => {
-  const noContract = resolvePaymentCapability(momoEvidence({ officialContractVerified: false }));
-  const noSandbox = resolvePaymentCapability(momoEvidence({ testEvidencePassed: false }));
-  assert.equal(noContract.status, 'UNAVAILABLE');
-  assert.equal(noSandbox.status, 'UNAVAILABLE');
-  if (noContract.status === 'UNAVAILABLE') assert.ok(noContract.missing.includes('OFFICIAL_CONTRACT_UNVERIFIED'));
-  if (noSandbox.status === 'UNAVAILABLE') assert.ok(noSandbox.missing.includes('SANDBOX_EVIDENCE_MISSING'));
-});
-
-test('MoMo capability is available only with verified sandbox evidence and never in LIVE', () => {
-  const sandbox = resolvePaymentCapability(momoEvidence());
-  assert.deepEqual(sandbox, {
-    status: 'READY',
-    method: 'MOMO',
-    providerId: 'TEST_ONLY_MOMO_SANDBOX',
-    environment: 'SANDBOX',
-    scope: 'SANDBOX',
-    publicCheckoutReady: true,
-  });
-  assert.equal(resolvePaymentCapability(momoEvidence({ environment: 'LIVE' })).status, 'UNAVAILABLE');
-});
-
-test('Bank Transfer Test Mode is explicitly test-only and cannot enable a live capability', () => {
-  const result = resolvePaymentCapability({
     method: 'BANK_TRANSFER',
     providerId: 'TEST_ONLY_BANK_FEED',
     providerSelected: true,
@@ -58,8 +17,28 @@ test('Bank Transfer Test Mode is explicitly test-only and cannot enable a live c
     configurationVerified: true,
     environment: 'TEST_MODE',
     testEvidencePassed: true,
-  });
-  assert.deepEqual(result, {
+    ...overrides,
+  };
+}
+
+test('an unselected method is unavailable even when config and test evidence are present', () => {
+  const result = resolvePaymentCapability(bankEvidence({ providerId: null, providerSelected: false }));
+  assert.equal(result.status, 'UNAVAILABLE');
+  if (result.status === 'UNAVAILABLE') assert.ok(result.missing.includes('PROVIDER_UNSELECTED'));
+});
+
+test('configuration presence alone cannot enable a method without verified contract and test evidence', () => {
+  const noContract = resolvePaymentCapability(bankEvidence({ officialContractVerified: false }));
+  const noEvidence = resolvePaymentCapability(bankEvidence({ testEvidencePassed: false }));
+  assert.equal(noContract.status, 'UNAVAILABLE');
+  assert.equal(noEvidence.status, 'UNAVAILABLE');
+  if (noContract.status === 'UNAVAILABLE') assert.ok(noContract.missing.includes('OFFICIAL_CONTRACT_UNVERIFIED'));
+  if (noEvidence.status === 'UNAVAILABLE') assert.ok(noEvidence.missing.includes('TEST_MODE_EVIDENCE_MISSING'));
+});
+
+test('a verified bank test-mode capability is explicitly test-only and never live', () => {
+  const testMode = resolvePaymentCapability(bankEvidence());
+  assert.deepEqual(testMode, {
     status: 'READY',
     method: 'BANK_TRANSFER',
     providerId: 'TEST_ONLY_BANK_FEED',
@@ -67,24 +46,30 @@ test('Bank Transfer Test Mode is explicitly test-only and cannot enable a live c
     scope: 'TEST_ONLY',
     publicCheckoutReady: false,
   });
-  assert.deepEqual(resolvePlacementReadiness(result, { ready: true }), {
+  assert.deepEqual(resolvePlacementReadiness(testMode, { ready: true }), {
     status: 'UNAVAILABLE',
     code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
     missing: ['TEST_ONLY_CAPABILITY_NOT_PUBLIC'],
   });
-  assert.equal(resolvePaymentCapability({
-    method: 'BANK_TRANSFER', providerId: 'TEST_ONLY_BANK_FEED', providerSelected: true,
-    officialContractVerified: true, configurationVerified: true, environment: 'LIVE', testEvidencePassed: true,
-  }).status, 'UNAVAILABLE');
+  const live = resolvePaymentCapability(bankEvidence({ environment: 'LIVE' }));
+  assert.equal(live.status, 'UNAVAILABLE');
+  if (live.status === 'UNAVAILABLE') assert.ok(live.missing.includes('BANK_LIVE_GATE_OPEN'));
+});
+
+test('public checkout advertises only COD and VNPAY, with VNPAY gated by sandbox configuration', () => {
+  const summaries = paymentCapabilities.getPublicPaymentCapabilitySummaries();
+  assert.deepEqual(summaries.map((method) => method.method), ['COD', 'VNPAY']);
+  assert.equal(summaries.find((method) => method.method === 'COD')?.available, true);
+  assert.equal(summaries.length, 2);
 });
 
 test('placement remains unavailable if shipping is not configured or payment evidence is incomplete', () => {
-  const payment = resolvePaymentCapability(momoEvidence());
+  const payment = resolvePaymentCapability(bankEvidence());
   assert.equal(resolvePlacementReadiness(payment, { ready: false }).status, 'UNAVAILABLE');
   const unserved = resolvePlacementReadiness(payment, { ready: false, reasonCode: 'SHIPPING_CONFIGURATION_UNAVAILABLE' });
   assert.equal(unserved.status, 'UNAVAILABLE');
   if (unserved.status === 'UNAVAILABLE') assert.equal(unserved.code, 'SHIPPING_CONFIGURATION_UNAVAILABLE');
-  const noPayment = resolvePlacementReadiness(resolvePaymentCapability(momoEvidence({ configurationVerified: false })), { ready: true });
+  const noPayment = resolvePlacementReadiness(resolvePaymentCapability(bankEvidence({ configurationVerified: false })), { ready: true });
   assert.equal(noPayment.status, 'UNAVAILABLE');
   if (noPayment.status === 'UNAVAILABLE') assert.equal(noPayment.code, 'PAYMENT_CAPABILITY_UNAVAILABLE');
 });

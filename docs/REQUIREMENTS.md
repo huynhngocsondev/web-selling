@@ -1,6 +1,8 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
-**Phạm vi mới theo chỉ dẫn chủ dự án 2026-11-13:** checkout mới dùng COD + MoMo Sandbox `captureWallet`, thay VNPAY. Giữ VNPAY history và khả năng tra cứu/đối soát/hoàn thủ công; không tạo VNPAY checkout mới. COD không deadline online, chỉ PAID cùng giao thành công/thu đủ. MoMo IPN được backend xác minh, browser Return URL chỉ đọc trạng thái. MoMo và COD refund mới do ADMIN chuyển ngoài ứng dụng rồi ghi nhận bằng transaction reference/evidence; không gọi API refund MoMo. Hủy/return MoMo tiếp tục dùng request/approval workflow hiện có. Owner decision VNPAY-specific D-02 2026-11-12 chỉ còn liên quan các giao dịch VNPAY đã lưu, không áp timestamp exception lên MoMo. Tham chiếu hiện hành: `specs/008-payment-integration/spec.md`, `plan.md`, `tasks.md` và `docs/STATUS.md`.
+**Phạm vi hiện hành — 06/12/2026:** checkout mới dùng COD và VNPAY Sandbox PAY 2.1.0; thay thế các mô tả cũ về checkout trong tài liệu. COD xác nhận thu tiền cùng lúc giao thành công, không có hạn thanh toán online. VNPAY mới và lịch sử áp dụng D-02 theo thời điểm server nhận IPN đã ký và khớp giao dịch: `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`. Return chỉ đọc. Hủy/trả giữ luồng yêu cầu và phê duyệt; ADMIN thực hiện khoản hoàn bên ngoài ứng dụng rồi ghi nhận kèm chứng từ. Giữ khả năng tra cứu và đối soát VNPAY lịch sử. Xem `specs/008-payment-integration/spec.md` và `docs/STATUS.md`.
+
+**Bổ sung R-09 — hủy trên VNPAY:** IPN VNPAY hợp lệ xác nhận khách hủy lần thanh toán hiện tại (`vnp_ResponseCode=24`, `vnp_TransactionStatus=02`) được hủy đơn chưa `PAID` và giải phóng hàng trong cùng transaction. Return chỉ đọc; nếu chưa có IPN, khách vẫn có thể hủy ở chi tiết đơn. Lỗi kỹ thuật, đóng trình duyệt và callback của lần cũ không tự hủy. Nếu thanh toán đã xác nhận trước, giữ đơn; nếu tiền đến sau khi hủy, chuyển đối soát.
 
 **Quyết định chủ dự án — 2026-11-06, địa chỉ giao hàng mặc định:** CUSTOMER được lưu địa chỉ giao hàng đã nhập tại checkout để lần sau tự điền; khách sửa địa chỉ của đơn hiện tại bình thường và chỉ ghi đè địa chỉ mặc định khi chủ động chọn lưu. Chỉ cập nhật địa chỉ sau khi tạo đơn thành công; lỗi lưu riêng không được báo nhầm là lỗi đặt đơn. Order luôn giữ snapshot địa chỉ ban đầu, không lưu dữ liệu này vào Web Storage.
 
@@ -24,7 +26,7 @@ Việc ẩn nút trên giao diện không thay thế kiểm tra quyền ở back
 
 **Owner decision — 2026-11-02, feature 008:** chỉ ADMIN được xác nhận chuyển khoản, tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. STAFF không có các quyền payment/refund này.
 
-**Cập nhật phạm vi — 2026-11-13:** manual refund mới áp dụng COD và MoMo; ADMIN chuyển ngoài ứng dụng, ghi nhận bằng mã giao dịch + bằng chứng sau khi chuyển thành công. Không gọi API refund MoMo. VNPAY refund attempt/event cũ được giữ nguyên và tra cứu/đối soát/hoàn thủ công; UNKNOWN/PENDING/SUBMITTING cũ giữ hạn mức, không force-release/override.
+**Cập nhật phạm vi — 2026-11-13:** manual refund mới áp dụng COD và MoMo; sau chuyển sang VNPAY (06/12/2026) áp dụng cho COD và VNPAY. ADMIN chuyển ngoài ứng dụng, ghi nhận bằng mã giao dịch + bằng chứng sau khi chuyển thành công. Không gọi API refund VNPAY. VNPAY refund attempt/event cũ được giữ nguyên và tra cứu/đối soát/hoàn thủ công; UNKNOWN/PENDING/SUBMITTING cũ giữ hạn mức, không force-release/override.
 
 ## R-02 Sản phẩm và biến thể
 
@@ -56,7 +58,7 @@ Nguồn: mục 3 và 5.5.
 
 **Bổ sung do chủ dự án chốt 2026-11-26 (nghiệp vụ chưa triển khai):** bình quân gia quyền liên tục theo SKU, đơn giá nhập theo dòng phiếu mua; chỉ ADMIN xem/nhập/điều chỉnh giá vốn và ghi sổ phiếu nhập có giá, STAFF tạo nháp số lượng và giữ quyền kho khác. ADMIN khai báo giá trị vốn của tồn hiện hành không đổi số lượng; thiếu cost không là 0. Cost chốt lúc xuất, không tính khi mới giữ hàng; hàng tốt trả về mang cost xuất gốc, hàng hỏng ghi tổn thất không tăng tồn bán, xuất không bán hàng tách riêng. Chứng từ ghi sổ bất biến, điều chỉnh có lịch sử và guard phụ thuộc. Các quyết định cutover/tổn thất đã duyệt trong spec 012; tại thời điểm chốt, mã model/service test-only không làm feature khả dụng. **Cập nhật rollout COD 28/11:** dev gate được phép trên `furniture_dev`, đã apply 15 index có backup/readback (**không migration/gán giá 65 SKU tại mốc đó**), API ADMIN chỉ đọc xác nhận 65 SKU `INCOMPLETE` và 1 dòng in-transit. Sau đó bảng 65 SKU `ESTIMATED` đã được phê duyệt và apply riêng ở T027; đây vẫn là yêu cầu nghiệp vụ, không phải nghiệm thu toàn feature (xem `docs/STATUS.md` mục đầu).
 
-**Quyết định bổ sung đã duyệt 2026-11-26:** tổng giá vốn khai cho **toàn bộ onHand**, kể cả reserved, không backfill lãi; giá 0 cần nguồn/lý do hợp lệ. STAFF sửa quantity dòng đã định giá khiến ADMIN phải xác nhận lại, đổi SKU bắt buộc nhập lại giá. Khi SKU thiếu giá, phiếu nhập có giá không tự làm giá bình quân cả stock thành known; issue/return lịch sử unknown không tự được định giá lại. Theo dõi giá trị đã xuất/chờ giao/chờ nhận bằng chứng từ issue/order/return liên kết, không thêm module trùng. Lost trong giao nhận chỉ khi ADMIN xác nhận có căn cứ, không giảm stock lần hai hoặc tự thay thanh toán; hàng hỏng đã thực nhận mất toàn giá trị: đảo COGS phần đó và ghi loss một lần. Nếu chứng từ POSTED đã có giao dịch phụ thuộc mà chưa phân bổ chênh lệch giá an toàn, chặn đảo/điều chỉnh. Không tạo giá vốn giả cho 65 SKU có tồn, không thay Reservation/HELD/ALLOCATED hay checkout/COD/MoMo. Chi tiết kỹ thuật và test ở spec 012.
+**Quyết định bổ sung đã duyệt 2026-11-26:** tổng giá vốn khai cho **toàn bộ onHand**, kể cả reserved, không backfill lãi; giá 0 cần nguồn/lý do hợp lệ. STAFF sửa quantity dòng đã định giá khiến ADMIN phải xác nhận lại, đổi SKU bắt buộc nhập lại giá. Khi SKU thiếu giá, phiếu nhập có giá không tự làm giá bình quân cả stock thành known; issue/return lịch sử unknown không tự được định giá lại. Theo dõi giá trị đã xuất/chờ giao/chờ nhận bằng chứng từ issue/order/return liên kết, không thêm module trùng. Lost trong giao nhận chỉ khi ADMIN xác nhận có căn cứ, không giảm stock lần hai hoặc tự thay thanh toán; hàng hỏng đã thực nhận mất toàn giá trị: đảo COGS phần đó và ghi loss một lần. Nếu chứng từ POSTED đã có giao dịch phụ thuộc mà chưa phân bổ chênh lệch giá an toàn, chặn đảo/điều chỉnh. Không tạo giá vốn giả cho 65 SKU có tồn, không thay Reservation/HELD/ALLOCATED hay checkout/COD/VNPAY. Chi tiết kỹ thuật và test ở spec 012.
 
 Hệ thống quản lý kho đơn giản theo SKU, tập trung vào nhập, xuất và lịch sử.
 
@@ -109,7 +111,7 @@ Tài liệu hiện tại chưa mô tả khuyến mãi hoặc thuế tách riêng
 
 Nguồn: mục 5.1 đến 5.4.
 
-Hai phương thức được xác nhận là MoMo và chuyển khoản ngân hàng. Trạng thái thanh toán tách khỏi trạng thái đơn.
+Checkout hiện hành có COD và VNPAY Sandbox; chuyển khoản trực tiếp chỉ còn trong phạm vi dữ liệu và nghiệp vụ lịch sử. Trạng thái thanh toán tách khỏi trạng thái đơn.
 
 | Trạng thái nguồn | Ý nghĩa |
 |---|---|
@@ -120,7 +122,7 @@ Hai phương thức được xác nhận là MoMo và chuyển khoản ngân hà
 | EXPIRED | Hết thời hạn thanh toán cho phép. |
 | CANCELLED | Giao dịch thanh toán bị khách hủy. |
 
-MoMo: backend tạo giao dịch gắn với đơn, nhận kết quả từ cổng thanh toán và xác minh trước khi ghi nhận. Frontend không được tự đánh dấu PAID.
+VNPAY: backend tạo giao dịch gắn với đơn, tạo sandbox pay URL theo contract `captureWallet`, nhận kết quả từ cổng thanh toán và xác minh trước khi ghi nhận. Frontend không được tự đánh dấu PAID.
 
 Chuyển khoản ngân hàng: hiển thị tài khoản nhận, đúng số tiền và nội dung chuyển khoản theo mã đơn. Theo nguồn nghiệp vụ gốc, nhân viên hoặc quản trị viên có thể kiểm tra/xác nhận theo quyền được cấp; quyết định feature 008 thu hẹp quyền này cho ADMIN.
 
@@ -142,11 +144,11 @@ Theo quyết định feature 008, thiếu/thừa tiền, sai/thiếu nội dung 
 
 Nguồn: mục 5.5; quyết định D-01.
 
-- `paymentDueAt = createdAt + 15 phút` là hạn để tiền thực nhận; áp dụng cho cả MoMo và chuyển khoản.
+- `paymentDueAt = createdAt + 15 phút` là hạn để tiền thực nhận; áp dụng cho cả VNPAY và chuyển khoản.
 - `verificationEndsAt = paymentDueAt + 5 phút` chính xác là hạn xác minh kết quả thanh toán đúng hạn. Grace luôn 5 phút, không phải cấu hình theo order; lưu deadline cố định lúc tạo order và không tính lại từ cấu hình thay đổi sau đó. Giữ hàng trong toàn bộ khoảng này.
 - Từ `paymentDueAt` trở đi không bắt đầu charge attempt/retry hoặc đổi phương thức; chỉ truy vấn/nhận callback/feed và đối soát. Kết quả chưa rõ trước hạn không được coi là thất bại để retry.
 - Khi tạo đơn, giữ số lượng tương ứng cho đúng SKU và đặt đơn ở PENDING_PAYMENT.
-- Với MoMo mới: chỉ valid signed+matching IPN được server nhận trước `paymentDueAt` và verified trước `verificationEndsAt` mới tự PAID; `receivedAt` là thời điểm request vào server trước parse/session, không dùng provider `responseTime`, Return URL hoặc status query làm evidence settlement. IPN tại/sau cutoff vào đối soát. Query requestId tách khỏi create requestId, orderId giữ nguyên payment/order identity; query chỉ recovery/display. Với online legacy/bank receipt giữ policy timestamp theo record. **Ngoại lệ VNPAY sandbox history theo owner decision 2026-11-12:** signed IPN server `receivedAt` strict trước paymentDueAt và verify strict trước verificationEndsAt; không dùng `vnp_PayDate`. Mọi cập nhật order/payment/reservation atomic; late/cancelled không reopen.
+- Với VNPAY mới: chỉ valid signed+matching IPN được server nhận trước `paymentDueAt` và verified trước `verificationEndsAt` mới tự PAID; `receivedAt` là thời điểm request vào server trước parse/session, không dùng provider `responseTime`, Return URL hoặc status query làm evidence settlement. IPN tại/sau cutoff vào đối soát. Query requestId tách khỏi create requestId, orderId giữ nguyên payment/order identity; query chỉ recovery/display. Với online legacy/bank receipt giữ policy timestamp theo record. **Ngoại lệ VNPAY sandbox history theo owner decision 2026-11-12:** signed IPN server `receivedAt` strict trước paymentDueAt và verify strict trước verificationEndsAt; không dùng `vnp_PayDate`. Mọi cập nhật order/payment/reservation atomic; late/cancelled không reopen. **Sau chuyển sang VNPAY (06/12/2026):** quy tắc áp cho checkout mới là VNPAY (`receivedAt` server ingress của valid signed+matching IPN, strict trước `paymentDueAt`, verified strict trước `verificationEndsAt`); MoMo không còn là phương thức mới.
 - Tại `now >= verificationEndsAt`, order chưa xác nhận chuyển CANCELLED, payment chưa thu được đủ hợp lệ chuyển trạng thái hết hạn phù hợp, và reservation được giải phóng đúng một lần.
 - Đóng trình duyệt không làm thay đổi thời hạn hoặc dừng xử lý hết hạn.
 - Retry, reload, restart hoặc lỗi handoff không gia hạn `paymentDueAt` hay `verificationEndsAt`.
@@ -159,7 +161,7 @@ Tại đúng `paymentDueAt`, tiền không còn đủ điều kiện xác nhận
 
 Nguồn: quyết định D-02.
 
-- Nếu verification window đã kết thúc hoặc order đã bị hủy, giữ order ở CANCELLED. Với MoMo, valid IPN server nhận tại/sau paymentDueAt không được xác nhận dù provider `responseTime` nói thời điểm khác; trước verificationEndsAt order tiếp tục chờ theo D-01, tới hết window chưa PAID thì expire/release một lần. Với VNPAY history áp dụng server receive time theo owner decision; không dùng `vnp_PayDate` ghi đè.
+- Nếu verification window đã kết thúc hoặc order đã bị hủy, giữ order ở CANCELLED. Với VNPAY mới, valid IPN server nhận tại/sau paymentDueAt không được xác nhận dù provider `responseTime` nói thời điểm khác; trước verificationEndsAt order tiếp tục chờ theo D-01, tới hết window chưa PAID thì expire/release một lần. Với VNPAY history áp dụng server receive time theo owner decision; không dùng `vnp_PayDate` ghi đè. **Sau chuyển sang VNPAY (06/12/2026):** quy tắc áp cho checkout mới là VNPAY; MoMo không còn là phương thức mới.
 - Ghi nhận đúng thực tế đã nhận tiền và liên kết với đơn, giao dịch tương ứng.
 - Tiền nhận từ `paymentDueAt` trở đi không tự xác nhận order; đưa vào đối soát và hoàn thủ công. Nếu receipt đến trong grace, order vẫn chờ tới `verificationEndsAt` trong khi giữ hàng.
 - Tiền nhận trước `paymentDueAt` nhưng được xác minh tại/sau `verificationEndsAt`, hoặc sau khi order đã hủy, cũng không tự xác nhận.
@@ -171,7 +173,7 @@ Ví dụ: khách chuyển ở phút thứ 14 và giao dịch được xác minh 
 
 Refund case và trạng thái hoàn tiền là đề xuất mô hình hóa để thể hiện quyết định này, không phải các trạng thái Payment đã có sẵn trong tài liệu gốc.
 
-**Owner decision — 2026-11-02, feature 008:** chỉ ADMIN tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. MoMo sandbox trước; refund thủ công, không tự hoàn bởi callback/feed. Theo PD-05, hoàn một phần chỉ áp dụng để trả phần tiền thừa sau khi ADMIN đã xác nhận order được thanh toán; hồ sơ chưa hoàn đủ phần dư không được ghi là đã hoàn tất.
+**Owner decision — 2026-11-02, feature 008:** chỉ ADMIN tạo/xử lý hồ sơ đối soát-hoàn và xác nhận tiền hoàn đã thực sự chuyển. VNPAY sandbox trước (cho dữ liệu VNPAY lịch sử); refund thủ công, không tự hoàn bởi callback/feed. Theo PD-05, hoàn một phần chỉ áp dụng để trả phần tiền thừa sau khi ADMIN đã xác nhận order được thanh toán; hồ sơ chưa hoàn đủ phần dư không được ghi là đã hoàn tất. **Sau chuyển sang VNPAY (06/12/2026):** checkout mới dùng VNPAY sandbox; MoMo bị loại khỏi phạm vi mới.
 
 ## R-09 Hủy đơn theo yêu cầu khách
 
@@ -230,9 +232,9 @@ Danh mục địa bàn dùng Quyết định 19/2025/QĐ-TTg (ban hành 30-06-20
 
 ## R-12 Thống kê và giới hạn phạm vi
 
-**Bổ sung chủ dự án 2026-11-28 (012):** CUSTOMER yêu cầu hoàn không nhận hàng bằng luồng riêng trong hạn 168 giờ từ giao thành công (gồm mốc đúng hạn); ADMIN duyệt rồi mới tạo nghĩa vụ/ghi khoản hoàn bên ngoài với chứng từ. Không đồng nhất quyết định giảm trừ SALE với tiền đã hoàn, không tạo Return/nhận kho giả. Khi quyết định bị giảm/thu hồi sau hoàn một phần, khoản đã hoàn và bằng chứng không được xóa; dừng hoàn thêm quá mục tiêu mới, khoản vượt chuyển ADMIN đối soát. Với MoMo PAID/SHIPPING có hàng tìm lại, ADMIN chốt đã giao/giao thất bại **theo từng dòng có biên bản** trước khi xác định hoàn và kết thúc đơn. Giao một phần kết thúc Order `COMPLETED` nhưng SALE/COGS chỉ theo lượng thực giao, giữ Payment PAID; phần không giao và hoàn tiền phải nhìn thấy riêng. Không giao được dòng nào: Order `CANCELLED` vì giao thất bại, nghĩa vụ hoàn toàn bộ tiền đã thu; Payment vẫn PAID lịch sử. Giao một phần do lỗi cửa hàng: hoàn toàn bộ phí giao; không do lỗi cửa hàng: mặc định chỉ hoàn hàng chưa giao, điều chỉnh phí phải có lý do. Không tự đánh dấu đã hoàn khi chưa chuyển tiền thực.
+**Bổ sung chủ dự án 2026-11-28 (012):** CUSTOMER yêu cầu hoàn không nhận hàng bằng luồng riêng trong hạn 168 giờ từ giao thành công (gồm mốc đúng hạn); ADMIN duyệt rồi mới tạo nghĩa vụ/ghi khoản hoàn bên ngoài với chứng từ. Không đồng nhất quyết định giảm trừ SALE với tiền đã hoàn, không tạo Return/nhận kho giả. Khi quyết định bị giảm/thu hồi sau hoàn một phần, khoản đã hoàn và bằng chứng không được xóa; dừng hoàn thêm quá mục tiêu mới, khoản vượt chuyển ADMIN đối soát. Với VNPAY PAID/SHIPPING có hàng tìm lại, ADMIN chốt đã giao/giao thất bại **theo từng dòng có biên bản** trước khi xác định hoàn và kết thúc đơn. Giao một phần kết thúc Order `COMPLETED` nhưng SALE/COGS chỉ theo lượng thực giao, giữ Payment PAID; phần không giao và hoàn tiền phải nhìn thấy riêng. Không giao được dòng nào: Order `CANCELLED` vì giao thất bại, nghĩa vụ hoàn toàn bộ tiền đã thu; Payment vẫn PAID lịch sử. Giao một phần do lỗi cửa hàng: hoàn toàn bộ phí giao; không do lỗi cửa hàng: mặc định chỉ hoàn hàng chưa giao, điều chỉnh phí phải có lý do. Không tự đánh dấu đã hoàn khi chưa chuyển tiền thực. **Sau chuyển sang VNPAY (06/12/2026):** quy trình này áp cho VNPAY PAID/SHIPPING, thay thế nhánh MoMo trước đó.
 
-**Owner decision 2026-11-28 — DEFERRED (thu hẹp phạm vi):** toàn bộ vế MoMo PAID/SHIPPING có hàng tìm lại ở đoạn trên được hoãn. Giữ code/test staging `_test` hiện có, giữ nguyên gate; không nối endpoint/UI/runtime, không gọi provider và không dùng test MoMo làm bằng chứng nghiệm thu Feature 012. Các vế CUSTOMER no-return refund, giá vốn/báo cáo và tiêu chí COD trong R-12 vẫn có hiệu lực.
+**Owner decision 2026-11-28 — DEFERRED (thu hẹp phạm vi):** toàn bộ vế VNPAY PAID/SHIPPING có hàng tìm lại ở đoạn trên được hoãn khi VNPAY chưa phải phương thức online mới (trước chuyển sang VNPAY 06/12/2026); sau chuyển đổi sang VNPAY và bỏ hẳn MoMo, quy trình này được áp cho VNPAY trong phạm vi đã triển khai. Giữ code/test staging `_test` hiện có, giữ nguyên gate; không nối endpoint/UI/runtime, không gọi provider và không dùng test VNPAY làm bằng chứng nghiệm thu Feature 012. Các vế CUSTOMER no-return refund, giá vốn/báo cáo và tiêu chí COD trong R-12 vẫn có hiệu lực.
 
 
 Nguồn: mục 1 và 7.

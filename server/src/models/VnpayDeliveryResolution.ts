@@ -16,7 +16,7 @@ const lineSchema = new Schema({
 }, { _id: false });
 
 /**
- * ADMIN minute and refund obligation for a MoMo PAID/SHIPPING order whose
+ * ADMIN minute and refund obligation for a VNPAY PAID/SHIPPING order whose
  * goods were recovered. Created before the terminal order status; it never
  * implies that money has already been transferred.
  */
@@ -41,7 +41,7 @@ const schema = new Schema({
   version: { type: Number, required: true, default: 0, min: 0, validate: Number.isSafeInteger },
 }, { timestamps: true, versionKey: false });
 
-schema.pre('validate', function validateMoMoResolution() {
+schema.pre('validate', function validateVnpayResolution() {
   const ids = this.lines.map((line) => String(line.orderItemId));
   if (ids.length === 0 || new Set(ids).size !== ids.length) this.invalidate('lines', 'Biên bản cần các dòng không trùng.');
   if (this.originalTargetVnd !== this.goodsRefundVnd + this.shippingRefundVnd) {
@@ -55,11 +55,11 @@ schema.pre('validate', function validateMoMoResolution() {
   if (this.status !== expected) this.invalidate('status', 'Trạng thái nghĩa vụ không khớp chứng từ.');
 });
 
-schema.index({ orderId: 1 }, { unique: true, name: 'uniq_momo_delivery_resolution_order' });
-schema.index({ orderId: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_momo_delivery_resolution_key' });
-schema.index({ paymentId: 1 }, { name: 'momo_delivery_resolution_payment' });
-schema.index({ customerId: 1, createdAt: -1 }, { name: 'momo_delivery_resolution_customer' });
+schema.index({ orderId: 1 }, { unique: true, name: 'uniq_vnpay_delivery_resolution_order' });
+schema.index({ orderId: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_vnpay_delivery_resolution_key' });
+schema.index({ paymentId: 1 }, { name: 'vnpay_delivery_resolution_payment' });
+schema.index({ customerId: 1, createdAt: -1 }, { name: 'vnpay_delivery_resolution_customer' });
 
 guardCostModelInitialization(schema);
-const MoMoDeliveryResolution = model('MoMoDeliveryResolution', schema);
-export default MoMoDeliveryResolution;
+const VnpayDeliveryResolution = model('VnpayDeliveryResolution', schema);
+export default VnpayDeliveryResolution;

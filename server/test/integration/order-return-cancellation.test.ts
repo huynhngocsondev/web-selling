@@ -21,7 +21,7 @@ before(async () => {
   const shipping = await seedTestOnlyShippingFixture({ actorId }); localityId = shipping.localityId; catalogVersionId = shipping.catalogVersionId;
 });
 after(stopCheckoutApiTest);
-async function paidOrder(method: 'MOMO' | 'VNPAY' = 'VNPAY') {
+async function paidOrder(method: 'VNPAY' | 'BANK_TRANSFER' = 'VNPAY') {
   const variant = await createCheckoutVariant(); const now = new Date();
   const paymentDueAt = new Date(now.getTime() + 15 * 60_000); const verificationEndsAt = new Date(paymentDueAt.getTime() + 5 * 60_000);
   const fixture = await seedTestOnlyOrder({ customerId, orderCode: `PAID-CANCEL-${variant.variantId}`, idempotencyKey: `paid-cancel-${variant.variantId}`,
@@ -64,13 +64,13 @@ test('owner-only paid cancellation request blocks shipping; rejection permits sh
   const updated = await Order.findById(f.orderId).exec(); assert.ok(updated);
   assert.equal((await ship(f.orderId, updated.version)).status, 200);
 });
-test('MoMo paid cancellation keeps the existing customer/admin workflow and creates a manual-only obligation', async () => {
-  const f = await paidOrder('MOMO');
+test('VNPAY paid cancellation keeps the existing customer/admin workflow and creates a manual-only obligation', async () => {
+  const f = await paidOrder('VNPAY');
   const created = await create(f.orderId); assert.equal(created.status, 201, await created.clone().text());
   const { id } = await created.json() as { id: string };
   const current = await Order.findById(f.orderId).exec(); assert.ok(current);
   assert.equal((await ship(f.orderId, current.version)).status, 409);
-  const approved = await review(id, { expectedVersion: 0, idempotencyKey: 'TEST-MOMO-CANCEL-APPROVE', decision: 'APPROVE', reason: 'TEST_ONLY MoMo cancellation' });
+  const approved = await review(id, { expectedVersion: 0, idempotencyKey: 'TEST-VNPAY-CANCEL-APPROVE', decision: 'APPROVE', reason: 'TEST_ONLY VNPAY cancellation' });
   assert.equal(approved.status, 200);
   const order = await Order.findById(f.orderId).exec(); const payment = await Payment.findOne({ orderId: f.orderId }).exec();
   const obligation = await ReturnRefundObligation.findOne({ requestId: id }).exec();

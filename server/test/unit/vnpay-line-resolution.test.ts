@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resolveMoMoDeliveryLines } from '../../src/orders/momo-line-resolution.js';
+import { resolveVnpayDeliveryLines } from '../../src/orders/vnpay-line-resolution.js';
 
 const ITEM_A = 'a'.repeat(24);
 const ITEM_B = 'b'.repeat(24);
@@ -11,7 +11,7 @@ function line(orderItemId = ITEM_A, orderedQty = 3n, deliveredQty = 2n, failedQt
 }
 
 test('partial delivery counts sale and COGS only on delivered quantity', () => {
-  const result = resolveMoMoDeliveryLines({
+  const result = resolveVnpayDeliveryLines({
     shippingFeeVnd: 30_000n,
     lines: [line()],
   });
@@ -25,7 +25,7 @@ test('partial delivery counts sale and COGS only on delivered quantity', () => {
 });
 
 test('partial store fault refunds the entire shipping fee with an evidenced reason', () => {
-  const result = resolveMoMoDeliveryLines({
+  const result = resolveVnpayDeliveryLines({
     shippingFeeVnd: 30_000n,
     lines: [line(ITEM_A, 3n, 2n, 1n, true)],
     shippingAdjustmentReason: 'TEST_ONLY lỗi cửa hàng',
@@ -35,19 +35,19 @@ test('partial store fault refunds the entire shipping fee with an evidenced reas
 });
 
 test('partial non-store fault must have an explicit reason to refund shipping', () => {
-  assert.throws(() => resolveMoMoDeliveryLines({
+  assert.throws(() => resolveVnpayDeliveryLines({
     shippingFeeVnd: 30_000n,
     lines: [line()],
     shippingRefundVnd: 15_000n,
   }), (error: unknown) => {
     assert.ok(error && typeof error === 'object' && 'code' in error);
-    assert.equal((error as { code: string }).code, 'MOMO_SHIPPING_REASON_REQUIRED');
+    assert.equal((error as { code: string }).code, 'VNPAY_SHIPPING_REASON_REQUIRED');
     return true;
   });
 });
 
 test('all lines failed cancels the order and refunds goods plus the entire shipping fee', () => {
-  const result = resolveMoMoDeliveryLines({
+  const result = resolveVnpayDeliveryLines({
     shippingFeeVnd: 30_000n,
     lines: [line(ITEM_A, 3n, 0n, 3n), line(ITEM_B, 1n, 0n, 1n)],
   });
@@ -61,10 +61,10 @@ test('all lines failed cancels the order and refunds goods plus the entire shipp
 
 test('minute lines must reconcile exactly to ordered quantities and carry evidence', () => {
   const invalid = [
-    () => resolveMoMoDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 2n)] }),
-    () => resolveMoMoDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 1n), line(ITEM_A, 1n, 0n, 1n)] }),
-    () => resolveMoMoDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), evidenceReference: '' }] }),
-    () => resolveMoMoDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), unitPaidVnd: -1n }] }),
+    () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 2n)] }),
+    () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 1n), line(ITEM_A, 1n, 0n, 1n)] }),
+    () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), evidenceReference: '' }] }),
+    () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), unitPaidVnd: -1n }] }),
   ];
   for (const run of invalid) assert.throws(run);
 });

@@ -36,8 +36,8 @@ export async function createPaidCancellation(customerValue: string, orderValue: 
       if (!await User.exists({ _id: customerId, role: 'CUSTOMER', isActive: true }).session(session)) throw orderNotFound();
       const order = await Order.findOne({ _id: orderId, customerId }).session(session).exec(); if (!order) throw orderNotFound();
       if (order.demoOnly || !['CONFIRMED', 'PROCESSING'].includes(order.status) || order.version !== input.expectedOrderVersion) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn đã thay đổi hoặc đã bàn giao.');
-       const payment = await Payment.findOne({ orderId, customerId, method: { $in: ['MOMO', 'VNPAY'] }, status: 'PAID' }).session(session).exec();
-       if (!payment || !['MOMO', 'VNPAY'].includes(payment.method) || payment.providerId !== payment.method || payment.demoOnly || payment.amountDueVnd !== order.totalVnd || payment.verifiedReceivedAmountVnd !== order.totalVnd) throw orderConflict('CANCELLATION_NOT_ELIGIBLE', 'Đơn chưa có thanh toán MoMo hợp lệ.');
+       const payment = await Payment.findOne({ orderId, customerId, method: 'VNPAY', status: 'PAID' }).session(session).exec();
+       if (!payment || payment.method !== 'VNPAY' || payment.providerId !== payment.method || payment.demoOnly || payment.amountDueVnd !== order.totalVnd || payment.verifiedReceivedAmountVnd !== order.totalVnd) throw orderConflict('CANCELLATION_NOT_ELIGIBLE', 'Đơn chưa có thanh toán VNPAY hợp lệ.');
       if (await CustomerReturnRequest.exists({ orderId, status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }).session(session)) throw orderConflict('RETURN_REQUEST_ACTIVE', 'Đơn đang có yêu cầu chưa hoàn tất.');
       const fence = await Order.updateOne({ _id: orderId, customerId, status: order.status, version: order.version }, { $inc: { version: 1 } }, { session }).exec();
       if (fence.modifiedCount !== 1) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi.');
@@ -73,7 +73,7 @@ export async function reviewPaidCancellation(adminValue: string, requestValue: s
     if (request.idempotencyKey === key || request.inspectionReceipt?.key === key) throw orderConflict('IDEMPOTENCY_KEY_REUSED', 'Mã yêu cầu đã dùng cho thao tác khác.');
     if (request.status !== 'SUBMITTED' || request.version !== input.expectedVersion) throw orderConflict('RETURN_STATE_CHANGED', 'Yêu cầu đã thay đổi.');
     const order = await Order.findById(request.orderId).session(session).exec(); const payment = await Payment.findById(request.paymentId).session(session).exec();
-     if (!order || order.demoOnly || !['CONFIRMED', 'PROCESSING'].includes(order.status) || !payment || !['MOMO', 'VNPAY'].includes(payment.method) || payment.providerId !== payment.method || payment.status !== 'PAID' || payment.demoOnly || String(payment.orderId) !== String(order._id) || payment.amountDueVnd !== order.totalVnd || payment.verifiedReceivedAmountVnd !== order.totalVnd) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hoặc thanh toán đã thay đổi.');
+     if (!order || order.demoOnly || !['CONFIRMED', 'PROCESSING'].includes(order.status) || !payment || payment.method !== 'VNPAY' || payment.providerId !== payment.method || payment.status !== 'PAID' || payment.demoOnly || String(payment.orderId) !== String(order._id) || payment.amountDueVnd !== order.totalVnd || payment.verifiedReceivedAmountVnd !== order.totalVnd) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hoặc thanh toán đã thay đổi.');
     let status: 'REJECTED' | 'REFUND_PENDING' | 'COMPLETED';
     if (input.decision === 'REJECT') {
       const fence = await Order.updateOne({ _id: order._id, status: order.status, version: order.version }, { $inc: { version: 1 } }, { session }).exec();

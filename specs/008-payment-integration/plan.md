@@ -1,4 +1,13 @@
-# Implementation Plan: COD, MoMo Sandbox và yêu cầu hủy/trả/hoàn
+# Implementation Plan: COD, VNPAY Sandbox và yêu cầu hủy/trả/hoàn
+
+## Kế hoạch hiện hành — 06/12/2026
+
+1. Giữ transaction checkout tính giá, voucher, payment/attempt và giữ kho trước khi tạo URL VNPAY. Dùng tham chiếu attempt duy nhất và hai deadline của đơn; replay dùng lại attempt.
+2. Nhận IPN GET, chụp thời điểm server nhận trước khi xử lý, xác minh chữ ký và dữ liệu khớp; tái dùng transaction settlement để chốt payment, order và reservation. Receipt muộn/sau hủy phục vụ ADMIN đối soát.
+3. Chuyển checkout, chi tiết đơn và Return sang VNPAY; giữ tra cứu/hoàn thủ công cho dữ liệu VNPAY cũ. Return chỉ đọc theo quyền sở hữu. Gỡ provider, enum, cấu hình và test MoMo; không cần migration dữ liệu local cho việc này.
+4. Kiểm chứng bằng fixture MongoDB `_test` (signed IPN, deadline, replay, race và history), typecheck và build. Nghiệm thu Sandbox qua merchant thực hiện riêng khi có cấu hình và được duyệt; production bị khóa.
+
+Chi tiết wire và runtime: [hợp đồng VNPAY](contracts/vnpay-provider.md). Phần kế hoạch dưới đây là mốc lịch sử; các gate và hạng mục riêng cho MoMo đã bị thay thế.
 
 **Feature**: `008-payment-integration` | **Updated**: 2026-11-13 | **Spec**: [spec.md](spec.md) | **Branch thực tế**: giữ nguyên nhánh hiện tại, không tạo 009
 

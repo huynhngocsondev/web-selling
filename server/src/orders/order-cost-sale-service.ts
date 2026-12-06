@@ -86,7 +86,7 @@ export async function recordDeliveredSaleEvents(
       : null;
     const costState = snapshot.costState;
     const common = {
-      sourceType: 'MOMO_DELIVERY_RESOLUTION', sourceId: order._id, sourceLineId: item._id,
+      sourceType: 'VNPAY_DELIVERY_RESOLUTION', sourceId: order._id, sourceLineId: item._id,
       orderId: order._id, orderItemId: item._id, variantId: item.variantId,
       productIdSnapshot: variant?.productId ?? null,
       categoryIdSnapshot: product?.categoryId ?? null,

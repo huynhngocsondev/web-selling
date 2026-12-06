@@ -2,7 +2,7 @@ import type { PaymentMethod } from './payment-capabilities.js';
 import mongoose from 'mongoose';
 import { config } from '../config.js';
 import { LocalSimulatorPaymentProvider } from './providers/local-simulator.js';
-import { MomoSandboxPaymentProvider } from './providers/momo-provider.js';
+import { VnpaySandboxPaymentProvider } from './providers/vnpay-provider.js';
 
 export interface PaymentProviderSubmission {
   orderId: string;
@@ -37,12 +37,12 @@ export function setPaymentProviderTestOverride(method: PaymentMethod, provider: 
   return () => { if (previous) testProviderOverrides.set(method, previous); else testProviderOverrides.delete(method); };
 }
 
-/** Only MoMo Sandbox and the explicitly guarded local simulator are registered for new checkout. */
+/** Only VNPAY Sandbox and the explicitly guarded local simulator are registered for new checkout. */
 export function getConfiguredPaymentProvider(method: PaymentMethod): PaymentProvider | null {
   const override = testProviderOverrides.get(method);
   if (override) return override;
   if (method === 'LOCAL_SIMULATOR' && config.localPaymentSimulatorEnabled) return new LocalSimulatorPaymentProvider();
-  if (method === 'MOMO' && config.momoSandbox.status === 'CONFIGURED') return new MomoSandboxPaymentProvider();
+  if (method === 'VNPAY' && config.vnpaySandbox.status === 'CONFIGURED') return new VnpaySandboxPaymentProvider();
   return null;
 }
 

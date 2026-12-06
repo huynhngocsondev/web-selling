@@ -32,7 +32,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChan
   const eligible = eligibility?.eligible === true;
   const quantityExhausted = eligibility?.reason === 'QUANTITY_EXHAUSTED';
   const noAvailableQty = eligibility !== null && eligibility.lines.every((line) => !/^[1-9]\d*$/.test(line.availableQty ?? ''));
-  const canRequestPaidCancellation = ['CONFIRMED', 'PROCESSING'].includes(order.status) && ['MOMO', 'VNPAY'].includes(order.paymentSummary?.method ?? '') && order.paymentSummary?.status === 'PAID';
+  const canRequestPaidCancellation = ['CONFIRMED', 'PROCESSING'].includes(order.status) && order.paymentSummary?.method === 'VNPAY' && order.paymentSummary?.status === 'PAID';
   const dirty = Boolean(cancelReason.trim()) || Object.values(drafts).some((draft) => draft.selected || draft.quantity !== '1' || draft.reason !== 'DEFECTIVE_PRODUCT' || Boolean(draft.description || draft.explanation || draft.visibleDefect || draft.evidenceIds.length));
   useEffect(() => {
     onDirtyChange?.('return-request', dirty);

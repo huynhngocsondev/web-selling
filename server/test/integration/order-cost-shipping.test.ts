@@ -550,7 +550,7 @@ test('TC-22: documented loss is idempotent, ADMIN-only, consumes unreceived quan
   'A revoked ADMIN cannot replay a previously authorized scope decision through the service');
 });
 
-test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically without settling or completing delivery', async () => {
+test('TC-23: VNPAY SHIPPING found stock compensates loss and receipt atomically without settling or completing delivery', async () => {
   const admin = reportAdminSession!;
   const customer = foundCustomerSession!;
   const variant = await createCheckoutVariant();
@@ -571,12 +571,12 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
   assert.equal(quote.status, 200);
   const { quoteFingerprint } = await quote.json() as { quoteFingerprint: string };
   const placed = await checkoutApiRequest('/api/orders', 'POST', {
-    ...address, quoteFingerprint, method: 'COD', idempotencyKey: 'TEST_COST_012_MOMO_FOUND_ORDER',
+    ...address, quoteFingerprint, method: 'COD', idempotencyKey: 'TEST_COST_012_VNPAY_FOUND_ORDER',
   }, customer);
   assert.equal(placed.status, 201);
   const { order: { id } } = await placed.json() as { order: { id: string } };
   // TEST_ONLY fixture: convert the already atomic placed/allocated COD order into
-  // a paid MoMo record without any provider request, not proof of sandbox settlement.
+  // a paid VNPAY record without any provider request, not proof of sandbox settlement.
   const original = await Order.findById(id);
   assert.ok(original);
   await Order.collection.updateOne({ _id: original._id }, { $set: {
@@ -585,7 +585,7 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
     verificationEndsAt: new Date(original.createdAt.getTime() + 20 * 60_000),
   } });
   await Payment.collection.updateOne({ orderId: original._id }, { $set: {
-    method: 'MOMO', providerId: 'MOMO', status: 'PAID',
+    method: 'VNPAY', providerId: 'VNPAY', status: 'PAID',
     verifiedReceivedAmountVnd: original.totalVnd,
     paymentDueAt: new Date(original.createdAt.getTime() + 15 * 60_000),
     verificationEndsAt: new Date(original.createdAt.getTime() + 20 * 60_000),
@@ -598,12 +598,12 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
   const shipping = await Order.findById(id);
   assert.ok(shipping);
   assert.equal(await BusinessEvent.countDocuments({ orderId: id, kind: { $in: ['SALE', 'COGS'] } }), 0,
-    'A PAID MoMo shipment is not yet a delivered sale');
+    'A PAID VNPAY shipment is not yet a delivered sale');
   const itemId = String(shipping.items[0]?._id);
   const loss = await checkoutApiRequest(`/api/admin/orders/${id}/delivery-losses`, 'POST', {
-    expectedOrderVersion: shipping.version, idempotencyKey: 'TEST_COST_012_MOMO_LOSS',
+    expectedOrderVersion: shipping.version, idempotencyKey: 'TEST_COST_012_VNPAY_LOSS',
     lines: [{ orderItemId: itemId, quantity: '1', reason: 'TEST_ONLY chưa nhận',
-      evidenceReference: 'TEST_ONLY biên bản MoMo' }],
+      evidenceReference: 'TEST_ONLY biên bản VNPAY' }],
   }, admin);
   assert.equal(loss.status, 201);
   const lossEvent = await BusinessEvent.findOne({ orderId: id, sourceType: 'DELIVERY_LOSS_CONFIRM' });
@@ -612,7 +612,7 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
   const afterLoss = await Order.findById(id);
   assert.ok(afterLoss);
   const payload = {
-    expectedVersion: afterLoss.version, idempotencyKey: 'TEST_COST_012_MOMO_FOUND',
+    expectedVersion: afterLoss.version, idempotencyKey: 'TEST_COST_012_VNPAY_FOUND',
     lines: [{ orderItemId: itemId, receivedQty: '1', sellableQty: '1',
       conditionNote: 'TEST_ONLY hàng tìm lại', foundLossEventId: String(lossEvent._id) }],
   };
@@ -638,7 +638,7 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
   assert.equal((await checkoutApiRequest(route, 'POST', payload, admin)).status, 200);
   assert.equal(await BusinessEvent.countDocuments({ orderId: id, kind: 'LOSS_COMPENSATION' }), 1);
   assert.equal((await checkoutApiRequest(route, 'POST', {
-    ...payload, idempotencyKey: 'TEST_COST_012_MOMO_FOUND_AGAIN',
+    ...payload, idempotencyKey: 'TEST_COST_012_VNPAY_FOUND_AGAIN',
     expectedVersion: (await Order.findById(id))!.version,
   }, admin)).status, 409);
   assert.equal((await InventoryBalance.findOne({ variantId: variant.variantId }))?.onHand,
@@ -653,7 +653,7 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
     expectedVersion: finalVersion, toStatus: 'COMPLETED',
   }, admin)).status, 409, 'Returned-to-warehouse goods are not delivered to the customer');
   const secondLoss = await checkoutApiRequest(`/api/admin/orders/${id}/delivery-losses`, 'POST', {
-    expectedOrderVersion: finalVersion, idempotencyKey: 'TEST_COST_012_MOMO_LOSS_SECOND',
+    expectedOrderVersion: finalVersion, idempotencyKey: 'TEST_COST_012_VNPAY_LOSS_SECOND',
     lines: [{ orderItemId: itemId, quantity: '1', reason: 'TEST_ONLY tiếp tục chưa nhận',
       evidenceReference: 'TEST_ONLY biên bản thứ hai' }],
   }, admin);
@@ -665,18 +665,18 @@ test('TC-23: MoMo SHIPPING found stock compensates loss and receipt atomically w
   assert.ok(secondEvent);
   const afterSecondLoss = (await Order.findById(id))!.version;
   const damaged = {
-    expectedVersion: afterSecondLoss, idempotencyKey: 'TEST_COST_012_MOMO_FOUND_DAMAGED',
+    expectedVersion: afterSecondLoss, idempotencyKey: 'TEST_COST_012_VNPAY_FOUND_DAMAGED',
     lines: [{ orderItemId: itemId, receivedQty: '1', sellableQty: '0',
       conditionNote: 'TEST_ONLY hư hỏng không bán lại', foundLossEventId: String(secondEvent._id) }],
   };
   const overCap = await checkoutApiRequest(route, 'POST', {
-    ...damaged, idempotencyKey: 'TEST_COST_012_MOMO_FOUND_OVER_CAP',
+    ...damaged, idempotencyKey: 'TEST_COST_012_VNPAY_FOUND_OVER_CAP',
     lines: [{ ...damaged.lines[0], receivedQty: '2' }],
   }, admin);
   assert.equal(overCap.status, 409);
   const [first, racing] = await Promise.all([
     checkoutApiRequest(route, 'POST', damaged, admin),
-    checkoutApiRequest(route, 'POST', { ...damaged, idempotencyKey: 'TEST_COST_012_MOMO_FOUND_RACE' }, admin),
+    checkoutApiRequest(route, 'POST', { ...damaged, idempotencyKey: 'TEST_COST_012_VNPAY_FOUND_RACE' }, admin),
   ]);
   assert.deepEqual([first.status, racing.status].sort(), [200, 409]);
   assert.equal((await checkoutApiRequest(route, 'POST', damaged, admin)).status,

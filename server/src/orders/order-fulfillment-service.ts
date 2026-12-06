@@ -93,7 +93,7 @@ export async function fulfillOrderToShipping(
       if (!payment) throw orderConflict('ORDER_STATE_CHANGED', 'Thanh toán COD không còn hợp lệ để giao hàng.');
     } else {
       const payment = await Payment.findOne({ orderId }).session(session).lean().exec();
-      if (payment && ['MOMO', 'VNPAY'].includes(payment.method) && (payment.providerId !== payment.method || payment.status !== 'PAID' || String(payment.amountDueVnd) !== String(order.totalVnd) || String(payment.verifiedReceivedAmountVnd) !== String(order.totalVnd))) {
+      if (payment && payment.method === 'VNPAY' && (payment.providerId !== payment.method || payment.status !== 'PAID' || String(payment.amountDueVnd) !== String(order.totalVnd) || String(payment.verifiedReceivedAmountVnd) !== String(order.totalVnd))) {
         throw orderConflict('ORDER_STATE_CHANGED', 'Thanh toán trực tuyến không còn hợp lệ để giao hàng.');
       }
     }

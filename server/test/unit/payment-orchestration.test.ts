@@ -20,7 +20,7 @@ class MemoryPaymentAttemptStore implements PaymentAttemptStore {
       attemptId: 'TEST_ONLY_ATTEMPT_001',
       orderId: 'TEST_ONLY_ORDER_001',
       paymentId: 'TEST_ONLY_PAYMENT_001',
-      method: 'MOMO',
+      method: 'VNPAY',
       status,
       amountVnd: '25110000',
       paymentDueAt,
@@ -69,7 +69,7 @@ function provider(
   calls: { count: number } = { count: 0 },
 ): PaymentProvider {
   return {
-    method: 'MOMO',
+    method: 'VNPAY',
     async submit(input) {
       calls.count += 1;
       assert.equal(store.transactionOpen, false, 'provider I/O must start after the claim transaction commits');
@@ -85,7 +85,7 @@ test('provider handoff starts only after the attempt claim has committed and nev
     attemptId: store.value.attemptId,
     now,
     store,
-    provider: provider(store, { status: 'PENDING', providerRequestReference: 'TEST_ONLY_REQUEST_001', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }),
+    provider: provider(store, { status: 'PENDING', providerRequestReference: 'TEST_ONLY_REQUEST_001', redirectUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1' }),
   });
   assert.equal(result.status, 'HANDOFF_CREATED');
   if (result.status === 'NOT_IMPLEMENTED') return;
@@ -98,12 +98,12 @@ test('simulator-bound attempt rejects a provider with a different provider ID ev
   const store = new MemoryPaymentAttemptStore();
   (store.value as PaymentAttemptSnapshot & { providerId?: string }).providerId = 'LOCAL_SIMULATOR';
   let calls = 0;
-  const realMomoProvider: PaymentProvider = {
-    method: 'MOMO',
-    providerId: 'MOMO',
-    async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_MOMO', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }; },
+  const realVnpayProvider: PaymentProvider = {
+    method: 'VNPAY',
+    providerId: 'VNPAY',
+    async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_VNPAY', redirectUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1' }; },
   };
-  const result = await handoffPaymentAttempt({ attemptId: store.value.attemptId, now, store, provider: realMomoProvider });
+  const result = await handoffPaymentAttempt({ attemptId: store.value.attemptId, now, store, provider: realVnpayProvider });
   assert.equal(result.status, 'METHOD_MISMATCH');
   assert.equal(calls, 0, 'a real-provider adapter must never be invoked for a local-simulator attempt');
 });
@@ -124,7 +124,7 @@ test('a lost provider response is UNKNOWN and blocks a second handoff attempt', 
   const store = new MemoryPaymentAttemptStore();
   let calls = 0;
   const transport: PaymentProvider = {
-    method: 'MOMO',
+    method: 'VNPAY',
     async submit() { calls += 1; throw new Error('TEST_ONLY response lost'); },
   };
   const first = await handoffPaymentAttempt({ attemptId: store.value.attemptId, now, store, provider: transport });
@@ -138,7 +138,7 @@ test('a lost provider response is UNKNOWN and blocks a second handoff attempt', 
 test('stale SUBMITTING is recovered as UNKNOWN without resending and a wrong-method provider is rejected', async () => {
   const store = new MemoryPaymentAttemptStore('SUBMITTING');
   let calls = 0;
-  const transport: PaymentProvider = { method: 'MOMO', async submit() { calls += 1; return { status: 'UNKNOWN' }; } };
+  const transport: PaymentProvider = { method: 'VNPAY', async submit() { calls += 1; return { status: 'UNKNOWN' }; } };
   const recovered = await handoffPaymentAttempt({ attemptId: store.value.attemptId, now, store, provider: transport });
   assert.equal(recovered.status, 'UNKNOWN');
   if (recovered.status !== 'NOT_IMPLEMENTED') assert.equal(recovered.attempt.status, 'UNKNOWN');
@@ -160,7 +160,7 @@ test('a charge attempt cannot start at paymentDueAt', async () => {
     attemptId: store.value.attemptId,
     now: paymentDueAt,
     store,
-     provider: { method: 'MOMO', async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY', redirectUrl: 'https://test-payment.momo.vn/v2/gateway/pay?test=1' }; } },
+     provider: { method: 'VNPAY', async submit() { calls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY', redirectUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1' }; } },
   });
   assert.equal(result.status, 'NOT_CHARGEABLE');
   assert.equal(calls, 0);

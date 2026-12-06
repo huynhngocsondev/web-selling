@@ -19,7 +19,7 @@ export interface CostRuntimeInput {
 /**
  * Feature 012 COD runtime gate. Development is a separate explicit opt-in:
  * NODE_ENV=test may never be faked to open furniture_dev, and the test flag may
- * never open the development database. MoMo delivery resolution stays deferred.
+ * never open the development database. VNPAY delivery resolution stays deferred.
  */
 export function resolveCostRuntimeMode(input: CostRuntimeInput): CostRuntimeMode {
   const host = input.host?.trim().toLowerCase() ?? '';

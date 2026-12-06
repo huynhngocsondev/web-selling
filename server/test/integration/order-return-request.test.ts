@@ -52,27 +52,27 @@ async function delivered() {
 function request(f: Awaited<ReturnType<typeof delivered>>, key = 'TEST-RETURN-KEY-001') {
   return { expectedOrderVersion: f.version, idempotencyKey: key, lines: [{ orderItemId: f.itemId, requestedQty: '1', reason: 'DEFECTIVE_PRODUCT', description: 'TEST lỗi', explanation: 'TEST lỗi không thể hiện qua ảnh', visibleDefect: false, evidenceIds: [] }] };
 }
-test('MoMo PAID completed orders use the existing line-level return workflow', async () => {
+test('VNPAY PAID completed orders use the existing line-level return workflow', async () => {
   const f = await delivered();
-  await Payment.collection.updateOne({ orderId: new mongoose.Types.ObjectId(f.orderId) }, { $set: { method: 'MOMO', providerId: 'MOMO' } });
-  const payment = await Payment.findOne({ orderId: f.orderId }).lean(); assert.equal(payment?.method, 'MOMO');
-  const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f, 'TEST-MOMO-RETURN-REQUEST'), new Date());
+  await Payment.collection.updateOne({ orderId: new mongoose.Types.ObjectId(f.orderId) }, { $set: { method: 'VNPAY', providerId: 'VNPAY' } });
+  const payment = await Payment.findOne({ orderId: f.orderId }).lean(); assert.equal(payment?.method, 'VNPAY');
+  const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f, 'TEST-VNPAY-RETURN-REQUEST'), new Date());
   const saved = await CustomerReturnRequest.findById(created.id).lean(); assert.ok(saved);
   assert.equal(saved.type, 'RETURN_DELIVERED'); assert.equal(saved.paymentId.toString(), payment?._id.toString());
 });
-test('MoMo return obligation can only be recorded as a manual external refund with evidence', async () => {
+test('VNPAY return obligation can only be recorded as a manual external refund with evidence', async () => {
   const f = await delivered();
-  await Payment.collection.updateOne({ orderId: new mongoose.Types.ObjectId(f.orderId) }, { $set: { method: 'MOMO', providerId: 'MOMO' } });
-  const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f, 'TEST-MOMO-RETURN-MANUAL'), new Date());
-  await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, idempotencyKey: 'TEST-MOMO-REVIEW',
+  await Payment.collection.updateOne({ orderId: new mongoose.Types.ObjectId(f.orderId) }, { $set: { method: 'VNPAY', providerId: 'VNPAY' } });
+  const created = await createDeliveredReturnRequest(f.customerId, f.orderId, request(f, 'TEST-VNPAY-RETURN-MANUAL'), new Date());
+  await reviewDeliveredReturnRequest(adminId, created.id, { expectedVersion: 0, idempotencyKey: 'TEST-VNPAY-REVIEW',
     lines: [{ orderItemId: f.itemId, approvedQty: '1', decisionReason: '' }] });
-  await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, idempotencyKey: 'TEST-MOMO-INSPECT',
+  await inspectDeliveredReturnRequest(adminId, created.id, { expectedVersion: 1, idempotencyKey: 'TEST-VNPAY-INSPECT',
     lines: [{ orderItemId: f.itemId, receivedQty: '1', acceptedQty: '1', storeFault: true, inspectionReason: '' }] });
   const obligation = await ReturnRefundObligation.findOne({ requestId: created.id }).lean(); assert.ok(obligation);
   const evidenceIds = await createRefundEvidenceFixture({ kind: 'RETURN', targetId: String(obligation._id), adminId });
   const result = await recordReturnRefundTransfer({ adminId, obligationId: String(obligation._id), expectedVersion: 0,
-    amountVnd: BigInt(String(obligation.targetAmountVnd)), refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_MOMO_MANUAL_REFUND', evidenceIds,
-    idempotencyKey: 'TEST-MOMO-REFUND-TRANSFER', actualTransferConfirmed: true, now: new Date() });
+    amountVnd: BigInt(String(obligation.targetAmountVnd)), refundMethod: 'BANK_TRANSFER', transferReference: 'TEST_ONLY_VNPAY_MANUAL_REFUND', evidenceIds,
+    idempotencyKey: 'TEST-VNPAY-REFUND-TRANSFER', actualTransferConfirmed: true, now: new Date() });
   assert.equal(result.status, 'REFUNDED');
   const evidence = await PaymentEvent.findOne({ returnRefundObligationId: obligation._id, eventKind: 'RETURN_REFUND_TRANSFER_CONFIRMED' }).lean();
   assert.equal(evidence?.refundMethod, 'BANK_TRANSFER');

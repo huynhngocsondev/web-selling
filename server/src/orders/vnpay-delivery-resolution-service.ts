@@ -4,7 +4,7 @@ import BusinessEvent from '../models/BusinessEvent.js';
 import DeliveryLossBatch from '../models/DeliveryLossBatch.js';
 import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
 import InventoryIssue from '../models/InventoryIssue.js';
-import MoMoDeliveryResolution from '../models/MoMoDeliveryResolution.js';
+import VnpayDeliveryResolution from '../models/VnpayDeliveryResolution.js';
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
 import PaymentEvent from '../models/PaymentEvent.js';
@@ -13,7 +13,7 @@ import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js
 import { MANUAL_REFUND_REFERENCE_SCOPE, manualRefundReferenceEventId } from '../payments/manual-refund-reference.js';
 import { assertNoPendingProviderRefund, refundCapacity } from '../payments/refund-capacity.js';
 import { attachRefundEvidence } from '../payments/refund-evidence-service.js';
-import { resolveMoMoDeliveryLines, type MoMoMinuteLine } from './momo-line-resolution.js';
+import { resolveVnpayDeliveryLines, type VnpayMinuteLine } from './vnpay-line-resolution.js';
 import { recordDeliveredSaleEvents } from './order-cost-sale-service.js';
 import { orderConflict, orderInvalid, orderNotFound } from './order-errors.js';
 import { assertOrderTransactionReady } from './readiness.js';
@@ -26,7 +26,7 @@ const MAX_INT64 = 9_223_372_036_854_775_807n;
 type MinuteInput = {
   expectedOrderVersion: number;
   idempotencyKey: string;
-  lines: MoMoMinuteLine[];
+  lines: VnpayMinuteLine[];
   shippingRefundVnd?: bigint;
   shippingAdjustmentReason?: string;
 };
@@ -92,7 +92,7 @@ function parseMinute(raw: unknown): MinuteInput {
 
 function minuteFingerprint(adminId: Types.ObjectId, orderId: Types.ObjectId, input: MinuteInput): string {
   return createHash('sha256').update(JSON.stringify({
-    action: 'MOMO_DELIVERY_RESOLUTION', adminId: String(adminId), orderId: String(orderId),
+    action: 'VNPAY_DELIVERY_RESOLUTION', adminId: String(adminId), orderId: String(orderId),
     expectedOrderVersion: input.expectedOrderVersion,
     lines: input.lines.map((line) => ({
       orderItemId: line.orderItemId.toLowerCase(), orderedQty: line.orderedQty.toString(),
@@ -140,21 +140,21 @@ const sameEvidence = (left: unknown, right: string[]) => Array.isArray(left) && 
   left.every((id, index) => String(id) === right[index]);
 
 function unavailable() {
-  return orderConflict('MOMO_DELIVERY_NOT_AVAILABLE', 'Chốt biên bản giao hàng MoMo chưa được mở trên dữ liệu này.');
+  return orderConflict('VNPAY_DELIVERY_NOT_AVAILABLE', 'Chốt biên bản giao hàng VNPAY chưa được mở trên dữ liệu này.');
 }
 
 async function ensureIndexes(): Promise<void> {
-  await MoMoDeliveryResolution.init();
+  await VnpayDeliveryResolution.init();
   await PaymentEvent.init();
   await BusinessEvent.init();
 }
 
 /**
- * ADMIN minute for a MoMo PAID/SHIPPING order with recovered goods. The refund
+ * ADMIN minute for a VNPAY PAID/SHIPPING order with recovered goods. The refund
  * obligation is stored before the terminal order status; no money is moved and
  * the Payment record stays PAID.
  */
-export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: string, raw: unknown, now = new Date()) {
+export async function resolveVnpayDelivery(adminIdValue: string, orderIdValue: string, raw: unknown, now = new Date()) {
   if (!costStockTransitionStaged()) throw unavailable();
   if (!Types.ObjectId.isValid(adminIdValue) || !Types.ObjectId.isValid(orderIdValue) || !Number.isFinite(now.getTime())) throw orderNotFound();
   const input = parseMinute(raw);
@@ -167,7 +167,7 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
     throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được chốt biên bản giao hàng.');
   }
   const replay = async () => {
-    const existing = await MoMoDeliveryResolution.findOne({ orderId, idempotencyKey: input.idempotencyKey }).exec();
+    const existing = await VnpayDeliveryResolution.findOne({ orderId, idempotencyKey: input.idempotencyKey }).exec();
     if (!existing) return undefined;
     if (existing.fingerprint !== fingerprint) throw orderConflict('IDEMPOTENCY_KEY_REUSED', 'Mã biên bản đã dùng cho nội dung khác.');
     return { id: String(existing._id), mode: existing.mode, terminalStatus: existing.orderTerminalStatus,
@@ -183,12 +183,12 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
       }
       const order = await Order.findById(orderId).session(session).exec();
       if (!order || order.status !== 'SHIPPING' || order.deadlinePolicyVersion === 'COD_V1' || order.demoOnly) {
-        throw orderConflict('MOMO_DELIVERY_NOT_ELIGIBLE', 'Đơn MoMo đang giao không còn đủ điều kiện chốt biên bản.');
+        throw orderConflict('VNPAY_DELIVERY_NOT_ELIGIBLE', 'Đơn VNPAY đang giao không còn đủ điều kiện chốt biên bản.');
       }
       const payment = await Payment.findOne({ orderId, status: 'PAID' }).session(session).exec();
-      if (!payment || payment.method !== 'MOMO' || payment.providerId !== 'MOMO' || payment.demoOnly ||
+      if (!payment || payment.method !== 'VNPAY' || payment.providerId !== 'VNPAY' || payment.demoOnly ||
           payment.amountDueVnd !== order.totalVnd || payment.verifiedReceivedAmountVnd < order.totalVnd) {
-        throw orderConflict('MOMO_DELIVERY_NOT_ELIGIBLE', 'Thanh toán MoMo đã xác nhận không khớp đơn.');
+        throw orderConflict('VNPAY_DELIVERY_NOT_ELIGIBLE', 'Thanh toán VNPAY đã xác nhận không khớp đơn.');
       }
       const issue = await InventoryIssue.findOne({ orderId, status: 'POSTED' }).session(session).exec();
       if (!issue) throw orderConflict('ORDER_STATE_CHANGED', 'Thiếu phiếu xuất đã ghi sổ.');
@@ -209,12 +209,12 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
           .filter((entry) => String(entry.orderItemId) === line.orderItemId && entry.foundLossEventId)
           .reduce((sum, entry) => sum + entry.receivedQty, 0n);
         if (lostQty !== line.failedQty || foundQty > lostQty) {
-          throw orderConflict('MOMO_DELIVERY_LOSS_MISMATCH',
+          throw orderConflict('VNPAY_DELIVERY_LOSS_MISMATCH',
             'Lượng không giao phải có biên bản thất lạc hoặc hàng tìm lại đối chiếu đúng từng dòng.');
         }
         return line;
       });
-      const calculated = resolveMoMoDeliveryLines({
+      const calculated = resolveVnpayDeliveryLines({
         shippingFeeVnd: order.shippingFeeVnd, lines: minuteLines,
         ...(input.shippingRefundVnd === undefined ? {} : { shippingRefundVnd: input.shippingRefundVnd }),
         ...(input.shippingAdjustmentReason === undefined ? {} : { shippingAdjustmentReason: input.shippingAdjustmentReason }),
@@ -228,7 +228,7 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
           capacity.refunded + calculated.totalRefundVnd > capacity.collected) {
         throw orderConflict('REFUND_AMOUNT_EXCEEDS_TARGET', 'Tổng nghĩa vụ hoàn vượt tiền đã thu của đơn.');
       }
-      await MoMoDeliveryResolution.create([{
+      await VnpayDeliveryResolution.create([{
         _id: resolutionId, orderId, paymentId: payment._id, customerId: order.customerId, adminId,
         idempotencyKey: input.idempotencyKey, fingerprint, mode: calculated.mode,
         orderTerminalStatus: calculated.mode === 'PARTIAL' ? 'COMPLETED' : 'CANCELLED',
@@ -255,7 +255,7 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
       const fence = await Order.updateOne({ _id: orderId, status: 'SHIPPING', version: input.expectedOrderVersion },
         { $set: terminal, $inc: { version: 1 },
           $push: { statusHistory: { status: terminal.status, at: now, actorId: adminId,
-            reason: `MOMO_DELIVERY_${calculated.mode}` } } }, { session }).exec();
+            reason: `VNPAY_DELIVERY_${calculated.mode}` } } }, { session }).exec();
       if (fence.modifiedCount !== 1) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn đã thay đổi. Hãy tải lại biên bản.');
       summary = { mode: calculated.mode,
         terminalStatus: calculated.mode === 'PARTIAL' ? 'COMPLETED' : 'CANCELLED',
@@ -264,7 +264,7 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
   } catch (error) {
     const existing = await replay(); if (existing) return existing;
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
-      throw orderConflict('MOMO_DELIVERY_CONFLICT', 'Biên bản hoặc tham chiếu hoàn đã được ghi nhận.');
+      throw orderConflict('VNPAY_DELIVERY_CONFLICT', 'Biên bản hoặc tham chiếu hoàn đã được ghi nhận.');
     }
     throw error;
   }
@@ -272,7 +272,7 @@ export async function resolveMomoDelivery(adminIdValue: string, orderIdValue: st
 }
 
 /** ADMIN attests money actually transferred outside the app; the minute is never rewritten. */
-export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, resolutionIdValue: string, raw: unknown, now = new Date()) {
+export async function recordVnpayDeliveryRefundTransfer(adminIdValue: string, resolutionIdValue: string, raw: unknown, now = new Date()) {
   if (!costStockTransitionStaged()) throw unavailable();
   if (!Types.ObjectId.isValid(adminIdValue) || !Types.ObjectId.isValid(resolutionIdValue) || !Number.isFinite(now.getTime())) throw orderNotFound();
   const input = parseTransfer(raw);
@@ -295,10 +295,10 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
       if (!await User.exists({ _id: adminId, role: 'ADMIN', isActive: true }).session(session)) {
         throw orderConflict('FORBIDDEN', 'Chỉ ADMIN được ghi nhận hoàn tiền.');
       }
-      const resolution = await MoMoDeliveryResolution.findById(resolutionId).session(session).exec();
+      const resolution = await VnpayDeliveryResolution.findById(resolutionId).session(session).exec();
       if (!resolution) throw orderNotFound();
-      const existing = await PaymentEvent.findOne({ eventKind: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED',
-        momoDeliveryResolutionId: resolutionId, idempotencyKey: input.idempotencyKey }).session(session).exec();
+      const existing = await PaymentEvent.findOne({ eventKind: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED',
+        vnpayDeliveryResolutionId: resolutionId, idempotencyKey: input.idempotencyKey }).session(session).exec();
       if (existing) {
         if (existing.amountVnd !== input.amountVnd || existing.refundMethod !== input.refundMethod ||
             existing.bankReference !== bankReference || (existing.refundNote ?? null) !== note ||
@@ -317,9 +317,9 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
       if (!order || !payment || String(payment.orderId) !== String(order._id) ||
           order.status !== resolution.orderTerminalStatus ||
           (order.status === 'CANCELLED' && order.cancelReason !== 'DELIVERY_FAILED') ||
-          payment.status !== 'PAID' || payment.method !== 'MOMO' || payment.providerId !== 'MOMO' ||
+          payment.status !== 'PAID' || payment.method !== 'VNPAY' || payment.providerId !== 'VNPAY' ||
           payment.demoOnly || order.demoOnly) {
-        throw orderConflict('MOMO_DELIVERY_NOT_ELIGIBLE', 'Không thể ghi nhận hoàn cho trạng thái hiện tại.');
+        throw orderConflict('VNPAY_DELIVERY_NOT_ELIGIBLE', 'Không thể ghi nhận hoàn cho trạng thái hiện tại.');
       }
       await assertNoPendingProviderRefund(payment._id, session);
       const remaining = resolution.originalTargetVnd - resolution.amountTransferredVnd;
@@ -331,7 +331,7 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
         throw orderConflict('REFUND_AMOUNT_EXCEEDS_TARGET', 'Tổng hoàn vượt tiền đã thu của đơn.');
       }
       if (bankReference && await PaymentEvent.exists({ bankReference,
-        eventKind: { $ne: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED' } }).session(session)) {
+        eventKind: { $ne: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED' } }).session(session)) {
         throw orderConflict('REFUND_TRANSFER_ALREADY_RECORDED', 'Tham chiếu chuyển tiền đã được ghi nhận.');
       }
       const orderFence = await Order.updateOne({ _id: order._id, status: order.status, version: order.version },
@@ -342,17 +342,17 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
         throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hoặc thanh toán đã thay đổi.');
       }
       const [event] = await PaymentEvent.create([{
-        eventKind: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED', provider: 'ADMIN_MANUAL',
+        eventKind: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED', provider: 'ADMIN_MANUAL',
         providerAccountScope: MANUAL_REFUND_REFERENCE_SCOPE,
         providerEventId: manualRefundReferenceEventId(bankReference ?? cashVoucherCode!),
-        source: 'ADMIN_MANUAL_MOMO_DELIVERY_REFUND', momoDeliveryResolutionId: resolutionId,
+        source: 'ADMIN_MANUAL_VNPAY_DELIVERY_REFUND', vnpayDeliveryResolutionId: resolutionId,
         paymentId: payment._id, orderId: order._id, bankReference, refundMethod: input.refundMethod,
         cashVoucherCode, refundNote: note, refundEvidenceIds: input.evidenceIds.map((id) => new Types.ObjectId(id)),
         amountVnd: input.amountVnd, currency: 'VND', observedAt: now, verifiedAt: now, processedAt: now,
         actorId: adminId, processingStatus: 'PROCESSED', claimState: 'UNCLAIMED',
         reasonCode: 'ADMIN_CONFIRMED_ACTUAL_TRANSFER', idempotencyKey: input.idempotencyKey,
       }], { session });
-      await attachRefundEvidence({ adminId: adminIdValue, targetKind: 'MOMO_DELIVERY', targetId: resolutionId,
+      await attachRefundEvidence({ adminId: adminIdValue, targetKind: 'VNPAY_DELIVERY', targetId: resolutionId,
         customerId: resolution.customerId, orderId: order._id, eventId: event!._id, evidenceIds: input.evidenceIds }, session);
       const transferred = resolution.amountTransferredVnd + input.amountVnd;
       resolution.amountTransferredVnd = transferred;
@@ -365,12 +365,12 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
     });
   } catch (error) {
     if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 11000)) throw error;
-    const existing = await PaymentEvent.findOne({ eventKind: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED',
-      momoDeliveryResolutionId: resolutionId, idempotencyKey: input.idempotencyKey }).exec();
+    const existing = await PaymentEvent.findOne({ eventKind: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED',
+      vnpayDeliveryResolutionId: resolutionId, idempotencyKey: input.idempotencyKey }).exec();
     if (existing && existing.amountVnd === input.amountVnd && existing.refundMethod === input.refundMethod &&
         existing.bankReference === bankReference && (existing.refundNote ?? null) === note &&
         sameEvidence(existing.refundEvidenceIds, input.evidenceIds) && String(existing.actorId) === adminIdValue) {
-      const resolution = await MoMoDeliveryResolution.findById(resolutionId).exec();
+      const resolution = await VnpayDeliveryResolution.findById(resolutionId).exec();
       if (!resolution) throw orderNotFound();
       return { id: String(existing._id), idempotent: true, status: resolution.status,
         amountTransferredVnd: resolution.amountTransferredVnd.toString(),
@@ -381,10 +381,10 @@ export async function recordMomoDeliveryRefundTransfer(adminIdValue: string, res
 }
 
 /** Readback for ADMIN and the owning CUSTOMER; evidence bytes are not returned. */
-export async function readMomoDeliveryResolution(actorIdValue: string, resolutionIdValue: string) {
+export async function readVnpayDeliveryResolution(actorIdValue: string, resolutionIdValue: string) {
   if (!costStockTransitionStaged()) throw unavailable();
   if (!Types.ObjectId.isValid(actorIdValue) || !Types.ObjectId.isValid(resolutionIdValue)) throw orderNotFound();
-  const resolution = await MoMoDeliveryResolution.findById(resolutionIdValue).exec();
+  const resolution = await VnpayDeliveryResolution.findById(resolutionIdValue).exec();
   if (!resolution) throw orderNotFound();
   const actor = await User.findById(actorIdValue).select('role').exec();
   if (!actor || (actor.role !== 'ADMIN' &&

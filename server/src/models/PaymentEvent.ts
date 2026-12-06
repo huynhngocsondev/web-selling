@@ -4,7 +4,7 @@ const MAX_INT64 = 9_223_372_036_854_775_807n;
 const EVENT_KINDS = [
   'PROVIDER_STATUS', 'ATTEMPT_STATUS_TRANSITION', 'PAYMENT_STATUS_TRANSITION', 'VERIFIED_RECEIPT',
   'ADMIN_RECONCILIATION', 'REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED',
-  'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED',
+  'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED',
   'PROVIDER_REFUND_CONFIRMED', 'REJECTED_DELIVERY',
 ] as const;
 const PROCESSING_STATUSES = ['PENDING', 'PROCESSING', 'PROCESSED', 'RETRY', 'REJECTED'] as const;
@@ -31,7 +31,7 @@ const paymentEventSchema = new Schema({
   payloadFingerprint: { type: String, default: null },
   signatureVersion: { type: String, default: null },
   rawProviderPaidAt: { type: String, default: null, maxlength: 14 },
-  paidTimeProvenance: { type: String, enum: ['UNVERIFIED', 'TRUSTED', 'SERVER_IPN_RECEIVED', 'MOMO_SIGNED_RESPONSE_TIME'], default: null },
+  paidTimeProvenance: { type: String, enum: ['UNVERIFIED', 'TRUSTED', 'SERVER_IPN_RECEIVED'], default: null },
   receivingAccountScope: { type: String, default: null },
   orderMemo: { type: String, default: null },
   bankReference: { type: String, default: null },
@@ -59,7 +59,7 @@ const paymentEventSchema = new Schema({
   reconciliationId: { type: Schema.Types.ObjectId, ref: 'PaymentReconciliation', default: null },
   refundCaseId: { type: Schema.Types.ObjectId, ref: 'RefundCase', default: null },
   returnRefundObligationId: { type: Schema.Types.ObjectId, ref: 'ReturnRefundObligation', default: null },
-  momoDeliveryResolutionId: { type: Schema.Types.ObjectId, ref: 'MoMoDeliveryResolution', default: null },
+  vnpayDeliveryResolutionId: { type: Schema.Types.ObjectId, ref: 'VnpayDeliveryResolution', default: null },
   demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   statusBefore: { type: String, default: null },
   statusAfter: { type: String, default: null },
@@ -111,13 +111,13 @@ paymentEventSchema.index({ bankReference: 1 }, {
   unique: true, name: 'uniq_return_refund_transfer_reference',
   partialFilterExpression: { eventKind: 'RETURN_REFUND_TRANSFER_CONFIRMED', bankReference: { $type: 'string' } },
 });
-paymentEventSchema.index({ momoDeliveryResolutionId: 1, bankReference: 1 }, {
-  unique: true, name: 'uniq_momo_delivery_refund_transfer_reference',
-  partialFilterExpression: { eventKind: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED', bankReference: { $type: 'string' } },
+paymentEventSchema.index({ vnpayDeliveryResolutionId: 1, bankReference: 1 }, {
+  unique: true, name: 'uniq_vnpay_delivery_refund_transfer_reference',
+  partialFilterExpression: { eventKind: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED', bankReference: { $type: 'string' } },
 });
-paymentEventSchema.index({ momoDeliveryResolutionId: 1, idempotencyKey: 1 }, {
-  unique: true, name: 'uniq_momo_delivery_refund_transfer_idempotency',
-  partialFilterExpression: { eventKind: 'MOMO_DELIVERY_REFUND_TRANSFER_CONFIRMED', idempotencyKey: { $type: 'string' } },
+paymentEventSchema.index({ vnpayDeliveryResolutionId: 1, idempotencyKey: 1 }, {
+  unique: true, name: 'uniq_vnpay_delivery_refund_transfer_idempotency',
+  partialFilterExpression: { eventKind: 'VNPAY_DELIVERY_REFUND_TRANSFER_CONFIRMED', idempotencyKey: { $type: 'string' } },
 });
 paymentEventSchema.index({ processingStatus: 1, nextAttemptAt: 1 }, { name: 'payment_event_recovery' });
 

@@ -1,7 +1,7 @@
 export interface PaymentMatchOrder {
   orderId: string;
   orderCode: string;
-  method: 'MOMO' | 'BANK_TRANSFER';
+  method: 'VNPAY' | 'BANK_TRANSFER';
   status: string;
   amountDueVnd: bigint;
   paymentDueAt: Date;

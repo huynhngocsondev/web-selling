@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { getMomoReturnOrder } from '../api';
+import { getVnpayReturnOrder } from '../api';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
 
-/** MoMo browser Return only locates the owner-scoped order; it never changes payment state. */
-export default function MomoReturnPage() {
+/** Return parameters never change payment state; only resolve the customer's order to read its backend status. */
+export default function VnpayReturnPage() {
   const location = useLocation(); const navigate = useNavigate(); const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams(location.search);
-    const orderIds = query.getAll('orderId'); const requestIds = query.getAll('requestId');
-    const refs = [...new Set([...orderIds, ...requestIds])];
-    if (orderIds.length > 1 || requestIds.length > 1 || refs.length !== 1 || !/^[A-Za-z0-9._:-]{1,64}$/.test(refs[0]!)) { setError('Không tìm thấy mã đơn phù hợp.'); return; }
-    void getMomoReturnOrder(refs[0]!).then((id) => { if (active) navigate(`/orders/${encodeURIComponent(id)}`, { replace: true }); })
+    const params = new URLSearchParams(location.search);
+    const refs = params.getAll('vnp_TxnRef');
+    if (refs.length !== 1 || !/^[A-Za-z0-9]{1,100}$/.test(refs[0]!)) { setError('Không tìm thấy mã đơn phù hợp.'); return; }
+    void getVnpayReturnOrder(refs[0]!).then((id) => {
+      if (active) navigate(`/orders/${encodeURIComponent(id)}`, {
+        replace: true,
+        state: { vnpayCancellationRequested: params.get('vnp_ResponseCode') === '24' },
+      });
+    })
       .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Chưa tải được đơn hàng.'); });
     return () => { active = false; };
   }, [location.search, navigate]);

@@ -15,7 +15,7 @@ export interface CostIndexSpec {
   options: Record<string, unknown>;
 }
 
-/** COD-only index plan. Deferred MoMo models are deliberately excluded. */
+/** COD-only index plan. Deferred VNPAY models are deliberately excluded. */
 const models = [
   InventoryCostBalance,
   CostValuationDeclaration,

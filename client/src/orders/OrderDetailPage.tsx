@@ -89,18 +89,18 @@ export default function OrderDetailPage() {
   }, [orderId]);
 
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { if (order?.paymentSummary?.method !== 'MOMO') { setPaymentLink(null); return; } let alive = true;
+  useEffect(() => { if (order?.paymentSummary?.method !== 'VNPAY') { setPaymentLink(null); return; } let alive = true;
     void getCustomerPaymentLink(order.id).then((url) => { if (alive) setPaymentLink(url); }).catch(() => { if (alive) setPaymentLink(null); });
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => { alive = false; window.clearInterval(timer); }; }, [order]);
 
-  async function retryMomo() {
-    if (!order || paymentBusy) return; setPaymentBusy(true); setError(''); retryKey.current ??= `momo-retry-${crypto.randomUUID()}`;
+  async function retryVnpay() {
+    if (!order || paymentBusy) return; setPaymentBusy(true); setError(''); retryKey.current ??= `vnpay-retry-${crypto.randomUUID()}`;
     try { await retryCustomerPaymentAttempt(order.id, retryKey.current); retryKey.current = null; await reload(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa thử lại được thanh toán.'); }
     finally { setPaymentBusy(false); }
   }
-  async function openMomo() {
+  async function openVnpay() {
     if (!order || paymentBusy) return; setPaymentBusy(true); setError('');
     try {
       const url = await getCustomerPaymentLink(order.id);
@@ -149,6 +149,12 @@ export default function OrderDetailPage() {
       {loading && <div className="border-y border-line py-8"><LoadingStatus>Đang tải chi tiết đơn hàng…</LoadingStatus></div>}
       {!loading && order && (
         <>
+        {order.status === 'CANCELLED' && order.statusHistory.at(-1)?.reason === 'VNPAY_CUSTOMER_CANCELLED' && (
+          <FormMessage title="Đơn hàng đã hủy" message="Bạn đã hủy thanh toán trên VNPAY. Hàng không còn được giữ cho đơn này." variant="info" className="my-5" />
+        )}
+        {order.status === 'PENDING_PAYMENT' && order.paymentSummary?.method === 'VNPAY' && location.state?.vnpayCancellationRequested === true && (
+          <FormMessage title="Đang xác minh kết quả thanh toán" message="Đơn hàng vẫn đang chờ xử lý. Nếu không muốn mua nữa, bạn có thể chọn “Yêu cầu hủy đơn” bên dưới." variant="info" className="my-5" />
+        )}
          {(order.demoOnly || order.simulationProviderId === 'LOCAL_SIMULATOR') && <FormMessage title={order.demoOnly ? 'Dữ liệu mẫu — mô phỏng' : 'Thanh toán mô phỏng — không dùng tiền thật'} message={order.demoOnly ? 'Đơn này chỉ dùng để kiểm tra giao diện. Không có giao dịch, giao hàng hoặc chuyển hoàn thật.' : 'Phí giao hàng trong đơn là dữ liệu mẫu, chưa phải mức phí kinh doanh đã được duyệt.'} variant="info" className="mb-5" />}
         <div className="mb-6"><OrderProgress order={order} headingId="customer-order-progress-heading" /></div>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -167,7 +173,7 @@ export default function OrderDetailPage() {
             </section>
             <section aria-labelledby="order-timeline-heading" className="border border-line bg-surface p-5 sm:p-6">
               <h2 id="order-timeline-heading" className="text-lg font-semibold text-ink">Lịch sử đơn hàng</h2>
-              <ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p>{entry.reason && <p className="mt-1 text-sm text-secondary-text">{entry.reason === 'COD_COLLECTED' ? 'Đã giao thành công và xác nhận thu đủ tiền.' : entry.reason === 'DELIVERY_FAILED' ? 'Giao hàng không thành công.' : entry.reason === 'PAID_CANCEL_APPROVED' ? 'Yêu cầu hủy đã được duyệt; theo dõi hoàn tiền riêng.' : entry.reason}</p>}</li>)}</ol>
+              <ol className="mt-4 grid gap-3">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-line-accent pl-4"><p className="font-medium text-ink">{statusText(entry.status)}</p><p className="mt-1 text-sm text-secondary-text">{new Date(entry.at).toLocaleString('vi-VN')}</p>{entry.reason && <p className="mt-1 text-sm text-secondary-text">{entry.reason === 'COD_COLLECTED' ? 'Đã giao thành công và xác nhận thu đủ tiền.' : entry.reason === 'DELIVERY_FAILED' ? 'Giao hàng không thành công.' : entry.reason === 'PAID_CANCEL_APPROVED' ? 'Yêu cầu hủy đã được duyệt; theo dõi hoàn tiền riêng.' : entry.reason === 'VNPAY_CUSTOMER_CANCELLED' ? 'Khách đã hủy thanh toán trên VNPAY.' : entry.reason}</p>}</li>)}</ol>
             </section>
           </div>
           <aside className="h-fit border border-line bg-surface p-5 sm:p-6 xl:sticky xl:top-6">
@@ -179,14 +185,14 @@ export default function OrderDetailPage() {
               {order.paymentSummary && <div className="mt-3 grid gap-4 text-sm">
                 <dl className="grid gap-2">
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Trạng thái thanh toán</dt><dd className="m-0 font-medium text-ink">{paymentStatusText(order.paymentSummary.status)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'COD' ? 'Tiền mặt khi nhận hàng' : order.paymentSummary.method === 'VNPAY' ? 'VNPAY (lịch sử)' : order.paymentSummary.method === 'ADMIN_DEMO_FIXTURE' ? 'Mô phỏng — dữ liệu mẫu' : order.paymentSummary.method === 'MOMO' ? 'MoMo Sandbox' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-secondary-text">Phương thức</dt><dd className="m-0 text-ink">{order.paymentSummary.method === 'COD' ? 'Tiền mặt khi nhận hàng' : order.paymentSummary.method === 'VNPAY' ? 'VNPAY Sandbox' : order.paymentSummary.method === 'ADMIN_DEMO_FIXTURE' ? 'Mô phỏng — dữ liệu mẫu' : order.paymentSummary.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Thanh toán mô phỏng'}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-secondary-text">Số tiền cần thanh toán</dt><dd className="m-0 font-medium text-ink">{formatVnd(order.paymentSummary.amountDueVnd)}</dd></div>
                    <div className="flex justify-between gap-3"><dt className="text-secondary-text">Tiền đã thu/xác minh</dt><dd className="m-0 text-ink">{formatVnd(order.paymentSummary.verifiedReceivedAmountVnd)}</dd></div>
                 </dl>
                  {order.simulationProviderId === 'LOCAL_SIMULATOR' && order.status === 'PENDING_PAYMENT' && !order.demoOnly && <Button asChild variant="outline" className="w-full"><Link to={`/payments/simulator/${encodeURIComponent(order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}
-                  {order.paymentSummary.method === 'MOMO' && order.status === 'PENDING_PAYMENT' && order.paymentDueAt && now < Date.parse(order.paymentDueAt) && <>
-                    {paymentLink && <Button type="button" className="w-full" disabled={paymentBusy} onClick={() => void openMomo()}>Mở MoMo Sandbox</Button>}
-                    {order.paymentSummary.status === 'FAILED' && order.paymentSummary.attempts.at(-1)?.status === 'FAILED_CONFIRMED' && <Button type="button" disabled={paymentBusy} onClick={() => void retryMomo()}>{paymentBusy ? 'Đang xử lý…' : 'Thử lại MoMo Sandbox'}</Button>}
+                  {order.paymentSummary.method === 'VNPAY' && order.status === 'PENDING_PAYMENT' && order.paymentDueAt && now < Date.parse(order.paymentDueAt) && <>
+                    {paymentLink && <Button type="button" className="w-full" disabled={paymentBusy} onClick={() => void openVnpay()}>Mở VNPAY Sandbox</Button>}
+                    {order.paymentSummary.status === 'FAILED' && order.paymentSummary.attempts.at(-1)?.status === 'FAILED_CONFIRMED' && <Button type="button" disabled={paymentBusy} onClick={() => void retryVnpay()}>{paymentBusy ? 'Đang xử lý…' : 'Thử lại VNPAY Sandbox'}</Button>}
                  </>}
                 {order.paymentSummary.deadlinePolicyVersion === '008_V1' && <dl className="grid gap-2 border-t border-line pt-3">
                   <div><dt className="text-secondary-text">Hạn bắt đầu thanh toán (15 phút)</dt><dd className="mt-1 text-ink">{formatTimestamp(order.paymentSummary.paymentDueAt)}</dd></div>

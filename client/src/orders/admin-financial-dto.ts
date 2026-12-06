@@ -40,7 +40,7 @@ export interface AdminOrderFinancialSummaryDto {
 }
 
 const DECIMAL = /^(0|[1-9]\d*)$/u;
-const PAYMENT_METHODS = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
+const PAYMENT_METHODS = new Set(['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 const PAYMENT_STATUSES = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

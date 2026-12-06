@@ -8,7 +8,7 @@ const paymentAttemptSchema = new Schema({
   paymentId: { type: Schema.Types.ObjectId, ref: 'Payment', required: true },
   orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true },
   attemptId: { type: String, required: true, trim: true },
-  method: { type: String, enum: ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'VNPAY'], required: true, immutable: true },
+  method: { type: String, enum: ['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'VNPAY'], required: true, immutable: true },
   providerId: { type: String, trim: true, default: null, immutable: true },
   demoOnly: { type: Boolean, required: true, default: false, immutable: true },
   idempotencyKey: { type: String, required: true, trim: true },

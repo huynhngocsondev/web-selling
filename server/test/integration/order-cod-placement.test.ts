@@ -59,7 +59,7 @@ test('internal COD transaction creates an allocated unpaid order and replays wit
   assert.equal((await Cart.findById(f.cart.cartId).lean())?.items.length, 0);
   const replay = await createInternalOrder(f.customerId, f.input, f.quote.quoteFingerprint, key, { paymentMethod: 'COD' });
   assert.equal(replay.id, order.id); assert.equal(replay.idempotent, true);
-  await assert.rejects(createInternalOrder(f.customerId, f.input, f.quote.quoteFingerprint, key, { paymentMethod: 'MOMO' }),
+  await assert.rejects(createInternalOrder(f.customerId, f.input, f.quote.quoteFingerprint, key, { paymentMethod: 'VNPAY' }),
     (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'IDEMPOTENCY_KEY_REUSED');
 });
 
@@ -93,15 +93,15 @@ test('internal concurrent COD replay creates only one order and reservation per 
   assert.equal(await InventoryMovement.countDocuments({ referenceId: first.id, kind: 'RESERVATION' }), 2);
 });
 
-test('COD capability is independent of unavailable MoMo Sandbox', async () => {
+test('COD capability is independent of unavailable VNPAY Sandbox', async () => {
   const customer = await createCheckoutUser('CUSTOMER');
   const session = await loginCheckoutUser(customer.email);
   const response = await checkoutApiRequest('/api/checkout/payment-capabilities', 'GET', undefined, session);
   assert.equal(response.status, 200);
   const body = await response.json() as { methods: Array<{ method: string; available: boolean }> };
-  assert.deepEqual(body.methods.map((item) => item.method), ['COD', 'MOMO']);
+  assert.deepEqual(body.methods.map((item) => item.method), ['COD', 'VNPAY']);
   assert.equal(body.methods.find((item) => item.method === 'COD')?.available, true);
-  assert.equal(body.methods.find((item) => item.method === 'MOMO')?.available, false);
+  assert.equal(body.methods.find((item) => item.method === 'VNPAY')?.available, false);
 });
 
 test('COD placement commits order, payment, allocated holds and cart clear once; identical retry returns same order', async () => {
@@ -129,7 +129,7 @@ test('COD placement commits order, payment, allocated holds and cart clear once;
   const replay = await checkoutApiRequest('/api/orders', 'POST', payload, f.session);
   assert.equal(replay.status, 200, await replay.clone().text());
   assert.equal(((await replay.json()) as { order: { id: string } }).order.id, body.order.id);
-  const differentMethod = await checkoutApiRequest('/api/orders', 'POST', { ...payload, method: 'MOMO' }, f.session);
+  const differentMethod = await checkoutApiRequest('/api/orders', 'POST', { ...payload, method: 'VNPAY' }, f.session);
   assert.equal(differentMethod.status, 409);
   assert.equal(((await differentMethod.json()) as { error: { code: string } }).error.code, 'IDEMPOTENCY_KEY_REUSED');
   assert.equal(await Order.countDocuments({ _id: body.order.id }), 1);

@@ -3,7 +3,7 @@ Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc ch
 
 Đã chốt các quyết định thanh toán: khách có 15 phút từ lúc tạo đơn để khoản tiền được nhận; hệ thống có đúng 5 phút tiếp theo để xác minh khoản đã trả đúng hạn, trong thời gian này vẫn giữ hàng nhưng không thu thêm/đổi phương thức. `verificationEndsAt = paymentDueAt + 5 phút` được lưu cố định lúc tạo order, không cấu hình theo order hoặc tính lại từ cấu hình mới. Đơn chưa xác nhận tại `verificationEndsAt` bị hủy và release giữ một lần. Tiền nhận từ paymentDueAt trở đi không tự xác nhận; order đã hết thời gian xác minh vẫn hủy và tiền đi đối soát/hoàn thủ công. CUSTOMER có thể hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; nếu hủy thắng, receipt đến sau không mở lại order/giữ hàng. Phí giao hàng theo tỉnh/thành.
 
-Nền tảng và features `002-auth-access` đến `007-checkout-orders` đã triển khai xác thực/phân quyền, catalog, layout, kho, giỏ hàng, checkout quote/order/reservation và fulfillment trong phạm vi đã chốt. Feature `008-payment-integration` có payment/reconciliation/refund services và local payment simulator riêng, mặc định tắt; theo PD-08, chỉ bật tường minh trên `furniture_dev` hoặc `furniture_payment_demo` local trong development, hoặc guarded `_test`. Simulator không gọi MoMo/bank, không chuyển tiền thật và không phải provider evidence. MoMo sandbox, bank feed/Test Mode và production vẫn bị gate. Catalogue Decision 19 34 tỉnh/thành và phí Cần Thơ có marker demo có trên `furniture_dev`; production chưa có catalogue/rate data. Xem `docs/STATUS.md` cùng `specs/008-payment-integration/tasks.md` để biết evidence/giới hạn.
+Nền tảng đã triển khai xác thực/phân quyền, catalog, kho, giỏ hàng, checkout và xử lý đơn. Checkout mới dùng COD và VNPAY Sandbox PAY 2.1.0. Khi thiếu cấu hình VNPAY, chỉ COD khả dụng. ADMIN vẫn tra cứu, đối soát và ghi nhận hoàn thủ công cho VNPAY lịch sử. Xem [cấu hình và cách kiểm thử](specs/008-payment-integration/quickstart.md) và [trạng thái dự án](docs/STATUS.md).
 
 Quyết định D-01–D-06 và 008-PD-01–PD-08 được ghi trong `docs/PROJECT.md`; auth không thay đổi chính sách thanh toán, kho hoặc phí giao hàng.
 
@@ -245,7 +245,7 @@ npm run typecheck
 npm run build
 ~~~
 
-Đây là hướng dẫn chạy nền tảng; không hàm ý tích hợp MoMo hoặc workflow đơn hàng/checkout/kho đã được triển khai. Catalog đã có transaction trong code và cần replica set dev ở mục trên; workflow kho/checkout tương lai cũng cần topology hỗ trợ transaction. D-01 đến D-04 không thay đổi.
+Catalog, kho và checkout cần MongoDB replica set để chạy các transaction. Hướng dẫn khởi động này sử dụng COD mặc định; VNPAY Sandbox cần cấu hình merchant riêng.
 
 ## Dữ liệu demo nội thất trên máy phát triển
 

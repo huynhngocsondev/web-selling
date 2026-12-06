@@ -131,12 +131,12 @@ test('public placement requires CUSTOMER auth and CSRF; STAFF and guests cannot 
   assert.equal(missingWard.status, 400);
 });
 
-test('a fresh quote cannot create an order while MoMo Sandbox capability is unavailable', async () => {
+test('a fresh quote cannot create an order while VNPAY Sandbox capability is unavailable', async () => {
   const beforeCounts = await recordCounts();
   const beforeCart = await Cart.findById(cartId).lean().exec();
   const beforeBalance = await InventoryBalance.findOne({ variantId }).lean().exec();
   const quote = await currentQuote();
-  const response = await checkoutApiRequest('/api/orders', 'POST', { ...placementRequest(quote.quoteFingerprint), method: 'MOMO' }, customerSession);
+  const response = await checkoutApiRequest('/api/orders', 'POST', { ...placementRequest(quote.quoteFingerprint), method: 'VNPAY' }, customerSession);
   assert.equal(response.status, 503);
   assert.equal((await response.json() as { error: { code: string } }).error.code, 'PAYMENT_CAPABILITY_UNAVAILABLE');
   await assertNoPlacementWrites(beforeCounts);
@@ -252,7 +252,7 @@ test('replaying an unavailable idempotency key stays unavailable and creates no 
   const beforeCounts = await recordCounts();
   const beforeCart = await Cart.findById(cartId).lean().exec();
   const beforeBalance = await InventoryBalance.findOne({ variantId }).lean().exec();
-  const payload = { ...placementRequest(quote.quoteFingerprint, 'TEST_ONLY-PLACE-REPLAY-001'), method: 'MOMO' };
+  const payload = { ...placementRequest(quote.quoteFingerprint, 'TEST_ONLY-PLACE-REPLAY-001'), method: 'VNPAY' };
   const first = await checkoutApiRequest('/api/orders', 'POST', payload, customerSession);
   const replay = await checkoutApiRequest('/api/orders', 'POST', payload, customerSession);
   assert.equal(first.status, 503);
@@ -291,7 +291,7 @@ test('payment-attempt retry stays unavailable without provider evidence and reje
     quoteRequest(),
     quote.quoteFingerprint,
     'TEST_ONLY_RETRY_BOUNDARY_ORDER_KEY',
-    'MOMO',
+    'VNPAY',
   );
   const before = await recordCounts();
   const unavailable = await checkoutApiRequest(`/api/orders/${intent.order.id}/payment-attempts`, 'POST', {

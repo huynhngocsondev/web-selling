@@ -3,7 +3,7 @@
  *
  * Runs only under NODE_ENV=test with a disposable _test database, its own Vite port,
  * its own Chrome DevTools port and a fresh Chrome profile. It never attaches to a
- * shared 5174 tab / CDP 9222, never touches furniture_dev, and never opens MoMo.
+ * shared 5174 tab / CDP 9222, never touches furniture_dev, and never opens a live payment provider.
  *
  * Run from server/:
  *   node --import tsx --import ./test/helpers/setup-env.ts --import ./test/helpers/setup-inventory-env.ts \

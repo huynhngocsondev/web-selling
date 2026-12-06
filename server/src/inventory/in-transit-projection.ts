@@ -9,7 +9,7 @@ export interface InTransitLine {
   confirmedLostQty: bigint;
   ordinaryReceivedQty?: bigint;
   originalLostQty?: bigint;
-  /** Explicit delivered quantity from an ADMIN MoMo minute; defaults to the whole issue on COMPLETED. */
+  /** Explicit delivered quantity from an ADMIN VNPAY minute; defaults to the whole issue on COMPLETED. */
   deliveredQty?: bigint;
 }
 

@@ -1,5 +1,5 @@
 export type CustomerPaymentStatus = 'UNPAID' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
-export type CustomerPaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY';
+export type CustomerPaymentMethod = 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY';
 export type CustomerAttemptStatus = 'READY_TO_SUBMIT' | 'SUBMITTING' | 'PENDING' | 'UNKNOWN' | 'FAILED_CONFIRMED' | 'SUCCEEDED_VERIFIED' | 'CANCELLED' | 'EXPIRED';
 
 export interface CustomerAttemptDto {
@@ -77,7 +77,7 @@ export interface CustomerRefundSummaryDto {
 
 const DECIMAL = /^(0|[1-9]\d*)$/;
 const PAYMENT_STATUSES = new Set<CustomerPaymentStatus>(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const METHODS = new Set<CustomerPaymentMethod>(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
+const METHODS = new Set<CustomerPaymentMethod>(['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 const ATTEMPT_STATUSES = new Set<CustomerAttemptStatus>([
   'READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN', 'FAILED_CONFIRMED', 'SUCCEEDED_VERIFIED', 'CANCELLED', 'EXPIRED',
 ]);

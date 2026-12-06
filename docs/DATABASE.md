@@ -293,7 +293,7 @@ Do not hard-delete a group referenced by a Variant. Deactivate it; referenced SK
 | `createdAt` | Date | Có / thời điểm tạo | Với order policy 008, là mốc bắt đầu hai deadline. |
 | `deadlinePolicyVersion` | String enum | Không ở legacy; `008_V1` ở order mới | Không có field nghĩa legacy 007; giữ `paymentExpiresAt` cũ. `008_V1` dùng cặp timestamp mới. Không tự backfill policy/deadline vào order cũ. |
 | `paymentExpiresAt` | Date | Legacy 007 only | Giữ nguyên timestamp legacy đã lưu (`createdAt + 5 phút`); không dùng làm payment cutoff hoặc verification end cho `008_V1`. |
-| `paymentDueAt` | Date | Chỉ `008_V1`; `createdAt + 15 phút` | D-01: hạn để tiền thực nhận; immutable, áp dụng MoMo và chuyển khoản. |
+| `paymentDueAt` | Date | Chỉ `008_V1`; `createdAt + 15 phút` | D-01: hạn để tiền thực nhận; immutable, áp dụng VNPAY và chuyển khoản. |
 | `verificationEndsAt` | Date | Chỉ `008_V1`; `paymentDueAt + 5 phút` chính xác | D-01: deadline xác minh khoản nhận đúng hạn; tính và lưu khi tạo order, giữ hàng cho tới mốc này, immutable; không phụ thuộc cấu hình thay đổi về sau. |
 | `cancelledAt` | Date | Không / không có | Thời điểm hủy. |
 | `statusHistory` | Array<Object> | Có / trạng thái khởi tạo | Nhúng `{status:String, at:Date, actorId:ObjectId|null, reason:String|null}`. |
@@ -308,14 +308,14 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 |---|---|---|---|
 | `orderId` | ObjectId (`orders`) | Có / — | Duy nhất, một payment document/đơn. |
 | `customerId` | ObjectId (`users`) | Có / — | Người mua, phục vụ kiểm tra quyền. |
-| `method` | String enum | Có / — | `MOMO` cho checkout mới; `COD` theo policy riêng. Giữ `VNPAY`, BANK_TRANSFER và simulator IDs đã lưu để đọc/tra cứu history, không cho VNPAY checkout mới. |
+| `method` | String enum | Có / — | `VNPAY` cho checkout mới; `COD` theo policy riêng. Giữ `BANK_TRANSFER`, `VNPAY` và simulator IDs đã lưu để đọc/tra cứu history, không cho checkout mới ngoài VNPAY. |
 | `status` | String enum | Có / `UNPAID` | `UNPAID`, `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED` theo yêu cầu. `PAID` chỉ khi receipt đủ điều kiện D-02 được dùng để xác nhận order; receipt muộn được ghi riêng trong paymentEvents/reconciliation và không tự đặt payment thành PAID. |
 | `amountDueVnd` | Long | Có / snapshot order | Số cần trả. |
 | `receivedAmountVnd` | Long | Có / `0` | Tổng tiền thực nhận xác minh; tách khỏi số phải trả. |
 | `receivedAt` | Date | Không / không có | Thời gian từ ngân hàng/cổng nếu có. |
 | `verifiedAt` | Date | Không / không có | Thời gian hệ thống/người có quyền xác minh. |
 | `verifiedBy` | ObjectId (`users`) | Không / `null` | Người xác minh thủ công. |
-| `provider` | String | Có / — | Namespace nhà cung cấp/nguồn giao dịch chuẩn hóa, ví dụ `MOMO` hoặc mã nguồn sao kê ngân hàng; không chứa bí mật/tài khoản. |
+| `provider` | String | Có / — | Namespace nhà cung cấp/nguồn giao dịch chuẩn hóa, ví dụ `VNPAY` hoặc mã nguồn sao kê ngân hàng; không chứa bí mật/tài khoản. |
 | `providerTransactionId` | String | Không / không có | Tham chiếu giao dịch thực tế gần nhất trong payment summary, không phải ID callback hay ID mỗi lần bấm xác nhận. Khóa duy nhất chính thức nằm ở `paymentEvents` theo cặp `(provider, providerTransactionId)`. |
 | `attempts` | Array<Object> | Có / `[]` | Nhúng `{_id:ObjectId, method:String, status:String, idempotencyKey:String, providerReference:String|null, createdAt:Date, updatedAt:Date, expiresAt:Date, failureCode:String|null}`. Charge-attempt deadline là `paymentDueAt`; chỉ query/xác minh sự kiện cũ tiếp tục trong grace đến `verificationEndsAt`. `idempotencyKey` chỉ định danh ổn định một yêu cầu khởi tạo payment; không dùng làm khóa callback/xác nhận tiền và không tạo lần thử mới chỉ vì callback lặp hoặc người dùng bấm xác nhận lại. |
 | `createdAt`, `updatedAt` | Date | Có / thời điểm tạo | Dấu thời gian. |
@@ -324,10 +324,10 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 
 | Trường | Kiểu | Bắt buộc / mặc định | Ý nghĩa |
 |---|---|---|---|
-| `eventKey` | String | Có / giá trị biểu diễn từ khóa giao dịch | Biểu diễn log/tra cứu được suy ra ổn định từ `(provider, providerTransactionId)` và event kind, ví dụ `MOMO:tx-123:PAYMENT_RECEIVED`; không phải ràng buộc duy nhất độc lập và không tạo UUID mới theo callback/lần bấm. |
+| `eventKey` | String | Có / giá trị biểu diễn từ khóa giao dịch | Biểu diễn log/tra cứu được suy ra ổn định từ `(provider, providerTransactionId)` và event kind, ví dụ `VNPAY:tx-123:PAYMENT_RECEIVED`; không phải ràng buộc duy nhất độc lập và không tạo UUID mới theo callback/lần bấm. |
 | `paymentId`, `orderId` | ObjectId (`payments`), ObjectId (`orders`) | Có / — | Aggregate và đơn liên quan. |
 | `provider` | String | Có / — | Namespace provider/nguồn sao kê chuẩn hóa. |
-| `providerTransactionId` | String | Có / — | ID thực tế ổn định của khoản thu. Với MoMo lấy từ kết quả đã xác minh theo tài liệu provider; với chuyển khoản dùng tham chiếu giao dịch sao kê có tính duy nhất. Không có ID đáng tin cậy thì chưa tự ghi nhận giao dịch đủ điều kiện; đưa vào đối soát thủ công mà không tạo khóa giả mỗi lần xác nhận. |
+| `providerTransactionId` | String | Có / — | ID thực tế ổn định của khoản thu. Với VNPAY lấy từ kết quả đã xác minh theo tài liệu provider; với chuyển khoản dùng tham chiếu giao dịch sao kê có tính duy nhất. Không có ID đáng tin cậy thì chưa tự ghi nhận giao dịch đủ điều kiện; đưa vào đối soát thủ công mà không tạo khóa giả mỗi lần xác nhận. |
 | `eventKind` | String enum | Có / — | Ví dụ `PAYMENT_RECEIVED`; chỉ lưu sự kiện tiền thực nhận đã xác minh trong collection này. |
 | `result` | String enum | Có / — | Đề xuất kết quả tách receipt eligibility khỏi trạng thái order: lưu liệu `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`, order còn hiệu lực hay đã hủy. Không suy ra thời điểm nhận từ `verifiedAt`; mã enum cuối cùng cần phản ánh cả điều kiện D-02 và trạng thái order. |
 | `receivedAmountVnd` | Long | Có / — | Số tiền thực nhận theo bằng chứng giao dịch. |
@@ -339,7 +339,7 @@ Không dùng trạng thái thanh toán/hoàn tiền trong order làm dữ liệu
 
 **Owner decisions — 2026-11-02, feature 008:** cùng order chỉ retry cùng phương thức, chỉ sau khi thất bại được xác minh dứt điểm; kết quả chưa rõ chặn retry. Chỉ một bank-feed transaction có memo/order reference chính xác và amount chính xác được tự xác nhận; mismatch/multiple receipts cần ADMIN reconciliation, không auto-PAID. ADMIN có thể cộng thủ công các receipt đã xác minh để đạt đúng amount due trong deadline gốc; nếu nhận thừa, order có thể được xác nhận paid và phần dư theo dõi bằng hoàn thủ công một phần. Vì một order có thể có nhiều actual receipts/refund amounts, schema phải truy vết từng giao dịch và phần hoàn thực tế; không mặc định một tổng amount/một refund case per order là đủ. Chi tiết cardinality/ledger được chốt trong plan.
 
-**Owner decisions on server IPN time:** VNPAY history uses server-received IPN time per 2026-11-12 exception. MoMo Sandbox uses server ingress time of a valid signed+matching IPN per 2026-11-13 owner decision; `responseTime` remains audit-only. Both require strict `receivedAt < paymentDueAt` and `verifiedAt < verificationEndsAt`; Return/query never settle. VNPAY raw `vnp_PayDate` remains audit-only.
+**Owner decisions on server IPN time:** VNPAY history uses server-received IPN time per 2026-11-12 exception; VNPAY sandbox settlement uses server ingress time of a valid signed+matching IPN per the 2026-11-12/2026-12 owner decisions; `responseTime` remains audit-only. Both require strict `receivedAt < paymentDueAt` and `verifiedAt < verificationEndsAt`; Return/query never settle. VNPAY raw `vnp_PayDate` remains audit-only. **Sau chuyển sang VNPAY (06/12/2026):** MoMo bị loại khỏi luồng mới, các quy tắc trên là quy tắc hiện hành cho VNPAY.
 
 **`refundCases`**
 
@@ -434,18 +434,18 @@ Không dùng TTL để xóa đơn, payment, phiếu hoặc lịch sử: cần l�
 - Với feature 002, đổi `isActive` của CUSTOMER/STAFF và tăng `authVersion` trong cùng một atomic update. Session middleware so sánh version với user hiện tại; version mismatch làm session cũ mất hiệu lực, kể cả khi account sau đó được kích hoạt lại. ADMIN target không được đổi status qua operation này.
 - `inventoryBalances`: giữ `0 <= reserved <= onHand`; update phải bảo đảm không bán/xuất vượt lượng khả dụng hoặc dành cho đơn khác.
 - Order: backend tính subtotal từ dòng; `totalShippingFeeVnd = baseFeeVnd + Σ(line.quantity × shippingGroup.perUnitSurchargeVnd)`; `totalVnd = subtotalVnd + totalShippingFeeVnd`; `paymentDueAt = createdAt + 15 phút`; `verificationEndsAt = paymentDueAt + 5 phút` chính xác. Tính và persist deadline trong transaction tạo order; không tính lại từ cấu hình mới. Không tin giá, fee, group hoặc tổng từ client.
-- MoMo Sandbox settlement dùng `receivedAt` server ingress của IPN đã ký và match theo owner decision 2026-11-13; provider `responseTime` chỉ audit. VNPAY history có owner exception server-receivedAt riêng. Mọi settlement yêu cầu strict `receivedAt < paymentDueAt` và `verifiedAt < verificationEndsAt`, matching/order/reservation hợp lệ trong cùng atomic update. Tại `now >= verificationEndsAt`, order chưa xác nhận hủy/release đúng một lần. Charge attempt/retry không bắt đầu tại/sau paymentDueAt.
+- VNPAY Sandbox settlement dùng `receivedAt` server ingress của IPN đã ký và match theo owner decision 2026-11-12; provider `responseTime` chỉ audit. VNPAY history có owner exception server-receivedAt riêng. Mọi settlement yêu cầu strict `receivedAt < paymentDueAt` và `verifiedAt < verificationEndsAt`, matching/order/reservation hợp lệ trong cùng atomic update. Tại `now >= verificationEndsAt`, order chưa xác nhận hủy/release đúng một lần. Charge attempt/retry không bắt đầu tại/sau paymentDueAt. **Sau chuyển sang VNPAY (06/12/2026):** MoMo bị loại khỏi luồng mới.
 - Checkout nhiều variant phải toàn bộ thành công hoặc không tạo đơn/giữ một phần. Đề xuất MongoDB transaction cho order, reservations, balance, cart CAS và idempotency key; đọc config locality/base-rate/groups theo một phiên bản nhất quán trong lần xác nhận. Nếu config hoặc stock thay đổi giữa quote và commit, abort toàn bộ và yêu cầu quote/confirm lại; không trộn hai config version. Transaction yêu cầu môi trường hỗ trợ (replica set/sharded cluster); phải xác minh và kiểm thử cạnh tranh khi triển khai. Payment handoff thuộc feature kế tiếp, không tạo success giả trong transaction checkout.
 - **Idempotency thanh toán [ĐỀ XUẤT]:** định danh duy nhất của giao dịch tiền thực nhận là cặp `(provider, providerTransactionId)`, đúng với unique index `{provider: 1, providerTransactionId: 1}` ở `paymentEvents`. `providerTransactionId` lấy từ giao dịch thực tế do MoMo hoặc nguồn sao kê cung cấp, không phải ID callback hay lần bấm xác nhận. Hai provider có thể dùng cùng chuỗi ID; một provider không thể ghi nhận cùng ID giao dịch hai lần. `eventKey` chỉ là biểu diễn xác định từ cặp này và loại sự kiện, không phải khóa duy nhất khác. Không tạo UUID mới theo mỗi callback/xác nhận. Với chuyển khoản không có mã giao dịch sao kê đáng tin cậy, không thể bảo đảm dedupe bằng khóa giả; để ở đối soát, không tuyên bố trường hợp này đã được giải quyết.
-- **Cập nhật nguyên tử provider [ĐỀ XUẤT]:** trong một MongoDB transaction, kiểm tra unique transaction thật, ghi receipt/event và cập nhật payment/order/reservation/expiry theo kết quả xác minh. MoMo valid IPN dùng ingress-stamped `receivedAt`; `verifiedAt < verificationEndsAt` cũng bắt buộc. **VNPAY history exception:** chỉ transaction VNPAY đã lưu dùng signed IPN server-stamped `receivedAt`; không mở checkout mới. Không dùng `vnp_PayDate`, browser Return hoặc query status để settlement; callback khác không tự tạo refund case. Mismatch/multiple receipt vẫn reconciliation; event/payment/order/reservation updates phải idempotent.
+- **Cập nhật nguyên tử:** với IPN VNPAY, transaction ghi hoặc đối chiếu `PaymentEvent` và chỉ cập nhật payment/order/reservation khi đủ điều kiện. Áp dụng server ingress `receivedAt` cho VNPAY mới và lịch sử. `vnp_PayDate`, browser Return và query status không xác nhận thanh toán.
 - Callback thanh toán, hết hạn, giải phóng reservation, tạo phiếu xuất dùng operation key/reference ổn định, kiểm tra trạng thái và transaction. Callback lặp trả kết quả nhất quán, không thu/giữ/xuất thêm lần nữa.
-- MoMo valid IPN có server `receivedAt` tại/sau paymentDueAt không tự xác nhận dù raw provider responseTime cũ hơn; trong grace tiếp tục giữ tới verificationEndsAt rồi expire/release nếu chưa đủ điều kiện. VNPAY history cũng dùng server-received IPN theo owner policy, không để raw PayDate thay cutoff. At/after verificationEndsAt hoặc sau cancel không reopen/re-reserve; event đi reconciliation.
+- IPN VNPAY đến từ `paymentDueAt`, xác minh từ `verificationEndsAt` hoặc đến sau hủy thì vào đối soát; không mở lại đơn hoặc giữ lại hàng. Trong grace, tiếp tục giữ hàng để xác minh khoản nhận đúng hạn.
 - Refund-case writes MUST có actor `ADMIN`; callback/feed không tạo refund case hoặc tự xác nhận hoàn. Đối với overpayment đã được ADMIN đối soát trong hạn, có thể ghi partial-refund target là phần dư và các khoản đã thực sự hoàn. Chỉ ghi hoàn tất khi toàn bộ số tiền mục tiêu đã được ADMIN xác nhận; lưu `refundedAt`/`refundConfirmedBy` theo lần hoàn hoặc khi hoàn đủ theo thiết kế được chốt trong plan.
 - Backend kiểm tra quyền CUSTOMER/STAFF/ADMIN trên mọi thao tác; ObjectId không phải cơ chế phân quyền.
 
 #### Callback đến sau paymentDueAt hoặc verification window trước khi tác vụ nền chạy
 
-Nếu MoMo IPN có server ingress `receivedAt >= paymentDueAt`, hoặc bất kỳ verification nào tại/sau `verificationEndsAt`, handler không settlement. VNPAY history IPN cũng dùng server-stamped `receivedAt` theo owner decision; raw provider time không thay cutoff. Khi verification window hết hạn, existing expiry transition release/cancel một lần; event terminal/late vào reconciliation, không reopen/re-reserve. Callback lặp không lặp kho/settlement.
+Các mốc dùng timestamp server dù tác vụ nền chưa chạy. Khi hết cửa sổ xác minh, đơn chưa xác nhận bị hủy và giải phóng giữ hàng đúng một lần; IPN lặp không ghi thêm settlement hay biến động tồn.
 
 ## 7. Ví dụ document dữ liệu giả
 
@@ -532,7 +532,7 @@ Dữ liệu sau hoàn toàn giả, không phải mức phí hay tài khoản th�
   updatedAt: ISODate("2026-10-13T09:08:00Z")
 }
 
-// payments: callback MoMo xác minh tiền sau hạn; order ở trên vẫn CANCELLED
+// Ví dụ lịch sử trước 06/12/2026: callback xác minh tiền sau hạn; order vẫn CANCELLED.
 {
   _id: ObjectId("670000000000000000000401"),
   orderId: ObjectId("670000000000000000000301"),

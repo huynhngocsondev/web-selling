@@ -69,7 +69,7 @@ function isValidIsoTimestamp(value: unknown): boolean {
 
 function isSerializablePaymentSummary(value: any): boolean {
   const paymentStatuses = ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'];
-  const methods = ['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'];
+  const methods = ['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'];
   const attemptStatuses = ['READY_TO_SUBMIT', 'SUBMITTING', 'PENDING', 'UNKNOWN', 'FAILED_CONFIRMED', 'SUCCEEDED_VERIFIED', 'CANCELLED', 'EXPIRED'];
   const claimStates = ['UNCLAIMED', 'CLAIMED', 'RECONCILIATION'];
   const reconciliationStatuses = ['OPEN', 'CONFIRMED_PAID', 'LATE_REFUND_REQUIRED', 'SURPLUS_REFUND_REQUIRED', 'CLOSED_NO_MATCH'];

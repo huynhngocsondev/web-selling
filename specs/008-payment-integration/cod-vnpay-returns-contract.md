@@ -1,5 +1,7 @@
 # Hợp đồng chuyển đổi — COD, MoMo Sandbox và yêu cầu khách
 
+> Bản ghi lịch sử trước 06/12/2026. Hợp đồng checkout hiện tại: [VNPAY Sandbox PAY](contracts/vnpay-provider.md). Quy tắc hủy, trả và hoàn thủ công dùng phạm vi hiện hành trong [spec.md](spec.md).
+
 **Trạng thái:** thiết kế/implementation từng phần; xem `cod-vnpay-returns-plan.md` và `docs/STATUS.md`. R-01, R-03, R-05–R-10; dữ liệu legacy giữ policy cũ.
 
 **Owner decisions on online receipt time:** VNPAY history keeps its 2026-11-12 server-receivedAt rule. New MoMo Sandbox `captureWallet` follows the 2026-11-13 owner rule: valid signed+matching IPN must have server ingress `receivedAt < paymentDueAt` and verification `verifiedAt < verificationEndsAt`; provider responseTime is audit-only. Return/query are not settlement. See `contracts/momo-provider.md` for the remaining current wire-contract gate.

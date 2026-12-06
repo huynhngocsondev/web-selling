@@ -56,8 +56,8 @@ export async function recordReturnRefundTransfer(input: Input): Promise<{ status
     const payment = await Payment.findById(obligation.paymentId).session(session).exec();
     const order = await Order.findById(obligation.orderId).session(session).exec();
     const request = await CustomerReturnRequest.findById(obligation.requestId).session(session).exec();
-     const validReturn = (payment?.method === 'COD' || ((payment?.method === 'MOMO' || payment?.method === 'VNPAY') && payment.providerId === payment.method)) && order?.status === 'COMPLETED' && request?.type === 'RETURN_DELIVERED';
-     const validCancellation = (payment?.method === 'MOMO' || payment?.method === 'VNPAY') && payment.providerId === payment.method && order?.status === 'CANCELLED' && order.cancelReason === 'PAID_CANCEL_APPROVED' && request?.type === 'CANCEL_PAID_BEFORE_SHIPPING';
+      const validReturn = (payment?.method === 'COD' || (payment?.method === 'VNPAY' && payment.providerId === payment.method)) && order?.status === 'COMPLETED' && request?.type === 'RETURN_DELIVERED';
+     const validCancellation = payment?.method === 'VNPAY' && payment.providerId === payment.method && order?.status === 'CANCELLED' && order.cancelReason === 'PAID_CANCEL_APPROVED' && request?.type === 'CANCEL_PAID_BEFORE_SHIPPING';
     if (!payment || payment.status !== 'PAID' || payment.demoOnly || !order || order.demoOnly || (!validReturn && !validCancellation) ||
         !request || request.status !== 'REFUND_PENDING' || String(payment.orderId) !== String(order._id) || String(request.orderId) !== String(order._id)) throw orderConflict('REFUND_NOT_ELIGIBLE', 'Không thể ghi nhận hoàn cho trạng thái hiện tại.');
     if (await RefundCase.exists({ paymentId: payment._id }).session(session)) throw orderConflict('REFUND_RECONCILIATION_REQUIRED', 'Khoản hoàn cũ cần đối soát.');

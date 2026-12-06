@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLocalPaymentSimulatorConfiguration } from './payments/local-payment-simulator-configuration.js';
-import { resolveMomoSandboxConfiguration, type MomoSandboxConfiguration } from './payments/providers/momo-configuration.js';
+import { resolveVnpaySandboxConfiguration, type VnpaySandboxConfiguration } from './payments/providers/vnpay-configuration.js';
 
 const workspaceDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: resolve(workspaceDirectory, '.env') });
@@ -31,8 +31,8 @@ export interface AppConfig {
   performanceInstrumentationEnabled: boolean;
   localPaymentSimulatorEnabled: boolean;
   localPaymentSimulatorMode: 'DISABLED' | 'LOCAL_DEMO' | 'TEST_ONLY';
-  momoSandbox: MomoSandboxConfiguration;
-  /** Optional credentials only for verifying persisted historical VNPAY refund attempts; never enables new checkout. */
+  vnpaySandbox: VnpaySandboxConfiguration;
+  /** Optional credentials only for verifying persisted historical VNPAY refund attempts. */
   vnpayLegacyVerification: { tmnCode: string | null; hashSecret: string | null };
 }
 
@@ -216,10 +216,12 @@ export const config: AppConfig = {
   performanceInstrumentationEnabled,
   localPaymentSimulatorEnabled: localPaymentSimulator.enabled,
   localPaymentSimulatorMode: localPaymentSimulator.mode,
-  momoSandbox: resolveMomoSandboxConfiguration({ enabled: process.env.MOMO_SANDBOX_ENABLED, contractVerified: process.env.MOMO_CONTRACT_VERIFIED, nodeEnv,
-    partnerCode: process.env.MOMO_PARTNER_CODE, accessKey: process.env.MOMO_ACCESS_KEY, secretKey: process.env.MOMO_SECRET_KEY,
-    returnUrl: process.env.MOMO_RETURN_URL, ipnUrl: process.env.MOMO_IPN_URL }),
-  // Existing VNPAY refund-attempt signature verification only; no PAY/IPN/query checkout provider is registered.
+  vnpaySandbox: resolveVnpaySandboxConfiguration({
+    enabled: process.env.VNPAY_SANDBOX_ENABLED, nodeEnv,
+    tmnCode: process.env.VNPAY_TMN_CODE, hashSecret: process.env.VNPAY_HASH_SECRET,
+    returnUrl: process.env.VNPAY_RETURN_URL, ipnUrl: process.env.VNPAY_IPN_URL, serverIp: process.env.VNPAY_SERVER_IP,
+  }),
+  // Persisted historical VNPAY refund responses are re-verified with the same credentials.
   vnpayLegacyVerification: {
     tmnCode: /^[A-Za-z0-9]{8}$/.test(process.env.VNPAY_TMN_CODE?.trim() ?? '') ? process.env.VNPAY_TMN_CODE!.trim() : null,
     hashSecret: process.env.VNPAY_HASH_SECRET?.trim() || null,

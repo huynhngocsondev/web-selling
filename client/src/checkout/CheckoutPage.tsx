@@ -63,7 +63,6 @@ export default function CheckoutPage() {
   const [placementBusy, setPlacementBusy] = useState(false);
   const [placementError, setPlacementError] = useState('');
   const [placementResult, setPlacementResult] = useState<CustomerOrderPlacementResponse | null>(null);
-  const [now, setNow] = useState(Date.now());
   const placementKey = useRef<{ fingerprint: string; value: string } | null>(null);
   const wardRequestId = useRef(0);
   const [address, setAddress] = useState<CheckoutAddressDraft>(emptyAddress);
@@ -180,7 +179,6 @@ export default function CheckoutPage() {
   useEffect(() => {
     void loadPaymentCapabilities();
   }, [loadPaymentCapabilities]);
-  useEffect(() => { if (!placementResult?.handoffUrl) return; const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, [placementResult?.handoffUrl]);
 
   useEffect(() => {
     if (!quote || !cart) return;
@@ -256,7 +254,7 @@ export default function CheckoutPage() {
   }
 
   async function submitOrder() {
-    if (!quote || quoteNeedsConfirmation || !cart || !selectedMethod || placementBusy) return;
+    if (!quote || quoteNeedsConfirmation || !cart || !selectedMethod || placementBusy || placementResult) return;
     const capability = paymentCapability?.methods.find((item) => item.method === selectedMethod);
     if (!capability?.available) return;
     setPlacementBusy(true);
@@ -284,6 +282,9 @@ export default function CheckoutPage() {
         await persistDefaultAddress({ ...address });
       }
       await reloadCart().catch(() => undefined);
+      if (result.payment.method === 'VNPAY' && result.handoffUrl) {
+        await redirectToVnpay(result.order.id);
+      }
     } catch (reason) {
       setPlacementError(toErrorText(reason));
       if (reason instanceof AuthApiError && ['QUOTE_STALE', 'CART_CHANGED', 'INVENTORY_CHANGED'].includes(reason.code ?? '')) {
@@ -295,14 +296,17 @@ export default function CheckoutPage() {
     }
   }
 
-  async function openMomo() {
-    if (!placementResult || placementBusy) return; setPlacementBusy(true); setPlacementError('');
+  async function redirectToVnpay(orderId: string) {
     try {
-      const url = await getCustomerPaymentLink(placementResult.order.id);
-      if (!url) { setPlacementError('Liên kết thanh toán không còn khả dụng. Hãy mở đơn để xem trạng thái mới nhất.'); return; }
-      window.location.assign(url);
-    } catch (reason) { setPlacementError(toErrorText(reason)); }
-    finally { setPlacementBusy(false); }
+      const url = await getCustomerPaymentLink(orderId);
+      if (url) {
+        window.location.assign(url);
+        return;
+      }
+      setPlacementError('Liên kết thanh toán không còn khả dụng. Hãy mở đơn hàng để xem trạng thái mới nhất.');
+    } catch {
+      setPlacementError('Hãy mở đơn hàng để kiểm tra trạng thái và tiếp tục thanh toán nếu còn trong hạn.');
+    }
   }
 
   const lastAttemptStatus = placementResult?.payment.attempts.at(-1)?.status;
@@ -313,8 +317,10 @@ export default function CheckoutPage() {
   const placementMessage = placementResult
     ? placementResult.payment.method === 'COD'
       ? { title: 'Đơn hàng đã được xác nhận', message: 'Bạn sẽ thanh toán khi nhận hàng.', variant: 'success' as const }
-      : placementResult.payment.method === 'MOMO' && placementResult.handoffUrl
-        ? { title: 'Đơn hàng đã tạo', message: 'Tiếp tục đến MoMo Sandbox. Thanh toán chỉ được cập nhật sau khi hệ thống xác minh.', variant: 'info' as const }
+      : placementError
+        ? { title: 'Đơn hàng đã tạo nhưng chưa mở được VNPAY', message: placementError, variant: 'error' as const }
+      : placementResult.payment.method === 'VNPAY' && placementResult.handoffUrl
+        ? { title: 'Đơn hàng đã tạo', message: 'Đang chuyển đến VNPAY Sandbox. Nếu trang không tự chuyển, hãy mở đơn hàng để tiếp tục.', variant: 'info' as const }
       : placementResult.handoffStatus === 'FAILED_CONFIRMED'
       ? { title: 'Đơn đã tạo, lần thử thanh toán thất bại', message: 'Lần thử đã được xác minh thất bại. Mở đơn hàng để xem trạng thái hiện tại.', variant: 'error' as const }
       : placementResult.handoffStatus === 'UNKNOWN' || placementResult.handoffStatus === 'NOT_CHARGEABLE' || placementResult.handoffStatus === 'METHOD_MISMATCH'
@@ -419,13 +425,22 @@ export default function CheckoutPage() {
         )}
         {paymentCapabilityState === 'ready' && paymentCapability?.methods.some((method) => method.available) && (
           <div className="mt-3 grid gap-4">
-            <fieldset className="grid gap-2"><legend className="font-medium text-ink">Chọn phương thức thanh toán</legend>{paymentCapability.methods.map((method) => <label key={method.method} className="flex min-h-11 items-center gap-3 text-sm text-ink"><input type="radio" name="checkout-payment-method" value={method.method} disabled={!method.available} checked={selectedMethod === method.method} onChange={() => setSelectedMethod(method.method)} />{method.method === 'COD' ? 'Thanh toán khi nhận hàng' : 'MoMo Sandbox'}{!method.available && ' — chưa khả dụng'}</label>)}</fieldset>
-            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!quote || quoteNeedsConfirmation || !selectedMethod || placementBusy} aria-busy={placementBusy} onClick={() => void submitOrder()}>{placementBusy ? 'Đang tạo đơn…' : 'Xác nhận đơn hàng'}</Button>
+            <fieldset className="grid gap-2"><legend className="font-medium text-ink">Chọn phương thức thanh toán</legend>{paymentCapability.methods.map((method) => <label key={method.method} className="flex min-h-11 items-center gap-3 text-sm text-ink"><input type="radio" name="checkout-payment-method" value={method.method} disabled={!method.available} checked={selectedMethod === method.method} onChange={() => setSelectedMethod(method.method)} />{method.method === 'COD' ? 'Thanh toán khi nhận hàng' : 'VNPAY Sandbox'}{!method.available && ' — chưa khả dụng'}</label>)}</fieldset>
+            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!quote || quoteNeedsConfirmation || !selectedMethod || placementBusy || Boolean(placementResult)} aria-busy={placementBusy} onClick={() => void submitOrder()}>{placementBusy ? 'Đang tạo đơn…' : 'Xác nhận đơn hàng'}</Button>
           </div>
         )}
         {quoteNeedsConfirmation && <FormMessage title="Giá hoặc phí giao hàng đã thay đổi" message="Hãy kiểm tra breakdown mới và xác nhận báo giá trước khi đặt đơn." variant="info" className="mt-3" action={<Button type="button" variant="outline" onClick={() => setQuoteNeedsConfirmation(false)}>Xác nhận báo giá mới</Button>} />}
-        {placementError && <FormMessage title="Chưa tạo được đơn hàng" message={placementError} className="mt-3" />}
-        {placementMessage && placementResult && <FormMessage title={placementMessage.title} message={placementMessage.message} variant={placementMessage.variant} className="mt-3" action={<div className="flex flex-wrap gap-2">{placementResult.payment.method === 'MOMO' && placementResult.handoffUrl && placementResult.order.paymentDueAt && now < Date.parse(placementResult.order.paymentDueAt) && <Button type="button" disabled={placementBusy} onClick={() => void openMomo()}>Mở MoMo Sandbox</Button>}{placementResult.payment.method === 'LOCAL_SIMULATOR' && placementResult.payment.providerId === 'LOCAL_SIMULATOR' && <Button asChild><Link to={`/payments/simulator/${encodeURIComponent(placementResult.order.id)}`}>Mở thanh toán mô phỏng</Link></Button>}<Button asChild variant="outline"><Link to={`/orders/${encodeURIComponent(placementResult.order.id)}`}>Mở đơn hàng</Link></Button></div>} />}
+        {placementError && !placementResult && <FormMessage title="Chưa tạo được đơn hàng" message={placementError} className="mt-3" />}
+        {placementMessage && placementResult && (
+          <FormMessage title={placementMessage.title} message={placementMessage.message} variant={placementMessage.variant} className="mt-3" action={(
+            <div className="flex flex-wrap gap-2">
+              {placementResult.payment.method === 'LOCAL_SIMULATOR' && placementResult.payment.providerId === 'LOCAL_SIMULATOR' && (
+                <Button asChild><Link to={`/payments/simulator/${encodeURIComponent(placementResult.order.id)}`}>Mở thanh toán mô phỏng</Link></Button>
+              )}
+              <Button asChild variant="outline"><Link to={`/orders/${encodeURIComponent(placementResult.order.id)}`}>Mở đơn hàng</Link></Button>
+            </div>
+          )} />
+        )}
         {defaultAddressSaveState === 'saving' && <div role="status" className="mt-3"><LoadingStatus>Đang lưu địa chỉ mặc định…</LoadingStatus></div>}
         {defaultAddressSaveState === 'error' && <FormMessage title="Đơn hàng đã tạo nhưng chưa lưu được địa chỉ mặc định" message={defaultAddressSaveError || 'Bạn có thể thử lưu lại; việc này không ảnh hưởng đến đơn hàng.'} className="mt-3" action={<Button type="button" variant="outline" disabled={!addressPendingSave} onClick={() => addressPendingSave && void persistDefaultAddress(addressPendingSave)}>Thử lưu lại</Button>} />}
         {placementBusy && <div role="status" className="mt-3"><LoadingStatus>{defaultAddressSaveState === 'saving' ? 'Đơn hàng đã tạo. Đang lưu địa chỉ mặc định…' : 'Đang tạo đơn và chuẩn bị thông tin thanh toán…'}</LoadingStatus></div>}

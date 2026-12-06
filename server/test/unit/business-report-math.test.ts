@@ -50,8 +50,8 @@ test('TC-24/25: decision deductions, compensation and unallocated amounts stay s
 
 test('P3: confirmed cash is separate from revenue and replayed transfers count once', () => {
   const summary = summarizeReportPayments([
-    { kind: 'COLLECTED', eventId: 'r1', identity: 'momo:tx-1', amountVnd: 1_000n },
-    { kind: 'COLLECTED', eventId: 'r2', identity: 'momo:tx-1', amountVnd: 1_000n },
+    { kind: 'COLLECTED', eventId: 'r1', identity: 'vnpay:tx-1', amountVnd: 1_000n },
+    { kind: 'COLLECTED', eventId: 'r2', identity: 'vnpay:tx-1', amountVnd: 1_000n },
     { kind: 'REFUNDED', eventId: 'f1', identity: 'bank:ref-1', amountVnd: 200n },
     { kind: 'REFUNDED', eventId: 'f2', identity: 'cash:voucher-1', amountVnd: 100n },
   ]);

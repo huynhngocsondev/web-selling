@@ -9,7 +9,7 @@ import { readOrderInTransit } from './in-transit-read-service.js';
 
 /**
  * COD-only entry point for the staged delivery-loss/found workflow.
- * It reuses the existing services and does not expose the MoMo found path.
+ * It reuses the existing services and does not expose the VNPAY found path.
  */
 async function assertCodDeliveryReconciliation(orderValue: string) {
   if (!costStockTransitionStaged()) {

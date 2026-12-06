@@ -59,9 +59,9 @@ export async function settleVerifiedReceipt(
         return { status: 'ALREADY_SETTLED', orderId: String(order._id) };
       }
       if (payment.method === 'COD') return markReconciliation(event, order._id, 'COD_NOT_ONLINE_PAYMENT', session);
-      if (payment.method === 'VNPAY') return markReconciliation(event, order._id, 'VNPAY_IPN_SETTLEMENT_ONLY', session);
-       if (payment.method === 'MOMO' && (event.provider !== 'MOMO' || event.source !== 'MOMO_IPN' || event.paidTimeProvenance !== 'SERVER_IPN_RECEIVED')) {
-        return markReconciliation(event, order._id, 'MOMO_PROVIDER_EVIDENCE_REQUIRED', session);
+      if (payment.method === 'VNPAY' && (event.provider !== 'VNPAY' || event.source !== 'VNPAY_IPN' ||
+          event.paidTimeProvenance !== 'SERVER_IPN_RECEIVED')) {
+        return markReconciliation(event, order._id, 'VNPAY_PROVIDER_EVIDENCE_REQUIRED', session);
       }
       if (event.claimState !== 'UNCLAIMED') {
         return { status: 'RECONCILIATION_REQUIRED', orderId: String(order._id), reason: event.reasonCode ?? 'RECEIPT_ALREADY_CLAIMED' };
@@ -212,9 +212,7 @@ export async function applyEligibleReceiptSettlementInSession(
   const { order, payment, receiptEvents, now, session, allowSurplus, adminId, existingReconciliation } = input;
   const providerTimingPolicyAllowed = payment.method === 'VNPAY'
     ? receiptEvents.every((event) => event.provider === 'VNPAY' && event.source === 'VNPAY_IPN' && event.paidTimeProvenance === 'SERVER_IPN_RECEIVED')
-    : payment.method === 'MOMO'
-      ? receiptEvents.every((event) => event.provider === 'MOMO' && event.source === 'MOMO_IPN' && event.paidTimeProvenance === 'SERVER_IPN_RECEIVED')
-      : true;
+    : true;
   if (receiptEvents.length === 0 || new Set(receiptEvents.map((event) => String(event._id))).size !== receiptEvents.length ||
       order.status !== 'PENDING_PAYMENT' || payment.orderId.toString() !== order._id.toString() ||
       payment.method === 'COD' || !payment.paymentDueAt || !payment.verificationEndsAt ||

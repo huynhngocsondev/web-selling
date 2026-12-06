@@ -1,6 +1,91 @@
 
 # Trạng thái và việc tiếp theo
 
+## Rà soát trước khi push main — 06/12/2026
+
+- Đối chiếu checkout một lần bấm, Return chỉ đọc, IPN xác nhận thành công/hủy, kiểm tra hạn và giữ kho, tra cứu/đối soát/hoàn VNPAY lịch sử. Đồng bộ tài liệu về bằng chứng Sandbox `_test` và giới hạn runtime. Mã, cấu hình mẫu và test đã bỏ MoMo; tài liệu lịch sử vẫn giữ bối cảnh cũ.
+- Kiểm tra trên code cuối: root typecheck/build PASS (Vite cảnh báo kích thước chunk), server unit **300/300**, client unit **117/117**, auth integration **8/8**, inventory integration **12/12**, checkout integration **262 pass, 0 fail, 3 skip** trên 46 nhóm test; skip do Windows không cấp quyền tạo symlink và thiếu hai fixture PDF Quyết định 19. Chrome smoke `_test` PASS sau khi giới hạn thời gian dọn Chrome trên Windows. Chỉ test giao dịch với provider ở Sandbox trước đó, không dùng tiền thật.
+- Staged diff được kiểm tra secret local, file `.env` riêng và metadata Vercel. Alias production trước push trả health 200; không có biến môi trường MoMo/VNPAY/simulator trong production. Backend vẫn khóa VNPAY Sandbox ở `NODE_ENV=production`; cấu hình TEST của `localhost` không đi theo commit.
+
+## Tự hủy đơn khi khách hủy thanh toán trên VNPAY — 06/12/2026
+
+- Theo xác nhận của chủ dự án, IPN đã ký và khớp giao dịch báo khách chủ động hủy (`24`/`02`) chỉ tự hủy đơn chưa PAID của attempt mới nhất. Ghi IPN, chốt hủy và giải phóng giữ hàng một lần trong cùng transaction; hết cửa sổ xác minh vẫn dùng lý do hết hạn. Lỗi thẻ thông thường không hủy đơn; callback cũ không ảnh hưởng attempt mới. Khoản thu đến sau khi đơn hủy vẫn vào đối soát.
+- Return không ghi trạng thái. Khi Return báo hủy nhưng backend chưa xác nhận, chi tiết đơn giải thích đang xác minh và chỉ tới nút yêu cầu hủy. Khi IPN đã hủy đơn, chi tiết hiển thị lý do VNPAY. Kiểm thử local xác nhận trạng thái chờ và nút hủy trên Return đọc từ đơn chưa hủy.
+- Kiểm chứng: VNPAY integration **9/9** (Return chỉ đọc, số tiền sai, IPN hủy lặp/cạnh tranh, lần cũ, PAID thắng trước và khoản thu tới sau hủy); root typecheck, Chrome smoke checkout/Return `_test` và diff-check PASS.
+- **VNPAY Sandbox thực tế:** cổng NCB gửi IPN `24`/`02` khi bấm “Xác nhận hủy” cho `OD-MXC0J3AW-ABDA8A3368` trên MongoDB `_test`. Đọc lại thấy `CANCELLED`/`VNPAY_CUSTOMER_CANCELLED`, Payment `FAILED`, reservation `RELEASED`, đúng một movement giải phóng. Backend/browser thử nghiệm riêng chạm timeout sau callback nên không xác nhận màn hình Return của chính ca live này. Tunnel miễn phí đổi địa chỉ trong các lần thử trước; đã cập nhật riêng relay trên project `webselling-vnpay-sandbox` và probe IPN chính trả HTTP 200/`RspCode=97`. Không deploy website chính, không tạo đơn trên `furniture_dev`, không thu tiền thật.
+
+## Checkout tự chuyển sang VNPAY sau khi xác nhận đơn — 06/12/2026
+
+- Theo yêu cầu mới, khi CUSTOMER chọn VNPAY Sandbox rồi bấm “Xác nhận đơn hàng”, `CheckoutPage.tsx` tạo đơn, lấy lại liên kết thanh toán hiện hành và chuyển cùng tab sang VNPAY nếu hợp lệ. Nếu không mở được, trang báo rõ đơn đã tạo và dẫn tới chi tiết đơn. Bỏ nút mở VNPAY lần hai trên checkout; chi tiết đơn vẫn có lối tiếp tục thanh toán. COD và quy tắc xác nhận PAID qua IPN giữ nguyên.
+- Kiểm tra: client typecheck, client unit **117/117**, Chrome smoke `_test` đều PASS. Chrome dùng trang VNPAY fixture chặn trước khi gửi ra Internet; kiểm tra chỉ bấm xác nhận một lần, tự điều hướng tới URL có tham chiếu attempt đúng, sau đó IPN mô phỏng → Return → reload vẫn hiển thị đã xác nhận thanh toán. Không tạo đơn trên `furniture_dev` và không deploy.
+
+## Bật VNPAY Sandbox trên web local chính — 06/12/2026
+
+- Theo xác nhận của chủ dự án “web chính ở local, không deploy”, bật Terminal TEST đã nghiệm thu cho backend development `localhost:3000` dùng MongoDB loopback `rs0`/`furniture_dev`; frontend chính vẫn ở `localhost:5173`. Chỉ cập nhật các biến VNPAY trong `server/.env` đã được Git ignore, lấy khóa từ file private có sẵn. Đã lưu bản cấu hình dự phòng ngoài Git và restart đúng backend local.
+- Alias Vercel Sandbox và IPN đã đăng ký giữ nguyên. Đã chuyển đích proxy sang API local chính và Return về `http://localhost:5173/payments/vnpay/return`; không deploy lại Vercel trong lượt này.
+- Kiểm tra: frontend checkout HTTP 200, cấu hình development trả cả `COD` và `VNPAY` khả dụng, backend báo readiness; IPN công khai không có chữ ký trả HTTP 200/`RspCode=97`, Return trả HTTP 302 về đúng localhost và giữ tham chiếu. Chưa đặt đơn mới trên `furniture_dev` để kiểm tra; ca end-to-end dùng thẻ TEST trước đó vẫn là trên database `_test` riêng.
+
+## Nối IPN Vercel Sandbox về backend local — 06/12/2026
+
+- Theo yêu cầu dùng lại Terminal TEST đã đăng ký với `webselling-vnpay-sandbox.vercel.app`, cập nhật file cấu hình local ngoài Git với đúng IPN/Return trên alias Vercel. Bản deploy riêng chỉ chuyển tiếp hai đường dẫn này qua tunnel; các thay đổi định tuyến nằm ở bản sao ngoài repo, không đụng project `web-selling`.
+- Kiểm tra trực tiếp qua tunnel: root 404, Return 302 về `127.0.0.1:5175` giữ query tham chiếu, IPN báo backend thử chưa chạy. Checkout thật chỉ khởi động trên DB `_test` sau khi khóa được điền vào file local. Chưa dùng thẻ test, chưa có IPN do VNPAY gửi và chưa xác nhận thanh toán qua merchant.
+- Deploy READY trên alias Sandbox. Kiểm tra từ Internet qua alias Vercel: Return 302 về đúng địa chỉ local và giữ `vnp_TxnRef`; IPN trả HTTP 503 cùng `RspCode=99` của proxy vì backend local chưa chạy. Bước còn thiếu trước khi khởi động là điền khóa Sandbox vào file env local.
+- **Nghiệm thu Sandbox end-to-end PASS sau khi chủ dự án lưu khóa local:** backend riêng trên MongoDB `_test`, checkout `127.0.0.1:5175` tạo đơn `OD-MXBZ7W7I-D244898A9F`, số tiền **25.110.000 VND**. Cổng VNPAY TEST nhận URL do backend ký; chọn NCB, hoàn tất thẻ/OTP thử. VNPAY gọi IPN qua alias Vercel Sandbox → tunnel → backend local; đọc lại MongoDB thấy đúng một `VERIFIED_RECEIPT` từ `VNPAY_IPN`, `SERVER_IPN_RECEIVED`, `CLAIMED` (`receivedAt=2026-12-06T15:10:12.792Z`, `verifiedAt=2026-12-06T15:10:12.800Z`, trước cả hai mốc). Payment `PAID`, attempt `SUCCEEDED_VERIFIED`, order `CONFIRMED`, kho `ALLOCATED`. Return về đúng chi tiết đơn local; reload vẫn thấy “Đã xác nhận thanh toán”. Probe không có chữ ký trả HTTP 200/`RspCode=97`; không giả lập IPN trong ca này, không dùng dữ liệu dev/production và không giao dịch tiền thật.
+
+## Website Vercel riêng để đăng ký VNPAY Sandbox — 06/12/2026
+
+- Theo yêu cầu mới, tạo project Vercel `webselling-vnpay-sandbox` trong tài khoản chủ dự án, tách khỏi `web-selling`. Deploy từ bản sao mã ứng dụng ở thư mục tạm đã loại `.env`, metadata Vercel của dự án cũ, test và tài liệu; không sao chép cấu hình, dữ liệu hoặc khóa production. CLI xác nhận project mới chưa có biến môi trường.
+- Mục đích của bản này là lấy tên miền HTTPS ổn định để đăng ký Sandbox; chưa kết nối DB riêng hoặc bật merchant. Không dùng bản đăng ký làm bằng chứng checkout hay IPN end-to-end.
+- Deploy READY, alias `https://webselling-vnpay-sandbox.vercel.app/`. Đã kiểm truy cập ẩn danh qua HTTPS: trang chủ và Return HTTP 200; `/api/payments/vnpay/ipn` HTTP 200 với `RspCode=99` khi chưa cấu hình merchant. Có thể dùng alias để đăng ký Terminal TEST.
+- Chủ dự án xác nhận đã đăng ký Terminal TEST mới với IPN trên alias Vercel này. Đã chuẩn bị mã Terminal và hai URL mới trong file env local ngoài Git. Probe IPN vẫn trả `RspCode=99`; chưa có khóa trong file local, chưa nối callback từ project Sandbox về backend local và chưa tạo giao dịch.
+
+## Cấp lại URL đăng ký VNPAY Sandbox cho web local — 06/12/2026
+
+- Theo yêu cầu mới, mở lại tunnel tạm chỉ cho IPN và Return của môi trường local `_test`. Đã kiểm IPN qua Internet trả HTTP 200/`RspCode=99` khi cấu hình merchant còn tắt, Return trả 302 về localhost và đường dẫn gốc trả 404. Chờ chủ dự án đăng ký URL; chưa tạo giao dịch Sandbox và không đổi deployment Vercel.
+- Đã nhận lại thông tin merchant qua email do chủ dự án chép vào phiên và chuẩn bị file env riêng ngoài Git cho lần chạy local `_test`. Chờ xác nhận VNPAY đã lưu đúng IPN URL và chủ dự án điền khóa trực tiếp vào file local. Probe HTTPS vẫn tới backend, trả `RspCode=99` khi chưa bật xác minh.
+- Chủ dự án xác nhận không đổi được IPN trên Terminal hiện có. Đã đóng tunnel tạm và tiến trình test liên quan; URL đã cấp không còn dùng được. Phần kiểm thử local bằng IPN fixture đã đạt; nghiệm thu callback thật từ Sandbox vẫn chờ một IPN có thể cấu hình cho Terminal TEST.
+
+## Giới hạn VNPAY ở web local — 06/12/2026
+
+- Theo chỉ dẫn mới nhất, chỉ kiểm thử trên `localhost`. Đã đóng tunnel HTTPS, proxy callback và các tiến trình frontend/backend riêng từng mở để thử tunnel. URL công khai cũ không còn phục vụ callback; không đăng ký callback mới với VNPAY.
+- Đã chạy lại `server/test/browser/vnpay-live-api-smoke.ts` trên MongoDB local `_test`: checkout, IPN ký bằng khóa fixture, Return về chi tiết đơn, tải lại và đối chiếu `PAID`/reservation đều PASS. Không có IPN do VNPAY gửi, giao dịch Sandbox qua merchant hay thanh toán thật. Checkout local thông thường vẫn dùng COD khi chưa bật cấu hình VNPAY.
+- Lượt xác nhận lại theo phương án chủ dự án chọn: Chrome smoke PASS trên `localhost` với DB `_test` riêng; sau IPN mô phỏng, Payment là `PAID`, Order là `CONFIRMED`, reservation là `ALLOCATED`. Không sử dụng Vercel, địa chỉ IPN công khai hay cấu hình merchant.
+- Theo yêu cầu tiếp theo, đổi file cấu hình Sandbox local ngoài Git về Terminal TEST ban đầu. Để Sandbox tắt và bỏ hai URL từng chuẩn bị cho Terminal khác; chưa có IPN của Terminal ban đầu được xác nhận. Kiểm thử localhost bằng fixture không cần khóa merchant; không chạy lại test ứng dụng vì chỉ đổi cấu hình local chưa bật.
+- Khi chủ dự án báo VNPAY chưa mở trên web local, chạy bản thử riêng `http://127.0.0.1:5174/checkout` bằng helper checkout và MongoDB `_test`, với tài khoản/giỏ giả. Đã kiểm capability `available:true` và thấy lựa chọn VNPAY Sandbox có thể chọn trên trình duyệt. URL PAY được ký bằng merchant fixture; giao dịch và IPN thật không thuộc bản thử này. Tiến trình dev thông thường trên cổng 5173 và dữ liệu của nó giữ nguyên.
+
+## Callback HTTPS tạm cho VNPAY Sandbox — 06/12/2026
+
+- Dựng tunnel HTTPS tạm ngoài repo, chỉ chuyển tiếp `GET /api/payments/vnpay/ipn` tới backend riêng cổng `3107` trên MongoDB `_test`. `/payments/vnpay/return` chuyển hướng về frontend local cổng `5173`; các đường dẫn khác trả 404. Không đổi deployment Vercel.
+- Kiểm tra qua Internet: IPN trả HTTP 200 và `RspCode=99` khi chưa bật merchant, Return trả 302 về ứng dụng local, route ngoài phạm vi trả 404. Đây là probe từ máy dev, chưa phải callback của VNPAY.
+- Trang cấu hình Terminal Sandbox yêu cầu đăng nhập. Chờ phiên đăng nhập của chủ merchant để gắn IPN, rồi mới bật Sandbox cho backend riêng và thử giao dịch. URL tunnel có thể đổi khi kết nối dừng; kiểm tra lại trước khi lưu ở VNPAY.
+
+## URL merchant VNPAY TEST — 06/12/2026
+
+- Đã nhận thông tin merchant TEST và cập nhật PAY mới sang `sandbox.vnpaytest.vn` theo email cấp merchant. Backend và frontend chỉ cho phép hai hostname Sandbox xác định sẵn, đúng đường dẫn PAY; backend vẫn xác minh chữ ký và hạn của link lưu trước đó. Đã đối chiếu tài liệu do chủ dự án gửi: VNPAY phải gọi được IPN qua Internet.
+- Kiểm tra: endpoint TEST phản hồi HTTP với request không mang thông tin thanh toán; integration VNPAY fixture **7/7**, Chrome smoke `_test` và build hai workspace PASS (cảnh báo kích thước chunk vẫn còn). Chưa tạo giao dịch qua VNPAY bằng merchant này.
+- Còn thiếu URL IPN HTTPS công khai đã cấu hình cho merchant TEST, URL Return HTTPS trỏ về ứng dụng thử nghiệm và IP server của môi trường đó. Cấu hình merchant cần nằm riêng phía server; không lưu khóa hay dữ liệu thẻ trong repo. Chỉ nghiệm thu `PAID` khi nhận IPN do VNPAY gửi và đối chiếu đơn, payment, reservation trên môi trường thử nghiệm.
+
+## Checkout COD/VNPAY Sandbox — 06/12/2026
+
+- Checkout mới dùng **COD** và **VNPAY Sandbox PAY 2.1.0**. Đã gỡ MoMo khỏi mã nguồn, cấu hình mẫu, test và output build. Tra cứu, đối soát và hoàn thủ công VNPAY lịch sử vẫn dùng các record đã lưu; các lần hoàn lịch sử chưa rõ kết quả vẫn giữ hạn mức. Không cần migration cho việc bỏ MoMo theo kiểm tra `furniture_dev` trước đó.
+- Backend tạo URL VNPAY sau khi transaction đặt đơn/giữ kho commit. IPN `GET /api/payments/vnpay/ipn` dùng thời điểm server nhận và xác minh để áp mốc 15+5 phút; `vnp_PayDate` chỉ là dữ liệu kiểm tra lịch sử. Return chỉ tìm đơn thuộc CUSTOMER. IPN trùng không xác nhận hai lần; tiền muộn/sau hủy được lưu để đối soát.
+- Kiểm tra: typecheck và build cả hai workspace PASS (client có cảnh báo bundle >500 kB); server unit **300/300**, client unit **117/117**. Checkout integration trên MongoDB `_test`: **260 pass, 0 fail, 3 skip** (quyền tạo symlink trên Windows và 2 fixture PDF Quyết định 19). Sau sửa thứ tự nạp env fixture, ca kiểm lại capability trong transaction PASS. Chrome smoke `server/test/browser/vnpay-live-api-smoke.ts` PASS cho checkout, IPN ký bằng khóa fixture, Return, tải lại chi tiết đơn, kiểm tràn ngang 1280/768/360 và axe-core. Không có giao dịch qua VNPAY trong các kiểm tra này.
+- **Còn mở:** chưa có cấu hình merchant Sandbox, nên capability VNPAY mặc định `UNAVAILABLE`, checkout dùng COD. Nghiệm thu qua merchant cần xác nhận IPN HTTPS và chạy hành trình Sandbox sau khi có cấu hình và được duyệt. Chưa triển khai bản chuyển đổi lên production. Nhánh biên bản giao từng dòng của feature 012 mới kiểm ở service `_test`, chưa nối UI cho VNPAY.
+
+## Migration MongoDB local lên Atlas + đưa Vercel function về cùng region — 05/12/2026
+
+- **Yêu cầu:** đưa dữ liệu `furniture_dev` local mới nhất lên Atlas trước, sau đó chọn phương án A — đặt region function Vercel trùng region Atlas — để xử lý độ trễ ~220 ms mỗi round-trip DB; không đổi API nghiệp vụ, cache, schema/index ngoài phạm vi migration.
+- **Atlas hiện tại:** cluster `cluster0` (MongoDB 8.0.39), AWS `ap-southeast-1` Singapore (IP 159.143.60.3, AS8011 MongoDB Inc.). Trước migration Atlas còn dữ liệu cũ: 32 sản phẩm/72 biến thể/10 đơn/0 review.
+- **Backup trước khi ghi:** `mongodump` toàn bộ `furniture_dev` Atlas (52 collection, 355.165 byte) ra thư mục temp ngoài Git `atlas-backup-20261205-015645`; dump local `furniture_dev` (52 file, 515.324 byte) tại `local-dump-20261205-015645`. Không đưa dump/URI/mật khẩu vào repo.
+- **Restore:** `mongorestore --drop --nsExclude furniture_dev.sessions` — **1190 document, 0 failed**. Loại `sessions` vì session local mã hóa bằng `SESSION_STORE_ENCRYPTION_KEY` khác Production.
+- **Verify:** so sánh 52 collection local ↔ Atlas, **0 lệch** (trừ `sessions`: local 1, Atlas 0). Atlas hiện có 33 sản phẩm, 73 biến thể, 164 review, 15 đơn, 8 user, 66 `inventorycostbalances`. Production `MONGODB_URI` giữ nguyên, chỉ trỏ vào dữ liệu mới.
+- **Region:** project setting `serverlessFunctionRegion` đổi `iad1` → `sin1`. Redeploy snapshot vẫn giữ `iad1`; deployment mới từ Git `dpl_GUPVgJGFZRbYHHBPxBpcnemWHZas` (commit `6d257ef`) nhận `regions: ["sin1"]`, alias `web-selling.vercel.app`.
+- **Đo lại Production (20 request warm `/api/catalog/products?page=1`):** trước migration/region median **885,23 ms**, P95 **1.107,74 ms**, mỗi stage DB ~220 ms; sau median **137 ms**, P95 **582 ms**, min 126, max 608; `/api/health` warm 131 ms, probe catalog 778 ms. Không bật lại `PERFORMANCE_INSTRUMENTATION_ENABLED` (vẫn OFF).
+- **Kiểm tra chức năng Production:** catalog 33 sản phẩm; chi tiết `armchair-dream-red` 200; review API 5 review/trang, rating 4.2; tổng 164 review trong DB.
+- **Giới hạn đã biết:** file upload nằm ngoài DB (thư mục local, ngoài Git), Production không cấu hình `*_UPLOAD_DIR` nên 2 ảnh review vừa migrate và 2+3 chứng từ return/refund sẽ không đọc được file trên Production; dữ liệu metadata vẫn còn. Ảnh sản phẩm là URL `https://nhaxinh.com/...` nên không bị ảnh hưởng. Không sửa dữ liệu để che lỗi này.
+- **Việc cần chủ dự án làm:** xóa user Atlas tạm dùng để migrate trong Database Access; thu hồi Vercel token đã dùng; nếu muốn ảnh review/chứng từ hiển thị trên Production thì cần bổ sung storage bền vững (ngoài phạm vi migration này).
+- **Chưa làm:** không migration file upload, không sửa schema/index thủ công (index được `mongorestore` tái tạo từ dump local), không commit/push, không chạy lại full test suite sau migration (chỉ smoke test Production read-only).
+
 ## Đưa nút Sửa đánh giá lên cùng hàng badge trạng thái trong card – 04/12/2026
 
 - **Yêu cầu:** card đánh giá không tăng chiều cao chỉ vì nút “Sửa”; nút Sửa cùng hàng badge trạng thái phía trên bên phải; xóa dòng thông báo PENDING (badge đã thể hiện).

@@ -134,7 +134,7 @@ export interface CustomerDefaultShippingAddress {
   wardCode?: string;
 }
 
-export type CheckoutPaymentMethod = 'COD' | 'MOMO';
+export type CheckoutPaymentMethod = 'COD' | 'VNPAY';
 
 export interface CheckoutPaymentCapability {
   method: CheckoutPaymentMethod;
@@ -804,7 +804,7 @@ export interface AdminPaymentDto {
   demoOnly?: boolean;
   order: { id: string; orderCode: string; status: OrderStatus; version: number; customerId: string; totalVnd: string; createdAt: string; paymentDueAt: string | null; verificationEndsAt: string | null; demoOnly?: boolean };
   customerId: string;
-  method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY';
+  method: 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY';
   providerId?: string | null;
   status: string;
   amountDueVnd: string;
@@ -842,7 +842,7 @@ export interface AdminRefundDto {
   refundedAt?: string | null;
   order: { id: string; orderCode: string; status: OrderStatus; version: number };
   customerName?: string | null;
-  payment: { id: string; method: 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY'; providerId?: string | null; demoOnly?: boolean; status: string };
+  payment: { id: string; method: 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'COD' | 'VNPAY'; providerId?: string | null; demoOnly?: boolean; status: string };
   receiptEventIds: string[];
   transfers: Array<Record<string, unknown>>;
   workflowStages: RefundWorkflowStageDto[];
@@ -913,11 +913,11 @@ function isCheckoutPaymentCapabilities(value: unknown): value is CheckoutPayment
   if (!isRecord(value) || !Array.isArray(value.methods) || value.methods.length !== 2) return false;
   const methods = value.methods;
   if (!methods.every((method) => isRecord(method) &&
-      (method.method === 'COD' || method.method === 'MOMO') &&
+      (method.method === 'COD' || method.method === 'VNPAY') &&
       (method.providerId === undefined || method.providerId === null || typeof method.providerId === 'string') &&
       typeof method.available === 'boolean' &&
       (method.reasonCode === null || typeof method.reasonCode === 'string'))) return false;
-  return methods.some((method) => method.method === 'COD') && methods.some((method) => method.method === 'MOMO') &&
+  return methods.some((method) => method.method === 'COD') && methods.some((method) => method.method === 'VNPAY') &&
     methods.every((method) => method.available ? method.reasonCode === null : typeof method.reasonCode === 'string');
 }
 
@@ -2279,7 +2279,7 @@ function isOrderListResponse(value: unknown): value is OrderListResponse {
 }
 
 const adminPaymentStatuses = new Set(['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']);
-const adminPaymentMethods = new Set(['MOMO', 'BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
+const adminPaymentMethods = new Set(['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY']);
 const adminOrderStatusSet = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
 
 function isAdminPaymentDto(value: unknown): value is AdminPaymentDto {
@@ -2388,9 +2388,13 @@ export async function createLocalPaymentSimulatorAction(
   return body as unknown as LocalPaymentSimulatorActionResponse;
 }
 
-export function isMomoSandboxPayUrl(value: unknown): value is string {
+export function isVnpaySandboxPayUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
-  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'test-payment.momo.vn' && !url.username && !url.password && !url.hash; }
+  try {
+    const url = new URL(value);
+    const allowedOrigin = url.origin === 'https://sandbox.vnpaytest.vn' || url.origin === 'https://sandbox.vnpayment.vn';
+    return allowedOrigin && url.pathname === '/paymentv2/vpcpay.html' && !url.username && !url.password && !url.hash;
+  }
   catch { return false; }
 }
 
@@ -2439,11 +2443,11 @@ export interface RecentlyViewedMergeResponseDto extends RecentlyViewedResponseDt
 }
 export async function getCustomerPaymentLink(orderId: string): Promise<string | null> {
   const body = await authRequest<unknown>(`/api/orders/${encodeURIComponent(orderId)}/payment-link`);
-  if (!isRecord(body) || !(body.handoffUrl === null || isMomoSandboxPayUrl(body.handoffUrl))) throw new AuthApiError('Liên kết thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  if (!isRecord(body) || !(body.handoffUrl === null || isVnpaySandboxPayUrl(body.handoffUrl))) throw new AuthApiError('Liên kết thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.handoffUrl;
 }
-export async function getMomoReturnOrder(ref: string): Promise<string> {
-  const body = await authRequest<unknown>(`/api/payments/momo/return-status?ref=${encodeURIComponent(ref)}`);
+export async function getVnpayReturnOrder(ref: string): Promise<string> {
+  const body = await authRequest<unknown>(`/api/payments/vnpay/return-status?ref=${encodeURIComponent(ref)}`);
   if (!isRecord(body) || typeof body.orderId !== 'string' || !/^[a-f\d]{24}$/i.test(body.orderId)) throw new AuthApiError('Không tìm thấy đơn hàng.', 0, 'INVALID_RESPONSE');
   return body.orderId;
 }
@@ -2456,7 +2460,7 @@ export async function retryCustomerPaymentAttempt(orderId: string, idempotencyKe
   if (!isRecord(body) || !isRecord(body.attempt) || typeof body.attempt.id !== 'string' || typeof body.attempt.status !== 'string') {
     throw new AuthApiError('Kết quả thử lại thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   }
-  if (body.handoffUrl !== undefined && body.handoffUrl !== null && !isMomoSandboxPayUrl(body.handoffUrl)) throw new AuthApiError('Liên kết thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
+  if (body.handoffUrl !== undefined && body.handoffUrl !== null && !isVnpaySandboxPayUrl(body.handoffUrl)) throw new AuthApiError('Liên kết thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return { attemptId: body.attempt.id, status: body.attempt.status, ...(body.handoffUrl !== undefined ? { handoffUrl: body.handoffUrl as string | null } : {}) };
 }
 
@@ -2612,7 +2616,7 @@ export async function confirmOrderDeliveryLoss(orderId: string, input: {
     },
   );
 }
-export async function recordMomoFoundDeliveryReturn(orderId: string, input: {
+export async function recordVnpayFoundDeliveryReturn(orderId: string, input: {
   expectedVersion: number; idempotencyKey: string;
   lines: Array<{ orderItemId: string; receivedQty: string; sellableQty: string;
     conditionNote: string; foundLossEventId: string }>;
@@ -2771,7 +2775,7 @@ export async function createCustomerOrder(input: {
     body: JSON.stringify(input),
   });
   if (!isRecord(body) || !isOrderSnapshot(body.order) || !isCustomerPaymentSummaryDto(body.payment) ||
-      !(body.handoffUrl === undefined || body.handoffUrl === null || (body.payment.method === 'MOMO' && isMomoSandboxPayUrl(body.handoffUrl))) ||
+      !(body.handoffUrl === undefined || body.handoffUrl === null || (body.payment.method === 'VNPAY' && isVnpaySandboxPayUrl(body.handoffUrl))) ||
       (!(body.handoffStatus === null && body.payment.method === 'COD') &&
       !['HANDOFF_CREATED', 'FAILED_CONFIRMED', 'UNKNOWN', 'REPLAY', 'NOT_CHARGEABLE', 'METHOD_MISMATCH'].includes(String(body.handoffStatus)))) {
     throw new AuthApiError('Kết quả đặt hàng/thanh toán trả về không hợp lệ.', 0, 'INVALID_RESPONSE');

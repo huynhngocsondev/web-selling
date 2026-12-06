@@ -52,7 +52,7 @@ export function refundStatusTone(status: string): AdminBadgeTone {
 }
 
 export function paymentMethodLabel(method: string): string {
-  return ({ MOMO: 'MoMo Sandbox', BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng', ADMIN_DEMO_FIXTURE: 'Thanh toán mô phỏng — dữ liệu mẫu', COD: 'Tiền mặt khi nhận hàng', VNPAY: 'VNPAY (lịch sử)' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
+  return ({ BANK_TRANSFER: 'Chuyển khoản', LOCAL_SIMULATOR: 'Thanh toán mô phỏng', ADMIN_DEMO_FIXTURE: 'Thanh toán mô phỏng — dữ liệu mẫu', COD: 'Tiền mặt khi nhận hàng', VNPAY: 'VNPAY Sandbox' } as Record<string, string>)[method] ?? 'Chưa rõ phương thức';
 }
 
 export function isLocalSimulator(method?: string | null, providerId?: string | null): boolean {

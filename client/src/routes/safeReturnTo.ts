@@ -7,7 +7,7 @@ const roleLandings: Record<AppRole, string> = {
 };
 
 const storefrontPaths = new Set(['/', '/products', '/account', '/recently-viewed']);
-const customerOnlyPaths = new Set(['/checkout', '/orders', '/wishlist', '/payments/momo/return']);
+const customerOnlyPaths = new Set(['/checkout', '/orders', '/wishlist', '/payments/vnpay/return']);
 const customerSimulatorPath = /^\/payments\/simulator\/[^/]+$/;
 const adminPaths = new Set([
   '/admin',

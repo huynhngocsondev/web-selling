@@ -60,7 +60,7 @@ function LegacyAdminRefundListRoute() {
   return <Navigate to={`/admin/refunds${next.size ? `?${next.toString()}` : ''}`} replace />;
 }
 import LocalPaymentSimulatorPage from './payments/LocalPaymentSimulatorPage';
-import MomoReturnPage from './payments/MomoReturnPage';
+import VnpayReturnPage from './payments/VnpayReturnPage';
 import WishlistPage from './pages/WishlistPage';
 import RecentlyViewedPage from './pages/RecentlyViewedPage';
 
@@ -100,7 +100,7 @@ export default function App() {
               <Route path="orders" element={<OrderListPage />} />
               <Route path="orders/:orderId" element={<OrderDetailPage />} />
               <Route path="payments/simulator/:orderId" element={<LocalPaymentSimulatorPage />} />
-              <Route path="payments/momo/return" element={<MomoReturnPage />} />
+              <Route path="payments/vnpay/return" element={<VnpayReturnPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

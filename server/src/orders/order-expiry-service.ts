@@ -41,7 +41,9 @@ export async function cancelCustomerOrder(
     if (!order) throw orderNotFound();
     if (order.demoOnly) throw orderConflict('ORDER_DEMO_ONLY', 'Đơn dữ liệu mẫu chỉ dùng để xem, không thể hủy như đơn thật.');
     if (order.status === 'CANCELLED') {
-      if (order.cancelReason === 'CUSTOMER_REQUEST') return { status: 'CANCELLED', reason: 'CUSTOMER_REQUEST', idempotent: true };
+      if (order.cancelReason === 'CUSTOMER_REQUEST' || order.cancelReason === 'VNPAY_CUSTOMER_CANCELLED') {
+        return { status: 'CANCELLED', reason: 'CUSTOMER_REQUEST', idempotent: true };
+      }
       if (order.cancelReason === 'EXPIRED') return { status: 'CANCELLED', reason: 'EXPIRED', idempotent: true };
       throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã được hủy. Vui lòng xem trạng thái thanh toán và lịch sử xử lý.');
     }

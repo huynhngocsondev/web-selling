@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 
-export type PaymentMethod = 'MOMO' | 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'VNPAY';
+export type PaymentMethod = 'BANK_TRANSFER' | 'LOCAL_SIMULATOR' | 'ADMIN_DEMO_FIXTURE' | 'VNPAY';
 export type PaymentEnvironment = 'SANDBOX' | 'TEST_MODE' | 'LIVE' | 'LOCAL_DEMO';
 
 export interface PaymentCapabilityEvidence {
@@ -28,7 +28,7 @@ export type PlacementReadinessResult =
 
 /** Evidence is server-owned; callers must never populate it from a CUSTOMER request body. */
 export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): PaymentCapabilityResult {
-  if (evidence.method === 'VNPAY') return { status: 'UNAVAILABLE', method: 'VNPAY', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: ['VNPAY_ADAPTER_UNAVAILABLE'] };
+  if (evidence.method === 'VNPAY') return getVnpaySandboxCapability();
   if (evidence.method === 'LOCAL_SIMULATOR') return resolveLocalSimulatorCapability(false);
   if (evidence.method === 'ADMIN_DEMO_FIXTURE') {
     return {
@@ -42,10 +42,7 @@ export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): P
   if (!evidence.officialContractVerified) missing.push('OFFICIAL_CONTRACT_UNVERIFIED');
   if (!evidence.configurationVerified) missing.push('PROVIDER_CONFIGURATION_UNVERIFIED');
 
-  if (evidence.method === 'MOMO') {
-    if (evidence.environment !== 'SANDBOX') missing.push('MOMO_SANDBOX_REQUIRED');
-    if (!evidence.testEvidencePassed) missing.push('SANDBOX_EVIDENCE_MISSING');
-  } else if (evidence.environment !== 'TEST_MODE') {
+  if (evidence.environment !== 'TEST_MODE') {
     missing.push(evidence.environment === 'LIVE' ? 'BANK_LIVE_GATE_OPEN' : 'BANK_TEST_MODE_REQUIRED');
   } else if (!evidence.testEvidencePassed) {
     missing.push('TEST_MODE_EVIDENCE_MISSING');
@@ -103,9 +100,9 @@ export function getLocalSimulatorCapability(): PaymentCapabilityResult {
   return resolveLocalSimulatorCapability(config.localPaymentSimulatorEnabled, mode);
 }
 
-export function getMomoSandboxCapability(): PaymentCapabilityResult {
-  if (config.momoSandbox.status !== 'CONFIGURED') return { status: 'UNAVAILABLE', method: 'MOMO', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: config.momoSandbox.missing };
-  return { status: 'READY', method: 'MOMO', providerId: 'MOMO', environment: 'SANDBOX', scope: 'SANDBOX', publicCheckoutReady: true };
+export function getVnpaySandboxCapability(): PaymentCapabilityResult {
+  if (config.vnpaySandbox.status !== 'CONFIGURED') return { status: 'UNAVAILABLE', method: 'VNPAY', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: config.vnpaySandbox.missing };
+  return { status: 'READY', method: 'VNPAY', providerId: 'VNPAY', environment: 'SANDBOX', scope: 'SANDBOX', publicCheckoutReady: true };
 }
 
 /** No owner-approved bank receiving account is configured in this repository. */
@@ -114,15 +111,15 @@ export function getConfiguredReceivingAccountScope(): string | null {
 }
 
 export function getPublicPaymentCapabilitySummaries(): Array<{
-  method: 'COD' | 'MOMO';
+  method: 'COD' | 'VNPAY';
   providerId?: string | null;
   available: boolean;
   reasonCode: string | null;
 }> {
-  const momo = getMomoSandboxCapability();
+  const vnpay = getVnpaySandboxCapability();
   return [
     { method: 'COD', available: true, reasonCode: null },
-    { method: 'MOMO', available: momo.status === 'READY', reasonCode: momo.status === 'READY' ? null : momo.code },
+    { method: 'VNPAY', available: vnpay.status === 'READY', reasonCode: vnpay.status === 'READY' ? null : vnpay.code },
   ];
 }
 

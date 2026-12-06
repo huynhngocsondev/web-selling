@@ -15,7 +15,6 @@ import { connectWithRetry } from './database-retry.js';
 import { cleanupExpiredReturnEvidence } from './orders/return-evidence-service.js';
 import { cleanupExpiredRefundEvidence } from './payments/refund-evidence-service.js';
 import { cleanupExpiredProductImages } from './catalog/product-image-service.js';
-import { startMomoRecoveryWorker, stopMomoRecoveryWorker } from './payments/providers/momo-recovery.js';
 
 const app = createApp(config.clientOrigin);
 export default app;
@@ -84,7 +83,6 @@ async function initializeDatabaseBackedServices(): Promise<void> {
             cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
           }
           startOrderExpiryWorker();
-          startMomoRecoveryWorker();
           startPaymentRecoveryWorker({
             processor: createReceiptSettlementProcessor({ configuredAccountScope: null }),
           });
@@ -141,7 +139,7 @@ if (process.env.VERCEL) {
     if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
     console.log('Received shutdown signal; closing backend resources.');
 
-    void Promise.all([stopPaymentRecoveryWorker(), stopMomoRecoveryWorker()]).then(() => {
+    void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
       server.close((error) => {
         void closeSessionStore().then(() => closeDatabaseConnection()).then(() => {
           if (error) {

@@ -80,7 +80,7 @@ export async function createDeliveredReturnRequest(customerIdValue: string, orde
       }
       if (order.version !== input.expectedOrderVersion) throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại.');
       const payment = await Payment.findOne({ orderId, customerId, status: 'PAID' }).session(session).exec();
-      if (!payment || !['COD', 'MOMO', 'VNPAY'].includes(payment.method) || (payment.method !== 'COD' && payment.providerId !== payment.method) || payment.verifiedReceivedAmountVnd < order.totalVnd) {
+      if (!payment || !['COD', 'VNPAY'].includes(payment.method) || (payment.method !== 'COD' && payment.providerId !== payment.method) || payment.verifiedReceivedAmountVnd < order.totalVnd) {
         throw orderConflict('RETURN_NOT_ELIGIBLE', 'Đơn chưa có thanh toán hợp lệ để trả hàng.');
       }
       if (await CustomerReturnRequest.exists({ orderId, status: { $in: ACTIVE_RETURN_REQUEST_STATUSES } }).session(session)) {
@@ -230,7 +230,7 @@ export async function inspectDeliveredReturnRequest(adminIdValue: string, reques
     }
     const order = await Order.findById(request.orderId).session(session).exec();
     const payment = await Payment.findById(request.paymentId).session(session).exec();
-    if (!order || order.status !== 'COMPLETED' || !payment || !['COD', 'MOMO', 'VNPAY'].includes(payment.method) || (payment.method !== 'COD' && payment.providerId !== payment.method) || payment.status !== 'PAID' || String(payment.orderId) !== String(order._id)) throw orderConflict('RETURN_NOT_ELIGIBLE', 'Đơn hàng hoặc thanh toán không còn đủ điều kiện.');
+    if (!order || order.status !== 'COMPLETED' || !payment || !['COD', 'VNPAY'].includes(payment.method) || (payment.method !== 'COD' && payment.providerId !== payment.method) || payment.status !== 'PAID' || String(payment.orderId) !== String(order._id)) throw orderConflict('RETURN_NOT_ELIGIBLE', 'Đơn hàng hoặc thanh toán không còn đủ điều kiện.');
     if (await RefundCase.exists({ paymentId: payment._id }).session(session)) throw orderConflict('REFUND_RECONCILIATION_REQUIRED', 'Khoản hoàn cũ cần được đối soát trước khi xử lý tiếp.');
     const previousRequests = await CustomerReturnRequest.find({ orderId: order._id, type: 'RETURN_DELIVERED', _id: { $ne: requestId } }).session(session).exec();
     const previousObligations = await ReturnRefundObligation.find({ paymentId: payment._id }).session(session).exec();
