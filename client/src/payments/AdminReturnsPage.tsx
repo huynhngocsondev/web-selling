@@ -36,6 +36,11 @@ export default function AdminReturnsPage() {
   const [cancelDecisionReason, setCancelDecisionReason] = useState('');
   const [providerBlocked, setProviderBlocked] = useState(true);
   const actionKeys = useRef<{ review: string | null; inspect: string | null }>({ review: null, inspect: null });
+  const headingDetail = detail?.id === returnId ? detail : null;
+  const isPaidCancellation = headingDetail?.type === 'CANCEL_PAID_BEFORE_SHIPPING';
+  const requestTitle = headingDetail
+    ? `${isPaidCancellation ? 'Hủy đơn và hoàn tiền' : 'Yêu cầu trả hàng'} ${headingDetail.orderCode}`
+    : returnId ? 'Chi tiết yêu cầu' : 'Yêu cầu trả hàng';
   const workflowTitles = ['Xét duyệt', 'Nhận và kiểm tra', 'Xác nhận nghĩa vụ', 'Ghi nhận hoàn tiền'];
   const workflowSteps = detail ? workflowTitles.map((title, index) => ({
     title, state: detail.workflowStages[index]?.state ?? 'missing',
@@ -79,8 +84,16 @@ export default function AdminReturnsPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa xử lý được yêu cầu.'); } finally { setBusy(false); }
   }
   return <div className="grid gap-6">
-    <SectionHeading icon={<PackageCheck className="size-4" />} title={returnId ? `Yêu cầu trả hàng ${detail?.orderCode ?? ''}` : 'Yêu cầu trả hàng'} titleId="admin-returns-heading" description="Theo dõi sản phẩm trả và tiến độ hoàn tiền." level="h1" />
-    {returnId && <Link className="text-forest underline underline-offset-4" to={returnsListHref}>Quay lại yêu cầu trả hàng</Link>}
+    <SectionHeading
+      icon={<PackageCheck className="size-4" />}
+      title={requestTitle}
+      titleId="admin-returns-heading"
+      description={isPaidCancellation
+        ? 'Theo dõi quyết định hủy và khoản hoàn của đơn đã thanh toán.'
+        : headingDetail || !returnId ? 'Theo dõi sản phẩm trả và tiến độ hoàn tiền.' : undefined}
+      level="h1"
+    />
+    {returnId && <Link className="text-forest underline underline-offset-4" to={returnsListHref}>Quay lại Hoàn tiền</Link>}
     {error && <FormMessage title="Chưa hoàn tất thao tác" message={error} />}{loading && <LoadingStatus>Đang tải yêu cầu…</LoadingStatus>}
     {!returnId && !loading && <><form onSubmit={filter} className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-3">
       <label htmlFor="return-search">Mã đơn<Input id="return-search" value={draftQ} onChange={(e) => setDraftQ(e.target.value)} /></label>
@@ -90,6 +103,13 @@ export default function AdminReturnsPage() {
         {list?.requests.length === 0 && <p className="py-4 text-secondary-text">Chưa có yêu cầu phù hợp.</p>}{list && <ListPagination page={list.page} pageSize={list.limit} totalItems={list.totalItems} label="yêu cầu" alwaysShowControls pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS} onPageSizeChange={(value) => patchListQuery(setParams, { limit: value }, 'page')} onPageChange={(value) => patchListQuery(setParams, { page: value }, null)} />}</div></>}
     {returnId && !loading && detail && <>
       <RefundWorkflowSteps steps={workflowSteps} />
+      {isPaidCancellation && detail.status === 'REFUND_PENDING' && (
+        <FormMessage
+          title="Đơn đã hủy, còn khoản tiền cần hoàn"
+          message="Không cần nhận hoặc kiểm tra hàng. Chỉ ghi nhận khoản hoàn sau khi đã thực tế hoàn tiền cho khách."
+          variant="info"
+        />
+      )}
       {detail.type === 'RETURN_DELIVERED' && ['REFUND_PENDING', 'COMPLETED'].includes(detail.status) && !detail.inventoryHandling && <Link className="inline-flex min-h-11 w-fit items-center text-forest underline underline-offset-4" to="/admin/inventory/returns">Mở khu Kho để xử lý hàng trả</Link>}
       {detail.demoOnly && <FormMessage title="Dữ liệu mô phỏng — không dùng tiền thật" message="Không có khoản tiền thật được nhận hoặc chuyển; thao tác ghi nhận hoàn bị khóa." variant="info" />}
       <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6" aria-labelledby="admin-return-record-heading">

@@ -13,14 +13,12 @@ import ReportScopeClassification from '../../src/models/ReportScopeClassificatio
 import ShippingGroup from '../../src/models/ShippingGroup.js';
 import ShippingRate from '../../src/models/ShippingRate.js';
 import { readBusinessReport, readMissingCostOrders } from '../../src/reports/business-report-service.js';
-import { classifyReportScope, readOrderReportScope } from '../../src/reports/report-scope-service.js';
 import {
   addCheckoutCartLine, checkoutApiRequest, createCheckoutUser, createCheckoutVariant,
   loginCheckoutUser, startCheckoutApiTest, stopCheckoutApiTest, type CheckoutTestSession,
 } from '../helpers/checkout-api.js';
 import { seedTestOnlyShippingFixture, type CheckoutTestShippingFixture } from '../helpers/checkout-fixtures.js';
 
-const demoScopeReason = 'Đơn mô phỏng giữ trạng thái chưa phân loại; không xác nhận là giao dịch thật.';
 const vietnamReportDay = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
 let sharedShipping: CheckoutTestShippingFixture | undefined;
@@ -43,7 +41,7 @@ after(async () => {
   await stopCheckoutApiTest();
 });
 
-test('T022/T029: demoOnly COD orders stay fixed UNCLASSIFIED and demo fees never become REAL', async () => {
+test('T022/T029: simulated COD orders and receipts never enter the business report', async () => {
   const adminUser = await createCheckoutUser('ADMIN');
   const customerUser = await createCheckoutUser('CUSTOMER');
   const admin = await loginCheckoutUser(adminUser.email);
@@ -117,29 +115,11 @@ test('T022/T029: demoOnly COD orders stay fixed UNCLASSIFIED and demo fees never
     )).modifiedCount, 1);
     assert.equal((await Order.findById(id))?.demoOnly, true);
 
-    const expectedScope = { orderId: id, scope: 'UNCLASSIFIED', fixed: true, reason: demoScopeReason };
-    assert.deepEqual(await readOrderReportScope(id), expectedScope);
-    const scopeResponse = await checkoutApiRequest(
-      `/api/admin/reports/scope-classifications?orderId=${id}`, 'GET', undefined, admin);
-    assert.equal(scopeResponse.status, 200);
-    assert.deepEqual(await scopeResponse.json(), expectedScope);
-
-    const attempt = {
-      orderId: id, scope: 'REAL', reason: 'TEST_ONLY thử gán nguồn thật cho đơn mô phỏng',
-      evidenceReference: 'TEST_ONLY demoOnly shipping rate/group', expectedVersion: 0,
-      idempotencyKey: `TEST_COD_SCOPE_REAL_${index}`,
-    };
-    const attempted = await checkoutApiRequest('/api/admin/reports/scope-classifications',
-      'POST', attempt, admin);
-    assert.equal(attempted.status, 409);
-    assert.equal(((await attempted.json()) as { error: { code: string } }).error.code, 'INVENTORY_CONFLICT');
-    await assert.rejects(classifyReportScope(String(adminUser._id), attempt), assertInventoryConflict);
     assert.equal(await ReportScopeClassification.countDocuments({ orderId: new Types.ObjectId(id) }), 0,
-      'A rejected REAL classification must not leave an overwrite record.');
-    assert.deepEqual(await readOrderReportScope(id), expectedScope);
+      'The report does not create classifications.');
 
     // TEST_ONLY ledger mirrors what the delivery flow would record for a demo order.
-    // DEMO is no longer a scope: these fixtures stay UNCLASSIFIED and never become REAL.
+    // A legacy REAL event label must not override the order's simulation marker.
     const item = saved.items[0]!;
     expectedDemoSale += item.lineTotalVnd;
     expectedDemoCogs += 100_000n;
@@ -147,7 +127,7 @@ test('T022/T029: demoOnly COD orders stay fixed UNCLASSIFIED and demo fees never
       sourceType: 'TEST_ONLY_DEMO_SCOPE', sourceId: saved._id, sourceLineId: item._id,
       orderId: saved._id, orderItemId: item._id, variantId: item.variantId,
       skuSnapshot: item.sku, productNameSnapshot: item.productName,
-      quantity: item.quantity, costState: 'KNOWN' as const, scope: 'UNCLASSIFIED' as const,
+      quantity: item.quantity, costState: 'KNOWN' as const, scope: 'REAL' as const,
       effectiveAt: new Date(), actorId: adminUser._id,
     };
     await BusinessEvent.create([
@@ -172,18 +152,13 @@ test('T022/T029: demoOnly COD orders stay fixed UNCLASSIFIED and demo fees never
   }), 0);
 
   const day = vietnamReportDay();
-  const realReport = await readBusinessReport({ from: day, to: day, scope: 'REAL' });
-  const unclassifiedReport = await readBusinessReport({ from: day, to: day, scope: 'UNCLASSIFIED' });
-  assert.equal(realReport.summary.allGoodsRevenueVnd, '0',
-    'Demo source must never become REAL goods revenue.');
-  assert.equal(realReport.summary.collectedVnd, '0',
-    'Demo receipts must never become REAL collected money.');
-  assert.equal(unclassifiedReport.summary.allGoodsRevenueVnd, expectedDemoSale.toString());
-  assert.equal(unclassifiedReport.summary.knownCostCogsVnd, expectedDemoCogs.toString());
-  assert.equal(unclassifiedReport.summary.collectedVnd, expectedDemoCollected.toString());
-  assert.equal(unclassifiedReport.summary.cashDataState, 'COMPLETE');
-  const missingReal = await readMissingCostOrders({ from: day, to: day, scope: 'REAL' });
-  assert.equal(missingReal.totalItems, 0, 'Demo sales are not missing-cost REAL orders.');
+  const report = await readBusinessReport({ from: day, to: day });
+  assert.ok(expectedDemoSale > 0n && expectedDemoCogs > 0n && expectedDemoCollected > 0n);
+  assert.equal(report.summary.allGoodsRevenueVnd, '0', 'Demo sales never enter the report.');
+  assert.equal(report.summary.knownCostCogsVnd, '0');
+  assert.equal(report.summary.collectedVnd, '0', 'Demo receipts never enter the report.');
+  const missing = await readMissingCostOrders({ from: day, to: day });
+  assert.equal(missing.totalItems, 0, 'Demo sales are not missing-cost orders.');
 
   // TEST_ONLY report fixtures share the UNCLASSIFIED scope now, so remove them
   // before the next test measures its own COD sales and receipts.
@@ -283,10 +258,10 @@ test('TC-07/29 COD: SALE/COGS commit once; replay leaves financial summary and r
   assert.equal(missingCogs?.costState, 'INCOMPLETE');
 
   const day = vietnamReportDay();
-  const query = { from: day, to: day, scope: 'UNCLASSIFIED' };
+  const query = { from: day, to: day };
   const before = await readBusinessReport(query);
   const beforeApiResponse = await checkoutApiRequest(
-    `/api/admin/reports/business?from=${day}&to=${day}&scope=UNCLASSIFIED`, 'GET', undefined, admin);
+    `/api/admin/reports/business?from=${day}&to=${day}`, 'GET', undefined, admin);
   assert.equal(beforeApiResponse.status, 200);
   const beforeApi = await beforeApiResponse.json() as { summary: Record<string, unknown>; items: unknown[] };
 
@@ -303,7 +278,7 @@ test('TC-07/29 COD: SALE/COGS commit once; replay leaves financial summary and r
 
   const after = await readBusinessReport(query);
   const afterApiResponse = await checkoutApiRequest(
-    `/api/admin/reports/business?from=${day}&to=${day}&scope=UNCLASSIFIED`, 'GET', undefined, admin);
+    `/api/admin/reports/business?from=${day}&to=${day}`, 'GET', undefined, admin);
   assert.equal(afterApiResponse.status, 200);
   const afterApi = await afterApiResponse.json() as { summary: Record<string, unknown>; items: unknown[] };
   for (const field of ['allGoodsRevenueVnd', 'allDeductionsVnd', 'allNetRevenueVnd',
@@ -328,7 +303,7 @@ test('TC-07/29 COD: SALE/COGS commit once; replay leaves financial summary and r
   assert.equal(before.summary.collectedVnd, '0', 'COD completion is not a provider receipt.');
 
   const missingResponse = await checkoutApiRequest(
-    `/api/admin/reports/business/missing-cost?from=${day}&to=${day}&scope=UNCLASSIFIED`, 'GET', undefined, admin);
+    `/api/admin/reports/business/missing-cost?from=${day}&to=${day}`, 'GET', undefined, admin);
   assert.equal(missingResponse.status, 200);
   const missingBody = await missingResponse.json() as {
     totalItems: number; items: Array<{ orderId: string; reason: string }>;

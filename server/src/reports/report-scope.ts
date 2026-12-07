@@ -1,4 +1,4 @@
-/** Report source scope. `UNCLASSIFIED` is the absence of an evidenced REAL classification. */
+/** Legacy ledger/audit values only. New reports do not classify orders by scope. */
 export const REPORT_SCOPES = ['REAL', 'UNCLASSIFIED'] as const;
 export type ReportScope = (typeof REPORT_SCOPES)[number];
 

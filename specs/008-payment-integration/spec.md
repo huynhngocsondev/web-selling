@@ -1,6 +1,10 @@
 # Feature Specification: COD, VNPAY Sandbox và yêu cầu hủy/trả/hoàn tiền
 
+**Làm rõ UI ADMIN 07/12/2026 (R-08/R-09):** order `CANCELLED` + payment `PAID` chỉ là lịch sử tiền đã thu, không tự đồng nghĩa “Cần đối soát”. Chỉ receipt chưa gắn trên đơn hủy, receipt `RECONCILIATION` hoặc hồ sơ đối soát còn mở/chờ hoàn mới có cảnh báo; khoản hoàn đã ghi theo Return hiển thị ở phần Hoàn tiền, không suy ra từ trạng thái Payment. Trang VNPAY không có ngoại lệ không render panel đối soát trống. Quy tắc settlement, hoàn thủ công và chống mở lại order giữ nguyên.
+
 **Phạm vi hiện hành — 06/12/2026 (R-01, R-05–R-10):** checkout mới chỉ có COD và VNPAY Sandbox PAY 2.1.0. VNPAY chỉ tự xác nhận qua IPN đúng chữ ký, khớp giao dịch và đáp ứng hai mốc D-01/D-02 theo thời điểm server nhận, xác minh. Return chỉ tra cứu đơn của khách. Giữ tra cứu, đối soát và hoàn thủ công cho VNPAY lịch sử; giữ các quy tắc COD, hủy và trả hàng. [Kế hoạch](plan.md), [hợp đồng PAY](contracts/vnpay-provider.md), [kiểm chứng](quickstart.md).
+
+**Hiển thị hoàn tiền ADMIN (R-09):** Khi tra cứu thành công và không có lịch sử hoàn qua VNPAY hoặc khoản cũ chờ xác minh, chỉ hiển thị luồng ghi nhận hoàn thủ công. Lịch sử cũ và cảnh báo chờ đối soát vẫn hiển thị khi có dữ liệu liên quan.
 
 Phần dưới giữ yêu cầu và mã FR/SC của mốc cũ để đối chiếu lịch sử. Các đoạn mô tả MoMo, checkout chỉ COD và VNPAY chỉ tra cứu không còn hiệu lực.
 
@@ -23,7 +27,7 @@ Phần dưới giữ yêu cầu và mã FR/SC của mốc cũ để đối chi�
 ### Session 2026-11-05
 
 - Q: Thời hạn/điều kiện và phạm vi trả? → A: Trong 168 giờ sau giao thành công, trả từng dòng/số lượng hoặc toàn bộ; lý do được nhận là giao sai, thiếu phụ kiện, hư hỏng khi giao, lỗi sản phẩm, không đúng mô tả; không hỗ trợ đổi ý. Một request hoạt động mỗi đơn, từ chối không làm mất quyền gửi lại trong hạn.
-- Q: Ảnh minh chứng lưu thế nào? → A: Upload local ngoài Git, có kiểm tra nội dung/kích thước và phân quyền; lỗi nhìn thấy cần ảnh, lỗi không thể hiện qua ảnh được giải thích cho ADMIN kiểm tra.
+- Q: Ảnh minh chứng lưu thế nào? → A: Từ 06/12/2026, upload lưu binary trong MongoDB, có kiểm tra nội dung/kích thước và phân quyền; lỗi nhìn thấy cần ảnh, lỗi không thể hiện qua ảnh được giải thích cho ADMIN kiểm tra.
 - Q: Đúng mốc 168 giờ có còn gửi được? → A: Có; chỉ quá mốc mới hết hạn.
 - Q: Trả hết đơn qua nhiều yêu cầu hợp lệ đều do lỗi cửa hàng có được hoàn phí giao ban đầu? → A: Có, hoàn phần phí còn lại một lần khi lượng cuối được chấp nhận.
 - Q: Có phê duyệt cập nhật hiến chương để phản ánh COD và hủy/hoàn sau thanh toán? → A: Có; giữ 15+5 cho online, quyền và bất biến kho/thanh toán.
@@ -120,7 +124,7 @@ Khách xem yêu cầu/lịch sử, ADMIN dùng mục Hoàn tiền hiện có đ�
 - **FR-013**: Hoàn theo snapshot giá thực trả và giảm giá phân bổ nếu có, số nguyên VND; toàn bộ các lần không vượt khoản đã thu và không hoàn trùng dòng/phí. Trả một phần mặc định không hoàn phí giao, ADMIN điều chỉnh trong giới hạn và ghi lý do. Trả hết đơn do lỗi cửa hàng hoàn phí giao ban đầu một lần, kể cả qua nhiều request. Cửa hàng chịu phí trả hàng theo chính sách đã chốt.
 - **FR-014**: Tách status order, payment, request, refund attempt/transfer; chỉ ghi đã hoàn sau khi ADMIN xác nhận đã hoàn bên ngoài và cung cấp chứng từ. Chọn phương thức refund riêng (`BANK_TRANSFER|CASH`); bank transfer cần mã giao dịch, cash được cấp mã phiếu duy nhất từ server. Cả hai lưu 1–5 ảnh chứng từ private, amount, optional note, actor/time; thao tác không chuyển tiền. Refund mới COD/MoMo do ADMIN chuyển ngoài ứng dụng; cấm gọi MoMo refund API. VNPAY checkout/refund send mới bị tắt, nhưng VNPAY history và manual handling giữ nguyên. Attempt VNPAY UNKNOWN/PENDING/SUBMITTING lịch sử giữ cap/chặn hoàn trùng đến khi được xác minh, không force-release. Giới hạn amount tổng Payment/order và chống lặp xuyên ledger.
 - **FR-015**: CUSTOMER theo dõi trạng thái/lịch sử và lý do từ chối/lỗi; SHIPPING hướng dẫn liên hệ, không tạo refund tức thời. ADMIN workspace Hoàn tiền dùng bảng/phân trang, mã request/order, khách, loại, tiền, status, ngày; filter draft tới submit, page dùng applied URL state.
-- **FR-016**: Backend MUST kiểm tra active session, CUSTOMER ownership, CSRF, ADMIN-only quyết định/nhận hàng/refund; STAFF không xử lý tài chính. Ảnh local ngoài Git, kiểm tra nội dung/kích thước, lưu tên an toàn và phân quyền đọc.
+- **FR-016**: Backend MUST kiểm tra active session, CUSTOMER ownership, CSRF, ADMIN-only quyết định/nhận hàng/refund; STAFF không xử lý tài chính. Ảnh minh chứng lưu binary trong MongoDB, kiểm tra nội dung/kích thước và phân quyền đọc qua API riêng tư.
 - **FR-017**: Request/cancel/settlement/fulfillment/refund/restock cạnh tranh qua điều kiện trạng thái và transaction; retry/replay idempotent. Không trừ kho hai lần, không tự restock/reopen, không mất receipt hoặc ghi hoàn giả.
 - **FR-018**: Không reset database hoặc xóa lịch sử; migration/read paths tương thích deadline/order/payment/receipt/refund cũ, không backfill hạn mới hoặc làm mất khả năng xử lý cần thiết.
 - **FR-019**: UI dùng navigation/layout hiện có, trạng thái lỗi/loading/empty rõ ràng, responsive, keyboard/focus; secret cấu hình ngoài Git. Không dùng fixture/simulator làm bằng chứng MoMo Sandbox hay tiền thật.

@@ -131,7 +131,7 @@ test('ADMIN financial actions stay ADMIN-only while return inventory is ADMIN/ST
   assert.equal('refund' in handlingResult, false);
 });
 
-test('evidence upload fails closed with a specific setup error when RETURN_UPLOAD_DIR is missing', async () => {
+test('evidence upload persists binary data without RETURN_UPLOAD_DIR', async () => {
   const previousDirectory = process.env.RETURN_UPLOAD_DIR;
   delete process.env.RETURN_UPLOAD_DIR;
   try {
@@ -141,9 +141,10 @@ test('evidence upload fails closed with a specific setup error when RETURN_UPLOA
     const response = await fetch(`${getCheckoutApiTestBaseUrl()}/api/return-evidence`, {
       method: 'POST', headers: { Origin: 'http://localhost:5173', Cookie: customer.cookie, 'X-CSRF-Token': customer.csrfToken }, body: form,
     });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { error: { code: 'ORDERING_UNAVAILABLE', message: 'Thư mục lưu minh chứng chưa sẵn sàng.' } });
-    assert.equal(await ReturnEvidence.countDocuments(), beforeCount, 'failed upload must not leave evidence metadata');
+    assert.equal(response.status, 201, await response.clone().text());
+    const { id } = await response.json() as { id: string };
+    assert.equal(await ReturnEvidence.countDocuments(), beforeCount + 1);
+    assert.ok(await ReturnEvidence.exists({ _id: id, imageBytes: { $type: 'binData' } }));
   } finally {
     if (previousDirectory === undefined) delete process.env.RETURN_UPLOAD_DIR;
     else process.env.RETURN_UPLOAD_DIR = previousDirectory;

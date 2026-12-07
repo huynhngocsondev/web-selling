@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ReceiptText } from 'lucide-react';
+import { ArrowLeft, ImageOff, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
-import { AuthApiError, cancelCustomerOrder, getCustomerOrder, getCustomerPaymentLink, refundEvidenceUrl, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
+import { AuthApiError, cancelCustomerOrder, catalogImageSrc, getCustomerOrder, getCustomerPaymentLink, refundEvidenceUrl, retryCustomerPaymentAttempt, type OrderSnapshot, type OrderStatus } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
 import FormMessage from '../components/FormMessage';
 import { useToast } from '../components/ToastProvider';
@@ -47,6 +47,18 @@ function refundStatusText(status: NonNullable<OrderSnapshot['refundSummary']>['c
 
 function formatTimestamp(value: string | null): string {
   return value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có thời điểm xác minh';
+}
+
+function OrderItemThumbnail({ imageUrl, productName }: { imageUrl?: string | null; productName: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const src = imageUrl ? catalogImageSrc(imageUrl) : null;
+  return (
+    <div className="size-16 shrink-0 overflow-hidden rounded border border-line bg-surface-muted">
+      {src && failedUrl !== src
+        ? <img src={src} alt="" loading="lazy" onError={() => setFailedUrl(src)} className="size-full object-cover" />
+        : <span role="img" aria-label={src ? `Ảnh của ${productName} không tải được` : `Chưa có ảnh cho ${productName}`} className="grid size-full place-items-center text-secondary-text"><ImageOff aria-hidden="true" className="size-5" /></span>}
+    </div>
+  );
 }
 
 export default function OrderDetailPage() {
@@ -161,9 +173,10 @@ export default function OrderDetailPage() {
           <div className="grid min-w-0 gap-6">
             <section aria-labelledby="order-items-heading" className="border-y border-line">
               <div className="flex flex-wrap items-center justify-between gap-3 py-4"><h2 id="order-items-heading" className="text-lg font-semibold text-ink">Sản phẩm</h2><span className="text-sm text-secondary-text">{order.items.length} dòng</span></div>
-              <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-                <div className="min-w-0"><p className="break-words font-medium text-ink">{item.productName}</p><p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p><p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity}</p><p className="mt-1 text-sm text-secondary-text">Nhóm vận chuyển: {item.shippingGroup.name} · {formatVnd(item.shippingGroup.surchargeTotalVnd)}</p>{order.status === 'COMPLETED' && item.productSlug && <div className="mt-2"><Button asChild variant="outline" className="min-h-11"><Link to={`/products/${encodeURIComponent(item.productSlug)}#reviews-heading`}>Đánh giá sản phẩm</Link></Button></div>}</div>
-                <div className="text-left sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
+               <ul className="m-0 list-none divide-y divide-line p-0">{order.items.map((item) => <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start">
+                 <OrderItemThumbnail imageUrl={item.imageUrl} productName={item.productName} />
+                 <div className="min-w-0"><p className="break-words font-medium text-ink">{item.productName}</p><p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p><p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity}</p><p className="mt-1 text-sm text-secondary-text">Nhóm vận chuyển: {item.shippingGroup.name} · {formatVnd(item.shippingGroup.surchargeTotalVnd)}</p>{order.status === 'COMPLETED' && item.productSlug && <div className="mt-2"><Button asChild variant="outline" className="min-h-11"><Link to={`/products/${encodeURIComponent(item.productSlug)}#reviews-heading`}>Đánh giá sản phẩm</Link></Button></div>}</div>
+                 <div className="col-start-2 text-left sm:col-auto sm:text-right"><p className="text-sm text-secondary-text">{formatVnd(item.unitPriceVnd)} / sản phẩm</p><p className="mt-1 font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p></div>
               </li>)}</ul>
             </section>
             {!order.demoOnly && <ReturnRequestsPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />}
@@ -209,7 +222,7 @@ export default function OrderDetailPage() {
                 </div>}
                  {order.paymentSummary.receipts.length > 0 && <div className="border-t border-line pt-3">
                   <h4 className="font-medium text-ink">Khoản tiền nhận được</h4>
-                  {order.status === 'CANCELLED' && <p role="status" className="mt-2 rounded-sm border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy — khoản tiền cần ADMIN đối soát hoặc hoàn tiền. Đơn sẽ không được mở lại.</p>}
+                  {order.status === 'CANCELLED' && <p role="status" className="mt-2 rounded-sm border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Tiền đã nhận và tiền đã hoàn được theo dõi riêng; xem Tóm tắt hoàn tiền bên dưới để biết số còn phải hoàn. Đơn sẽ không được mở lại.</p>}
                   <ul className="mt-2 grid gap-3 p-0">
                     {order.paymentSummary.receipts.map((receipt) => <li key={receipt.id} className="list-none border-t border-line pt-2">
                       <p className="font-medium text-ink">{receipt.amountVnd === null ? 'Chưa xác minh số tiền' : formatVnd(receipt.amountVnd)} · {receipt.claimState === 'RECONCILIATION' ? 'Cần đối soát' : receipt.claimState === 'CLAIMED' ? 'Đã gắn với đơn này' : 'Đang kiểm tra'}</p>

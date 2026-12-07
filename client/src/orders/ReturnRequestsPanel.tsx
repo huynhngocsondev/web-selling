@@ -29,6 +29,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChan
   useEffect(() => { void load(); }, [load]);
   function change(id: string, update: Partial<Draft>) { setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? fresh()), ...update } })); key.current = null; setError(''); }
   const active = requests.some((item) => !['COMPLETED', 'REJECTED'].includes(item.status));
+  const waitingForCancellation = requests.some((item) => item.type === 'CANCEL_PAID_BEFORE_SHIPPING' && ['SUBMITTED', 'REVIEWING'].includes(item.status));
   const eligible = eligibility?.eligible === true;
   const quantityExhausted = eligibility?.reason === 'QUANTITY_EXHAUSTED';
   const noAvailableQty = eligibility !== null && eligibility.lines.every((line) => !/^[1-9]\d*$/.test(line.availableQty ?? ''));
@@ -41,7 +42,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChan
   async function sendCancellation() {
     if (!cancelReason.trim() || busy) return; setError(''); setBusy(true); key.current ??= `paid-cancel-${crypto.randomUUID()}`;
     try { await createCustomerReturn(order.id, { type: 'CANCEL_PAID_BEFORE_SHIPPING', expectedOrderVersion: order.version, idempotencyKey: key.current, reason: cancelReason });
-      key.current = null; setCancelReason(''); toast.success({ title: 'Đã gửi yêu cầu', message: 'Đã gửi yêu cầu hủy và hoàn tiền.' }); onDirtyChange?.('return-request', false); await onOrderChanged(); await load();
+      key.current = null; setCancelReason(''); toast.success({ title: 'Đã gửi yêu cầu hủy', message: 'Đơn được tạm dừng bàn giao trong lúc cửa hàng xem xét.' }); onDirtyChange?.('return-request', false); await onOrderChanged(); await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa gửi được yêu cầu.'); } finally { setBusy(false); }
   }
   async function send() {
@@ -69,6 +70,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChan
     <h2 id="return-heading" className="text-lg font-semibold text-ink">Trả hàng và hoàn tiền</h2>
     <p className="mt-2 text-sm text-secondary-text">Giữ sản phẩm, phụ kiện và bao bì nếu còn. Bạn có thể yêu cầu trả trong 168 giờ từ khi giao.</p>
     {loading && <p role="status">Đang tải yêu cầu…</p>}{error && <FormMessage className="mt-3" title="Chưa hoàn tất yêu cầu" message={error} />}
+    {waitingForCancellation && <FormMessage className="mt-3" variant="info" title="Đang chờ duyệt hủy đơn" message="Đơn tạm dừng bàn giao trong lúc cửa hàng xem xét. Bạn có thể theo dõi quyết định và khoản hoàn tại đây." />}
     {requests.map((item) => <div key={item.id} className="mt-4 border-t border-line pt-4 text-sm"><p className="font-semibold text-ink">{item.type === 'CANCEL_PAID_BEFORE_SHIPPING' ? 'Yêu cầu hủy và hoàn tiền: ' : 'Yêu cầu trả hàng: '}{states[item.status] ?? item.status}</p>
       {item.reason && <p className="mt-1 text-secondary-text">Lý do: {item.reason}</p>}
       {item.history.filter((entry) => entry.reason && entry.reason !== 'REFUND_CONFIRMED').map((entry, index) => <p key={`${entry.at}-${index}`} className="mt-1 text-secondary-text">Phản hồi: {entry.reason}</p>)}
@@ -88,7 +90,7 @@ export default function ReturnRequestsPanel({ order, onOrderChanged, onDirtyChan
     {order.status === 'SHIPPING' && <p className="mt-4 text-sm text-secondary-text">Đơn đang giao. Vui lòng liên hệ hỗ trợ nếu cần trợ giúp.</p>}
      {eligibility?.reason === 'OUTSIDE_WINDOW' && <p className="mt-4 text-sm text-secondary-text">Đã hết thời hạn 168 giờ. Vui lòng liên hệ hỗ trợ hoặc bảo hành.</p>}
      {eligibility?.reason === 'QUANTITY_EXHAUSTED' && <p className="mt-4 text-sm text-secondary-text">Các sản phẩm trong đơn đã được xử lý hết theo yêu cầu trả trước đó.</p>}
-     {eligibility?.reason === 'ACTIVE_REQUEST' && <p className="mt-4 text-sm text-secondary-text">Đơn đang có yêu cầu trả hàng chưa hoàn tất.</p>}
+      {eligibility?.reason === 'ACTIVE_REQUEST' && !waitingForCancellation && <p className="mt-4 text-sm text-secondary-text">Đơn đang có yêu cầu trả hàng chưa hoàn tất.</p>}
      {eligibility?.reason === 'PAYMENT_NOT_PAID' && <p className="mt-4 text-sm text-secondary-text">Yêu cầu trả hàng chỉ khả dụng sau khi đơn được giao và thanh toán xác nhận.</p>}
      {eligibility?.reason === 'ORDER_NOT_COMPLETED' && order.status !== 'SHIPPING' && <p className="mt-4 text-sm text-secondary-text">Yêu cầu trả hàng chỉ khả dụng sau khi giao thành công.</p>}
     {canRequestPaidCancellation && !active && <div className="mt-4 grid gap-3 border-t border-line pt-4"><h3 className="font-semibold text-ink">Yêu cầu hủy và hoàn tiền</h3><p className="text-sm text-secondary-text">Yêu cầu sẽ được xem xét trước khi đơn được hủy. Tiền chưa được hoàn ngay.</p><label htmlFor="paid-cancel-reason">Lý do hủy</label><textarea id="paid-cancel-reason" className="min-h-20 border border-line bg-surface p-2" value={cancelReason} onChange={(e) => { setCancelReason(e.target.value); key.current = null; }} /><Button type="button" disabled={busy || !cancelReason.trim()} onClick={() => void sendCancellation()}>Gửi yêu cầu hủy và hoàn tiền</Button></div>}

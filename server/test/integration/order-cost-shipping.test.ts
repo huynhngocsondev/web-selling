@@ -18,7 +18,6 @@ import Variant from '../../src/models/Variant.js';
 import Product from '../../src/models/Product.js';
 import Category from '../../src/models/Category.js';
 import User from '../../src/models/User.js';
-import { classifyReportScope } from '../../src/reports/report-scope-service.js';
 import { readOrderInTransit } from '../../src/inventory/in-transit-read-service.js';
 import {
   addCheckoutCartLine, checkoutApiRequest, createCheckoutUser, createCheckoutVariant,
@@ -488,66 +487,27 @@ test('TC-22: documented loss is idempotent, ADMIN-only, consumes unreceived quan
   assert.equal((await BusinessEvent.findOne({ orderId: id, sourceType: 'FAILED_DELIVERY_RETURN', kind: 'DELIVERY_LOSS' }))?.amountVnd, null);
   assert.equal((await readOrderInTransit(String(adminUser._id), id)).items[0]?.unresolvedCostVnd, null,
     'One item remains unresolved with unknown cost');
-  await Order.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { demoOnly: true } });
-  try {
-    const demoScope = await checkoutApiRequest(`/api/admin/reports/scope-classifications?orderId=${id}`, 'GET', undefined, admin);
-    assert.equal(demoScope.status, 200);
-    assert.deepEqual(await demoScope.json(), {
-      orderId: id, scope: 'UNCLASSIFIED', fixed: true,
-      reason: 'Đơn mô phỏng giữ trạng thái chưa phân loại; không xác nhận là giao dịch thật.',
-    });
-    await assert.rejects(classifyReportScope(String(adminUser._id), {
-      orderId: id, scope: 'REAL', reason: 'TEST_ONLY thử phân loại lại đơn mô phỏng',
-      evidenceReference: 'TEST_ONLY fixed UNCLASSIFIED order', expectedVersion: 0,
-      idempotencyKey: 'TEST_COST_012_SCOPE_DEMO_FIXED',
-    }), (error: unknown) => typeof error === 'object' && error !== null && 'code' in error &&
-      (error as { code?: string }).code === 'INVENTORY_CONFLICT',
-    'A demo order stays fixed UNCLASSIFIED and cannot be reclassified as REAL');
-  } finally {
-    await Order.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { demoOnly: false } });
-  }
   }
   const reportingDay = new Date(firstLoss.effectiveAt.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
-  const reportUrl = `/api/admin/reports/business?from=${reportingDay}&to=${reportingDay}&scope=REAL`;
+  const reportUrl = `/api/admin/reports/business?from=${reportingDay}&to=${reportingDay}`;
   assert.equal((await checkoutApiRequest(reportUrl, 'GET', undefined, staff)).status, 403);
-  const classification = {
-    orderId: id, scope: 'REAL', reason: 'Nguồn COD đã đối chiếu theo biên bản',
-    evidenceReference: 'TEST_ONLY scope 012', expectedVersion: 0,
-    idempotencyKey: 'TEST_COST_012_SCOPE_REAL',
-  };
-  const scopeBefore = await checkoutApiRequest(`/api/admin/reports/scope-classifications?orderId=${id}`, 'GET', undefined, admin);
-  assert.equal(scopeBefore.status, 200);
-  assert.equal((await scopeBefore.json() as { scope: string }).scope, 'UNCLASSIFIED');
-  assert.equal((await checkoutApiRequest('/api/admin/reports/scope-classifications', 'POST', classification, staff)).status, 403);
-  const classified = await checkoutApiRequest('/api/admin/reports/scope-classifications', 'POST', classification, admin);
-  assert.equal(classified.status, 201);
-  const scopeAfter = await checkoutApiRequest(`/api/admin/reports/scope-classifications?orderId=${id}`, 'GET', undefined, admin);
-  assert.equal((await scopeAfter.json() as { scope: string }).scope, 'REAL');
-  const classificationReplay = await checkoutApiRequest('/api/admin/reports/scope-classifications', 'POST', classification, admin);
-  assert.equal(classificationReplay.status, 200);
-  const invalidScopeResponse = await checkoutApiRequest('/api/admin/reports/scope-classifications', 'POST', {
-    ...classification, scope: 'DEMO',
-  }, admin);
-  assert.equal(invalidScopeResponse.status, 400);
-  assert.equal(((await invalidScopeResponse.json()) as { error: { code: string } }).error.code,
-    'INVENTORY_INPUT_INVALID', 'DEMO is no longer an accepted report scope.');
-  await readBusinessReport({ from: reportingDay, to: reportingDay, scope: 'REAL' });
+  assert.equal((await checkoutApiRequest('/api/admin/reports/scope-classifications',
+    'POST', { orderId: id, scope: 'REAL' }, admin)).status, 404);
+  await readBusinessReport({ from: reportingDay, to: reportingDay });
   const reportResponse = await checkoutApiRequest(reportUrl, 'GET', undefined, admin);
   assert.equal(reportResponse.status, 200);
   const report = await reportResponse.json() as {
-    scope: string; timezone: string; summary: { lossVnd: string | null; inventoryValueNowVnd: string | null; inventoryMissingCostSkuCount: number };
+    timezone: string; summary: { lossVnd: string | null; inventoryValueNowVnd: string | null; inventoryMissingCostSkuCount: number };
   };
-  assert.equal(report.scope, 'REAL');
   assert.equal(report.timezone, 'Asia/Ho_Chi_Minh');
-  assert.equal(report.summary.lossVnd, racingLoss.status === 201 ? '100000' : '0',
-    'Found event compensates only its original loss; an independent loss remains');
+  assert.equal(report.summary.lossVnd, null,
+    'An unvalued loss in the same period leaves the combined loss unknown, not zero.');
   assert.equal(report.summary.inventoryValueNowVnd, null, 'Unknown stock valuation must not be displayed as zero');
   assert.ok(report.summary.inventoryMissingCostSkuCount >= 1);
   assert.equal((await checkoutApiRequest(`/api/admin/reports/business/missing-cost?from=${reportingDay}&to=${reportingDay}`, 'GET', undefined, staff)).status, 403);
   await User.updateOne({ _id: adminUser._id }, { $set: { isActive: false } });
-  await assert.rejects(classifyReportScope(String(adminUser._id), classification), (error: unknown) =>
-    typeof error === 'object' && error !== null && 'status' in error && error.status === 403,
-  'A revoked ADMIN cannot replay a previously authorized scope decision through the service');
+  assert.equal((await checkoutApiRequest(reportUrl, 'GET', undefined, admin)).status, 401,
+    'A revoked ADMIN cannot read business reports.');
 });
 
 test('TC-23: VNPAY SHIPPING found stock compensates loss and receipt atomically without settling or completing delivery', async () => {
@@ -800,7 +760,7 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
   assert.equal((await InventoryCostBalance.findOne({ variantId: variant.variantId }))?.onHandCostVnd, originalCost?.onHandCostVnd);
   assert.equal((await Payment.findOne({ orderId: id }))?.status, 'PAID');
   const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-  const report = await readBusinessReport({ from: day, to: day, scope: 'UNCLASSIFIED' });
+  const report = await readBusinessReport({ from: day, to: day });
   assert.ok(BigInt(report.summary.allGoodsRevenueVnd) >= linePaid);
   assert.equal(await BusinessEvent.countDocuments({ decisionId }), 2);
   const paid = await Payment.findOne({ orderId: id });
@@ -823,6 +783,8 @@ test('TC-30: report flags an orphan known SALE as missing cost instead of invent
   const admin = reportAdminSession!;
   const orderId = new Types.ObjectId();
   const itemId = new Types.ObjectId();
+  await Order.collection.insertOne({ _id: orderId, orderCode: 'TEST-ORPHAN-COST',
+    customerId: new Types.ObjectId(), idempotencyKey: `test-orphan-${orderId}`, demoOnly: false });
   await BusinessEvent.create({
     sourceKey: `test-only-orphan-sale:${orderId}`, sourceType: 'TEST_ONLY_ORPHAN_SALE',
     sourceId: orderId, sourceLineId: itemId, kind: 'SALE',
@@ -830,7 +792,7 @@ test('TC-30: report flags an orphan known SALE as missing cost instead of invent
     costState: 'KNOWN', scope: 'UNCLASSIFIED',
     effectiveAt: new Date('2030-01-01T12:00:00.000Z'),
   });
-  const query = 'from=2030-01-01&to=2030-01-01&scope=UNCLASSIFIED';
+  const query = 'from=2030-01-01&to=2030-01-01';
   const response = await checkoutApiRequest(`/api/admin/reports/business?${query}`, 'GET', undefined, admin);
   assert.equal(response.status, 200);
   assert.equal((await checkoutApiRequest(
@@ -851,7 +813,7 @@ test('TC-30: report flags an orphan known SALE as missing cost instead of invent
   assert.equal(report.summary.missingCostOrderCount, 1);
   assert.equal(report.summary.allGrossProfitVnd, null);
   const beyondEnd = await checkoutApiRequest(
-    '/api/admin/reports/business?from=2029-12-31&to=2029-12-31&scope=UNCLASSIFIED', 'GET', undefined, admin);
+    '/api/admin/reports/business?from=2029-12-31&to=2029-12-31', 'GET', undefined, admin);
   assert.equal(beyondEnd.status, 200);
   assert.equal((await beyondEnd.json() as { summary: { allGoodsRevenueVnd: string } }).summary.allGoodsRevenueVnd, '0');
   const missing = await checkoutApiRequest(
@@ -871,7 +833,7 @@ test('TC-30: report flags an orphan known SALE as missing cost instead of invent
     `/api/admin/reports/business/missing-cost?${query}&page=999999`, 'GET', undefined, admin);
   assert.equal(stalePage.status, 200);
   assert.deepEqual(await stalePage.json() as { page: number; totalItems: number; items: unknown[] },
-    { scope: 'UNCLASSIFIED', timezone: 'Asia/Ho_Chi_Minh', page: 1, pageSize: 10, totalItems: 1,
+    { timezone: 'Asia/Ho_Chi_Minh', page: 1, pageSize: 10, totalItems: 1,
       totalPages: 1, items: [{ ...body.items[0] }] });
   assert.equal((await checkoutApiRequest(
     `/api/admin/reports/business/missing-cost?${query}`, 'GET', undefined, foundStaffSession!)).status, 403);
@@ -882,6 +844,8 @@ test('TC-12/26: report groups and searches immutable category/product/SKU sale l
     await loginCheckoutUser((await createCheckoutUser('ADMIN')).email);
   const orderId = new Types.ObjectId();
   const itemId = new Types.ObjectId();
+  await Order.collection.insertOne({ _id: orderId, orderCode: 'TEST-SNAPSHOT-COST',
+    customerId: new Types.ObjectId(), idempotencyKey: `test-snapshot-${orderId}`, demoOnly: false });
   const variantId = new Types.ObjectId();
   const categoryId = new Types.ObjectId();
   const productId = new Types.ObjectId();
@@ -898,7 +862,7 @@ test('TC-12/26: report groups and searches immutable category/product/SKU sale l
     { ...common, sourceKey: `sale:${orderId}`, kind: 'SALE', amountVnd: 1_000n },
     { ...common, sourceKey: `cogs:${orderId}`, kind: 'COGS', amountVnd: 300n },
   ]);
-  const base = 'from=2030-01-02&to=2030-01-02&scope=UNCLASSIFIED';
+  const base = 'from=2030-01-02&to=2030-01-02';
   for (const [groupBy, q, expected] of [
     ['category', 'Ghế ăn lúc bán', 'Ghế ăn lúc bán'],
     ['product', 'SP-LUC-BAN', 'Ghế gỗ lúc bán'],

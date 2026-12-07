@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, stat, utimes } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -182,6 +182,11 @@ test('ADMIN manages catalog products while CUSTOMER and STAFF writes are rejecte
     assert.equal((await catalogApiRequest('/api/admin/catalog/categories', 'GET', undefined, session)).status, 403);
   }
   assert.equal((await catalogApiRequest('/api/admin/catalog/products', 'POST', input, { ...adminSession, csrfToken: 'wrong-token' })).status, 403);
+  assert.equal((await catalogApiRequest('/api/admin/catalog/products', 'POST', input, adminSession)).status, 400, 'new external image references are rejected');
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
+  const uploaded = await catalogImageUploadRequest('/api/admin/catalog/images', png, 'image/png', adminSession);
+  assert.equal(uploaded.status, 201);
+  input.images[0]!.url = (await uploaded.json() as { url: string }).url;
 
   const createdResponse = await catalogApiRequest('/api/admin/catalog/products', 'POST', input, adminSession);
   assert.equal(createdResponse.status, 201);
@@ -339,16 +344,13 @@ test('expired unattached product images are cleaned while attached images are pr
   ]);
   assert.ok(orphanAsset && attachedAsset);
   await ProductImageAsset.collection.updateMany({ _id: { $in: [orphanAsset._id, attachedAsset._id] } }, { $set: { createdAt: old } });
-  await Promise.all([
-    utimes(join(imageDirectory, orphanAsset.storageKey), old, old),
-    utimes(join(imageDirectory, attachedAsset.storageKey), old, old),
-  ]);
+  assert.equal(await ProductImageAsset.countDocuments({ _id: { $in: [orphanAsset._id, attachedAsset._id] }, imageBytes: { $type: 'binData' } }), 2);
   await cleanupExpiredProductImages();
 
   assert.equal(await ProductImageAsset.exists({ _id: orphanAsset._id }), null);
   assert.equal((await ProductImageAsset.findById(attachedAsset._id).lean())?.storageState, 'ATTACHED');
   await assert.rejects(stat(join(imageDirectory, orphanAsset.storageKey)));
-  assert.ok(await stat(join(imageDirectory, attachedAsset.storageKey)));
+  await assert.rejects(stat(join(imageDirectory, attachedAsset.storageKey)));
   assert.equal((await catalogApiRequest(unattachedImage.url)).status, 404);
   assert.equal((await catalogApiRequest(attachedImage.url)).status, 200);
 });

@@ -12,12 +12,12 @@ import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatTimestamp, formatVnd, isDemoFinancialFixture, orderHistoryReasonLabel, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, refundStatusLabel, refundStatusTone } from '../payments/admin-financial-utils';
+import { needsPaymentReconciliation } from '../payments/payment-review';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import OrderProgress from './OrderProgress';
 import FailedDeliveryReturnPanel from './FailedDeliveryReturnPanel';
 import CodDeliveryReconciliationPanel from './CodDeliveryReconciliationPanel';
 import OrderInTransitPanel from './OrderInTransitPanel';
-import OrderScopePanel from '../reports/OrderScopePanel';
 import OrderDeductionDecisionPanel from '../reports/OrderDeductionDecisionPanel';
 
 interface AdminFinancialRowItem {
@@ -153,15 +153,10 @@ export default function AdminOrderDetailPage() {
     if (typeof receipt.amountVnd !== 'string' || !/^(0|[1-9]\d*)$/.test(receipt.amountVnd)) return total;
     return total + BigInt(receipt.amountVnd);
   }, 0n);
-  const needsPaymentReview = Boolean(
-    (paymentSummary && (
-      paymentSummary.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
-      paymentSummary.reconciliations.some((item) => item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED' || item.status === 'OPEN') ||
-      (order?.status === 'CANCELLED' && paymentSummary.receipts.length > 0)
-    )) ||
-    (order?.status === 'CANCELLED' && collection?.receivedAmountVnd !== null && collection?.receivedAmountVnd !== undefined && collection.receivedAmountVnd !== '0')
-  );
-  const nextAction = order?.demoOnly ? null : order?.status === 'CONFIRMED'
+  const needsPaymentReview = Boolean(order && paymentSummary && needsPaymentReconciliation({
+    orderStatus: order.status, receipts: paymentSummary.receipts, reconciliations: paymentSummary.reconciliations,
+  }));
+  const nextAction = order?.demoOnly || order?.paidCancellationPending ? null : order?.status === 'CONFIRMED'
     ? { status: 'PROCESSING' as const, label: 'Bắt đầu xử lý' }
     : order?.status === 'PROCESSING' && order.shippingEligible
       ? { status: 'SHIPPING' as const, label: 'Xác nhận giao hàng' }
@@ -194,7 +189,15 @@ export default function AdminOrderDetailPage() {
           <div className="flex flex-wrap gap-2">{order.status === 'SHIPPING' && paymentMethod === 'COD' && paymentStatus === 'UNPAID' && !order.demoOnly && <Button type="button" variant="outline" disabled={savingStatus} onClick={(event) => { statusTriggerRef.current = event.currentTarget; setFailureOpen(true); }}>Ghi nhận giao thất bại</Button>}{nextAction && <Button type="button" disabled={savingStatus} onClick={(event) => { statusTriggerRef.current = event.currentTarget; setPendingStatus(nextAction.status); }}>{savingStatus ? 'Đang cập nhật…' : nextAction.label}</Button>}</div>
         </div>}
         {!loading && nextAction?.status === 'SHIPPING' && <p className="m-0 text-sm text-secondary-text sm:text-right">Toàn bộ đơn sẽ được xuất kho trong cùng một giao dịch.</p>}
-        {!loading && !sampleOnlyOrder && order?.status === 'PROCESSING' && !order.shippingEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">{order.paidCancellationPending ? 'Đơn đang có yêu cầu hủy chờ xử lý; hãy xem tại mục Hoàn tiền.' : 'Chưa thể xác nhận giao hàng: cần trạng thái thanh toán hợp lệ và đủ lượng giữ cho mọi sản phẩm.'}</p>}
+        {!loading && !sampleOnlyOrder && order?.paidCancellationPending && (order.status === 'CONFIRMED' || order.status === 'PROCESSING') && (
+          <FormMessage
+            title="Đơn đang chờ duyệt hủy"
+            message="Đơn tạm dừng xử lý và bàn giao cho đến khi có quyết định về yêu cầu hủy."
+            variant="info"
+            action={<Button asChild variant="outline"><Link to={`/admin/refunds?refunds_q=${encodeURIComponent(order.orderCode)}`}>Xem yêu cầu hủy</Link></Button>}
+          />
+        )}
+        {!loading && !sampleOnlyOrder && order?.status === 'PROCESSING' && !order.shippingEligible && !order.paidCancellationPending && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa thể xác nhận giao hàng: cần trạng thái thanh toán hợp lệ và đủ lượng giữ cho mọi sản phẩm.</p>}
         {!loading && !sampleOnlyOrder && order?.status === 'SHIPPING' && !order.completionEligible && <p role="status" className="m-0 border border-line bg-surface-muted p-3 text-sm leading-6 text-ink">Chưa có phiếu xuất toàn đơn đã ghi sổ để xác nhận giao hoàn tất.</p>}
         {!loading && order?.deliveryFailure && <p className="m-0 text-sm text-secondary-text">Giao hàng không thành công: {order.deliveryFailure.reason}. Chỉ nhập lại hàng sau khi đã nhận và kiểm tra.</p>}
       </div>
@@ -203,7 +206,6 @@ export default function AdminOrderDetailPage() {
         ? <CodDeliveryReconciliationPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />
         : ['SHIPPING', 'CANCELLED'].includes(order.status) &&
           <OrderInTransitPanel order={order} onOrderChanged={reload} />)}
-      {!loading && order && <OrderScopePanel orderId={order.id} />}
       {!loading && order?.status === 'COMPLETED' && <OrderDeductionDecisionPanel
         orderId={order.id} orderVersion={order.version} onDirtyChange={handlePanelDirty} onOrderChanged={async () => {
           await reload();
@@ -263,11 +265,11 @@ export default function AdminOrderDetailPage() {
               {paymentSummary?.deadlinePolicyVersion === '008_V1' && <><div><dt className="text-secondary-text">Hạn thanh toán</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh</dt><dd className="mt-1 text-ink">{formatTimestamp(paymentSummary.verificationEndsAt)}</dd></div></>}
             </dl>
             {paymentReceiptTotal !== undefined && paymentSummary && paymentReceiptTotal > BigInt(paymentSummary.verifiedReceivedAmountVnd) && <p className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Khoản nhận chưa phân bổ: {formatVnd((paymentReceiptTotal - BigInt(paymentSummary.verifiedReceivedAmountVnd)).toString())}. Khoản này chưa được cộng vào số đã thanh toán cho đơn.</p>}
-            {order.status === 'CANCELLED' && collection.receivedAmountVnd !== null && collection.receivedAmountVnd !== '0' && <p role="status" className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Khoản tiền nhận được hiển thị riêng và cần ADMIN đối soát/hoàn; đơn không được mở lại.</p>}
+            {order.status === 'CANCELLED' && collection.receivedAmountVnd !== null && collection.receivedAmountVnd !== '0' && <p role="status" className="mt-3 border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy; tiền đã thu được lưu riêng với tiền đã hoàn. Xem mục Hoàn tiền bên dưới để biết còn phải hoàn hay không. Đơn không được mở lại.</p>}
             {paymentSummary && <>
               {paymentSummary.receipts.length > 0 && <p className="mt-3 text-sm text-secondary-text">Có {paymentSummary.receipts.length} khoản nhận được ghi nhận.</p>}
             </>}
-            {collection.paymentId && <Button asChild variant="outline" className="mt-4 min-h-11 w-full"><Link to={`/admin/payments/${encodeURIComponent(collection.paymentId)}?q=${encodeURIComponent(order.orderCode)}`}>Mở thanh toán và đối soát</Link></Button>}
+            {collection.paymentId && <Button asChild variant="outline" className="mt-4 min-h-11 w-full"><Link to={`/admin/payments/${encodeURIComponent(collection.paymentId)}?q=${encodeURIComponent(order.orderCode)}`}>Xem chi tiết thanh toán</Link></Button>}
           </section>
 
           <section className="border-t border-line pt-4" aria-labelledby="admin-order-refund-heading">

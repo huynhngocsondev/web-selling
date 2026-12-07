@@ -4,7 +4,6 @@ import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryCostBalance from '../models/InventoryCostBalance.js';
 import Order from '../models/Order.js';
 import PaymentEvent from '../models/PaymentEvent.js';
-import ReportScopeClassification from '../models/ReportScopeClassification.js';
 import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js';
 import { InventoryError, inventoryInvalid, inventoryUnavailable } from '../inventory/inventory-errors.js';
 import { foldVietnameseSearch } from '../search-query.js';
@@ -12,9 +11,8 @@ import {
   summarizeBusinessEvents, summarizeReportPayments, vietnamDayBounds,
   type ReportEventInput, type ReportPaymentInput,
 } from './business-report-math.js';
-import { normalizeReportScope, type ReportScope } from './report-scope.js';
+import { eligibleReportOrderIds, isReportOrderEligible } from './report-eligible-orders.js';
 
-type Scope = ReportScope;
 type GroupBy = 'day' | 'product' | 'category' | 'sku';
 type ChartGroupBy = 'day' | 'month' | 'year';
 const chartGroupByValues = ['day', 'month', 'year'] as const;
@@ -44,17 +42,16 @@ export function reportPeriodLabel(effectiveAt: Date, groupBy: ChartGroupBy): str
 
 function parseQuery(query: Record<string, unknown>, missingCost = false) {
   if (!costStockTransitionStaged()) throw inventoryUnavailable('Báo cáo giá vốn chưa được mở.');
-  const allowedKeys = missingCost ? ['from', 'to', 'scope', 'q', 'page', 'limit'] : [
-    'from', 'to', 'groupBy', 'chartGroupBy', 'scope', 'categoryId', 'productId', 'skuId', 'q', 'page', 'limit',
+  const allowedKeys = missingCost ? ['from', 'to', 'q', 'page', 'limit'] : [
+    'from', 'to', 'groupBy', 'chartGroupBy', 'categoryId', 'productId', 'skuId', 'q', 'page', 'limit',
   ];
   if (Object.keys(query).some((key) => !allowedKeys.includes(key))) {
     throw inventoryInvalid('Bộ lọc báo cáo không được hỗ trợ.');
   }
-  const { from, to, groupBy = 'day', chartGroupBy = 'day', scope = 'REAL', categoryId, productId, skuId, q } = query;
+  const { from, to, groupBy = 'day', chartGroupBy = 'day', categoryId, productId, skuId, q } = query;
   if (typeof from !== 'string' || typeof to !== 'string' ||
       !['day', 'product', 'category', 'sku'].includes(String(groupBy)) ||
       !chartGroupByValues.includes(chartGroupBy as ChartGroupBy) ||
-      !['REAL', 'UNCLASSIFIED'].includes(String(scope)) ||
       (q !== undefined && (typeof q !== 'string' || q.length > 100)) ||
       (categoryId !== undefined && (typeof categoryId !== 'string' || !Types.ObjectId.isValid(categoryId))) ||
       (productId !== undefined && (typeof productId !== 'string' || !Types.ObjectId.isValid(productId))) ||
@@ -72,14 +69,8 @@ function parseQuery(query: Record<string, unknown>, missingCost = false) {
   const page = Number(pageValue);
   const pageSize = Number(limitValue);
   return { bounds, from, to, groupBy: groupBy as GroupBy, chartGroupBy: chartGroupBy as ChartGroupBy,
-    scope: scope as Scope, categoryId, productId, skuId,
+    categoryId, productId, skuId,
     q: foldVietnameseSearch(String(q ?? '').trim()), page, pageSize };
-}
-
-function effectiveScope(eventScope: Scope, orderId: string | null, classes: Map<string, Scope>): Scope {
-  const source = normalizeReportScope(eventScope);
-  if (source === 'REAL' || !orderId) return source;
-  return normalizeReportScope(classes.get(orderId));
 }
 
 function paymentAmount(value: unknown): bigint | null {
@@ -112,11 +103,12 @@ function paymentIdentity(kind: 'COLLECTED' | 'REFUNDED', event: {
 
 /** Confirmed transfers only. Replays with one identity count once; conflicts make cash metrics unknown. */
 async function readReportPayments(
-  bounds: ReturnType<typeof vietnamDayBounds>, scope: Scope, classes: Map<string, Scope>, usedBudget = 0,
+  bounds: ReturnType<typeof vietnamDayBounds>, usedBudget = 0,
 ) {
   const rows = await PaymentEvent.find({
     eventKind: { $in: [...collectedKinds, ...refundedKinds] },
     processingStatus: 'PROCESSED', currency: 'VND',
+    demoOnly: { $ne: true },
     $or: [
       { verifiedAt: { $gte: bounds.from, $lt: bounds.toExclusive } },
       { receivedAt: { $gte: bounds.from, $lt: bounds.toExclusive } },
@@ -126,21 +118,14 @@ async function readReportPayments(
   }).sort({ createdAt: 1, _id: 1 }).limit(MAX_REPORT_SOURCE_EVENTS + 1).lean().exec();
   requireCompleteReportSource(usedBudget + rows.length);
   const orderIds = [...new Set(rows.map((row) => row.orderId && String(row.orderId)).filter((id): id is string => !!id))];
-  if (orderIds.length > 0) {
-    const extra = await ReportScopeClassification.find({ orderId: { $in: orderIds } }).lean().exec();
-    for (const item of extra) {
-      const key = String(item.orderId);
-      if (!classes.has(key)) classes.set(key, normalizeReportScope(item.scope));
-    }
-  }
+  const eligibleIds = await eligibleReportOrderIds(orderIds);
   const inputs: ReportPaymentInput[] = [];
   for (const row of rows) {
     const kind: 'COLLECTED' | 'REFUNDED' = row.eventKind === 'VERIFIED_RECEIPT' ? 'COLLECTED' : 'REFUNDED';
     const date = paymentEventDate(kind, row);
     if (!date || date < bounds.from || date >= bounds.toExclusive) continue;
     const orderId = row.orderId ? String(row.orderId) : null;
-    const eventScope: Scope = effectiveScope('UNCLASSIFIED', orderId, classes);
-    if (eventScope !== scope) continue;
+    if (!orderId || !eligibleIds.has(orderId)) continue;
     inputs.push({
       kind, eventId: String(row._id), identity: paymentIdentity(kind, row),
       amountVnd: paymentAmount(row.amountVnd),
@@ -158,13 +143,10 @@ export async function readBusinessReport(query: Record<string, unknown>) {
   }).sort({ effectiveAt: 1, _id: 1 }).limit(MAX_REPORT_SOURCE_EVENTS + 1).exec();
   requireCompleteReportSource(events.length);
   const orderIds = [...new Set(events.map((event) => event.orderId && String(event.orderId)).filter((id): id is string => !!id))];
-  const classifications = await ReportScopeClassification.find({ orderId: { $in: orderIds } }).lean().exec();
-  const classByOrder = new Map<string, Scope>(classifications.map((item) => [String(item.orderId), normalizeReportScope(item.scope)]));
-  const cash = await readReportPayments(filter.bounds, filter.scope, classByOrder, events.length);
-  const unclassifiedOrderCount = new Set(events.filter((event) => event.kind === 'SALE' &&
-    effectiveScope(event.scope, event.orderId ? String(event.orderId) : null, classByOrder) === 'UNCLASSIFIED')
-    .map((event) => String(event.orderId))).size;
-  const scoped = events.filter((event) => effectiveScope(event.scope, event.orderId ? String(event.orderId) : null, classByOrder) === filter.scope);
+  const eligibleIds = await eligibleReportOrderIds(orderIds);
+  const cash = await readReportPayments(filter.bounds, events.length);
+  const scoped = events.filter((event) =>
+    isReportOrderEligible(event.orderId ? String(event.orderId) : null, eligibleIds, event.kind));
   // Missing sale-time labels remain unknown; current catalog edits must not
   // rewrite a historical report or make an old event match a new name.
   const grouped = new Map<string, { key: string; label: string; events: ReportEventInput[] }>();
@@ -224,14 +206,14 @@ export async function readBusinessReport(query: Record<string, unknown>) {
     }
   }
   return {
-    timezone: 'Asia/Ho_Chi_Minh', scope: filter.scope, groupBy: filter.groupBy,
-    from: filter.from, to: filter.to, unclassifiedOrderCount,
+    timezone: 'Asia/Ho_Chi_Minh', groupBy: filter.groupBy,
+    from: filter.from, to: filter.to,
     appliedFilters: {
       from: filter.from, to: filter.to, groupBy: filter.groupBy, chartGroupBy: filter.chartGroupBy,
-      scope: filter.scope, categoryId: filter.categoryId ?? null, productId: filter.productId ?? null,
+      categoryId: filter.categoryId ?? null, productId: filter.productId ?? null,
       skuId: filter.skuId ?? null, q: filter.q || null, page, limit: filter.pageSize,
     },
-    cashBasis: 'Tiền thu/hoàn theo kỳ và nguồn đơn; không phân bổ theo danh mục, sản phẩm hoặc SKU.',
+    cashBasis: 'Tiền thu/hoàn theo kỳ của đơn không mô phỏng; không phân bổ theo danh mục, sản phẩm hoặc SKU.',
     summary: {
       ...summarizeBusinessEvents(selected),
       ...cash,
@@ -261,19 +243,18 @@ export async function readMissingCostOrders(query: Record<string, unknown>) {
   }).sort({ effectiveAt: -1, _id: -1 }).limit(MAX_REPORT_SOURCE_EVENTS + 1).exec();
   requireCompleteReportSource(sales.length);
   const ids = [...new Set(sales.flatMap((event) => event.orderId ? [String(event.orderId)] : []))];
-  const [classifications, orders, cogs] = await Promise.all([
-    ReportScopeClassification.find({ orderId: { $in: ids } }).lean().exec(),
+  const [orders, cogs, eligibleIds] = await Promise.all([
     Order.find({ _id: { $in: ids } }).select('_id orderCode').lean().exec(),
     BusinessEvent.find({
       kind: 'COGS', orderId: { $in: ids },
       effectiveAt: { $gte: filter.bounds.from, $lt: filter.bounds.toExclusive },
     }).select('orderId orderItemId costState amountVnd')
       .limit(MAX_REPORT_SOURCE_EVENTS - sales.length + 1).exec(),
+    eligibleReportOrderIds(ids),
   ]);
   // The budget covers the combined SALE + matching COGS source, not each kind
   // independently. Otherwise a "complete" response may read twice the limit.
   requireCompleteReportSource(sales.length + cogs.length);
-  const classes = new Map<string, Scope>(classifications.map((item) => [String(item.orderId), normalizeReportScope(item.scope)]));
   const codes = new Map(orders.map((item) => [String(item._id), item.orderCode]));
   const knownCogs = new Set(cogs.filter((event) => event.costState === 'KNOWN' && event.amountVnd !== null)
     .map((event) => `${event.orderId}:${event.orderItemId}`));
@@ -281,13 +262,13 @@ export async function readMissingCostOrders(query: Record<string, unknown>) {
     const orderId = event.orderId ? String(event.orderId) : null;
     const missing = event.costState !== 'KNOWN' || !orderId || !event.orderItemId ||
       !knownCogs.has(`${orderId}:${event.orderItemId}`);
-    return missing && effectiveScope(event.scope, orderId, classes) === filter.scope &&
+    return missing && !!orderId && eligibleIds.has(orderId) &&
       (!filter.q || (orderId && [orderId, codes.get(orderId)]
         .some((value) => value && foldVietnameseSearch(value).includes(filter.q))));
   });
   const page = Math.max(1, Math.min(filter.page, Math.ceil(filtered.length / filter.pageSize) || 1));
   return {
-    scope: filter.scope, timezone: 'Asia/Ho_Chi_Minh',
+    timezone: 'Asia/Ho_Chi_Minh',
     items: filtered.slice((page - 1) * filter.pageSize, page * filter.pageSize).map((event) => ({
       orderId: event.orderId ? String(event.orderId) : null,
       orderCode: event.orderId ? codes.get(String(event.orderId)) ?? null : null,

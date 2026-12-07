@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { Types } from 'mongoose';
+import sharp from 'sharp';
 import {
   createCategory,
   createProduct,
@@ -11,9 +12,11 @@ import {
 } from '../../src/catalog/catalog-service.js';
 import CustomerReturnRequest from '../../src/models/CustomerReturnRequest.js';
 import Order from '../../src/models/Order.js';
+import ProductImageAsset from '../../src/models/ProductImageAsset.js';
 import SalesDeductionDecision from '../../src/models/SalesDeductionDecision.js';
 import {
   catalogApiRequest,
+  catalogImageUploadRequest,
   createCatalogUser,
   loginCatalogUser,
   startCatalogApiTest,
@@ -287,15 +290,24 @@ test('eligibility uses the same fail-closed rules and customer create derives or
   const invalidProductId = await catalogApiRequest('/api/customer/reviews/eligibility?productId=not-an-id', 'GET', undefined, customerSession);
   assert.equal(invalidProductId.status, 400);
 
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
+  const uploaded = await catalogImageUploadRequest('/api/customer/reviews/images', png, 'image/png', customerSession);
+  assert.equal(uploaded.status, 201);
+  const image = await json<{ url: string }>(uploaded);
+  const imageId = image.url.split('/').pop();
+  assert.ok(await ProductImageAsset.exists({ _id: imageId, imageBytes: { $type: 'binData' } }));
+  assert.equal((await catalogApiRequest(image.url)).status, 404);
   const payload = {
     orderItemId: completedOrderItemId,
     idempotencyKey: 'customer-review-key-001',
     rating: 5,
     title: 'Rất hài lòng',
     content: 'Sofa giao đúng mô tả, chất liệu tốt và đóng gói chắc chắn.',
+    imageUrls: [image.url],
   };
   const created = await catalogApiRequest('/api/customer/reviews', 'POST', payload, customerSession);
   assert.equal(created.status, 201);
+  assert.equal((await catalogApiRequest(image.url)).status, 200);
   const createdBody = await json<{
     id: string; orderId: string; status: string; version: number;
     rejectionReason: string | null; reviewedAt: string | null; productName: string | null;

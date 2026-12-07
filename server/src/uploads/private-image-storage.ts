@@ -22,18 +22,6 @@ export async function privateUploadDirectory(environmentKey: string): Promise<st
   return canonical;
 }
 
-export async function writePrivateImageFile(directory: string, storageKey: string, bytes: Buffer): Promise<void> {
-  const path = join(directory, storageKey);
-  const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
-  try { await handle.writeFile(bytes); }
-  catch (error) {
-    await handle.close();
-    try { await unlink(path); } catch { /* preserve metadata if cleanup cannot be proven */ }
-    throw error;
-  }
-  await handle.close();
-}
-
 export async function readPrivateImageFile(directory: string, storageKey: string, expectedSize: number, maxBytes: number): Promise<Buffer> {
   const path = join(directory, storageKey);
   const entry = await lstat(path);

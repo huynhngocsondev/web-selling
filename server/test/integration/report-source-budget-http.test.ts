@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Types } from 'mongoose';
 import BusinessEvent from '../../src/models/BusinessEvent.js';
+import Order from '../../src/models/Order.js';
 import {
   checkoutApiRequest, createCheckoutUser, loginCheckoutUser,
   startCheckoutApiTest, stopCheckoutApiTest, type CheckoutTestSession,
@@ -13,12 +14,14 @@ const effectiveAt = new Date('2030-03-04T12:00:00.000Z');
 let admin: CheckoutTestSession;
 
 const reportQuery = new URLSearchParams({
-  from, to: from, groupBy: 'day', scope: 'UNCLASSIFIED', page: '1', limit: '10',
+  from, to: from, groupBy: 'day', page: '1', limit: '10',
 });
-const missingQuery = new URLSearchParams({ from, to: from, scope: 'UNCLASSIFIED', page: '1', limit: '10' });
+const missingQuery = new URLSearchParams({ from, to: from, page: '1', limit: '10' });
 
 async function seed(count: number, offset: number): Promise<void> {
   const orderId = new Types.ObjectId();
+  await Order.collection.insertOne({ _id: orderId, orderCode: `TEST-BUDGET-${offset}`,
+    customerId: new Types.ObjectId(), idempotencyKey: `test-budget-${offset}`, demoOnly: false });
   const orderItemId = new Types.ObjectId();
   const variantId = new Types.ObjectId();
   const rows = Array.from({ length: count }, (_, index) => ({

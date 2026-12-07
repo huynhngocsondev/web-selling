@@ -65,11 +65,12 @@ test('orphan cleanup removes expired unattached evidence but preserves attached 
   const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
   await ReturnEvidence.collection.updateMany({ _id: { $in: [orphan._id, attached._id] } }, { $set: { createdAt: old } });
   await ReturnEvidence.updateOne({ _id: attached._id }, { $set: { requestId: new Types.ObjectId() } });
-  await Promise.all([utimes(join(dir, orphan.storageKey), old, old), utimes(join(dir, attached.storageKey), old, old)]);
+  assert.equal(await ReturnEvidence.countDocuments({ _id: { $in: [orphan._id, attached._id] }, imageBytes: { $type: 'binData' } }), 2);
   await cleanupExpiredReturnEvidence();
   assert.equal(await ReturnEvidence.exists({ _id: orphan._id }), null);
   assert.ok(await ReturnEvidence.exists({ _id: attached._id }));
-  await assert.rejects(stat(join(dir, orphan.storageKey))); assert.ok(await stat(join(dir, attached.storageKey)));
+  await assert.rejects(stat(join(dir, orphan.storageKey))); await assert.rejects(stat(join(dir, attached.storageKey)));
+  assert.equal((await get(b.id, customer)).status, 200);
 });
 test('cleanup failure keeps deletion metadata for a later retry', async () => {
   const user = await createCheckoutUser('CUSTOMER'); const key = 'c'.repeat(64); const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
@@ -82,26 +83,26 @@ test('cleanup failure keeps deletion metadata for a later retry', async () => {
   await cleanupExpiredReturnEvidence();
   assert.equal(await ReturnEvidence.exists({ _id: evidence._id }), null);
 });
-test('storage rejects a symlinked directory and never removes unrelated files', async () => {
+test('database uploads ignore a legacy symlinked directory and cleanup never removes unrelated files', async () => {
   const link = join(dir, 'linked');
   await symlink(dir, link, process.platform === 'win32' ? 'junction' : 'dir');
   const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
-  const before = await ReturnEvidence.countDocuments();
   process.env.RETURN_UPLOAD_DIR = link;
-  try { assert.equal((await upload(customer, png, 'image/png')).status, 503); }
+  try { assert.equal((await upload(customer, png, 'image/png')).status, 201); }
   finally { process.env.RETURN_UPLOAD_DIR = dir; }
-  assert.equal(await ReturnEvidence.countDocuments(), before);
   const unrelated = join(dir, 'e'.repeat(64)); const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
   await writeFile(unrelated, 'TEST_ONLY unrelated'); await utimes(unrelated, old, old);
   await cleanupExpiredReturnEvidence(); assert.ok(await stat(unrelated));
 });
-test('storage rejects a symlink replacing an evidence file', async (t) => {
+test('legacy fallback rejects a symlink replacing an evidence file', async (t) => {
   const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
-  const response = await upload(customer, png, 'image/png'); assert.equal(response.status, 201);
-  const { id } = await response.json() as { id: string }; const evidence = await ReturnEvidence.findById(id).lean(); assert.ok(evidence);
+  const user = await createCheckoutUser('CUSTOMER');
+  const session = await loginCheckoutUser(user.email);
+  const evidence = await ReturnEvidence.create({ customerId: user._id, storageKey: 'f'.repeat(64), contentType: 'image/png', sizeBytes: png.length });
+  const id = String(evidence._id);
   const actual = join(dir, evidence.storageKey); const target = join(dir, 'TEST_ONLY_file_target.png');
-  await writeFile(target, png); await rm(actual);
+  await writeFile(target, png);
   try { await symlink(target, actual, 'file'); }
   catch (error) { if (['EPERM', 'EACCES', 'ENOTSUP'].includes((error as NodeJS.ErrnoException).code ?? '')) { t.skip('OS does not permit creating a test file symlink'); return; } throw error; }
-  assert.equal((await get(id, customer)).status, 404); assert.ok(await stat(target));
+  assert.equal((await get(id, session)).status, 404); assert.ok(await stat(target));
 });

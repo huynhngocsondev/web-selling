@@ -1,5 +1,17 @@
 # Bối cảnh dự án website bán nội thất
 
+## Quyền hiển thị ảnh catalog Nhà Xinh trên web công khai — 07/12/2026
+
+Chủ dự án xác nhận cho phép đưa **57 ảnh catalog Nhà Xinh đã lưu binary trong `furniture_dev` local** lên Atlas và phục vụ qua web Production `web-selling` để kiểm thử. Đây là xác nhận của chủ dự án, chưa phải thẩm định pháp lý độc lập. Quyết định này mở rộng **phạm vi sử dụng ảnh** so với chốt chỉ dùng local ngày 06/12; không tự cho phép dùng các ảnh hoặc tài sản khác ngoài tập đã nêu. Thực tế đồng bộ/deploy phải xem `docs/STATUS.md`, không suy từ quyết định này rằng Atlas đã có ảnh.
+
+## Bỏ phân loại nguồn đơn trong báo cáo — 07/12/2026 (thay quyết định 29/11 về REAL/UNCLASSIFIED)
+
+Chủ dự án yêu cầu bỏ **toàn bộ nghiệp vụ phân loại nguồn số liệu theo đơn** và chọn báo cáo các sự kiện của **đơn không mô phỏng**. Không còn form “Nguồn số liệu báo cáo” ở chi tiết đơn ADMIN, endpoint phân loại hoặc filter `scope` trên báo cáo. Báo cáo dùng ledger đã ghi (không tự tạo SALE/COGS cho đơn cũ), loại đơn có `demoOnly` hoặc `LOCAL_SIMULATOR` và receipt `demoOnly`; số liệu thu/hoàn tách doanh thu. Giữ các bản ghi phân loại/nhãn sự kiện cũ để lưu vết, không migration hoặc xóa DB; chúng **không còn quyết định** việc một đơn được tính vào báo cáo. `scope` trong URL/API cũ không còn hợp lệ. Các mục `REAL/UNCLASSIFIED` phía dưới là lịch sử trước quyết định này. Phân biệt nguồn **giá vốn** GROUNDED/ESTIMATED và thiếu giá vốn vẫn giữ nguyên.
+
+## Lưu ảnh nghiệp vụ trong MongoDB — 06/12/2026
+
+Chủ dự án yêu cầu lưu toàn bộ ảnh nghiệp vụ trong MongoDB để backup và chuyển máy. Ảnh catalog (sản phẩm/SKU), đánh giá, minh chứng trả hàng và chứng từ hoàn tiền tải lên được lưu binary; chứng từ vẫn giữ nguyên quyền đọc. Chuyển cả file upload cũ và ảnh catalog Nhà Xinh đã duyệt cho `furniture_dev` local; đây không phải quyết định mở rộng quyền sử dụng ảnh bên ngoài môi trường local. Xem kết quả backup/restore trong `docs/STATUS.md`.
+
 ## Chuyển checkout mới từ MoMo sang VNPAY và bỏ hẳn MoMo — 06/12/2026 (quyết định mới, thay chốt cũ)
 
 - Chủ dự án yêu cầu chuyển **checkout mới** từ **MoMo** sang **VNPAY** và **bỏ hẳn MoMo** khỏi toàn bộ hệ thống; quyết định này **supersede** mọi quyết định MoMo Sandbox của feature `008` (owner decision 2026-11-13, PD-01/PD-06–PD-08) và mọi thiết kế/plan/test/docs trước đó liên quan MoMo.

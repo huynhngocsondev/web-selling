@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
-import { Types, type ClientSession } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
 import RefundCase from '../models/RefundCase.js';
 import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
 import Payment from '../models/Payment.js';
@@ -11,7 +11,7 @@ import RefundEvidence from '../models/RefundEvidence.js';
 import VnpayDeliveryResolution from '../models/VnpayDeliveryResolution.js';
 import { orderConflict, orderInvalid, orderNotFound, orderUnavailable } from '../orders/order-errors.js';
 import { assertOrderTransactionReady } from '../orders/readiness.js';
-import { privateUploadDirectory, readPrivateImageFile, unlinkPrivateImageFile, writePrivateImageFile } from '../uploads/private-image-storage.js';
+import { privateUploadDirectory, readPrivateImageFile, unlinkPrivateImageFile } from '../uploads/private-image-storage.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const FORMAT_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
@@ -70,36 +70,25 @@ export async function storeAdminRefundEvidence(
     } catch { throw orderInvalid('Ảnh phải là JPEG, PNG hoặc WebP hợp lệ, tối đa 5 MiB.'); }
   }
 
-  const dir = await directory();
-  const written: Array<{ id: Types.ObjectId; storageKey: string; contentType: string; sizeBytes: number }> = [];
-  try {
+  return mongoose.connection.transaction(async (session) => {
+    const written: Array<{ id: string; contentType: string; sizeBytes: number }> = [];
     for (const image of normalized) {
-      const storageKey = randomBytes(32).toString('hex');
       const [record] = await RefundEvidence.create([{
         customerId: new Types.ObjectId(target.customerId),
         orderId: new Types.ObjectId(target.orderId),
         targetKind: kind,
         targetId: new Types.ObjectId(target.targetId),
         uploadedBy: new Types.ObjectId(adminId),
-        storageKey,
-        storageState: 'WRITING',
+        storageKey: randomBytes(32).toString('hex'),
+        storageState: 'READY',
         contentType: image.contentType,
         sizeBytes: image.bytes.length,
-      }]);
-      written.push({ id: record!._id, storageKey, contentType: image.contentType, sizeBytes: image.bytes.length });
-      await writePrivateImageFile(dir, storageKey, image.bytes);
-      const ready = await RefundEvidence.updateOne({ _id: record!._id, storageState: 'WRITING', paymentEventId: null }, { $set: { storageState: 'READY' } }).exec();
-      if (ready.modifiedCount !== 1) throw new Error('Refund evidence storage state changed.');
+        imageBytes: image.bytes,
+      }], { session });
+      written.push({ id: String(record!._id), contentType: image.contentType, sizeBytes: image.bytes.length });
     }
-    return written.map((entry) => ({ id: String(entry.id), contentType: entry.contentType, sizeBytes: entry.sizeBytes }));
-  } catch (error) {
-    for (const entry of written) {
-      let removed = false;
-      try { await unlinkPrivateImageFile(dir, entry.storageKey); removed = true; } catch { /* leave metadata for cleanup/review */ }
-      if (removed) await RefundEvidence.deleteOne({ _id: entry.id, paymentEventId: null }).catch(() => undefined);
-    }
-    throw error;
-  }
+    return written;
+  });
 }
 
 export async function attachRefundEvidence(input: {
@@ -147,12 +136,19 @@ export async function readRefundEvidence(
     if (!event || !await Order.exists({ _id: evidence.orderId, customerId: actorId })) throw orderNotFound();
   }
   const extension = evidence.contentType === 'image/jpeg' ? 'jpg' : evidence.contentType === 'image/png' ? 'png' : 'webp';
+  const downloadName = `refund-receipt-${String(evidence._id)}.${extension}`;
+  const stored = await RefundEvidence.findById(evidence._id).select('+imageBytes').exec();
+  if (!stored) throw orderNotFound();
+  if (stored.imageBytes != null) {
+    if (stored.imageBytes.length !== evidence.sizeBytes) throw orderNotFound();
+    return { contentType: evidence.contentType, bytes: stored.imageBytes, downloadName };
+  }
   const dir = await directory();
   try {
     return {
       contentType: evidence.contentType,
       bytes: await readPrivateImageFile(dir, evidence.storageKey, evidence.sizeBytes, MAX_BYTES),
-      downloadName: `refund-receipt-${String(evidence._id)}.${extension}`,
+      downloadName,
     };
   } catch { throw orderNotFound(); }
 }
@@ -160,17 +156,20 @@ export async function readRefundEvidence(
 export async function cleanupExpiredRefundEvidence(now = new Date()): Promise<void> {
   if (!Number.isFinite(now.getTime())) throw orderInvalid('Thời điểm dọn chứng từ không hợp lệ.');
   assertOrderTransactionReady();
-  const dir = await directory();
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const stale = await RefundEvidence.find({ paymentEventId: null, storageState: { $in: ['READY', 'WRITING'] }, createdAt: { $lt: cutoff } })
+  const stale = await RefundEvidence.find({ paymentEventId: null, storageState: { $in: ['READY', 'WRITING', 'DELETING'] }, createdAt: { $lt: cutoff } })
     .select('_id storageKey').limit(100).lean().exec();
   for (const entry of stale) {
     const claimed = await RefundEvidence.findOneAndUpdate(
-      { _id: entry._id, paymentEventId: null, storageState: { $in: ['READY', 'WRITING'] }, createdAt: { $lt: cutoff } },
+      { _id: entry._id, paymentEventId: null, storageState: { $in: ['READY', 'WRITING', 'DELETING'] }, createdAt: { $lt: cutoff } },
       { $set: { storageState: 'DELETING' } }, { returnDocument: 'after' },
     ).lean().exec();
     if (!claimed) continue;
-    try { await unlinkPrivateImageFile(dir, claimed.storageKey); }
+    try {
+      if (await RefundEvidence.exists({ _id: claimed._id, imageBytes: { $exists: false } })) {
+        await unlinkPrivateImageFile(await directory(), claimed.storageKey);
+      }
+    }
     catch { continue; }
     await RefundEvidence.deleteOne({ _id: claimed._id, paymentEventId: null, storageState: 'DELETING' }).exec();
   }

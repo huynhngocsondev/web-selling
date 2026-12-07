@@ -8,6 +8,7 @@ const refundEvidenceSchema = new Schema({
   uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   paymentEventId: { type: Schema.Types.ObjectId, ref: 'PaymentEvent', default: null },
   storageKey: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+  imageBytes: { type: Buffer, select: false, immutable: true },
   storageState: { type: String, enum: ['WRITING', 'READY', 'DELETING'], required: true, default: 'READY' },
   contentType: { type: String, enum: ['image/jpeg', 'image/png', 'image/webp'], required: true, immutable: true },
   sizeBytes: { type: Number, required: true, min: 1, max: 5 * 1024 * 1024, validate: Number.isSafeInteger, immutable: true },

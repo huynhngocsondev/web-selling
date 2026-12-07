@@ -43,7 +43,7 @@ async function initializeDatabaseBackedServices(): Promise<void> {
     } else if (!catalog.transactionsSupported) {
       console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
     }
-    if (catalog.indexesReady && process.env.PRODUCT_IMAGE_UPLOAD_DIR?.trim()) {
+    if (catalog.indexesReady) {
       const cleanup = () => { void cleanupExpiredProductImages().catch(() => console.warn('Product image cleanup unavailable.')); };
       cleanup();
       productImageCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000);
@@ -75,13 +75,11 @@ async function initializeDatabaseBackedServices(): Promise<void> {
       } else {
         console.log('Order readiness ready; transaction-required writes enabled.');
         if (!shuttingDown) {
-          if (process.env.RETURN_UPLOAD_DIR?.trim() || process.env.REFUND_EVIDENCE_UPLOAD_DIR?.trim()) {
-            const cleanup = () => {
-              if (process.env.RETURN_UPLOAD_DIR?.trim()) void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.'));
-              if (process.env.REFUND_EVIDENCE_UPLOAD_DIR?.trim()) void cleanupExpiredRefundEvidence().catch(() => console.warn('Refund evidence cleanup unavailable.'));
-            };
-            cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
-          }
+          const cleanup = () => {
+            void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.'));
+            void cleanupExpiredRefundEvidence().catch(() => console.warn('Refund evidence cleanup unavailable.'));
+          };
+          cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
           startOrderExpiryWorker();
           startPaymentRecoveryWorker({
             processor: createReceiptSettlementProcessor({ configuredAccountScope: null }),

@@ -14,6 +14,7 @@ import { recordCompletedSaleEvents } from './order-cost-sale-service.js';
 import DeliveryLossBatch from '../models/DeliveryLossBatch.js';
 import FailedDeliveryReturn from '../models/FailedDeliveryReturn.js';
 import BusinessEvent from '../models/BusinessEvent.js';
+import CustomerReturnRequest, { ACTIVE_RETURN_REQUEST_STATUSES } from '../models/CustomerReturnRequest.js';
 
 let afterCodCollectionTestHook: (() => void | Promise<void>) | undefined;
 export function setAfterCodCollectionTestHook(hook?: () => void | Promise<void>): () => void {
@@ -94,6 +95,13 @@ export async function transitionAdminOrder(
     const expectedFrom = toStatus === 'PROCESSING' ? 'CONFIRMED' : 'SHIPPING';
     if (order.version !== expectedVersion || order.status !== expectedFrom) {
       throw orderConflict('ORDER_STATE_CHANGED', 'Đơn hàng đã thay đổi. Hãy tải lại trước khi thử lại.');
+    }
+    if (toStatus === 'PROCESSING' && await CustomerReturnRequest.exists({
+      orderId,
+      type: 'CANCEL_PAID_BEFORE_SHIPPING',
+      status: { $in: ACTIVE_RETURN_REQUEST_STATUSES },
+    }).session(session)) {
+      throw orderConflict('RETURN_REQUEST_ACTIVE', 'Đơn đang có yêu cầu hủy chờ xử lý. Hãy kiểm tra tại mục Hoàn tiền.');
     }
     if (toStatus === 'COMPLETED') {
       const issue = await InventoryIssue.findOne({ orderId, status: 'POSTED' }).session(session).exec();

@@ -116,6 +116,7 @@ test('ADMIN upload is private, attached atomically to refund ledger, and CUSTOME
   assert.equal(body.evidence.length, 1);
   evidenceId = body.evidence[0]!.id;
   assert.equal(body.evidence[0]!.contentType, 'image/png');
+  assert.ok(await RefundEvidence.exists({ _id: evidenceId, imageBytes: { $type: 'binData' } }));
   assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, customer)).status, 404, 'staged evidence is not public to its order customer');
   assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, other)).status, 404);
   assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, staff)).status, 403);

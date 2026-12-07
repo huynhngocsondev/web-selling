@@ -134,14 +134,7 @@ expect(cogs?.amountVnd && BigInt(String(cogs.amountVnd)) > 0n, `COGS ${String(co
 const payment = await db.collection('payments').findOne({ orderId: new (await import('mongoose')).default.Types.ObjectId(orderId) });
 expect(payment?.status === 'PAID', 'COD payment must be PAID after COMPLETED');
 
-// 4. Phân loại nguồn có căn cứ, giảm trừ theo quyết định rồi thu hồi bằng event bù.
-const classification = {
-  orderId, scope: 'REAL', reason: 'TEST_ONLY đơn COD đã đối chiếu chứng từ',
-  evidenceReference: 'TEST_ONLY journey scope', expectedVersion: 0,
-  idempotencyKey: 'TEST_ONLY_JOURNEY_SCOPE',
-};
-expect((await request('/api/admin/reports/scope-classifications', 'POST', classification, c)).status === 403, 'CUSTOMER scope must be denied');
-expect((await request('/api/admin/reports/scope-classifications', 'POST', classification, a)).status === 201, 'ADMIN classify REAL');
+// 4. Giảm trừ theo quyết định rồi thu hồi bằng event bù; không còn phân loại nguồn đơn.
 const decision = {
   orderId, orderItemId, expectedVersion: 0, classification: 'SALES_DEDUCTION', amountVnd: '12500000',
   reason: 'TEST_ONLY bù hàng không nhận lại', evidenceReference: 'TEST_ONLY biên bản',
@@ -160,7 +153,7 @@ const decisions = await request(`/api/admin/reports/deduction-decisions?orderId=
 expect(decisions.status === 200, `decision readback ${decisions.status}`);
 const current = (decisions.body!.items as Array<{ decision: { version: number } }>)[0]?.decision;
 expect(current?.version === 2, 'decision version 2 after revoke');
-const reportUrl = `/api/admin/reports/business?from=${reportDay}&to=${reportDay}&groupBy=sku&scope=REAL&q=CHECKOUT&page=1&limit=10`;
+const reportUrl = `/api/admin/reports/business?from=${reportDay}&to=${reportDay}&groupBy=sku&q=CHECKOUT&page=1&limit=10`;
 expect((await request(reportUrl, 'GET', undefined, s)).status === 403, 'STAFF report must be denied');
 const reportResponse = await request(reportUrl, 'GET', undefined, a);
 expect(reportResponse.status === 200, `report ${reportResponse.status}: ${reportResponse.text}`);
@@ -168,7 +161,7 @@ const report = reportResponse.body as { summary: Record<string, string | number 
 expect(BigInt(report.summary.allGoodsRevenueVnd as string) >= 25_000_000n, 'report all revenue');
 expect(BigInt(report.summary.knownCostCogsVnd as string) > 0n, 'report known COGS');
 expect(report.summary.inventoryValueNowVnd !== null, 'inventory now must not be fake zero');
-const missing = await request(`/api/admin/reports/business/missing-cost?from=${reportDay}&to=${reportDay}&scope=REAL&page=1&limit=10`, 'GET', undefined, a);
+const missing = await request(`/api/admin/reports/business/missing-cost?from=${reportDay}&to=${reportDay}&page=1&limit=10`, 'GET', undefined, a);
 expect(missing.status === 200, `missing-cost ${missing.status}: ${missing.text}`);
 
 // 5. COD giao thất bại → khai mất có căn cứ → tìm lại/bù loss trong cùng luồng.

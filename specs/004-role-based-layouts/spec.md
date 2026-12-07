@@ -1,5 +1,9 @@
 # Feature Specification: Tách layout cửa hàng, xác thực và quản trị; điều hướng theo vai trò
 
+**Chốt trình bày bổ sung 07/12/2026:** danh mục trên `/` giới hạn sáu nhóm gốc đầu tiên theo API; không hiển thị nhóm con trên trang chủ, không tự mở dài khi thêm nhiều nhóm. Link tới `/products` đưa khách tới cây danh mục đầy đủ có điều khiển mở/thu gọn. Phần “mục lục đầy đủ” của mốc làm mới bên dưới đã bị thay; không đổi API hoặc lọc category.
+
+**Làm mới UI trang chủ 07/12/2026:** giữ quyền guest/CUSTOMER/STAFF trên `/`, ADMIN redirect `/admin`; hero dùng đúng ba ảnh owner-supplied và hành vi autoplay/điều khiển/reduced-motion đã chốt. Trình bày ảnh toàn khung và đưa sáu sản phẩm đầu trang từ API lên trước mục lục đầy đủ danh mục; không tạo catalog giả, ưu đãi hoặc API mới. Điểm ra `/products`, category query và product detail giữ nguyên; đây là đổi layout, không phải bổ sung nghiệp vụ.
+
 **Feature Branch**: `004-role-based-layouts`
 
 **Created**: 2026-10-19

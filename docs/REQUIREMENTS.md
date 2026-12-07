@@ -1,8 +1,16 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
+**Làm rõ R-08/R-09 — 07/12/2026:** `CANCELLED` là trạng thái đơn, `PAID` là tiền đã thu, `REFUNDED` là khoản hoàn đã ghi nhận — không đồng nhất. ADMIN chỉ cần cảnh báo đối soát thanh toán khi receipt chưa gắn trên đơn hủy/cần đối soát hoặc hồ sơ đối soát còn mở; đơn hủy có receipt đã gắn và khoản hoàn đủ không được tự gắn “Cần đối soát” chỉ vì từng thu tiền. Hồ sơ hoàn thủ công theo dõi riêng, không tự cập nhật Payment thành chưa thu.
+
+**Cập nhật báo cáo 07/12/2026 (thay phân loại REAL/UNCLASSIFIED):** ADMIN không phân loại “giao dịch thật” trên chi tiết đơn. Báo cáo lấy sự kiện đã ghi của đơn không mô phỏng (không `demoOnly`, không `LOCAL_SIMULATOR`), không dựa vào nhãn scope lịch sử; receipt mô phỏng bị loại. Không thêm SALE/COGS hồi tố cho đơn hoàn tất trước khi bật ledger. Giữ bản ghi phân loại cũ làm lịch sử, không xóa/migrate. Nhóm đủ/thiếu giá vốn và nguồn giá vốn GROUNDED/ESTIMATED là nghiệp vụ khác, tiếp tục tách riêng.
+
+**Lưu ảnh trong MongoDB — 06/12/2026 (R-02 và ảnh minh chứng hủy/trả/hoàn):** Ảnh tải lên của sản phẩm, SKU, đánh giá, trả hàng và chứng từ hoàn tiền lưu dạng binary trong MongoDB. API nghiệp vụ giữ tham chiếu ảnh và phân quyền hiện có; ảnh chứng từ vẫn riêng tư. Chuyển ảnh nghiệp vụ local cũ và bộ ảnh catalog Nhà Xinh đã duyệt cho local để backup database chứa cả nội dung ảnh.
+
 **Phạm vi hiện hành — 06/12/2026:** checkout mới dùng COD và VNPAY Sandbox PAY 2.1.0; thay thế các mô tả cũ về checkout trong tài liệu. COD xác nhận thu tiền cùng lúc giao thành công, không có hạn thanh toán online. VNPAY mới và lịch sử áp dụng D-02 theo thời điểm server nhận IPN đã ký và khớp giao dịch: `receivedAt < paymentDueAt`, `verifiedAt < verificationEndsAt`. Return chỉ đọc. Hủy/trả giữ luồng yêu cầu và phê duyệt; ADMIN thực hiện khoản hoàn bên ngoài ứng dụng rồi ghi nhận kèm chứng từ. Giữ khả năng tra cứu và đối soát VNPAY lịch sử. Xem `specs/008-payment-integration/spec.md` và `docs/STATUS.md`.
 
 **Bổ sung R-09 — hủy trên VNPAY:** IPN VNPAY hợp lệ xác nhận khách hủy lần thanh toán hiện tại (`vnp_ResponseCode=24`, `vnp_TransactionStatus=02`) được hủy đơn chưa `PAID` và giải phóng hàng trong cùng transaction. Return chỉ đọc; nếu chưa có IPN, khách vẫn có thể hủy ở chi tiết đơn. Lỗi kỹ thuật, đóng trình duyệt và callback của lần cũ không tự hủy. Nếu thanh toán đã xác nhận trước, giữ đơn; nếu tiền đến sau khi hủy, chuyển đối soát.
+
+**R-09 — đơn VNPAY đã thanh toán, chưa bàn giao:** CUSTOMER gửi yêu cầu hủy và hoàn tiền; đơn còn trong lịch sử và giữ trạng thái hiện tại trong lúc ADMIN xét duyệt. Yêu cầu đang chờ khóa cả bắt đầu xử lý lẫn xác nhận giao. Duyệt thì hủy đơn, giải phóng hàng và ghi nghĩa vụ hoàn; từ chối có lý do thì được tiếp tục xử lý. Khoản hoàn chỉ ghi đã hoàn sau khi thực tế thực hiện.
 
 **Quyết định chủ dự án — 2026-11-06, địa chỉ giao hàng mặc định:** CUSTOMER được lưu địa chỉ giao hàng đã nhập tại checkout để lần sau tự điền; khách sửa địa chỉ của đơn hiện tại bình thường và chỉ ghi đè địa chỉ mặc định khi chủ động chọn lưu. Chỉ cập nhật địa chỉ sau khi tạo đơn thành công; lỗi lưu riêng không được báo nhầm là lỗi đặt đơn. Order luôn giữ snapshot địa chỉ ban đầu, không lưu dữ liệu này vào Web Storage.
 
@@ -194,6 +202,8 @@ D-03 quy định quyền yêu cầu hủy của CUSTOMER. Quyền hủy ngoại 
 ## R-10 Trạng thái đơn
 
 Nguồn: mục 6.
+
+**Bổ sung hiển thị 06/12/2026:** trên chi tiết đơn của CUSTOMER, mỗi dòng sản phẩm có ảnh nhỏ lấy từ catalog hiện tại (ảnh SKU nếu có, nếu không là ảnh sản phẩm); khi không có hoặc tải lỗi thì hiển thị dự phòng. Ảnh không phải snapshot của đơn; tên, SKU, giá và phí đã chốt vẫn giữ nguyên.
 
 | Trạng thái | Ý nghĩa |
 |---|---|

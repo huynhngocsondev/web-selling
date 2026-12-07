@@ -301,7 +301,7 @@ try {
   // Full clean journey across the report route: direct query load, Back to cost,
   // Forward restores the report query. No dirty draft may open a guard dialog.
   const beforeJourney = dialogs.length;
-  await browser.navigate(`${appUrl}/admin/reports/business?from=2026-11-01&to=2026-11-28&scope=UNCLASSIFIED&page=2`);
+  await browser.navigate(`${appUrl}/admin/reports/business?from=2026-11-01&to=2026-11-28&page=2`);
   await browser.waitFor('location.pathname === "/admin/reports/business" && document.body.innerText.includes("Báo cáo kinh doanh")', 'report route with query');
   await browser.evaluate('history.back()');
   await browser.waitFor('location.pathname === "/admin/inventory/costs"', 'Back to cost page');
@@ -310,7 +310,7 @@ try {
   const restoredReportUrl = await browser.evaluate('location.href') as string;
   assert.ok(
     restoredReportUrl.includes('from=2026-11-01') &&
-    restoredReportUrl.includes('scope=UNCLASSIFIED') &&
+    !restoredReportUrl.includes('scope=') &&
     restoredReportUrl.includes('missingPage=1'),
     `Forward must restore and clamp the report query, got ${restoredReportUrl}`,
   );

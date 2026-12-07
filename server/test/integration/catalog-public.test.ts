@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Category from '../../src/models/Category.js';
 import Product from '../../src/models/Product.js';
+import sharp from 'sharp';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
 import Variant from '../../src/models/Variant.js';
 import {
@@ -12,6 +13,7 @@ import {
   listPublicProducts,
   listAdminProducts,
 } from '../../src/catalog/catalog-service.js';
+import { uploadProductImage } from '../../src/catalog/product-image-service.js';
 import { catalogApiRequest, startCatalogApiTest, stopCatalogApiTest } from '../helpers/catalog-api.js';
 
 test.before(startCatalogApiTest);
@@ -20,9 +22,11 @@ test.after(stopCatalogApiTest);
 test('public catalog visibility is independent from stock and reports status without exposing quantities', async () => {
   const root = await createCategory({ name: 'Sofa' });
   const leaf = await createCategory({ name: 'Sofa vải', parentId: root.id });
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
+  const image = await uploadProductImage(png, 'image/png');
   const active = await createProduct({
     name: 'Sofa Milano', productCode: 'SOF-MIL', slug: 'sofa-milano', categoryId: leaf.id,
-    description: 'Sofa kiểm thử', images: [{ url: 'https://assets.example/sofa.webp', altText: 'Sofa vải xám' }],
+    description: 'Sofa kiểm thử', images: [{ url: image.url, altText: 'Sofa vải xám' }],
   });
   await createVariant(active.id, { sku: 'SOF-MIL-ACTIVE', attributes: { material: 'Vải' }, priceVnd: '8000000' });
   await createVariant(active.id, { sku: 'SOF-MIL-INACTIVE', attributes: { material: 'Da' }, priceVnd: '7000000', isActive: false });

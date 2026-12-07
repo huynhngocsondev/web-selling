@@ -12,7 +12,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { readPositivePage } from '../lib/list-query';
 import { formatVnd } from '../payments/admin-financial-utils';
-import { normalizeReportChartGroupParam, normalizeReportScopeParam, vietnamReportDefaults } from './report-defaults';
+import { normalizeReportChartGroupParam, vietnamReportDefaults } from './report-defaults';
 import BusinessReportChart from './BusinessReportChart';
 import ReportFilterPickerDialog from './ReportFilterPickerDialog';
 
@@ -31,7 +31,7 @@ function flattenCategories(nodes: CatalogCategory[], result: CatalogCategory[] =
 }
 
 interface ReportFilters {
-  from: string; to: string; groupBy: string; chartGroupBy: string; scope: string;
+  from: string; to: string; groupBy: string; chartGroupBy: string;
   categoryId: string; productId: string; skuId: string; q: string;
 }
 
@@ -43,16 +43,13 @@ export default function BusinessReportPage() {
   const groupBy = search.get('groupBy') ?? 'day';
   const rawChartGroupBy = search.get('chartGroupBy');
   const chartGroupBy = normalizeReportChartGroupParam(rawChartGroupBy);
-  const rawScope = search.get('scope');
-  // Không có `scope` → REAL theo contract; `DEMO`/giá trị lạ vẫn fail-closed về UNCLASSIFIED.
-  const scope = normalizeReportScopeParam(rawScope);
   const categoryId = search.get('categoryId') ?? '';
   const productId = search.get('productId') ?? '';
   const skuId = search.get('skuId') ?? '';
   const q = search.get('q') ?? '';
   const page = String(readPositivePage(search.get('page')));
   const missingPage = String(readPositivePage(search.get('missingPage')));
-  const [draft, setDraft] = useState<ReportFilters>({ from, to, groupBy, chartGroupBy, scope, categoryId, productId, skuId, q });
+  const [draft, setDraft] = useState<ReportFilters>({ from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q });
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [skuPickerOpen, setSkuPickerOpen] = useState(false);
@@ -99,23 +96,17 @@ export default function BusinessReportPage() {
   }, []);
 
   useEffect(() => {
-    setDraft({ from, to, groupBy, chartGroupBy, scope, categoryId, productId, skuId, q });
-  }, [from, to, groupBy, chartGroupBy, scope, categoryId, productId, skuId, q]);
+    setDraft({ from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q });
+  }, [from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q]);
 
   useEffect(() => {
-    if (search.get('page') === page && search.get('missingPage') === missingPage) return;
+    if (search.get('page') === page && search.get('missingPage') === missingPage && !search.has('scope')) return;
     const next = new URLSearchParams(search);
+    next.delete('scope'); // Old bookmarks must not carry obsolete report filters.
     next.set('page', page);
     next.set('missingPage', missingPage);
     setSearch(next, { replace: true });
   }, [search, setSearch, page, missingPage]);
-
-  useEffect(() => {
-    if (rawScope === null || rawScope === 'REAL' || rawScope === 'UNCLASSIFIED') return;
-    const next = new URLSearchParams(search);
-    next.set('scope', 'UNCLASSIFIED');
-    setSearch(next, { replace: true });
-  }, [rawScope, search, setSearch]);
 
   useEffect(() => {
     if (rawChartGroupBy === null || rawChartGroupBy === chartGroupBy) return;
@@ -125,7 +116,7 @@ export default function BusinessReportPage() {
   }, [rawChartGroupBy, chartGroupBy, search, setSearch]);
 
   function reportParams(pageValue: string) {
-    const params = new URLSearchParams({ from, to, groupBy, chartGroupBy, scope, page: pageValue });
+    const params = new URLSearchParams({ from, to, groupBy, chartGroupBy, page: pageValue });
     for (const [key, value] of Object.entries({ categoryId, productId, skuId, q })) {
       if (value) params.set(key, value);
     }
@@ -134,7 +125,7 @@ export default function BusinessReportPage() {
 
   useEffect(() => {
     let current = true;
-    const missingParams = new URLSearchParams({ from, to, scope, page: missingPage });
+    const missingParams = new URLSearchParams({ from, to, page: missingPage });
     if (q) missingParams.set('q', q);
     setLoading(true); setReport(null); setMissing(null); setError(''); setSourceTooLarge(false);
     void getBusinessReport(reportParams(page)).then(async (data) => {
@@ -144,7 +135,7 @@ export default function BusinessReportPage() {
       if (!current) return;
       setMissing(missingResult);
       if (data.page !== Number(page) || missingResult.page !== Number(missingPage)) {
-        const next = new URLSearchParams({ from, to, groupBy, chartGroupBy, scope,
+        const next = new URLSearchParams({ from, to, groupBy, chartGroupBy,
           page: String(data.page), missingPage: String(missingResult.page) });
         for (const [key, value] of Object.entries({ categoryId, productId, skuId, q })) {
           if (value) next.set(key, value);
@@ -164,12 +155,12 @@ export default function BusinessReportPage() {
       }
     }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [from, to, groupBy, chartGroupBy, scope, categoryId, productId, skuId, q, page, missingPage, refresh, setSearch]);
+  }, [from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q, page, missingPage, refresh, setSearch]);
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = new URLSearchParams({ from: draft.from, to: draft.to, groupBy: draft.groupBy,
-      chartGroupBy: draft.chartGroupBy, scope: draft.scope, page: '1', missingPage: '1' });
+      chartGroupBy: draft.chartGroupBy, page: '1', missingPage: '1' });
     for (const key of ['categoryId', 'productId', 'skuId'] as const) {
       const value = draft[key].trim();
       if (value) next.set(key, value);
@@ -216,7 +207,7 @@ export default function BusinessReportPage() {
     <details className="group border border-line bg-surface" open>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <span>Bộ lọc báo cáo</span>
-        <span className="text-sm font-normal text-secondary-text">{appliedLabels || 'Chọn kỳ và nguồn rồi tìm kiếm'}</span>
+         <span className="text-sm font-normal text-secondary-text">{appliedLabels || 'Chọn kỳ rồi tìm kiếm'}</span>
       </summary>
       <form ref={reportFilterFallbackRef} onSubmit={apply} className="grid gap-4 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Lọc báo cáo kinh doanh">
         <label className="grid gap-1 text-sm text-ink">Từ ngày<Input type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required /></label>
@@ -231,13 +222,6 @@ export default function BusinessReportPage() {
           <select className="min-h-11 rounded-md border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-ring"
             value={draft.chartGroupBy} onChange={(event) => setDraft({ ...draft, chartGroupBy: event.target.value })}>
             {Object.entries(chartOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm text-ink">Nguồn giao dịch
-          <select className="min-h-11 rounded-md border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-ring"
-            value={draft.scope} onChange={(event) => setDraft({ ...draft, scope: event.target.value })}>
-            <option value="REAL">Đã xác nhận giao dịch thật</option>
-            <option value="UNCLASSIFIED">Chưa phân loại</option>
           </select>
         </label>
         <div className="grid gap-1 text-sm text-ink">
@@ -315,7 +299,7 @@ export default function BusinessReportPage() {
     {!catalogLoaded && <p role="status" className="text-sm text-secondary-text">Đang tải gợi ý danh mục, sản phẩm và SKU…</p>}
     {sourceTooLarge && <FormMessage title="Kỳ báo cáo quá lớn" action={<Button type="button" variant="outline" onClick={() => {
       const day = /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : vietnamReportDefaults().to;
-      const next = new URLSearchParams({ from: day, to: day, groupBy, chartGroupBy, scope, page: '1', missingPage: '1' });
+       const next = new URLSearchParams({ from: day, to: day, groupBy, chartGroupBy, page: '1', missingPage: '1' });
       for (const [key, value] of Object.entries({ categoryId, productId, skuId, q })) {
         if (value) next.set(key, value);
       }
@@ -325,8 +309,6 @@ export default function BusinessReportPage() {
     {error && <FormMessage title="Chưa tải được báo cáo" message={error} action={<Button type="button" variant="outline" onClick={() => setRefresh((value) => value + 1)}>Thử lại</Button>} />}
     {loading && <LoadingStatus>Đang đối chiếu sự kiện kinh doanh…</LoadingStatus>}
     {!loading && !sourceTooLarge && report && total && <div aria-live="polite" className="grid gap-6">
-      {report.scope === 'REAL' && report.unclassifiedOrderCount > 0 && <FormMessage variant="info"
-        title="Còn đơn chưa phân loại" message={`${report.unclassifiedOrderCount} đơn trong kỳ chưa có nguồn được xác nhận; không thuộc số liệu REAL.`} />}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <section className="border-t-2 border-forest pt-4" aria-labelledby="report-net-heading">
           <h2 id="report-net-heading" className="text-sm font-semibold text-secondary-text">Doanh thu thuần toàn bộ</h2>

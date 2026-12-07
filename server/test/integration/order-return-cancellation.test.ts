@@ -64,6 +64,30 @@ test('owner-only paid cancellation request blocks shipping; rejection permits sh
   const updated = await Order.findById(f.orderId).exec(); assert.ok(updated);
   assert.equal((await ship(f.orderId, updated.version)).status, 200);
 });
+test('a cancellation awaiting review blocks starting fulfillment from CONFIRMED, even with the current version', async () => {
+  const f = await paidOrder();
+  await Order.updateOne({ _id: f.orderId }, { $set: { status: 'CONFIRMED' }, $pull: { statusHistory: { status: 'PROCESSING' } } });
+  const created = await create(f.orderId);
+  assert.equal(created.status, 201);
+  const { id } = await created.json() as { id: string };
+  const before = await Order.findById(f.orderId).lean();
+  assert.ok(before);
+  const process = (version: number) => checkoutApiRequest(`/api/admin/orders/${f.orderId}/status`, 'PATCH',
+    { expectedVersion: version, toStatus: 'PROCESSING' }, admin);
+  const blocked = await process(before.version);
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json() as { error: { code: string } }).error.code, 'RETURN_REQUEST_ACTIVE');
+  assert.deepEqual(await Order.findById(f.orderId).lean(), before);
+  assert.equal(await InventoryIssue.countDocuments({ orderId: f.orderId }), 0);
+  assert.equal(await InventoryReservation.countDocuments({ orderId: f.orderId, status: 'ALLOCATED' }), 1);
+
+  const rejected = await review(id, { expectedVersion: 0, idempotencyKey: 'TEST-CANCEL-REJECT-PROCESSING', decision: 'REJECT', reason: 'TEST_ONLY lý do từ chối' });
+  assert.equal(rejected.status, 200);
+  const afterReview = await Order.findById(f.orderId).lean();
+  assert.ok(afterReview);
+  assert.equal((await process(afterReview.version)).status, 200);
+  assert.equal((await Order.findById(f.orderId).lean())?.status, 'PROCESSING');
+});
 test('VNPAY paid cancellation keeps the existing customer/admin workflow and creates a manual-only obligation', async () => {
   const f = await paidOrder('VNPAY');
   const created = await create(f.orderId); assert.equal(created.status, 201, await created.clone().text());

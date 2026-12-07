@@ -244,6 +244,8 @@ export interface OrderItemSnapshot {
   variantId: string;
   productId?: string;
   productSlug?: string;
+  /** Current catalog image for display; not an order-time snapshot. */
+  imageUrl?: string | null;
   productName: string;
   sku: string;
   attributes: Record<string, string>;
@@ -2160,6 +2162,17 @@ export function saveAdminShippingRate(input: {
 
 const orderStatuses = new Set<OrderStatus>(['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'COMPLETED', 'CANCELLED']);
 
+function isOrderItemImageUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (/^\/api\/catalog\/images\/[a-f\d]{24}$/i.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
   if (!isRecord(value) || !isRecord(value.attributes) || !isRecord(value.shippingGroup)) return false;
   const group = value.shippingGroup;
@@ -2168,6 +2181,7 @@ function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
   return typeof value.id === 'string' && typeof value.variantId === 'string' &&
     (value.productId === undefined || typeof value.productId === 'string') &&
     (value.productSlug === undefined || typeof value.productSlug === 'string') &&
+    (value.imageUrl === undefined || value.imageUrl === null || isOrderItemImageUrl(value.imageUrl)) &&
     typeof value.productName === 'string' && typeof value.sku === 'string' &&
     Object.values(value.attributes).every((item) => typeof item === 'string') &&
     decimalFields.every((field) => typeof value[field] === 'string' && decimalIntegerPattern.test(value[field] as string)) &&
@@ -2683,13 +2697,12 @@ export type BusinessReportGroup = BusinessReportTotals & { key: string; label: s
 export interface BusinessReportAppliedFilters {
   from: string; to: string; groupBy: 'day' | 'sku' | 'product' | 'category';
   chartGroupBy: BusinessReportChartGroupBy;
-  scope: 'REAL' | 'UNCLASSIFIED';
   categoryId: string | null; productId: string | null; skuId: string | null;
   q: string | null; page: number; limit: number;
 }
 export interface BusinessReportDto {
-  scope: 'REAL' | 'UNCLASSIFIED'; groupBy: 'day' | 'sku' | 'product' | 'category';
-  from: string; to: string; timezone: string; unclassifiedOrderCount: number;
+  groupBy: 'day' | 'sku' | 'product' | 'category';
+  from: string; to: string; timezone: string;
   appliedFilters: BusinessReportAppliedFilters;
   cashBasis: string;
   summary: BusinessReportTotals & {
@@ -2711,20 +2724,6 @@ export async function getMissingCostOrders(params: URLSearchParams) {
       variantId: string | null; effectiveAt: string; reason: string }>;
     page: number; totalPages: number; totalItems: number;
   }>(`/api/admin/reports/business/missing-cost?${params.toString()}`);
-}
-export async function classifyOrderReportScope(input: {
-  orderId: string; scope: 'REAL'; reason: string;
-  evidenceReference: string; idempotencyKey: string; expectedVersion: 0;
-}) {
-  return authRequest<{ id: string; scope: string; idempotent: boolean }>('/api/admin/reports/scope-classifications', {
-    method: 'POST', headers: { 'X-CSRF-Token': await ensureCsrfToken() }, body: JSON.stringify(input),
-  });
-}
-export async function getOrderReportScope(orderId: string) {
-  return authRequest<{ orderId: string; scope: 'REAL' | 'UNCLASSIFIED';
-    fixed: boolean; reason: string | null; evidenceReference?: string | null }>(
-    `/api/admin/reports/scope-classifications?orderId=${encodeURIComponent(orderId)}`,
-  );
 }
 export interface SaleDeductionLineDto {
   orderItemId: string; sku: string | null; saleAmountVnd: string; otherDeductionsVnd: string;

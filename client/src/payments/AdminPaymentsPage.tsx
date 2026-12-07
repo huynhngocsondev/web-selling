@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { formatTimestamp, formatVnd, isDemoFinancialFixture, isLocalSimulator, orderStatusLabel, orderStatusTone, paymentMethodLabel, paymentStatusLabel, paymentStatusTone, receiptReasonLabel, refundStatusLabel, refundStatusTone } from './admin-financial-utils';
+import { needsPaymentReconciliation } from './payment-review';
 
 function safeText(value: unknown): string {
   return typeof value === 'string' && value ? value : 'Chưa có thông tin';
@@ -47,8 +48,8 @@ function paymentAttentionReason(payment: AdminPaymentDto): string | null {
   if (receipt) return receiptReasonLabel(receipt.reasonCode);
   const reconciliation = payment.reconciliations.find((item) => item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED' || item.status === 'OPEN');
   if (reconciliation) return reconciliationStatusLabel(reconciliation.status);
-  if (hasUnresolvedCancelledReceipt(payment)) return 'Đơn đã hủy — khoản nhận cần ADMIN đối soát/hoàn.';
-  if (payment.order.status === 'CANCELLED' && payment.receipts.length === 0 && BigInt(payment.verifiedReceivedAmountVnd) === 0n) return 'Đơn đã hủy; chưa có khoản nhận nào được ghi nhận.';
+  if (payment.order.status === 'CANCELLED' && payment.receipts.some((item) => item.claimState === 'UNCLAIMED'))
+    return 'Đơn đã hủy — khoản nhận chưa gắn với đơn cần kiểm tra.';
   if (payment.refunds.some((refund) => refund.status === 'PENDING_REVIEW' || refund.status === 'PARTIALLY_REFUNDED')) return 'Có hồ sơ hoàn tiền đang chờ xử lý.';
   if (payment.status === 'PENDING') return 'Đang chờ kết quả xác minh.';
   if (payment.status === 'FAILED') {
@@ -68,23 +69,12 @@ function receivedAmount(payment: AdminPaymentDto): string {
 }
 
 function paymentRowStatus(payment: AdminPaymentDto): { label: string; tone: 'neutral' | 'positive' | 'attention' | 'negative' } {
-  if (requiresPaymentReconciliation(payment)) {
+  if (needsPaymentReconciliation({
+    orderStatus: payment.order.status, receipts: payment.receipts, reconciliations: payment.reconciliations,
+  })) {
     return { label: 'Cần đối soát', tone: 'attention' };
   }
   return { label: paymentStatusLabel(payment.status), tone: paymentStatusTone(payment.status) };
-}
-
-function requiresPaymentReconciliation(payment: AdminPaymentDto): boolean {
-  return payment.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
-    payment.reconciliations.some((item) => item.status === 'OPEN' || item.status === 'LATE_REFUND_REQUIRED' || item.status === 'SURPLUS_REFUND_REQUIRED') ||
-    hasUnresolvedCancelledReceipt(payment);
-}
-
-function hasUnresolvedCancelledReceipt(payment: AdminPaymentDto): boolean {
-  if (payment.order.status !== 'CANCELLED') return false;
-  if (BigInt(payment.verifiedReceivedAmountVnd) > 0n) return true;
-  return payment.receipts.some((receipt) => receipt.claimState !== 'CLAIMED' || typeof receipt.refundCaseId !== 'string' ||
-    !payment.refunds.some((refund) => refund.id === receipt.refundCaseId && refund.status === 'REFUNDED'));
 }
 
 export default function AdminPaymentsPage() {
@@ -211,6 +201,9 @@ export default function AdminPaymentsPage() {
   const allocatedToOrder = detail ? BigInt(detail.verifiedReceivedAmountVnd) : 0n;
   const unallocatedReceipts = recordedReceipts > allocatedToOrder ? recordedReceipts - allocatedToOrder : 0n;
   const detailIsSample = Boolean(detail && isDemoFinancialFixture(detail.demoOnly, detail.method, detail.providerId));
+  const detailNeedsReconciliation = Boolean(detail && needsPaymentReconciliation({
+    orderStatus: detail.order.status, receipts: detail.receipts, reconciliations: detail.reconciliations,
+  }));
   const title = paymentId ? `Thanh toán ${detail?.order.orderCode ?? ''}`.trim() : 'Thanh toán và đối soát';
 
   return (
@@ -260,7 +253,7 @@ export default function AdminPaymentsPage() {
         <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><p className="text-sm text-secondary-text">Đơn hàng</p><Link to={`/admin/orders/${encodeURIComponent(detail.order.id)}?q=${encodeURIComponent(detail.order.orderCode)}`} className="mt-1 inline-flex min-h-11 items-center font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Xem đơn hàng {detail.order.orderCode}</Link><p className="mt-1 text-sm text-secondary-text">Trạng thái đơn: <AdminStatusBadge tone={orderStatusTone(detail.order.status)}>{orderStatusLabel(detail.order.status)}</AdminStatusBadge></p></div>
-             <div><p className="text-sm text-secondary-text">Trạng thái thanh toán</p><div className="mt-1 flex flex-wrap items-center gap-2"><AdminStatusBadge tone={paymentStatusTone(detail.status)}>{paymentStatusLabel(detail.status)}</AdminStatusBadge>{requiresPaymentReconciliation(detail) && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}{detailIsSample && <AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge>}</div><p className="mt-2 text-sm text-ink">{paymentMethodLabel(detail.method)}</p></div>
+            <div><p className="text-sm text-secondary-text">Trạng thái thanh toán</p><div className="mt-1 flex flex-wrap items-center gap-2"><AdminStatusBadge tone={paymentStatusTone(detail.status)}>{paymentStatusLabel(detail.status)}</AdminStatusBadge>{detailNeedsReconciliation && <AdminStatusBadge tone="attention">Cần đối soát</AdminStatusBadge>}{detailIsSample && <AdminStatusBadge>Dữ liệu mẫu — mô phỏng</AdminStatusBadge>}</div><p className="mt-2 text-sm text-ink">{paymentMethodLabel(detail.method)}</p></div>
           </div>
           <div className="grid gap-3">
             <h2 className="text-base font-semibold text-ink">Tóm tắt thanh toán</h2>
@@ -273,7 +266,7 @@ export default function AdminPaymentsPage() {
           </div>
           {detail.method !== 'COD' && <dl className="grid gap-3 border-t border-line pt-3 text-sm sm:grid-cols-2"><div><dt className="text-secondary-text">Hạn thanh toán · 15 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.paymentDueAt)}</dd></div><div><dt className="text-secondary-text">Kết thúc xác minh · thêm 5 phút</dt><dd className="mt-1 text-ink">{formatTimestamp(detail.verificationEndsAt)}</dd></div></dl>}
           {(attentionReason || unallocatedReceipts > 0n) && <div><p className="text-sm text-secondary-text">Lý do cần xử lý</p><p className="mt-1 text-sm leading-6 text-ink">{attentionReason ?? 'Có khoản nhận chưa phân bổ; ADMIN cần xem receipt và đối soát theo điều kiện của đơn.'}</p></div>}
-          {detail.order.status === 'CANCELLED' && detail.receipts.length > 0 && <p role="status" className="border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Khoản nhận hiển thị riêng và chỉ dùng cho đối soát/hoàn; đơn không được mở lại.</p>}
+          {detail.order.status === 'CANCELLED' && detail.receipts.length > 0 && <p role="status" className="border border-line-accent bg-surface-muted p-3 text-sm leading-6 text-ink">Đơn đã hủy. Khoản đã thu vẫn được lưu để tra cứu; xem <Link to={`/admin/refunds?refunds_q=${encodeURIComponent(detail.order.orderCode)}`} className="text-forest underline underline-offset-4">Hoàn tiền</Link> để kiểm tra khoản đã hoàn và còn phải hoàn. Đơn không được mở lại.</p>}
         </section>
 
         {detail.refunds.length > 0 && <section className="grid gap-3 border border-line bg-surface p-5 sm:p-6">
@@ -309,14 +302,18 @@ export default function AdminPaymentsPage() {
           })}
         </section>
 
-        <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6">
-          <div><h2 className="text-lg font-semibold text-ink">Đối soát</h2><p className="mt-1 text-sm text-secondary-text">Chỉ các khoản nhận đủ điều kiện mới được chọn; máy chủ kiểm tra lại điều kiện và số tiền khi lưu.</p></div>
+        {(detail.method === 'BANK_TRANSFER' || detail.reconciliations.length > 0 || detailNeedsReconciliation) && <section className="grid gap-4 border border-line bg-surface p-5 sm:p-6">
+          <div><h2 className="text-lg font-semibold text-ink">Đối soát</h2><p className="mt-1 text-sm text-secondary-text">{detail.method === 'BANK_TRANSFER'
+            ? 'Chọn khoản nhận cần kiểm tra trước khi xác nhận thanh toán.'
+            : detail.order.status === 'CANCELLED'
+              ? 'Khoản nhận bất thường cần kiểm tra riêng; không mở lại đơn đã hủy.'
+              : 'Lịch sử và khoản nhận bất thường cần kiểm tra riêng.'}</p></div>
           {detail.reconciliations.length > 0 && <ul className="grid gap-3 p-0">{detail.reconciliations.map((item) => {
             const total = BigInt(String(item.verifiedReceiptTotalVnd));
             const amountDue = BigInt(String(item.amountDueVnd));
             return <li key={safeText(item.id)} className="list-none border-t border-line pt-3"><div className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={item.status === 'CONFIRMED_PAID' ? 'positive' : item.status === 'OPEN' ? 'attention' : 'neutral'}>{reconciliationStatusLabel(item.status)}</AdminStatusBadge>{typeof item.resolution === 'string' && <span className="text-sm text-secondary-text">{reconciliationStatusLabel(item.resolution)}</span>}</div><dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3"><div><dt className="text-xs text-secondary-text">Đã phân bổ cho đơn</dt><dd className="mt-1 font-medium tabular-nums text-ink">{formatVnd(String(item.verifiedReceiptTotalVnd))}</dd></div><div><dt className="text-xs text-secondary-text">Số phải thu</dt><dd className="mt-1 tabular-nums text-ink">{formatVnd(String(item.amountDueVnd))}</dd></div><div><dt className="text-xs text-secondary-text">Phần dư</dt><dd className="mt-1 tabular-nums text-ink">{formatVnd(String(item.surplusVnd))}</dd></div></dl><p className="mt-2 text-sm text-secondary-text">{typeof item.reason === 'string' ? item.reason === 'PD05_SURPLUS' ? 'Có khoản thu vượt số phải trả.' : 'Có khoản nhận được ADMIN xem xét.' : `Còn thiếu ${formatVnd((amountDue > total ? amountDue - total : 0n).toString())}.`}</p></li>;
           })}</ul>}
-          {detail.method !== 'BANK_TRANSFER' && <p role="status" className="border-t border-line pt-3 text-sm leading-6 text-secondary-text">Đối soát thủ công theo khoản nhận chỉ áp dụng cho chuyển khoản. Giao dịch mô phỏng không được xử lý như tiền ngân hàng thật.</p>}
+          {detail.method !== 'BANK_TRANSFER' && <p role="status" className="border-t border-line pt-3 text-sm leading-6 text-secondary-text">Chỉ chuyển khoản trực tiếp được ghép khoản nhận thủ công. Khoản VNPAY cần kiểm tra được xử lý riêng, không xác nhận lại đơn đã hủy.</p>}
           {detail.method === 'BANK_TRANSFER' && detail.receipts.length > 0 && <fieldset className="grid gap-2 border-t border-line pt-4"><legend className="font-medium text-ink">Chọn khoản nhận cần đối soát</legend>{detail.receipts.map((receipt) => {
             const id = safeText(receipt.id);
             const eligible = isEligibleReceiptForOnTimeReconciliation(receipt, detail.paymentDueAt, detail.verificationEndsAt);
@@ -327,7 +324,7 @@ export default function AdminPaymentsPage() {
           {selectedReceiptIds.length > 0 && <dl aria-live="polite" className="grid gap-2 border-t border-line pt-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-secondary-text">Tổng khoản nhận được chọn</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(selectedTotal.toString())}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Số phải thu</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd(detail.amountDueVnd)}</dd></div><div className="flex justify-between gap-3"><dt className="text-secondary-text">Phần dư</dt><dd className="m-0 font-medium tabular-nums text-ink">{formatVnd((difference > 0n ? difference : 0n).toString())}</dd></div><p className="text-xs leading-5 text-secondary-text">Tổng hiển thị để ADMIN rà soát; quyết định cuối cùng theo khoản nhận và thời hạn đã lưu.</p></dl>}
           {detail.method === 'BANK_TRANSFER' && <Button type="button" variant="outline" disabled={working || selectedReceiptIds.length === 0 || detail.order.status === 'CANCELLED'} onClick={() => void reconcile()}>{working ? 'Đang đối soát…' : 'Gửi quyết định đối soát'}</Button>}
           {detail.order.status === 'CANCELLED' && <p role="status" className="text-sm leading-6 text-secondary-text">Đơn đã hủy; hồ sơ này không thể mở lại đơn hoặc giữ hàng.</p>}
-        </section>
+        </section>}
       </>}
     </div>
   );

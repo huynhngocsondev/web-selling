@@ -17,6 +17,7 @@ import { orderInvalid, orderNotFound } from './order-errors.js';
 import { expireDueOrdersForOwner, expirePendingOrder } from './order-expiry-service.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 import { buildAdminOrderFinancialSummary, summarizeRefundRecords } from './order-financial-summary.js';
+import { currentOrderItemImageUrl } from './order-item-image.js';
 
 interface OrderListQuery {
   page?: unknown;
@@ -284,28 +285,35 @@ async function orderDto(order: any, options: { includeRefundSummary?: boolean; t
       assignmentRevisions: order.shippingRateSnapshot.assignmentRevisions,
     },
     items: await (async () => {
-      // The list projection stays lightweight; only the detail read resolves the
-      // product link used to deep-link the review form.
-      const variantProductIds = new Map<string, string>();
-      const productSlugs = new Map<string, string>();
+      // Keep list reads lightweight. The customer detail resolves the current
+      // catalog image for display only; order price/name/SKU remain snapshots.
+      const variantProducts = new Map<string, { productId: string; imageUrl: string | null }>();
+      const productDetails = new Map<string, { slug: string; imageUrl: string | null }>();
       if (options.includeProductRefs) {
         const variantIds = [...new Set(order.items.map((item: any) => String(item.variantId)).filter((id: string) => Types.ObjectId.isValid(id)))];
         const variants = variantIds.length
-          ? await Variant.find({ _id: { $in: variantIds.map((id) => new Types.ObjectId(id as string)) } }).select('productId').lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId }>>().exec()
+          ? await Variant.find({ _id: { $in: variantIds.map((id) => new Types.ObjectId(id as string)) } }).select('productId image').lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId; image?: { url: string } | null }>>().exec()
           : [];
-        for (const variant of variants) variantProductIds.set(String(variant._id), String(variant.productId));
-        const productIds = [...new Set([...variantProductIds.values()].filter((id) => Types.ObjectId.isValid(id)))];
+        for (const variant of variants) variantProducts.set(String(variant._id), {
+          productId: String(variant.productId), imageUrl: variant.image?.url ?? null,
+        });
+        const productIds = [...new Set([...variantProducts.values()].map((entry) => entry.productId).filter((id) => Types.ObjectId.isValid(id)))];
         const products = productIds.length
-          ? await Product.find({ _id: { $in: productIds.map((id) => new Types.ObjectId(id)) } }).select('slug').lean<Array<{ _id: Types.ObjectId; slug: string }>>().exec()
+          ? await Product.find({ _id: { $in: productIds.map((id) => new Types.ObjectId(id)) } }).select('slug images').lean<Array<{ _id: Types.ObjectId; slug: string; images?: Array<{ url: string }> }>>().exec()
           : [];
-        for (const product of products) productSlugs.set(String(product._id), product.slug);
+        for (const product of products) productDetails.set(String(product._id), {
+          slug: product.slug, imageUrl: product.images?.[0]?.url ?? null,
+        });
       }
       return order.items.map((item: any) => {
-        const productId = variantProductIds.get(String(item.variantId)) ?? '';
+        const variant = variantProducts.get(String(item.variantId));
+        const productId = variant?.productId ?? '';
+        const product = productDetails.get(productId);
         return {
           id: String(item._id),
           variantId: String(item.variantId),
-          ...(productId ? { productId, productSlug: productSlugs.get(productId) ?? '' } : {}),
+          ...(productId ? { productId, productSlug: product?.slug ?? '' } : {}),
+          ...(options.includeProductRefs ? { imageUrl: product ? currentOrderItemImageUrl(variant?.imageUrl, product.imageUrl) : null } : {}),
           productName: item.productName,
           sku: item.sku,
           attributes: item.attributes instanceof Map ? Object.fromEntries(item.attributes) : item.attributes,

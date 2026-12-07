@@ -1131,7 +1131,7 @@ export async function updateProduct(productIdValue: string, value: unknown, opti
       product.businessStatus = input.businessStatus;
     }
     if (normalizedImages !== undefined) {
-      await attachProductImageAssets(normalizedImages.map((image) => image.url), session);
+      await attachProductImageAssets(normalizedImages.map((image) => image.url), session, product.images.map((image) => image.url));
       product.set('images', normalizedImages);
     }
 
@@ -1253,7 +1253,7 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
       await assignVariantShippingGroupInTransaction(variant._id, input.shippingGroupId ?? null, session, variant);
     }
     if (input.image !== undefined) {
-      if (input.image) await attachProductImageAssets([input.image.url], session);
+      if (input.image) await attachProductImageAssets([input.image.url], session, variant.image ? [variant.image.url] : []);
       variant.image = input.image;
     }
     variant.lifecycleVersion += 1;
