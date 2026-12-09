@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import {
   AuthApiError,
   getCatalogProduct,
@@ -23,6 +24,7 @@ import ProductRelationsSection from './ProductRelationsSection';
 import ReviewsSection from './ReviewsSection';
 import ShareButton from './ShareButton';
 import { formatVnd } from './product-format';
+import i18n from '../i18n';
 import { applyProductSeo, buildProductSeoPlan } from './product-seo';
 import VariantSelector from './VariantSelector';
 import {
@@ -50,6 +52,7 @@ function isCartStockErrorDetails(value: unknown): value is CartStockErrorDetails
 }
 
 export default function ProductDetailPage() {
+  const { t, i18n: activeI18n } = useTranslation('catalog');
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState<CatalogProductDetail | null>(null);
@@ -86,7 +89,7 @@ export default function ProductDetailPage() {
       setProduct(result);
       setReviewSummary(result.reviewSummary);
     } catch (reason) {
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.');
+      setError(reason instanceof AuthApiError ? reason.message : i18n.t('catalog:detailParts.loadFallback'));
     } finally {
       setLoading(false);
     }
@@ -113,7 +116,7 @@ export default function ProductDetailPage() {
     () => product?.variants.filter((variant) => variant.isArchived !== true) ?? [],
     [product],
   );
-  const groups = useMemo(() => buildVariantGroups(visibleVariants, selection), [visibleVariants, selection]);
+  const groups = useMemo(() => buildVariantGroups(visibleVariants, selection, activeI18n.resolvedLanguage), [visibleVariants, selection, activeI18n.resolvedLanguage]);
   const selectedVariant = useMemo(
     () => resolveSelectedVariant(visibleVariants, groups, selection),
     [visibleVariants, groups, selection],
@@ -134,9 +137,9 @@ export default function ProductDetailPage() {
     ? failure.details
     : null;
   const addStockMessage = addStockDetails && failure?.code === 'CART_STOCK_LIMIT'
-    ? `Hiện có thể bán ${addStockDetails.currentAvailableQuantity ?? '0'}. Trong giỏ đã có ${addStockDetails.quantityInCart}; hiện có thể thêm tối đa ${addStockDetails.maximumAdditionalQuantity ?? '0'}.`
+    ? t('detailParts.stockLimit', { available: addStockDetails.currentAvailableQuantity ?? '0', inCart: addStockDetails.quantityInCart, maximum: addStockDetails.maximumAdditionalQuantity ?? '0' })
     : addStockDetails && failure?.code === 'CART_STOCK_UNAVAILABLE'
-      ? `Tồn kho chưa được xác nhận. Trong giỏ hiện có ${addStockDetails.quantityInCart}; chưa thể xác định lượng có thể thêm.`
+      ? t('detailParts.stockUnconfirmed', { inCart: addStockDetails.quantityInCart })
     : null;
   const canAddToCart = Boolean(
     selectedVariant?.isActive && product?.businessStatus === 'ACTIVE' &&
@@ -153,7 +156,7 @@ export default function ProductDetailPage() {
   const priceLabel = selectedVariant
     ? formatVnd(selectedVariant.priceVnd)
     : product
-      ? `${product.hasPriceRange ? 'Từ ' : ''}${formatVnd(product.startingPriceVnd)}`
+      ? `${product.hasPriceRange ? `${t('product.from')} ` : ''}${formatVnd(product.startingPriceVnd)}`
       : '';
 
   const seoPlan = useMemo(() => product ? buildProductSeoPlan({
@@ -182,32 +185,32 @@ export default function ProductDetailPage() {
   }
 
   function blockedAddMessage(): string {
-    if (!selectedVariant) return 'Chọn đủ các nhóm thuộc tính để xem phiên bản trước khi thêm vào giỏ.';
-    if (!selectedVariant.isActive) return 'Phiên bản này đã ngừng hoạt động. Hãy chọn phiên bản khác.';
-    if (product?.businessStatus !== 'ACTIVE') return 'Sản phẩm này đã ngừng kinh doanh.';
-    if (selectedVariant.availability === 'OUT_OF_STOCK') return 'Phiên bản này đang hết hàng. Hãy chọn phiên bản khác.';
-    if (selectedVariant.availability === 'STOCK_NOT_CONFIRMED') return 'Tồn kho của phiên bản này chưa được xác nhận, hiện chưa thể thêm vào giỏ.';
-    return 'Phiên bản này hiện chưa thể thêm vào giỏ hàng.';
+    if (!selectedVariant) return t('detailParts.selectVariant');
+    if (!selectedVariant.isActive) return t('detailParts.inactiveVariant');
+    if (product?.businessStatus !== 'ACTIVE') return t('detailParts.discontinued');
+    if (selectedVariant.availability === 'OUT_OF_STOCK') return t('detailParts.variantOut');
+    if (selectedVariant.availability === 'STOCK_NOT_CONFIRMED') return t('detailParts.variantUnconfirmed');
+    return t('detailParts.variantUnavailable');
   }
 
   async function addToCart(trigger: HTMLButtonElement): Promise<boolean> {
     if (!selectedVariant || !canAddToCart) {
       const message = blockedAddMessage();
       setSelectionHint(message);
-      toast.warning('Chưa thêm được vào giỏ', message);
+      toast.warning(t('detailParts.cartAddError'), message);
       return false;
     }
     if (!/^[1-9]\d*$/.test(quantity)) {
-      setQuantityError('Nhập số lượng là số nguyên dương.');
+      setQuantityError(t('detailParts.quantityPositive'));
       return false;
     }
     try {
       if (BigInt(quantity) > 9_223_372_036_854_775_807n) {
-        setQuantityError('Số lượng vượt giới hạn được hỗ trợ.');
+        setQuantityError(t('detailParts.quantityLimit'));
         return false;
       }
     } catch {
-      setQuantityError('Nhập số lượng là số nguyên dương.');
+      setQuantityError(t('detailParts.quantityPositive'));
       return false;
     }
     setQuantityError('');
@@ -225,7 +228,7 @@ export default function ProductDetailPage() {
 
   function stepAddQuantity(direction: -1 | 1) {
     if (!/^[1-9]\d*$/.test(quantity)) {
-      setQuantityError('Nhập số lượng là số nguyên dương.');
+      setQuantityError(t('detailParts.quantityPositive'));
       return;
     }
     const next = BigInt(quantity) + BigInt(direction);
@@ -236,16 +239,16 @@ export default function ProductDetailPage() {
 
   return (
       <div className="mx-auto max-w-screen-xl px-4 pb-40 pt-7 sm:px-6 sm:pb-12 lg:px-8 lg:pt-9">
-        <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-sm text-secondary-text">
-          <Link to="/" className="inline-flex min-h-11 items-center underline decoration-line-accent underline-offset-4 hover:text-forest hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Trang chủ</Link>
+        <nav aria-label={t('detailParts.breadcrumb')} className="flex flex-wrap items-center gap-2 text-sm text-secondary-text">
+          <Link to="/" className="inline-flex min-h-11 items-center underline decoration-line-accent underline-offset-4 hover:text-forest hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('detailParts.home')}</Link>
           <span aria-hidden="true">/</span>
-          <Link to="/products" className="inline-flex min-h-11 items-center underline decoration-line-accent underline-offset-4 hover:text-forest hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Sản phẩm</Link>
+          <Link to="/products" className="inline-flex min-h-11 items-center underline decoration-line-accent underline-offset-4 hover:text-forest hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('detailParts.products')}</Link>
           {product && <><span aria-hidden="true">/</span><span aria-current="page" className="max-w-full truncate font-medium text-ink">{product.name}</span></>}
         </nav>
-        {loading ? <div className="mt-6"><CatalogLoading>Đang tải sản phẩm…</CatalogLoading></div> : error ? (
+        {loading ? <div className="mt-6"><CatalogLoading>{t('detailParts.productLoading')}</CatalogLoading></div> : error ? (
           <div className="mt-6"><CatalogError message={error} onRetry={() => setReload((value) => value + 1)} /></div>
         ) : !product || product.isArchived === true ? (
-          <div className="mt-6 rounded-md border border-border bg-surface p-6" role="status">Không tìm thấy sản phẩm công khai này.</div>
+          <div className="mt-6 rounded-md border border-border bg-surface p-6" role="status">{t('detailParts.productNotFound')}</div>
         ) : (
           <>
           <article className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-12">
@@ -265,10 +268,10 @@ export default function ProductDetailPage() {
                 <ShareButton productName={product.name} />
               </div>
               {product.businessStatus === 'DISCONTINUED' && (
-                <p className="mt-4 inline-flex rounded-sm bg-status-inactive px-3 py-2 text-sm font-semibold text-status-inactive-ink">Sản phẩm đã ngừng kinh doanh</p>
+                <p className="mt-4 inline-flex rounded-sm bg-status-inactive px-3 py-2 text-sm font-semibold text-status-inactive-ink">{t('detailParts.discontinuedBadge')}</p>
               )}
               <p className="mt-5 text-3xl font-semibold tracking-tight text-forest" aria-live="polite">
-                {selectedVariant ? formatVnd(selectedVariant.priceVnd) : <>{product.hasPriceRange && <span className="text-base font-normal text-secondary-text">Từ </span>}{formatVnd(product.startingPriceVnd)}</>}
+                {selectedVariant ? formatVnd(selectedVariant.priceVnd) : <>{product.hasPriceRange && <span className="text-base font-normal text-secondary-text">{t('product.from')} </span>}{formatVnd(product.startingPriceVnd)}</>}
               </p>
               {visibleVariants.length > 0 ? (
                 <VariantSelector
@@ -278,7 +281,7 @@ export default function ProductDetailPage() {
                 />
               ) : (
                 <p className="mt-7 border-t border-line pt-5 text-sm text-secondary-text" role="status">
-                  Sản phẩm này chưa có phiên bản được hiển thị.
+                  {t('detailParts.noVariants')}
                 </p>
               )}
 
@@ -303,10 +306,10 @@ export default function ProductDetailPage() {
                     </>
                   ) : (
                     <>
-                      <span>{hasCompleteSelection ? 'Tổ hợp phiên bản này không tồn tại. Vui lòng chọn lại.' : 'Vui lòng chọn đầy đủ phiên bản.'}</span>
+                      <span>{hasCompleteSelection ? t('detailParts.combinationMissing') : t('detailParts.selectionRequired')}</span>
                       <span className="inline-flex items-center gap-1.5">
                         <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-line-accent" />
-                        Chưa xác định
+                        {t('detailParts.unknownAvailability')}
                       </span>
                     </>
                   )}
@@ -316,7 +319,7 @@ export default function ProductDetailPage() {
               {canShowPurchase && (
                 <div className="mt-6 grid gap-3 border-t border-line pt-5">
                   <div className="grid max-w-64 gap-1.5">
-                    <label htmlFor="product-cart-quantity" className="text-sm font-medium text-ink">Số lượng muốn thêm</label>
+                    <label htmlFor="product-cart-quantity" className="text-sm font-medium text-ink">{t('detailParts.quantityLabel')}</label>
                     <QuantityStepper
                       id="product-cart-quantity"
                       value={quantity}
@@ -328,11 +331,11 @@ export default function ProductDetailPage() {
                     />
                     {quantityError && <p id="product-cart-quantity-error" className="text-sm text-error-text">{quantityError}</p>}
                   </div>
-                  {selectionHint && <FormMessage variant="warning" title="Chưa thêm được vào giỏ" message={selectionHint} />}
+                  {selectionHint && <FormMessage variant="warning" title={t('detailParts.cartAddError')} message={selectionHint} />}
                   <Button type="button" className="w-full sm:w-fit" disabled={addPending || cart.status !== 'ready' || !cart.cart} onClick={(event) => void addToCart(event.currentTarget)}>
-                    {addPending ? 'Đang thêm vào giỏ…' : cart.status === 'loading' ? 'Đang tải giỏ hàng…' : 'Thêm vào giỏ'}
+                    {addPending ? t('detailParts.addingToCart') : cart.status === 'loading' ? t('detailParts.cartLoading') : t('detailParts.addToCart')}
                   </Button>
-                  {cart.error && <FormMessage title="Chưa thêm được sản phẩm" message={addStockMessage ?? cart.error} action={<Button type="button" variant="outline" onClick={() => void cart.reload()}>Tải lại giỏ</Button>} />}
+                  {cart.error && <FormMessage title={t('detailParts.cartErrorTitle')} message={addStockMessage ?? cart.error} action={<Button type="button" variant="outline" onClick={() => void cart.reload()}>{t('detailParts.cartReload')}</Button>} />}
                 </div>
               )}
             </section>
@@ -356,7 +359,7 @@ export default function ProductDetailPage() {
             priceLabel={priceLabel}
             availabilityLabel={selectedVariant
               ? variantAvailabilityLabel(selectedVariant.availability)
-              : 'Chưa xác định tình trạng'}
+              : t('detailParts.availabilityMissing')}
             quantity={quantity}
             quantityError={quantityError}
             onQuantityChange={(value) => { setQuantity(value); setQuantityError(''); }}

@@ -1,4 +1,5 @@
 import type { CatalogProductDetail, CatalogProductSummary } from '../api';
+import { useTranslation } from 'react-i18next';
 import BestSellerCard from './BestSellerCard';
 import ProductCard from './ProductCard';
 import ProductCarousel from './ProductCarousel';
@@ -26,6 +27,7 @@ function SummaryGrid({ title, description, items, labelId }: {
 }
 
 export default function ProductRelationsSection({ product }: { product: CatalogProductDetail }) {
+  const { t } = useTranslation('catalog');
   const related = withoutCurrent(product.relatedProducts, product.id);
   const bestSellers = product.bestSellers.filter(
     (item) => item.productId !== product.id && item.slug !== product.slug,
@@ -34,18 +36,18 @@ export default function ProductRelationsSection({ product }: { product: CatalogP
   return (
     <>
       <SummaryGrid
-        title="Sản phẩm liên quan"
-        description="Các sản phẩm được gợi ý cùng sản phẩm này."
+         title={t('detailParts.relatedTitle')}
+         description={t('detailParts.relatedDescription')}
         items={related}
         labelId="related-products-heading"
       />
 
       <ProductCarousel
-        title="Sản phẩm bán chạy"
-        description="Số lượng đã bán được lấy từ dữ liệu bán hàng của cửa hàng."
+         title={t('detailParts.bestSellerTitle')}
+         description={t('detailParts.bestSellerDescription')}
         labelId="best-sellers-heading"
         items={bestSellers}
-        emptyMessage="Chưa có dữ liệu bán hàng đủ điều kiện trong 30 ngày gần đây."
+         emptyMessage={t('detailParts.bestSellerEmpty')}
         getKey={(item) => item.productId}
         renderItem={(item) => <BestSellerCard item={item} />}
       />

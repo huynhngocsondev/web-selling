@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AuthApiError } from '../api';
 import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
@@ -13,6 +14,7 @@ interface LoginFormProps {
 }
 
 export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProps) {
+  const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -26,12 +28,12 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
     setMessageCode('');
     const normalizedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setEmailError('Nhập địa chỉ email hợp lệ.');
+      setEmailError(t('login.emailInvalid'));
       return;
     }
     setEmailError('');
     if (!password || new TextEncoder().encode(password).length > 1024) {
-      setMessage('Vui lòng kiểm tra lại email và mật khẩu.');
+      setMessage(t('login.incomplete'));
       return;
     }
 
@@ -43,16 +45,16 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
       if (error instanceof AuthApiError && error.status === 429) {
         setMessageCode('RATE_LIMITED');
         setMessage(error.retryAfter
-          ? `Bạn thao tác quá nhiều. Hãy thử lại sau ${error.retryAfter} giây.`
-          : 'Bạn thao tác quá nhiều. Vui lòng thử lại sau.');
+          ? t('login.rateLimited', { seconds: error.retryAfter })
+          : t('login.rateLimitedNoRetry'));
       } else if (error instanceof AuthApiError && error.status === 401) {
         setMessageCode('INVALID_CREDENTIALS');
-        setMessage('Email hoặc mật khẩu không đúng.');
+        setMessage(t('login.invalidCredentials'));
       } else {
         setMessageCode(error instanceof AuthApiError ? error.code ?? 'AUTH_ERROR' : 'AUTH_ERROR');
         setMessage(error instanceof Error
           ? error.message
-          : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.');
+          : t('login.connectError'));
       }
     } finally {
       setIsSubmitting(false);
@@ -61,7 +63,7 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate aria-busy={isSubmitting}>
-      <FormField id="login-email" label="Email" error={emailError}>
+      <FormField id="login-email" label={t('login.email')} error={emailError}>
         <Input
           id="login-email"
           name="email"
@@ -77,7 +79,7 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
         />
       </FormField>
 
-      <FormField id="login-password" label="Mật khẩu">
+      <FormField id="login-password" label={t('login.password')}>
         <PasswordInput
           id="login-password"
           name="password"
@@ -89,15 +91,15 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
         />
       </FormField>
 
-      {message && <FormMessage title={messageCode === 'INVALID_CREDENTIALS' ? 'Thông tin đăng nhập chưa đúng' : 'Đăng nhập chưa hoàn tất'} message={message} />}
-      {isSubmitting && <LoadingStatus>Đang đăng nhập…</LoadingStatus>}
+      {message && <FormMessage title={messageCode === 'INVALID_CREDENTIALS' ? t('login.invalidTitle') : t('login.failedTitle')} message={message} />}
+      {isSubmitting && <LoadingStatus>{t('login.submitting')}</LoadingStatus>}
       <Button type="submit" size="auth" disabled={isSubmitting}>
-        {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
+        {isSubmitting ? t('login.submitting') : t('login.submit')}
       </Button>
       <p className="mt-0.5 text-center text-sm text-secondary-text">
-        Chưa có tài khoản?{' '}
+        {t('login.noAccount')}{' '}
         <Button type="button" variant="link" size="authLink" onClick={onNavigateRegister} disabled={isSubmitting}>
-          Tạo tài khoản
+          {t('login.createAccount')}
         </Button>
       </p>
     </form>

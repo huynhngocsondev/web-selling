@@ -1,4 +1,5 @@
 import { MapPin } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { FormEvent, RefObject } from 'react';
 import type { CheckoutLocalityOption, CheckoutWardOption } from '../api';
 import FormField from '../components/FormField';
@@ -63,6 +64,7 @@ export default function CheckoutAddressForm({
   onRetryDefaultAddress: () => void;
   sectionRef: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation('checkout');
   const availableLocalities = localities.filter((locality) => locality.available);
 
   return (
@@ -70,41 +72,41 @@ export default function CheckoutAddressForm({
       <div className="flex items-start gap-3">
         <MapPin aria-hidden="true" className="mt-1 size-5 shrink-0 text-forest" />
         <div>
-          <h2 id="checkout-address-heading" className="text-lg font-semibold text-ink">Địa chỉ giao hàng</h2>
-          <p className="mt-1 text-sm leading-6 text-secondary-text">Nhập thông tin người nhận để xem phí giao hàng hiện tại.</p>
+          <h2 id="checkout-address-heading" className="text-lg font-semibold text-ink">{t('address.title')}</h2>
+          <p className="mt-1 text-sm leading-6 text-secondary-text">{t('address.description')}</p>
         </div>
       </div>
-      {defaultAddressState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">Đang tải địa chỉ mặc định…</p>}
-      {defaultAddressState === 'error' && <FormMessage title="Chưa tải được địa chỉ đã lưu" message={defaultAddressError || 'Bạn vẫn có thể nhập địa chỉ giao hàng bên dưới.'} variant="info" className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryDefaultAddress}>Tải lại</Button>} />}
-      {defaultAddressNeedsLocality && <FormMessage title="Cần chọn lại tỉnh/thành" message="Tỉnh/thành đã lưu không còn trong danh sách đang phục vụ. Hãy chọn địa phương hiện có trước khi xem phí giao hàng." variant="info" className="mt-4" />}
-      {localityState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">Đang tải danh sách tỉnh/thành…</p>}
-      {localityState === 'unavailable' && <FormMessage title="Chưa thể chọn tỉnh/thành" message="Danh sách địa phương đang được cập nhật. Bạn có thể xem lại giỏ hàng; hiện chưa thể tính phí giao hàng." className="mt-4" />}
-      {localityState === 'error' && <FormMessage title="Chưa tải được tỉnh/thành" message={quoteError || 'Kiểm tra kết nối rồi thử lại.'} className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryLocalities}>Tải lại danh sách</Button>} />}
-      {localityState === 'ready' && availableLocalities.length === 0 && <FormMessage title="Chưa có nơi nhận hàng phù hợp" message="Hiện chưa có tỉnh/thành đang được phục vụ để tính phí giao hàng." className="mt-4" />}
+      {defaultAddressState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">{t('address.loadingDefault')}</p>}
+      {defaultAddressState === 'error' && <FormMessage title={t('address.defaultErrorTitle')} message={defaultAddressError || t('address.defaultErrorFallback')} variant="info" className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryDefaultAddress}>{t('address.reload')}</Button>} />}
+      {defaultAddressNeedsLocality && <FormMessage title={t('address.localityChangedTitle')} message={t('address.localityChanged')} variant="info" className="mt-4" />}
+      {localityState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">{t('address.loadingLocalities')}</p>}
+      {localityState === 'unavailable' && <FormMessage title={t('address.localitiesUnavailableTitle')} message={t('address.localitiesUnavailable')} className="mt-4" />}
+      {localityState === 'error' && <FormMessage title={t('address.localitiesErrorTitle')} message={quoteError || t('address.networkFallback')} className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryLocalities}>{t('address.reloadList')}</Button>} />}
+      {localityState === 'ready' && availableLocalities.length === 0 && <FormMessage title={t('address.noLocalityTitle')} message={t('address.noLocality')} className="mt-4" />}
       <form onSubmit={onSubmit} className="mt-5 grid gap-4 sm:grid-cols-2" aria-busy={quoteStatus === 'loading'}>
-        <FormField id="checkout-recipient-name" label="Tên người nhận">
+        <FormField id="checkout-recipient-name" label={t('address.recipient')}>
           <Input id="checkout-recipient-name" autoComplete="name" required maxLength={100} value={address.recipientName} onChange={(event) => onAddressChange('recipientName', event.target.value)} />
         </FormField>
-        <FormField id="checkout-phone" label="Số liên hệ">
+        <FormField id="checkout-phone" label={t('address.phone')}>
           <Input id="checkout-phone" type="tel" autoComplete="tel" required maxLength={40} value={address.phone} onChange={(event) => onAddressChange('phone', event.target.value)} />
         </FormField>
-        <FormField id="checkout-street" label="Địa chỉ cụ thể" className="sm:col-span-2">
+        <FormField id="checkout-street" label={t('address.street')} className="sm:col-span-2">
           <Input id="checkout-street" autoComplete="street-address" required maxLength={300} value={address.streetAddress} onChange={(event) => onAddressChange('streetAddress', event.target.value)} />
         </FormField>
-        <FormField id="checkout-locality" label="Tỉnh / Thành phố">
+        <FormField id="checkout-locality" label={t('address.locality')}>
           <Select value={address.localityId} onValueChange={(value) => onAddressChange('localityId', value)} disabled={localityState !== 'ready' || availableLocalities.length === 0}>
-            <SelectTrigger id="checkout-locality" className="w-full" aria-label="Tỉnh / Thành phố" aria-required="true">
-              <SelectValue placeholder={localityState === 'ready' ? 'Chọn tỉnh/thành' : 'Danh sách chưa khả dụng'} />
+            <SelectTrigger id="checkout-locality" className="w-full" aria-label={t('address.locality')} aria-required="true">
+              <SelectValue placeholder={localityState === 'ready' ? t('address.selectLocality') : t('address.listUnavailable')} />
             </SelectTrigger>
             <SelectContent>
               {availableLocalities.map((locality) => <SelectItem key={locality.id} value={locality.id}>{locality.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </FormField>
-        <FormField id="checkout-ward" label="Phường / Xã">
+        <FormField id="checkout-ward" label={t('address.ward')}>
           <Select value={address.wardCode} onValueChange={(value) => onAddressChange('wardCode', value)} disabled={wardState !== 'ready' || wards.length === 0}>
-            <SelectTrigger id="checkout-ward" className="w-full" aria-label="Phường / Xã" aria-required="true">
-              <SelectValue placeholder={wardState === 'ready' ? 'Chọn phường/xã' : 'Chọn tỉnh/thành trước'} />
+            <SelectTrigger id="checkout-ward" className="w-full" aria-label={t('address.ward')} aria-required="true">
+              <SelectValue placeholder={wardState === 'ready' ? t('address.selectWard') : t('address.selectLocalityFirst')} />
             </SelectTrigger>
             <SelectContent>
               {wards.map((ward) => <SelectItem key={ward.code} value={ward.code}>{ward.name}</SelectItem>)}
@@ -113,11 +115,11 @@ export default function CheckoutAddressForm({
         </FormField>
         {wardState === 'ready' && !wards.some((ward) => ward.code === address.wardCode) && (
           <p className="sm:col-span-2 text-sm leading-5 text-secondary-text">
-            {address.wardCode ? 'Phường/xã đã lưu không còn trong danh sách. Hãy chọn lại.' : 'Chọn phường/xã để tiếp tục.'}
+            {address.wardCode ? t('address.wardChanged') : t('address.wardRequired')}
           </p>
         )}
-        {wardState === 'loading' && <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">Đang tải phường/xã…</p>}
-        {wardState === 'error' && <FormMessage title="Chưa tải được phường/xã" message={wardError || 'Kiểm tra kết nối rồi thử lại.'} className="sm:col-span-2" action={<Button type="button" variant="outline" onClick={onRetryWards}>Tải lại danh sách</Button>} />}
+        {wardState === 'loading' && <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">{t('address.loadingWards')}</p>}
+        {wardState === 'error' && <FormMessage title={t('address.wardsErrorTitle')} message={wardError || t('address.networkFallback')} className="sm:col-span-2" action={<Button type="button" variant="outline" onClick={onRetryWards}>{t('address.reloadList')}</Button>} />}
         {showSaveDefaultAddress && (
           <label htmlFor="checkout-save-default-address" className="sm:col-span-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
             <input
@@ -127,16 +129,16 @@ export default function CheckoutAddressForm({
               onChange={(event) => onSaveAddressAsDefaultChange(event.target.checked)}
               className="size-4 shrink-0 accent-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
             />
-            <span>Lưu địa chỉ này làm mặc định cho lần mua sau</span>
+            <span>{t('address.saveDefault')}</span>
           </label>
         )}
-        <FormField id="checkout-voucher-code" label="Mã giảm giá (nếu có)" className="sm:col-span-2">
-          <Input id="checkout-voucher-code" maxLength={40} value={voucherCode} onChange={(event) => onVoucherCodeChange(normalizeCheckoutVoucherCode(event.target.value))} placeholder="Nhập mã voucher" />
+        <FormField id="checkout-voucher-code" label={t('address.voucher')} className="sm:col-span-2">
+          <Input id="checkout-voucher-code" maxLength={40} value={voucherCode} onChange={(event) => onVoucherCodeChange(normalizeCheckoutVoucherCode(event.target.value))} placeholder={t('address.voucherPlaceholder')} />
         </FormField>
-        {quoteError && localityState !== 'error' && localityState !== 'unavailable' && <FormMessage title="Chưa tạo được báo giá" message={quoteError} className="sm:col-span-2" />}
+        {quoteError && localityState !== 'error' && localityState !== 'unavailable' && <FormMessage title={t('address.quoteErrorTitle')} message={quoteError} className="sm:col-span-2" />}
         {localityState === 'ready' && availableLocalities.length > 0 && <div className="sm:col-span-2">
           <Button type="submit" disabled={quoteStatus === 'loading' || !address.localityId || !wards.some((ward) => ward.code === address.wardCode)}>
-            {quoteStatus === 'loading' ? 'Đang tính phí…' : 'Xem phí giao hàng'}
+            {quoteStatus === 'loading' ? t('address.calculating') : t('address.viewShipping')}
           </Button>
         </div>}
       </form>

@@ -1,5 +1,6 @@
 import { ClipboardList, Heart, UserRound, Eye } from 'lucide-react';
 import { NavLink } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthProvider';
 import AccountPanel from '../auth/AccountPanel';
 import CustomerAddressPanel from '../auth/CustomerAddressPanel';
@@ -7,13 +8,14 @@ import AccountOrdersPanel from './AccountOrdersPanel';
 import AccountSavedProductsPanel from './AccountSavedProductsPanel';
 
 const customerAccountLinks = [
-  { to: '/account', label: 'Thông tin của tôi', icon: UserRound, end: true },
-  { to: '/orders', label: 'Đơn hàng', icon: ClipboardList },
-  { to: '/recently-viewed', label: 'Sản phẩm vừa xem', icon: Eye },
-  { to: '/wishlist', label: 'Sản phẩm yêu thích', icon: Heart },
+  { to: '/account', labelKey: 'profile', icon: UserRound, end: true },
+  { to: '/orders', labelKey: 'orders', icon: ClipboardList },
+  { to: '/recently-viewed', labelKey: 'recentlyViewed', icon: Eye },
+  { to: '/wishlist', labelKey: 'wishlist', icon: Heart },
 ];
 
 export default function AccountPage() {
+  const { t } = useTranslation('account');
   const { user } = useAuth();
   const isCustomer = user?.role === 'CUSTOMER';
 
@@ -24,20 +26,20 @@ export default function AccountPage() {
           <UserRound className="size-5" />
         </span>
         <div className="min-w-0">
-          <h1 className="m-0 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Tài khoản của tôi</h1>
-          <p className="mt-2 text-sm leading-6 text-secondary-text">Quản lý thông tin cá nhân và các đơn hàng của bạn.</p>
+           <h1 className="m-0 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t('page.title')}</h1>
+           <p className="mt-2 text-sm leading-6 text-secondary-text">{t('page.description')}</p>
         </div>
       </header>
       {isCustomer ? (
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6">
-          <nav aria-label="Điều hướng tài khoản" className="min-w-0 border border-line bg-surface-muted p-3 sm:p-4">
-            <h2 className="mb-2 px-3 text-base font-semibold text-ink lg:mb-3">Tài khoản cá nhân</h2>
+           <nav aria-label={t('page.navLabel')} className="min-w-0 border border-line bg-surface-muted p-3 sm:p-4">
+             <h2 className="mb-2 px-3 text-base font-semibold text-ink lg:mb-3">{t('page.navHeading')}</h2>
             <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
-              {customerAccountLinks.map(({ to, label, icon: Icon, end }) => (
+               {customerAccountLinks.map(({ to, labelKey, icon: Icon, end }) => (
                 <li key={to}>
                   <NavLink to={to} end={end} className={({ isActive }) => `flex min-h-11 items-center gap-2 border-l-2 px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'border-l-forest bg-surface font-semibold text-forest' : 'border-l-transparent text-secondary-text hover:bg-surface hover:text-forest hover:decoration-forest'}`}>
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
-                    <span>{label}</span>
+                     <span>{t(`page.links.${labelKey}` as never)}</span>
                   </NavLink>
                 </li>
               ))}

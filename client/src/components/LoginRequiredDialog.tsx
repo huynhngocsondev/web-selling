@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { createLoginRedirect } from '../routes/safeReturnTo';
+import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -41,6 +42,7 @@ export default function LoginRequiredDialog({
     wasOpen.current = open;
   }, [open, triggerRef, fallbackFocusRef]);
 
+  const { t } = useTranslation('common');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -54,9 +56,9 @@ export default function LoginRequiredDialog({
         </DialogHeader>
         <p className="text-sm leading-6 text-secondary-text">{impact}</p>
         <DialogFooter className="border-t border-line pt-4">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Quay lại</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('loginRequired.back')}</Button>
           <Button asChild>
-            <Link to={createLoginRedirect(returnTo)} onClick={() => onOpenChange(false)}>Đăng nhập</Link>
+            <Link to={createLoginRedirect(returnTo)} onClick={() => onOpenChange(false)}>{t('loginRequired.login')}</Link>
           </Button>
         </DialogFooter>
       </DialogContent>

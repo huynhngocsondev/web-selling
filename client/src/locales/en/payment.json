@@ -1,0 +1,199 @@
+{
+  "return": {
+    "referenceMissing": "No matching order reference was found.",
+    "loadFallback": "Could not load the order.",
+    "title": "Check order status",
+    "errorTitle": "Could not load the order",
+    "ordersLink": "View my orders",
+    "loading": "Loading the status from the server…"
+  },
+  "shared": {
+    "noTime": "No timestamp yet",
+    "invalidTime": "Invalid timestamp",
+    "reviewNeeded": "Needs review",
+    "simulatedSuffix": "simulated",
+    "unknownMethod": "Unknown payment method",
+    "reasonMissing": "Reason not recorded",
+    "receiptReasonMissing": "No reconciliation reason was recorded.",
+    "receiptReview": "This receipt is awaiting ADMIN review.",
+    "orderStatus": {
+      "PENDING_PAYMENT": "Awaiting payment", "CONFIRMED": "Confirmed", "PROCESSING": "Preparing",
+      "SHIPPING": "Shipping", "COMPLETED": "Completed", "CANCELLED": "Cancelled"
+    },
+    "paymentStatus": {
+      "UNPAID": "Unpaid", "PENDING": "Awaiting verification", "PAID": "Confirmed",
+      "FAILED": "Failed", "EXPIRED": "Expired", "CANCELLED": "Cancelled"
+    },
+    "refundStatus": {
+      "PENDING_REVIEW": "Awaiting review", "PARTIALLY_REFUNDED": "Partially refunded", "REFUNDED": "Fully refunded"
+    },
+    "method": {
+      "BANK_TRANSFER": "Bank transfer", "LOCAL_SIMULATOR": "Simulated payment",
+      "ADMIN_DEMO_FIXTURE": "Simulated payment — sample data", "COD": "Cash on delivery", "VNPAY": "VNPAY Sandbox"
+    },
+    "refundReason": {
+      "PAYMENT_AFTER_EXPIRY": "Payment received after the deadline",
+      "PAYMENT_AFTER_CANCELLATION": "Payment received after order cancellation",
+      "PD05_SURPLUS": "Refund excess payment",
+      "VNPAY_CANCELLED_UNVERIFIED_TIME": "Order cancelled — VNPAY receipt time unverified"
+    },
+    "receiptReason": {
+      "ORDER_TERMINAL": "Order is closed; the receipt requires separate reconciliation.",
+      "ORDER_MEMO_MISSING": "The transfer memo is missing.",
+      "ORDER_MEMO_MISMATCH": "The transfer memo does not match the order code.",
+      "ORDER_REFERENCE_UNMATCHED": "The receipt has not been matched to an order.",
+      "RECEIPT_AMOUNT_INVALID": "The received amount is invalid.",
+      "AMOUNT_SHORT": "The received amount is less than the amount due.",
+      "AMOUNT_EXCESS": "The received amount exceeds the amount due.",
+      "RECEIPT_LATE": "Received at or after the payment deadline; not counted toward order confirmation.",
+      "VERIFICATION_LATE": "The receipt was verified after the deadline.",
+      "RECEIPT_ALREADY_CLAIMED": "The receipt is linked to another case.",
+      "SIMULATOR_EVENT_IDENTITY_MISMATCH": "The simulated result does not match this simulated transaction.",
+      "VNPAY_PAID_TIME_UNVERIFIED": "VNPAY reported a receipt, but the payment time has no trusted source; reconciliation is required.",
+      "VNPAY_AMOUNT_MISMATCH": "The amount reported by VNPAY does not match the order; reconciliation is required.",
+      "VNPAY_MANUAL_REFUND_REQUIRED": "The VNPAY receipt is linked to a manual refund case."
+    },
+    "historyReason": {
+      "ORDER_ISSUE_POSTED": "The full-order stock issue was posted.",
+      "CUSTOMER_REQUEST": "The customer requested order cancellation.",
+      "EXPIRED": "The order payment deadline expired.",
+      "ADMIN_PAYMENT_RECONCILIATION": "ADMIN confirmed the payment through reconciliation.",
+      "PAYMENT_SETTLED": "The payment was verified.",
+      "COD_COLLECTED": "Delivery succeeded and full payment was confirmed.",
+      "DELIVERY_FAILED": "Delivery failed.",
+      "PAID_CANCEL_APPROVED": "Cancellation of the paid order was approved."
+    }
+  },
+  "refundAttempts": {
+    "SUBMITTING": "Submitting (verification required)",
+    "UNKNOWN": "Result unknown",
+    "PENDING": "Processing",
+    "SUCCEEDED_VERIFIED": "Completion verified",
+    "FAILED_CONFIRMED": "Failure verified",
+    "loadFallback": "Could not load previous refund attempts.",
+    "checking": "Checking previous refunds…",
+    "heading": "VNPAY refund history",
+    "loadError": "Could not load history",
+    "pendingTitle": "Previous refund requires reconciliation",
+    "pendingMessage": "{{amount}} is awaiting verification. Reconcile the previous refund with VNPAY before recording another refund for this order.",
+    "loading": "Loading history…",
+    "reference": "Refund attempt ID: {{id}}",
+    "reserved": "Amount reserved",
+    "reload": "Reload history"
+  },
+  "unlinked": {
+    "loadFallback": "Could not load the refund obligation.",
+    "title": "Unlinked refund obligation",
+    "description": "This historical case is kept separately because no linked return request was found.",
+    "back": "Back to returns and refunds",
+    "loading": "Loading refund obligation…",
+    "errorTitle": "Could not load refund obligation",
+    "reload": "Reload",
+    "demoTitle": "Simulated data — no real money",
+    "demoMessage": "No real money was received or transferred.",
+    "steps": { "review": "Review", "inspection": "Receive and inspect", "obligation": "Confirm obligation", "refund": "Record refund" },
+    "infoTitle": "Historical information",
+    "obligationId": "Obligation ID",
+    "requestId": "Referenced request ID",
+    "customer": "Customer",
+    "order": "Order",
+    "status": "Obligation status",
+    "created": "Created",
+    "target": "To refund",
+    "refunded": "Refunded",
+    "noData": "No data yet",
+    "readOnly": "This unlinked case is read-only. It must not be linked automatically by order code or amount."
+  },
+  "workflow": {
+    "complete": "Complete",
+    "pending": "Pending",
+    "rejected": "Rejected",
+    "not-applicable": "Not applicable",
+    "missing": "No data yet",
+    "ariaLabel": "Case progress",
+    "stepsLabel": "Case processing steps"
+  },
+  "simulator": {
+    "scenarios": {
+      "SUCCESS": { "label": "Simulate confirmation", "helper": "Record a sample receipt at the attempt time." },
+      "FAILURE": { "label": "Simulate failure", "helper": "Record a definitively failed attempt." },
+      "PENDING": { "label": "Leave pending", "helper": "Keep the attempt pending verification." },
+      "TIMEOUT_UNKNOWN": { "label": "Simulate unknown result", "helper": "Do not start another charge attempt; check this attempt instead." },
+      "DELAYED_CALLBACK": { "label": "Send delayed result", "helper": "Send a sample callback with a separate receive time." },
+      "DUPLICATE_CALLBACK": { "label": "Resend callback", "helper": "Check that a repeated event is ignored." },
+      "LATE_RECEIPT": { "label": "Simulate late receipt", "helper": "Check that a receipt at the payment deadline requires reconciliation." },
+      "QUERY": { "label": "Check current attempt", "helper": "Only check the existing attempt; do not create a new one." }
+    },
+    "result": {
+      "SUCCEEDED_VERIFIED": "The simulated event was processed. Reload the order to see the server-recorded status.",
+      "FAILED_CONFIRMED": "The simulated attempt failed definitively. No real money was transferred.",
+      "PENDING": "The simulated attempt is pending verification.",
+      "UNKNOWN": "The simulated result is unknown. Check the current attempt; do not start another charge attempt.",
+      "RECONCILIATION_REQUIRED": "The simulated receipt requires reconciliation; the order is not automatically confirmed or reopened.",
+      "UNPAID": "Unpaid.",
+      "FAILED": "Payment failed.",
+      "CANCELLED": "Cancelled.",
+      "EXPIRED": "The payment window has expired.",
+      "READY_TO_SUBMIT": "Attempt not started.",
+      "SUBMITTING": "Submitting the simulated request.",
+      "fallback": "A test result was recorded. Check the order details for its confirmed status.",
+      "duplicate": " A duplicate event was ignored.",
+      "title": "Simulation result",
+      "retryStarted": "A new simulated attempt using the same method was started. The order's payment deadline has not changed."
+    },
+    "paymentStatus": {
+      "UNPAID": "Unpaid",
+      "PENDING": "Verifying",
+      "PAID": "Payment confirmed",
+      "FAILED": "Payment failed",
+      "EXPIRED": "Payment expired",
+      "CANCELLED": "Payment method cancelled"
+    },
+    "attemptStatus": {
+      "READY_TO_SUBMIT": "Not started",
+      "SUBMITTING": "Submitting request",
+      "PENDING": "Verifying",
+      "UNKNOWN": "Result unknown",
+      "FAILED_CONFIRMED": "Failure verified",
+      "SUCCEEDED_VERIFIED": "Result verified",
+      "CANCELLED": "Attempt cancelled",
+      "EXPIRED": "Attempt expired"
+    },
+    "orderStatus": {
+      "PENDING_PAYMENT": "Awaiting payment",
+      "CONFIRMED": "Confirmed",
+      "PROCESSING": "Preparing",
+      "SHIPPING": "Shipping",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
+    },
+    "loadFallback": "Could not load the order.",
+    "actionFallback": "Could not run this simulation. Reload the order and try again.",
+    "retryFallback": "Could not start a new attempt. Reload the order.",
+    "title": "Payment simulator",
+    "backToOrder": "Back to order",
+    "loading": "Loading simulation status…",
+    "errorTitle": "Could not load or run simulation",
+    "reload": "Reload order",
+    "wrongOrderTitle": "This order does not use simulated payment",
+    "wrongOrderMessage": "Only orders marked LOCAL_SIMULATOR by the server can open this page.",
+    "noticeTitle": "Simulated payment — no real money",
+    "noticeMessage": "The buttons below only create events in the local database. They do not contact VNPAY or a bank, send notifications, or transfer real money.",
+    "resultsTitle": "Simulation results",
+    "resultsDescription": "Choose a scenario to check how this order and its current attempt behave.",
+    "retrying": "Retrying…",
+    "retry": "Retry simulated payment",
+    "processing": "Processing…",
+    "orderHeading": "Order status",
+    "orderCode": "Order code",
+    "orderState": "Order status",
+    "paymentState": "Payment status",
+    "attempt": "Current attempt",
+    "paymentDue": "Payment deadline",
+    "verificationEnds": "Verification ends",
+    "noStatus": "No status yet",
+    "noAttempt": "No attempt yet",
+    "notAvailable": "Not available",
+    "cancelledNotice": "The order remains cancelled. A later receipt only goes to reconciliation; the order is not reopened."
+  }
+}

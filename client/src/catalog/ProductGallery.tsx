@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { catalogImageSrc, type CatalogImage } from '../api';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import { BrokenImageFallback, CatalogImage as CatalogImageDisplay } from './CatalogStates';
@@ -17,11 +18,12 @@ export default function ProductGallery({
   productName: string;
   variantLabel?: string;
 }) {
+  const { t } = useTranslation('catalog');
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const selected = images[activeIndex] ?? images[0];
-  const imageAlt = selected?.altText ?? `Chưa có ảnh cho ${productName}`;
+  const imageAlt = selected?.altText ?? t('product.missingImageAlt', { name: productName });
 
   useEffect(() => {
     if (wasOpen.current && !lightboxOpen) {
@@ -56,7 +58,7 @@ export default function ProductGallery({
   });
 
   return (
-    <section aria-label="Hình ảnh sản phẩm" className="min-w-0">
+     <section aria-label={t('detailParts.galleryLabel')} className="min-w-0">
       <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
         <CatalogImageDisplay src={selected ? catalogImageSrc(selected.url) : undefined} alt={imageAlt} className="aspect-[4/3]" />
         {selected && <BrokenImageFallback alt={selected.altText} className="absolute inset-0 w-full" />}
@@ -64,8 +66,8 @@ export default function ProductGallery({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={`Phóng to ảnh: ${imageAlt}`}
-            title="Phóng to ảnh"
+             aria-label={t('detailParts.zoomAria', { alt: imageAlt })}
+             title={t('detailParts.zoom')}
             aria-haspopup="dialog"
             aria-expanded={lightboxOpen}
             onClick={() => setLightboxOpen(true)}
@@ -76,13 +78,13 @@ export default function ProductGallery({
       </div>
 
       {images.length > 1 && (
-        <div className="mt-4 flex gap-3 overflow-x-auto pb-2" aria-label="Chọn ảnh sản phẩm">
+         <div className="mt-4 flex gap-3 overflow-x-auto pb-2" aria-label={t('detailParts.chooseImage')}>
           {images.map((image, index) => (
             <button
               key={`${image.url}-${index}`}
               type="button"
-              aria-label={`Xem ảnh ${index + 1}: ${image.altText}`}
-              title={`Xem ảnh ${index + 1}: ${image.altText}`}
+               aria-label={t('detailParts.viewImage', { number: index + 1, alt: image.altText })}
+               title={t('detailParts.viewImage', { number: index + 1, alt: image.altText })}
               aria-pressed={activeIndex === index}
               onClick={() => onSelect(index)}
               className={`w-24 shrink-0 overflow-hidden border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${activeIndex === index ? 'border-forest' : 'border-transparent'}`}
@@ -96,7 +98,7 @@ export default function ProductGallery({
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
         <DialogContent className="w-[min(56rem,calc(100vw-2rem))] max-w-none gap-4 p-4 sm:p-6">
           <DialogTitle className="text-base font-semibold text-ink">
-            {variantLabel ? `Ảnh phiên bản ${variantLabel}` : `Ảnh sản phẩm ${productName}`}
+             {variantLabel ? t('detailParts.variantImageTitle', { name: variantLabel }) : t('detailParts.productImageTitle', { name: productName })}
           </DialogTitle>
           {selected && (
             <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
@@ -105,15 +107,15 @@ export default function ProductGallery({
             </div>
           )}
           <p className="text-sm text-secondary-text" role="status" aria-live="polite">
-            {images.length > 0 ? `Ảnh ${activeIndex + 1} / ${images.length}` : 'Chưa có ảnh để hiển thị.'}
+             {images.length > 0 ? t('detailParts.imageCount', { index: activeIndex + 1, total: images.length }) : t('detailParts.noImages')}
           </p>
           {images.length > 1 && (
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-              <button type="button" aria-label="Ảnh trước" title="Ảnh trước (←)" onClick={() => move(-1)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line-hover bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+               <button type="button" aria-label={t('detailParts.previousImage')} title={t('detailParts.previousImageTitle')} onClick={() => move(-1)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line-hover bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <ChevronLeft aria-hidden="true" className="size-5" />
               </button>
-              <span className="text-sm text-secondary-text">Dùng ← → để chuyển ảnh, Esc để đóng.</span>
-              <button type="button" aria-label="Ảnh sau" title="Ảnh sau (→)" onClick={() => move(1)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line-hover bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+               <span className="text-sm text-secondary-text">{t('detailParts.galleryKeys')}</span>
+               <button type="button" aria-label={t('detailParts.nextImage')} title={t('detailParts.nextImageTitle')} onClick={() => move(1)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-line-hover bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <ChevronRight aria-hidden="true" className="size-5" />
               </button>
             </div>

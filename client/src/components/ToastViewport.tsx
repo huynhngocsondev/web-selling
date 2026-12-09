@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import ToastItem from './ToastItem';
 import type { ToastInteraction, ToastItemData } from './toast-core';
 
@@ -10,8 +11,9 @@ type ToastViewportProps = {
 };
 
 export default function ToastViewport({ toasts, onDismiss, onHoldStart, onHoldEnd }: ToastViewportProps) {
+  const { t } = useTranslation('common');
   return createPortal(
-    <div className="toast-viewport" role="region" aria-label="Thông báo">
+    <div className="toast-viewport" role="region" aria-label={t('toast.regionLabel')}>
       {toasts.map((item) => (
         <ToastItem
           key={item.id}

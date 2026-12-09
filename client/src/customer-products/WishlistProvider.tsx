@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addCustomerWishlistItem, AuthApiError, getCustomerWishlistStatus, removeCustomerWishlistItem } from '../api';
 import { useAuth } from '../auth/AuthProvider';
+import i18n from '../i18n';
 
 interface WishlistContextValue {
   productIds: ReadonlySet<string>;
@@ -127,7 +128,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         return next;
       });
       setStatus('error');
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được trạng thái yêu thích.');
+       setError(reason instanceof AuthApiError ? reason.message : i18n.t('catalog:detailParts.favoriteStateError'));
     });
     return () => { cancelled = true; };
   }, [authStatus, user?.id, user?.role, queuedIds, sessionGeneration, isCurrentCustomerSession]);

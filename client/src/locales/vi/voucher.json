@@ -1,0 +1,109 @@
+﻿{
+  "title": "Voucher giảm giá",
+  "create": "Tạo voucher",
+  "search": {
+    "label": "Tìm voucher",
+    "placeholder": "Tìm mã hoặc tên",
+    "submit": "Tìm",
+    "clear": "Xóa lọc"
+  },
+  "filters": {
+    "status": "Trạng thái",
+    "type": "Loại giảm giá"
+  },
+  "status": {
+    "all": "Tất cả trạng thái",
+    "ACTIVE": "Hoạt động",
+    "INACTIVE": "Ngừng hoạt động",
+    "EXPIRED": "Hết hạn"
+  },
+  "type": {
+    "all": "Tất cả loại",
+    "PERCENTAGE": "Giảm phần trăm",
+    "FIXED_AMOUNT": "Giảm số tiền"
+  },
+  "applicability": {
+    "ALL": "Toàn đơn",
+    "CATEGORY": "Danh mục",
+    "PRODUCT": "Sản phẩm",
+    "MIXED": "Kết hợp"
+  },
+  "eligibility": {
+    "ALL": "Mọi khách",
+    "NEW_CUSTOMER": "Khách mới",
+    "SPECIFIC_CUSTOMERS": "Khách chỉ định"
+  },
+  "dialog": {
+    "createTitle": "Tạo voucher mới",
+    "editTitle": "Sửa voucher",
+    "createDescription": "Nhập thông tin voucher rồi lưu.",
+    "editDescription": "Cập nhật thông tin voucher. Thay đổi chỉ áp dụng cho đơn đặt sau này."
+  },
+  "fields": {
+    "code": "Mã voucher",
+    "name": "Tên voucher",
+    "discountType": "Loại giảm giá",
+    "discountValue": "Giá trị giảm",
+    "discountValueHelp": "Nhập 1–100 cho phần trăm hoặc số tiền VND.",
+    "maxDiscount": "Giảm tối đa (VND)",
+    "minOrder": "Đơn tối thiểu (VND)",
+    "applicability": "Phạm vi áp dụng",
+    "customerEligibility": "Điều kiện khách hàng",
+    "usageLimit": "Giới hạn lượt dùng",
+    "perCustomerLimit": "Giới hạn mỗi khách",
+    "startsAt": "Ngày bắt đầu",
+    "endsAt": "Ngày kết thúc",
+    "status": "Trạng thái"
+  },
+  "placeholders": {
+    "optionalLimit": "Bỏ trống nếu không giới hạn"
+  },
+  "actions": {
+    "edit": "Sửa",
+    "deactivate": "Vô hiệu hóa",
+    "activate": "Kích hoạt",
+    "createSubmit": "Tạo voucher",
+    "updateSubmit": "Cập nhật voucher",
+    "saving": "Đang lưu…",
+    "cancel": "Hủy",
+    "record": "voucher {{code}}"
+  },
+  "toast": {
+    "createSuccessTitle": "Thành công",
+    "createSuccessMessage": "Đã tạo voucher.",
+    "updateSuccessTitle": "Thành công",
+    "updateSuccessMessage": "Đã cập nhật voucher.",
+    "statusSuccessTitle": "Thành công",
+    "statusSuccessMessage": "Đã cập nhật trạng thái voucher.",
+    "statusErrorTitle": "Chưa cập nhật được voucher",
+    "statusErrorFallback": "Thử lại sau."
+  },
+  "errors": {
+    "loadFallback": "Chưa tải được voucher.",
+    "saveFallback": "Chưa lưu được voucher.",
+    "loadTitle": "Lỗi",
+    "createTitle": "Chưa tạo được voucher",
+    "updateTitle": "Chưa cập nhật được voucher"
+  },
+  "table": {
+    "code": "Mã",
+    "name": "Tên",
+    "type": "Loại",
+    "value": "Giá trị",
+    "applicability": "Phạm vi",
+    "status": "Trạng thái",
+    "used": "Đã dùng",
+    "actions": "Thao tác",
+    "loading": "Đang tải…",
+    "empty": "Chưa có voucher nào."
+  },
+  "mobile": {
+    "name": "Tên",
+    "value": "Giá trị",
+    "applicability": "Phạm vi",
+    "used": "Đã dùng"
+  },
+  "pagination": {
+    "label": "voucher"
+  }
+}

@@ -13,7 +13,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
-import { returnReasonLabels } from '../orders/return-labels';
+import { returnReasonLabel } from '../orders/return-labels';
 import RefundAttemptPanel from './RefundAttemptPanel';
 import AdminRefundEvidencePicker, { type RefundEvidenceDraft } from './AdminRefundEvidencePicker';
 import RefundWorkflowSteps from './RefundWorkflowSteps';
@@ -155,7 +155,7 @@ export default function AdminReturnsPage() {
           return <fieldset key={line.orderItemId} className="grid gap-2 border-t border-line py-4">
             <legend className="font-semibold text-ink">SKU {line.sku}</legend>
             <p className="text-sm text-ink">Yêu cầu {line.requestedQty} · Đã duyệt {line.approvedQty} · Đã nhận {line.receivedQty} · Được chấp nhận {line.acceptedQty}</p>
-            <p className="whitespace-pre-wrap text-sm text-secondary-text">Lý do: {returnReasonLabels[line.reason] ?? 'Chưa rõ'}. {line.description} {line.explanation}</p>
+            <p className="whitespace-pre-wrap text-sm text-secondary-text">Lý do: {returnReasonLabel(line.reason)}. {line.description} {line.explanation}</p>
             {line.evidenceIds.length > 0 && <div className="flex flex-wrap gap-3">{line.evidenceIds.map((id) => <a key={id} className="text-forest underline underline-offset-4" href={returnEvidenceUrl(id)} target="_blank" rel="noreferrer">Xem ảnh minh chứng</a>)}</div>}
             {line.decisionReason && <p className="text-sm text-secondary-text">Lý do xét duyệt: {line.decisionReason}</p>}
             {line.inspectionReason && <p className="text-sm text-secondary-text">Lý do kiểm tra: {line.inspectionReason}</p>}

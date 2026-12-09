@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { AuthApiError, deleteCartItem, getCart, putCartItem, putCartItems, type CartDto } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { useToast } from '../components/ToastProvider';
+import i18n from '../i18n';
 
 type CartStatus = 'loading' | 'ready' | 'error';
 interface CartMutationOutcome { ok: boolean; code?: string }
@@ -28,7 +29,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 function errorMessage(error: unknown): string {
   if (error instanceof AuthApiError) return error.message;
-  return 'Chưa cập nhật được giỏ hàng. Kiểm tra kết nối rồi thử lại.';
+  return i18n.t('cart:provider.updateFailed');
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -91,7 +92,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (generation !== loadGeneration.current) return;
       if ((identity === 'GUEST' && current.owner !== 'GUEST') ||
         (identity.startsWith('CUSTOMER:') && current.owner !== 'CUSTOMER')) {
-        throw new AuthApiError('Backend trả về sai ngữ cảnh giỏ hàng.', 0, 'INVALID_RESPONSE');
+         throw new AuthApiError(i18n.t('cart:provider.invalidContext'), 0, 'INVALID_RESPONSE');
       }
       const latestSnapshot = cartSnapshotRef.current.identity === identity ? cartSnapshotRef.current.cart : null;
       const resolvedCart = latestSnapshot && latestSnapshot.version > current.version ? latestSnapshot : current;
@@ -127,7 +128,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     if (authStatus === 'error') {
       setStatus('error');
-      setError('Chưa xác định được trạng thái đăng nhập. Hãy thử tải lại.');
+       setError(i18n.t('cart:provider.authUnknown'));
       return;
     }
     if (authStatus === 'signed-in' && user?.role !== 'CUSTOMER') {
@@ -156,7 +157,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const latest = cartSnapshotRef.current.identity === requestedIdentity ? cartSnapshotRef.current.cart : null;
       if (!latest) {
         if (requestNumber === mutationSequence.current) {
-          const message = 'Tải giỏ hàng mới nhất trước khi thay đổi mặt hàng.';
+           const message = i18n.t('cart:provider.reloadBeforeChange');
           setLineErrors((current) => ({ ...current, [variantId]: message }));
           if (kind === 'add') setError(message);
         }
@@ -187,7 +188,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (identityRef.current !== requestedIdentity) return { ok: false };
         const latestSnapshot = cartSnapshotRef.current.identity === requestedIdentity ? cartSnapshotRef.current.cart : null;
         if (latestSnapshot && latestSnapshot.version > updated.version) {
-          const message = 'Giỏ hàng vừa được cập nhật. Tải lại rồi thử lại.';
+           const message = i18n.t('cart:provider.cartChanged');
           setLineErrors((current) => ({ ...current, [variantId]: message }));
           return { ok: false, code: 'CART_CHANGED' };
         }
@@ -207,12 +208,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           setDrawerOpen(true);
         }
         if (requestNumber === mutationSequence.current) {
-          const message = kind === 'delete'
-            ? 'Đã xóa sản phẩm khỏi giỏ hàng.'
-            : kind === 'add'
-              ? 'Đã thêm sản phẩm vào giỏ hàng.'
-              : 'Đã cập nhật giỏ hàng.';
-          toast.success({ title: 'Giỏ hàng', message });
+           const message = i18n.t(`cart:provider.${kind === 'delete' ? 'removed' : kind === 'add' ? 'added' : 'updated'}` as never);
+           toast.success({ title: i18n.t('cart:provider.toastTitle'), message });
         }
         return { ok: true };
       } catch (reason) {
@@ -268,7 +265,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (identityRef.current !== requestedIdentity) return { ok: false, code: 'CART_CONTEXT_CHANGED' };
       const latest = cartSnapshotRef.current.identity === requestedIdentity ? cartSnapshotRef.current.cart : null;
       if (!latest) {
-        const message = 'Tải giỏ hàng mới nhất trước khi lưu thay đổi.';
+         const message = i18n.t('cart:provider.reloadBeforeSave');
         setLineErrors((current) => ({ ...current, ...Object.fromEntries(variants.map((variantId) => [variantId, message])) }));
         return { ok: false };
       }
@@ -282,7 +279,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (identityRef.current !== requestedIdentity) return { ok: false, code: 'CART_CONTEXT_CHANGED' };
         const latestSnapshot = cartSnapshotRef.current.identity === requestedIdentity ? cartSnapshotRef.current.cart : null;
         if (latestSnapshot && latestSnapshot.version > updated.version) {
-          throw new AuthApiError('Giỏ hàng vừa được cập nhật. Tải lại rồi thử lại.', 409, 'CART_CHANGED');
+           throw new AuthApiError(i18n.t('cart:provider.cartChanged'), 409, 'CART_CHANGED');
         }
         cartSnapshotRef.current = { identity: requestedIdentity, cart: updated };
         setCart(updated);
@@ -294,7 +291,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           variants.forEach((variantId) => { delete next[variantId]; });
           return next;
         });
-        if (requestNumber === mutationSequence.current) toast.success({ title: 'Giỏ hàng', message: 'Đã cập nhật giỏ hàng.' });
+         if (requestNumber === mutationSequence.current) toast.success({ title: i18n.t('cart:provider.toastTitle'), message: i18n.t('cart:provider.updated') });
         return { ok: true };
       } catch (reason) {
         const message = errorMessage(reason);
@@ -307,7 +304,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ...current,
           ...Object.fromEntries(variants.map((variantId) => [
             variantId,
-            offendingVariant && variantId !== offendingVariant ? 'Chưa lưu được vì một dòng khác cần được kiểm tra.' : rowMessage,
+             offendingVariant && variantId !== offendingVariant ? i18n.t('cart:provider.lineBlockedByOther') : rowMessage,
           ])),
         }));
         if (requestNumber === mutationSequence.current) setError(message);

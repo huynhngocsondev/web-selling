@@ -1,6 +1,7 @@
 import { Heart, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { AuthApiError } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
@@ -15,6 +16,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
   onChanged?: () => void;
   iconOnly?: boolean;
 }) {
+  const { t } = useTranslation('catalog');
   const { status: authStatus, user } = useAuth();
   const wishlist = useWishlist();
   const location = useLocation();
@@ -35,8 +37,8 @@ export default function FavoriteButton({ productId, productName, disabled = fals
   const isChecking = wishlist.isChecking(productId);
   const loginReturn = `${location.pathname}${location.search}${location.hash}`;
   const label = authStatus === 'signed-in'
-    ? `${isSaved ? 'Bỏ yêu thích' : 'Thêm yêu thích'}: ${productName}`
-    : `Đăng nhập để yêu thích ${productName}`;
+     ? t(isSaved ? 'detailParts.favoriteRemoveLabel' : 'detailParts.favoriteAddLabel', { name: productName })
+     : t('detailParts.favoriteLoginLabel', { name: productName });
   const iconClassName = iconOnly
     ? 'min-h-11 min-w-11 rounded-full border-line bg-surface shadow-popover hover:border-forest hover:bg-surface-muted'
     : 'min-h-11 gap-2 px-3';
@@ -49,7 +51,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
       await wishlist.toggle(productId, isSaved);
       onChanged?.();
     } catch (reason) {
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa cập nhật được mục yêu thích. Hãy thử lại.');
+       setError(reason instanceof AuthApiError ? reason.message : t('detailParts.favoriteUpdateFallback'));
     } finally {
       setPending(false);
     }
@@ -66,19 +68,19 @@ export default function FavoriteButton({ productId, productName, disabled = fals
             size={iconOnly ? 'icon' : 'default'}
             className={iconClassName}
             aria-label={label}
-            title="Đăng nhập để lưu sản phẩm"
+             title={t('detailParts.favoriteLoginTitle')}
             aria-haspopup="dialog"
             aria-expanded={loginOpen}
             onClick={() => setLoginOpen(true)}
           >
             <Heart aria-hidden="true" className="size-5" />
-            {!iconOnly && <span>Yêu thích</span>}
+             {!iconOnly && <span>{t('detailParts.favorite')}</span>}
           </Button>
           <LoginRequiredDialog
             open={loginOpen}
-            title="Cần đăng nhập để lưu yêu thích"
-            description={`Đăng nhập để lưu “${productName}” vào danh sách yêu thích.`}
-            impact="Sau khi đăng nhập, bạn quay lại sản phẩm và bấm yêu thích lại. Chưa có mục nào được lưu trước đó."
+             title={t('detailParts.favoriteDialogTitle')}
+             description={t('detailParts.favoriteDialogDescription', { name: productName })}
+             impact={t('detailParts.favoriteDialogImpact')}
             returnTo={loginReturn}
             triggerRef={triggerRef}
             fallbackFocusRef={fallbackRef}
@@ -91,8 +93,8 @@ export default function FavoriteButton({ productId, productName, disabled = fals
         variant={isSaved ? 'secondary' : 'outline'}
         size={iconOnly ? 'icon' : 'sm'}
         className={iconClassName}
-        aria-label={pending || isChecking ? `Đang cập nhật yêu thích: ${productName}` : label}
-        title={pending || isChecking ? 'Đang cập nhật yêu thích' : isSaved ? 'Bỏ yêu thích' : 'Thêm yêu thích'}
+         aria-label={pending || isChecking ? t('detailParts.favoriteUpdatingAria', { name: productName }) : label}
+         title={pending || isChecking ? t('detailParts.favoriteUpdating') : isSaved ? t('detailParts.favoriteRemove') : t('detailParts.favoriteAdd')}
         aria-pressed={authStatus === 'signed-in' ? isSaved : undefined}
         aria-busy={pending || isChecking}
         disabled={disabled || authStatus !== 'signed-in' || pending || isChecking || wishlist.status === 'error'}
@@ -101,13 +103,13 @@ export default function FavoriteButton({ productId, productName, disabled = fals
         {pending || isChecking
           ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
           : <Heart aria-hidden="true" className={isSaved ? 'size-5 fill-current' : 'size-5'} />}
-        {!iconOnly && <span>{pending ? 'Đang lưu…' : isChecking ? 'Đang tải…' : isSaved ? 'Đã yêu thích' : 'Yêu thích'}</span>}
+         {!iconOnly && <span>{pending ? t('detailParts.saving') : isChecking ? t('detailParts.loading') : isSaved ? t('detailParts.favoriteSaved') : t('detailParts.favorite')}</span>}
       </Button>
       )}
       {authStatus === 'signed-in' && wishlist.status === 'error' && (
-        <span className="text-xs text-error-text">{wishlist.error} <button type="button" className="underline" onClick={() => void wishlist.refresh()}>Tải lại</button></span>
+         <span className="text-xs text-error-text">{wishlist.error} <button type="button" className="underline" onClick={() => void wishlist.refresh()}>{t('detailParts.favoriteReload')}</button></span>
       )}
-      {error && <FormMessage title="Chưa cập nhật được yêu thích" message={error} />}
+       {error && <FormMessage title={t('detailParts.favoriteError')} message={error} />}
     </div>
   );
 }

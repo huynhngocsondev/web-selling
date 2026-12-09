@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useRef, type ReactElement, type ReactNode
 import { Ellipsis } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { cn } from '../lib/utils';
+import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 
 export interface AdminTableMenuAction {
@@ -29,17 +30,18 @@ export default function AdminTableActions({
   onMenuOpen?: (trigger: HTMLButtonElement) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation('common');
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const primaryControl = primary && isValidElement<{ className?: string }>(primary)
     ? cloneElement(primary, { className: cn(primary.props.className, compactControlClass) })
     : primary;
 
   if (!primaryControl && menuActions.length === 0) {
-    return <span className="text-secondary-text" aria-label={`Không có thao tác cho ${recordLabel}`}>—</span>;
+    return <span className="text-secondary-text" aria-label={t('tableActions.none', { label: recordLabel })}>—</span>;
   }
 
   return (
-    <div role="group" aria-label={`Thao tác ${recordLabel}`} className="inline-flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
+    <div role="group" aria-label={t('tableActions.group', { label: recordLabel })} className="inline-flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
       {primaryControl}
       {menuActions.length > 0 && (
         <DropdownMenu.Root onOpenChange={(open) => {
@@ -55,8 +57,8 @@ export default function AdminTableActions({
               size="sm"
               variant="outline"
               className="h-11 min-h-11 w-11 shrink-0 px-0 md:h-8 md:min-h-8 md:w-8 [&_svg]:size-4"
-              aria-label={`Thao tác khác cho ${recordLabel}`}
-              title={`Thao tác khác cho ${recordLabel}`}
+              aria-label={t('tableActions.more', { label: recordLabel })}
+              title={t('tableActions.more', { label: recordLabel })}
               disabled={disabled}
             >
               <Ellipsis aria-hidden="true" />

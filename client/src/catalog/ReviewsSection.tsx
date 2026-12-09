@@ -577,7 +577,7 @@ export default function ReviewsSection({
                                   >
                                     <img src={catalogImageSrc(url)} alt={`Ảnh đánh giá ${index + 1}`} className="size-full object-cover" loading="lazy" />
                                     {isLast && (
-                                      <span className="absolute inset-0 grid place-items-center bg-ink/60 text-sm font-semibold text-surface">
+                                      <span className="absolute inset-0 grid place-items-center bg-scrim/60 text-sm font-semibold text-art-ink">
                                         +{remaining + 1}
                                       </span>
                                     )}
@@ -870,7 +870,7 @@ export default function ReviewsSection({
                       <button
                         type="button"
                         aria-label={`Xóa ảnh ${index + 1}`}
-                        className="absolute -right-1 -top-1 inline-flex size-6 items-center justify-center rounded-full bg-ink text-surface"
+                         className="absolute -right-1 -top-1 inline-flex size-6 items-center justify-center rounded-full bg-scrim text-art-ink"
                         onClick={() => {
                           forgetImagePreview(url);
                           setDraft((current) => ({ ...current, images: current.images.filter((_, i) => i !== index) }));
@@ -919,7 +919,7 @@ export default function ReviewsSection({
           role="dialog"
           aria-modal="true"
           aria-label="Xem ảnh đánh giá"
-          className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-4"
+           className="fixed inset-0 z-50 grid place-items-center bg-scrim/80 p-4"
           onClick={() => setLightbox(null)}
         >
           <div className="relative max-h-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
@@ -932,7 +932,7 @@ export default function ReviewsSection({
               <Button type="button" variant="outline" disabled={lightbox.index <= 0} onClick={() => setLightbox((current) => current ? { ...current, index: current.index - 1 } : current)}>
                 Ảnh trước
               </Button>
-              <span className="text-sm text-surface">{lightbox.index + 1} / {lightbox.images.length}</span>
+               <span className="text-sm text-art-ink">{lightbox.index + 1} / {lightbox.images.length}</span>
               <Button type="button" variant="outline" disabled={lightbox.index >= lightbox.images.length - 1} onClick={() => setLightbox((current) => current ? { ...current, index: current.index + 1 } : current)}>
                 Ảnh sau
               </Button>

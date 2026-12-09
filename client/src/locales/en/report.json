@@ -1,0 +1,141 @@
+{
+  "title": "Business report",
+  "description": "Reporting periods use Vietnam time (Asia/Ho_Chi_Minh). Revenue, cash collected/refunded and cost of goods are separate activities.",
+  "costComparisonLink": "Review inventory cost",
+  "filters": {
+    "title": "Report filters",
+    "summaryEmpty": "Choose a period and search",
+    "ariaLabel": "Filter business report",
+    "from": "From date",
+    "to": "To date",
+    "groupBy": "Group table by",
+    "chartGroupBy": "Chart by",
+    "category": "Category",
+    "product": "Product",
+    "sku": "SKU",
+    "keyword": "Search name, code or SKU",
+    "search": "Search",
+    "reload": "Reload",
+    "selectCategory": "Choose category",
+    "selectProduct": "Choose product",
+    "selectSku": "Choose SKU",
+    "categoryPickerDescription": "Find and select a category to filter the report.",
+    "productPickerDescription": "Find and select a product to filter the report.",
+    "skuPickerDescription": "Find and select an SKU to filter the report.",
+    "allCategories": "All categories",
+    "allProducts": "All products",
+    "allSkus": "All SKUs",
+    "loadingSuggestions": "Loading category, product and SKU suggestions…"
+  },
+  "groupBy": { "day": "By day", "product": "By product", "category": "By category", "sku": "By SKU" },
+  "chartGroupBy": { "day": "Day", "month": "Month", "year": "Year" },
+  "applied": {
+    "keyword": "Keyword: {{value}}",
+    "category": "Category: {{value}}",
+    "product": "Product: {{value}}",
+    "sku": "SKU: {{value}}",
+    "chart": "Chart: {{value}}",
+    "page": "Page {{page}}/{{total}}"
+  },
+  "sourceTooLarge": {
+    "title": "Reporting period too large",
+    "message": "This period contains too many events. Choose a shorter date range; the system does not return partial reports.",
+    "action": "Narrow to one day"
+  },
+  "loadError": { "title": "Could not load report", "fallback": "Could not load the report.", "retry": "Try again" },
+  "loading": "Reconciling business events…",
+  "summary": {
+    "netRevenue": "Total net revenue",
+    "netRevenueDetail": "Goods {{goods}} · Deductions {{deductions}}",
+    "grossProfit": "Gross profit with known costs",
+    "grossProfitDetail": "COGS {{cogs}} · Margin {{margin}}",
+    "missingData": "Missing cost data",
+    "missingDataDetail": "{{count}} orders missing costs · Losses {{loss}}",
+    "inventoryValue": "Current inventory value",
+    "inventoryValueDetail": "{{count}} SKUs missing costs · Grounded {{grounded}}"
+  },
+  "noData": "Insufficient data",
+  "cash": {
+    "title": "Cash collected and refunded",
+    "collected": "Collected",
+    "refunded": "Refunded",
+    "complete": "Reconciled {{count}} cash events.",
+    "incomplete": "Some records have unknown amounts; missing data is not displayed as zero."
+  },
+  "provenance": {
+    "title": "Sources and provenance",
+    "allGrossProfit": "Overall gross profit: {{value}}.",
+    "estimatedCogsLines": "Estimated COGS lines: {{count}}.",
+    "inventoryAsOf": "Queried at {{value}}."
+  },
+  "groups": {
+    "title": "{{label}} details",
+    "empty": "No matching business events.",
+    "name": "Name",
+    "netRevenue": "Net revenue",
+    "knownCostProfit": "Profit with known costs",
+    "missingCost": "Cost missing",
+    "mobileAllNetRevenue": "Total revenue: ",
+    "mobileKnownCostProfit": "Profit with known costs: ",
+    "mobileMissingCost": "Cost missing: "
+  },
+  "pagination": {
+    "report": "Report pagination",
+    "missing": "Missing-cost orders pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{page}}/{{total}}"
+  },
+  "missingOrders": {
+    "title": "Orders missing cost data",
+    "noOrderLink": "No order link",
+    "summary": "{{count}} lines missing costs in the same period and keyword search; category/SKU filters do not apply to this list."
+  },
+  "chart": {
+    "title": "Revenue and profit by {{period}}",
+    "description": "The full filtered period, not limited to the current details page.",
+    "netRevenue": "Net revenue",
+    "knownCostProfit": "Profit with known costs",
+    "empty": "No business events to chart in this period.",
+    "ariaLabel": "Revenue and profit chart",
+    "maxScale": "Maximum scale: {{value}}. Column labels are shortened; full periods remain in the data table below.",
+    "caption": "Revenue and profit by {{period}}",
+    "periodColumn": "Period",
+    "period": { "day": "day", "month": "month", "year": "year" }
+  },
+  "picker": {
+    "searchPlaceholder": "Search by name or code",
+    "clearSearch": "Clear",
+    "noResults": "No matching results.",
+    "close": "Close"
+  },
+  "deduction": {
+    "heading": "Deduction without returned goods",
+    "description": "Classify supported reductions to delivered goods by line. This does not refund money, receive goods or change cost of goods.",
+    "notEligibleTitle": "Review required first",
+    "notEligibleMessage": "The order is no longer eligible or has an exceptional refund. Do not use this decision to classify late or excess payments.",
+    "loadErrorFallback": "Could not load the deduction decision.",
+    "saveErrorTitle": "Could not save decision",
+    "saveErrorFallback": "Could not save the decision. Reload the order to review.",
+    "lineNoSku": "Line without a SKU",
+    "lineAmounts": "Sale value {{sale}} · Other deductions {{other}}",
+    "currentDecision": "Current decision: {{value}}",
+    "notClassified": "Not classified",
+    "notDeduction": "No deduction",
+    "adjustAction": "Adjust decision",
+    "classifyAction": "Classify deduction",
+    "dialogTitle": "Confirm deduction classification?",
+    "dialogDescription": "Only classify the recorded sale value of this line. Changing a decision records a compensating event on the new decision date.",
+    "classificationLabel": "Classification",
+    "classificationNone": "No deduction",
+    "classificationSalesDeduction": "Goods revenue deduction",
+    "amountLabel": "Deduction amount (VND)",
+    "reasonLabel": "Decision reason",
+    "evidenceLabel": "Report reference",
+    "impact": "This does not record a money transfer or returned goods. Review the supporting records before confirming.",
+    "confirm": "Save decision",
+    "validation": "Enter an amount within the line limit, a reason and a report reference.",
+    "successTitle": "Decision saved",
+    "successMessage": "Deduction decision saved. Money transfers and goods handling remain separate steps."
+  }
+}

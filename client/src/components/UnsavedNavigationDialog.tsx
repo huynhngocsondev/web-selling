@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import ConfirmActionDialog from './ConfirmActionDialog';
 
 export default function UnsavedNavigationDialog({
@@ -18,16 +19,17 @@ export default function UnsavedNavigationDialog({
   onStay: () => void;
   onLeave: () => void;
 }) {
+  const { t } = useTranslation('common');
   if (!open) return null;
 
   return (
     <ConfirmActionDialog
       open
-      title="Rời trang khi còn thay đổi?"
-      description="Nội dung chưa lưu trên trang này sẽ bị bỏ."
+      title={t('unsaved.title')}
+      description={t('unsaved.description')}
       subject={<div className="grid gap-1"><strong>{title}</strong><span>{details}</span></div>}
-      impact="Lưu bản nháp trước khi rời trang nếu bạn muốn giữ các thay đổi này."
-      confirmLabel="Bỏ thay đổi và rời trang"
+      impact={t('unsaved.impact')}
+      confirmLabel={t('unsaved.confirm')}
       destructive
       triggerRef={triggerRef}
       fallbackFocusRef={fallbackFocusRef}

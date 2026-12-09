@@ -1,0 +1,129 @@
+{
+  "appName": "Furniture",
+  "documentTitle": "Account — Furniture",
+  "documentDescription": "Sign in or create an account for your living space.",
+  "password": { "show": "Show password", "hide": "Hide password" },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "search": "Search",
+    "retry": "Retry",
+    "back": "Back",
+    "viewDetails": "View details",
+    "loading": "Loading...",
+    "submit": "Submit",
+    "continue": "Continue",
+    "apply": "Apply",
+    "clear": "Clear filters",
+    "refresh": "Refresh",
+    "logout": "Sign out",
+    "loggingOut": "Signing out...",
+    "login": "Sign in",
+    "register": "Sign up",
+    "saveChanges": "Save changes",
+    "backToStore": "Back to store",
+    "closeMenu": "Close menu",
+    "searchButton": "Search",
+    "clearFilters": "Clear filters",
+    "collapse": "Collapse"
+  },
+  "status": {
+    "loading": "Loading data.",
+    "error": "Something went wrong.",
+    "empty": "No data.",
+    "notFound": "Data not found.",
+    "loadingData": "Loading data...",
+    "noData": "No data yet.",
+    "loadError": "Could not load data."
+  },
+  "pagination": {
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {{page}} / {{total}}",
+    "noResults": "No results",
+    "range": "Showing {{from}}–{{to}} of {{total}} results",
+    "rangeZero": "Showing 0–0 of 0 results",
+    "pageSize": "Rows",
+    "pageSizeAria": "Rows per page",
+    "paginationLabel": "{{label}} pagination",
+    "pages": "Pages",
+    "pageOf": "Page {{page}} / {{total}}"
+  },
+  "language": {
+    "label": "Language",
+    "vi": "Tiếng Việt",
+    "en": "English",
+    "switchTo": "Switch to {{language}}"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "toggle": "Toggle color theme",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode",
+    "darkMode": "Dark mode"
+  },
+  "misc": {
+    "confirmAction": "Confirm action",
+    "loading": "Loading..."
+  },
+  "toast": {
+    "regionLabel": "Notifications",
+    "close": "Dismiss notification"
+  },
+  "dialog": {
+    "back": "Back",
+    "processing": "Processing…"
+  },
+  "discard": {
+    "title": "Unsaved changes",
+    "message": "Do you want to discard what you entered and close the dialog?",
+    "continueEditing": "Keep editing",
+    "discard": "Discard changes"
+  },
+  "unsaved": {
+    "title": "Leave with unsaved changes?",
+    "description": "Unsaved content on this page will be lost.",
+    "impact": "Save your draft before leaving if you want to keep these changes.",
+    "confirm": "Discard changes and leave"
+  },
+  "quantity": {
+    "groupLabel": "Quantity selector",
+    "decrease": "Decrease quantity",
+    "increase": "Increase quantity"
+  },
+  "loginRequired": {
+    "back": "Back",
+    "login": "Sign in"
+  },
+  "tableActions": {
+    "none": "No action for {{label}}",
+    "group": "Actions for {{label}}",
+    "more": "More actions for {{label}}"
+  },
+  "serviceAlert": {
+    "title": "Account service is not available right now",
+    "checking": "Checking…",
+    "retry": "Reconnect"
+  },
+  "financialMetrics": {
+    "defaultLabel": "Amount summary"
+  },
+  "rootMissing": "The page root element could not be found.",
+  "api": {
+    "network": "Could not connect. Check your connection and try again.",
+    "invalidResponse": "The server returned an invalid response.",
+    "httpFailure": "Could not complete the request (HTTP {{status}}).",
+    "csrfUnavailable": "The server could not issue a security token. Try again.",
+    "vercelProtection": "Access was blocked by Vercel Authentication. Sign in to Vercel or use https://web-selling.vercel.app/login.",
+    "invalidJson": "The server did not return valid JSON.",
+    "httpResponse": "The server returned HTTP {{status}}.",
+    "invalidContract": "The server response does not match the expected API format."
+  }
+}

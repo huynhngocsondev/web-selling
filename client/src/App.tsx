@@ -1,4 +1,5 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { AuthProvider } from './auth/AuthProvider';
 import { ToastProvider } from './components/ToastProvider';
 import LoginRoute from './auth/LoginRoute';
@@ -65,12 +66,13 @@ import WishlistPage from './pages/WishlistPage';
 import RecentlyViewedPage from './pages/RecentlyViewedPage';
 
 function NotFoundPage() {
+  const { t } = useTranslation(['layout', 'common']);
   return (
     <section className="mx-auto max-w-screen-2xl px-4 py-16 sm:px-6 lg:px-8" aria-labelledby="not-found-heading">
-      <p className="text-sm font-medium text-walnut">Trang không tồn tại</p>
-      <h1 id="not-found-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">Không tìm thấy trang bạn cần</h1>
-      <p className="mt-3 max-w-xl text-sm leading-6 text-secondary-text">Đường dẫn có thể đã thay đổi. Bạn có thể quay lại cửa hàng để tiếp tục xem sản phẩm.</p>
-      <Link to="/" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Về cửa hàng</Link>
+      <p className="text-sm font-medium text-walnut">{t('layout:notFound.code')}</p>
+      <h1 id="not-found-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">{t('layout:notFound.title')}</h1>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-secondary-text">{t('layout:notFound.message')}</p>
+      <Link to="/" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('common:actions.backToStore')}</Link>
     </section>
   );
 }

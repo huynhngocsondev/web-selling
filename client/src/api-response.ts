@@ -1,3 +1,5 @@
+import i18n from './i18n';
+
 export interface DemoResponse {
   message: string;
   checkedAt: string;
@@ -139,13 +141,13 @@ export async function decodeApiResponse<T>(
       return {
         ok: false,
         statusCode: response.status,
-        message: VERCEL_PROTECTION_MESSAGE,
+        message: i18n.t('common:api.vercelProtection'),
       };
     }
     return {
       ok: false,
       statusCode: response.status,
-      message: 'Backend trả về dữ liệu không phải JSON hợp lệ.',
+      message: i18n.t('common:api.invalidJson'),
     };
   }
 
@@ -153,7 +155,7 @@ export async function decodeApiResponse<T>(
     const error = isRecord(data) && isRecord(data.error) ? data.error : undefined;
     const message = typeof error?.message === 'string'
       ? error.message
-      : `Backend trả HTTP ${response.status}.`;
+      : i18n.t('common:api.httpResponse', { status: response.status });
 
     return {
       ok: false,
@@ -167,7 +169,7 @@ export async function decodeApiResponse<T>(
     return {
       ok: false,
       statusCode: response.status,
-      message: 'Backend trả về dữ liệu không đúng định dạng theo API contract.',
+      message: i18n.t('common:api.invalidContract'),
     };
   }
 

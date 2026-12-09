@@ -4,7 +4,6 @@ import {
   isDatabaseReadinessResponse,
   isDemoResponse,
   isVercelProtectedResponse,
-  VERCEL_PROTECTION_MESSAGE,
   type ApiResponseValidator,
   type ApiHealthResponse,
   type ApiResult,
@@ -27,6 +26,7 @@ import {
 } from './orders/payment-dto.js';
 import { isAdminOrderFinancialSummaryDto, type AdminOrderFinancialSummaryDto } from './orders/admin-financial-dto.js';
 import { isInventoryMovementItem, type InventoryMovementItem, type InventoryMovementKind } from './inventory/movement-dto.js';
+import i18n from './i18n';
 
 export type {
   ApiHealthResponse,
@@ -624,6 +624,8 @@ export class AuthApiError extends Error {
     readonly retryAfter?: string,
     readonly details?: unknown,
   ) {
+    // Do not replace a specific local diagnostic with a generic contract
+    // error. Unmapped messages retain their original meaning.
     super(message);
     this.name = 'AuthApiError';
   }
@@ -650,7 +652,7 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
       headers,
     });
   } catch {
-    throw new AuthApiError('Chưa kết nối được. Kiểm tra kết nối rồi thử lại.', 0, 'NETWORK_ERROR');
+    throw new AuthApiError(i18n.t('common:api.network'), 0, 'NETWORK_ERROR');
   }
 
   const protectionCheck = isVercelProtectedResponse(response);
@@ -659,10 +661,10 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     body = await response.json();
   } catch {
     if (await protectionCheck) {
-      throw new AuthApiError(VERCEL_PROTECTION_MESSAGE, response.status, 'VERCEL_PROTECTION');
+      throw new AuthApiError(i18n.t('common:api.vercelProtection'), response.status, 'VERCEL_PROTECTION');
     }
     if (response.status === 204) return undefined as T;
-    throw new AuthApiError('Backend trả về phản hồi không hợp lệ.', response.status, 'INVALID_RESPONSE');
+    throw new AuthApiError(i18n.t('common:api.invalidResponse'), response.status, 'INVALID_RESPONSE');
   }
 
   if (!response.ok) {
@@ -680,7 +682,7 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new AuthApiError(
       typeof payload?.message === 'string'
         ? payload.message
-        : `Không thể hoàn tất yêu cầu (HTTP ${response.status}).`,
+        : i18n.t('common:api.httpFailure', { status: response.status }),
       response.status,
       code,
       response.headers.get('retry-after') ?? undefined,
@@ -709,7 +711,7 @@ async function ensureCsrfToken(): Promise<string> {
   if (csrfTokenInMemory) return csrfTokenInMemory;
   const body = await authRequest<{ csrfToken?: unknown }>('/api/auth/csrf');
   if (typeof body.csrfToken !== 'string' || body.csrfToken.length < 32) {
-    throw new AuthApiError('Backend chưa cấp được mã bảo vệ. Vui lòng thử lại.', 0, 'INVALID_RESPONSE');
+    throw new AuthApiError(i18n.t('common:api.csrfUnavailable'), 0, 'INVALID_RESPONSE');
   }
   csrfTokenInMemory = body.csrfToken;
   return csrfTokenInMemory;

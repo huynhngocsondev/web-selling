@@ -14,7 +14,7 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn('fixed inset-0 z-50 bg-ink/45', className)}
+      className={cn('fixed inset-0 z-50 bg-scrim/45 dark:bg-scrim/75', className)}
       {...props}
     />
   );

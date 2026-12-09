@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
@@ -11,12 +12,10 @@ import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
 import CartLine from './CartLine';
 import { useCart } from './CartProvider';
-
-function formatVnd(value: string): string {
-  return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
-}
+import { formatVnd } from '../lib/format';
 
 export default function CartPage() {
+  const { t } = useTranslation('cart');
   const { status: authStatus, user } = useAuth();
   const { status, cart, error, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
   const canCheckout = authStatus === 'signed-in' && user?.role === 'CUSTOMER';
@@ -83,9 +82,9 @@ export default function CartPage() {
   return (
     <div className="mx-auto max-w-screen-xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeading icon={<ShoppingBag className="size-4" />} title="Giỏ hàng" titleId="cart-heading" description="Xem lại các biến thể bạn đã chọn." level="h1" className="mb-0" />
+        <SectionHeading icon={<ShoppingBag className="size-4" />} title={t('page.title')} titleId="cart-heading" description={t('page.description')} level="h1" className="mb-0" />
         <Link to="/products" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <ArrowLeft aria-hidden="true" className="size-4" /> Tiếp tục xem sản phẩm
+          <ArrowLeft aria-hidden="true" className="size-4" /> {t('page.continueShopping')}
         </Link>
       </div>
 
@@ -93,27 +92,27 @@ export default function CartPage() {
         <section ref={sectionRef} tabIndex={-1} aria-labelledby="cart-heading" className="min-w-0">
           {status === 'loading' && (
             <div className="border-y border-line py-10 text-center text-sm text-secondary-text">
-              <LoadingStatus>Đang tải giỏ hàng…</LoadingStatus>
-              Đang tải giỏ hàng…
+              <LoadingStatus>{t('page.loading')}</LoadingStatus>
+              {t('page.loading')}
             </div>
           )}
-          {error && Object.keys(lineErrors).length === 0 && <FormMessage title="Chưa tải được giỏ hàng" message={error} className="mb-4" action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
+          {error && Object.keys(lineErrors).length === 0 && <FormMessage title={t('page.loadErrorTitle')} message={error} className="mb-4" action={<Button type="button" variant="outline" onClick={() => void reload()}>{t('page.reload')}</Button>} />}
           {status === 'ready' && cart?.guestContext?.state === 'RESET' && (
-            <FormMessage title="Giỏ khách đã được làm mới" message="Giỏ trước đó đã hết hạn hoặc được chuyển vào tài khoản. Một giỏ mới đã được tạo." className="mb-4" />
+            <FormMessage title={t('page.guestResetTitle')} message={t('page.guestResetMessage')} className="mb-4" />
           )}
 
           {status === 'ready' && cart && cart.items.length === 0 && (
             <div className="border-y border-line py-10 text-center sm:py-14">
-              <h2 className="text-lg font-semibold text-ink">Giỏ hàng đang trống</h2>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-secondary-text">Chọn một sản phẩm và biến thể phù hợp để thêm vào đây.</p>
-              <Button asChild className="mt-5"><Link to="/products">Khám phá sản phẩm</Link></Button>
+              <h2 className="text-lg font-semibold text-ink">{t('page.emptyTitle')}</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-secondary-text">{t('page.emptyMessage')}</p>
+              <Button asChild className="mt-5"><Link to="/products">{t('page.exploreProducts')}</Link></Button>
             </div>
           )}
 
           {status === 'ready' && cart && cart.items.length > 0 && (
             <>
-              <p className="mb-2 text-sm text-secondary-text" aria-live="polite">{count.toString()} sản phẩm trong giỏ</p>
-              <ul aria-label="Sản phẩm trong giỏ hàng" className="m-0 list-none p-0">
+              <p className="mb-2 text-sm text-secondary-text" aria-live="polite">{t('page.itemCount', { count: count.toString() })}</p>
+              <ul aria-label={t('page.itemsAria')} className="m-0 list-none p-0">
                 {cart.items.map((item) => (
                   <CartLine
                     key={item.variantId}
@@ -129,30 +128,30 @@ export default function CartPage() {
                 ))}
               </ul>
               <div className="mt-5 grid justify-items-start gap-3">
-                {isSaving && <p className="m-0 text-sm text-secondary-text" role="status" aria-live="polite">Đang cập nhật các thay đổi…</p>}
-                {error && Object.keys(lineErrors).length > 0 && <FormMessage title="Chưa cập nhật được giỏ hàng" message={error} />}
-                {isDirty && <p className="m-0 text-sm font-medium text-forest" role="status" aria-live="polite">Có thay đổi chưa lưu</p>}
-                {isDirty && <p className="m-0 text-sm text-secondary-text">Thành tiền vẫn theo số lượng đã lưu cho đến khi bạn cập nhật giỏ hàng.</p>}
+                {isSaving && <p className="m-0 text-sm text-secondary-text" role="status" aria-live="polite">{t('page.updating')}</p>}
+                {error && Object.keys(lineErrors).length > 0 && <FormMessage title={t('page.updateErrorTitle')} message={error} />}
+                {isDirty && <p className="m-0 text-sm font-medium text-forest" role="status" aria-live="polite">{t('page.unsavedChanges')}</p>}
+                {isDirty && <p className="m-0 text-sm text-secondary-text">{t('page.unsavedHint')}</p>}
                 <Button type="button" className="w-full sm:w-fit" onClick={() => void saveDrafts()} disabled={!isDirty || hasInvalidDraft || isSaving}>
-                  {isSaving ? 'Đang cập nhật…' : 'Cập nhật giỏ hàng'}
+                  {isSaving ? t('page.updatingCart') : t('page.updateCart')}
                 </Button>
               </div>
             </>
           )}
         </section>
 
-        <aside aria-label="Tóm tắt giỏ hàng" className="h-fit border border-line bg-surface p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-ink">Tóm tắt giỏ hàng</h2>
+        <aside aria-label={t('page.summaryAria')} className="h-fit border border-line bg-surface p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-ink">{t('page.summaryTitle')}</h2>
           <p className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4 text-sm">
-            <span>Tạm tính</span>
-            <strong className="text-base text-ink">{cart ? subtotalHasNoPricedLines ? 'Chưa đầy đủ' : formatVnd(cart.eligibleSubtotalVnd) : '—'}</strong>
+            <span>{t('page.subtotalLabel')}</span>
+            <strong className="text-base text-ink">{cart ? subtotalHasNoPricedLines ? t('page.subtotalIncomplete') : formatVnd(cart.eligibleSubtotalVnd) : t('page.subtotalNotReady')}</strong>
           </p>
           {cart && cart.excludedUnavailableCount > 0 && (
-            <p className="mt-3 text-sm leading-6 text-secondary-text">Tổng chưa đầy đủ; chưa bao gồm {cart.excludedUnavailableCount} dòng chưa có giá hiện hành.</p>
+            <p className="mt-3 text-sm leading-6 text-secondary-text">{t('page.excludedLinesNote', { count: cart.excludedUnavailableCount })}</p>
           )}
-          <p className="mt-3 text-xs leading-5 text-secondary-text">Chưa tính giao hàng. Giá và tồn có thể thay đổi; chưa tạo đơn hàng hoặc giữ sản phẩm.</p>
+          <p className="mt-3 text-xs leading-5 text-secondary-text">{t('page.disclaimer')}</p>
           {status === 'ready' && cart && cart.items.length > 0 && (canCheckout ? (
-            <Button asChild className="mt-4 w-full"><Link to="/checkout">Tiến hành đặt hàng</Link></Button>
+            <Button asChild className="mt-4 w-full"><Link to="/checkout">{t('page.checkout')}</Link></Button>
           ) : (
             <div className="mt-4 grid gap-2">
               <Button
@@ -163,14 +162,14 @@ export default function CartPage() {
                 aria-expanded={loginOpen}
                 onClick={() => setLoginOpen(true)}
               >
-                Đăng nhập để đặt hàng
+                 {t('page.loginToCheckout')}
               </Button>
-              <p className="m-0 text-xs leading-5 text-secondary-text">Giỏ hàng hiện tại được giữ lại khi bạn đăng nhập.</p>
+               <p className="m-0 text-xs leading-5 text-secondary-text">{t('page.loginHint')}</p>
               <LoginRequiredDialog
                 open={loginOpen}
-                title="Cần đăng nhập để đặt hàng"
-                description="Đăng nhập để tiếp tục đặt hàng. Giỏ hàng hiện tại được giữ lại."
-                impact="Sau khi đăng nhập, bạn quay lại giỏ hàng để hoàn tất. Chưa tạo đơn hàng hoặc giữ sản phẩm."
+                 title={t('page.loginDialogTitle')}
+                 description={t('page.loginDialogDescription')}
+                 impact={t('page.loginDialogImpact')}
                 returnTo="/checkout"
                 triggerRef={loginTriggerRef}
                 fallbackFocusRef={sectionRef}
@@ -178,13 +177,13 @@ export default function CartPage() {
               />
             </div>
           ))}
-          <Button asChild variant="outline" className="mt-5 w-full"><Link to="/products">Tiếp tục mua sắm</Link></Button>
+           <Button asChild variant="outline" className="mt-5 w-full"><Link to="/products">{t('page.continueShoppingSecondary')}</Link></Button>
         </aside>
       </div>
       <UnsavedNavigationDialog
         open={navigationGuard.pendingNavigation !== null}
-        title="Giỏ hàng"
-        details="Số lượng bạn vừa thay đổi chưa được cập nhật."
+         title={t('page.unsavedDialogTitle')}
+         details={t('page.unsavedDialogDetails')}
         triggerRef={navigationGuard.triggerRef}
         fallbackFocusRef={sectionRef}
         onStay={navigationGuard.stay}

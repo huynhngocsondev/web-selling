@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { catalogImageSrc } from '../api';
 import {
   BASE_VARIANT_GROUP_KEY,
@@ -9,12 +10,12 @@ import {
   type VariantSelection,
 } from './variant-selection';
 
-function optionStatus(option: VariantOption): { text: string; className: string } | null {
+function optionStatus(option: VariantOption): { key: 'variantInactive' | 'variantOutOfStock'; className: string } | null {
   if (option.disabledReason === 'INACTIVE') {
-    return { text: 'Ngừng hoạt động', className: 'text-secondary-text' };
+    return { key: 'variantInactive', className: 'text-secondary-text' };
   }
   if (option.availability === 'OUT_OF_STOCK') {
-    return { text: 'Hết hàng', className: 'text-status-inactive-ink' };
+    return { key: 'variantOutOfStock', className: 'text-status-inactive-ink' };
   }
   return null;
 }
@@ -28,21 +29,22 @@ export default function VariantSelector({
   selection: VariantSelection;
   onChange: (key: string, value: string) => void;
 }) {
+  const { t } = useTranslation('catalog');
   const baseSelected = selection[BASE_VARIANT_GROUP_KEY] === BASE_VARIANT_VALUE;
   const hasSelection = Object.keys(selection).length > 0;
   const complete = isSelectionComplete(groups, selection);
 
   return (
     <section aria-labelledby="variant-selector-heading" className="mt-7 border-t border-line pt-5">
-      <h2 id="variant-selector-heading" className="text-base font-semibold text-ink">Chọn phiên bản</h2>
+       <h2 id="variant-selector-heading" className="text-base font-semibold text-ink">{t('detailParts.variantTitle')}</h2>
       <p id="variant-selector-hint" className="mt-1 text-sm text-secondary-text" role="status">
         {baseSelected
-          ? 'Bạn đang xem phiên bản gốc. Bấm lại lựa chọn đó để bỏ chọn.'
+           ? t('detailParts.variantBaseHint')
           : complete
-            ? 'Đã chọn đủ thuộc tính. Kiểm tra SKU, giá và tình trạng bên dưới.'
+             ? t('detailParts.variantCompleteHint')
             : hasSelection
-              ? 'Bấm lại lựa chọn đang chọn để bỏ; chọn đủ các nhóm để xem đúng SKU và giá.'
-              : 'Chọn đủ các nhóm dưới đây để xem đúng SKU và giá.'}
+               ? t('detailParts.variantPartialHint')
+               : t('detailParts.variantEmptyHint')}
       </p>
 
       {groups.map((group) => (
@@ -54,7 +56,7 @@ export default function VariantSelector({
               const statusId = `variant-${group.key}-${index}-status`;
               const checked = selection[group.key] === option.value;
               return (
-                <label key={`${group.key}-${option.value}`} className="block" title={status?.text}>
+                 <label key={`${group.key}-${option.value}`} className="block" title={status ? t(`detailParts.${status.key}`) : undefined}>
                   <input
                     type="radio"
                     name={`variant-${group.key}`}
@@ -77,7 +79,7 @@ export default function VariantSelector({
                     {checked && <Check aria-hidden="true" className="size-4 shrink-0" />}
                     <span className="flex flex-col leading-tight">
                       <span className="font-medium">{option.label}</span>
-                      {status && <span id={statusId} className={`mt-0.5 text-xs ${status.className}`}>{status.text}</span>}
+                       {status && <span id={statusId} className={`mt-0.5 text-xs ${status.className}`}>{t(`detailParts.${status.key}`)}</span>}
                     </span>
                   </span>
                 </label>

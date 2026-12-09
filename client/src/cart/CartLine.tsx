@@ -1,15 +1,13 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/button';
 import QuantityStepper from '../components/QuantityStepper';
 import FormMessage from '../components/FormMessage';
 import { catalogImageSrc, type CartLineDto } from '../api';
 import { BrokenImageFallback, CatalogImage } from '../catalog/CatalogStates';
 import { formatVariantAttributes } from '../catalog/variant-attributes';
-
-function formatVnd(value: string | null): string {
-  return value === null ? 'Chưa có giá hiện hành' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
-}
+import { formatVnd } from '../lib/format';
 
 export default function CartLine({
   item,
@@ -30,18 +28,20 @@ export default function CartLine({
   onRemove: () => Promise<{ ok: boolean; code?: string }>;
   onReload: () => Promise<void>;
 }) {
+  const { t } = useTranslation('cart');
+  const displayPrice = (value: string | null) => value === null ? t('line.noCurrentPrice') : formatVnd(value);
   const quantityId = useId();
   const errorId = useId();
   const [removePending, setRemovePending] = useState(false);
   const publicProduct = item.unitPriceVnd !== null;
   const changedPrice = item.unitPriceVnd !== null && item.unitPriceVnd !== item.priceAtAddVnd;
   let fieldError = '';
-  if (!/^[1-9]\d*$/.test(quantity)) fieldError = 'Nhập số lượng là số nguyên dương.';
+  if (!/^[1-9]\d*$/.test(quantity)) fieldError = t('line.quantityIntegerError');
   else {
     try {
-      if (BigInt(quantity) > 9_223_372_036_854_775_807n) fieldError = 'Số lượng vượt giới hạn được hỗ trợ.';
+      if (BigInt(quantity) > 9_223_372_036_854_775_807n) fieldError = t('line.quantityLimitError');
     } catch {
-      fieldError = 'Nhập số lượng là số nguyên dương.';
+      fieldError = t('line.quantityIntegerError');
     }
   }
 
@@ -60,22 +60,21 @@ export default function CartLine({
   }
 
   const rowDisabled = disabled || saving || removePending;
-  const warning = item.statusMessage ?? (item.availability.state === 'VARIANT_INACTIVE'
-    ? 'Biến thể này hiện không còn được bán.'
-    : item.availability.state === 'VARIANT_ARCHIVED'
-      ? 'SKU này đã được lưu trữ.'
-      : item.availability.state === 'PRODUCT_ARCHIVED'
-        ? 'Sản phẩm đã được lưu trữ.'
-    : item.availability.state === 'PRODUCT_DISCONTINUED'
-      ? 'Sản phẩm này đã ngừng kinh doanh.'
-      : item.availability.state === 'CATEGORY_UNAVAILABLE' || item.availability.state === 'VARIANT_MISSING'
-        ? 'Sản phẩm hiện không khả dụng.'
-        : null);
+  const unavailableKey = item.availability.state;
+  const warning = item.unitPriceVnd === null ? t('line.noCurrentPrice')
+    : unavailableKey === 'STOCK_NOT_INITIALIZED' ? t('line.stockUnconfirmed')
+      : unavailableKey === 'INSUFFICIENT_STOCK' ? t('line.insufficientStock')
+        : (
+    unavailableKey === 'VARIANT_INACTIVE' || unavailableKey === 'VARIANT_ARCHIVED' ||
+    unavailableKey === 'PRODUCT_ARCHIVED' || unavailableKey === 'PRODUCT_DISCONTINUED' ||
+    unavailableKey === 'CATEGORY_UNAVAILABLE' || unavailableKey === 'VARIANT_MISSING'
+      ? t(`line.unavailable.${unavailableKey}` as never) : item.statusMessage
+  );
   const warningTitle = item.availability.state === 'INSUFFICIENT_STOCK'
-    ? 'Vượt lượng hiện có'
+    ? t('line.warningTitle.INSUFFICIENT_STOCK')
     : item.availability.state === 'STOCK_NOT_INITIALIZED'
-      ? 'Chưa xác nhận tồn'
-      : 'Sản phẩm cần được kiểm tra';
+      ? t('line.warningTitle.STOCK_NOT_INITIALIZED')
+      : t('line.warningTitle.default');
 
   return (
     <li className="border-b border-line py-5 first:border-t">
@@ -83,7 +82,7 @@ export default function CartLine({
         <div className="min-w-0">
           <div className="flex min-w-0 items-start gap-3">
             <div className="relative size-20 shrink-0 overflow-hidden border border-line bg-surface-muted">
-              <CatalogImage src={item.image ? catalogImageSrc(item.image.url) : undefined} alt={item.image?.altText ?? `Chưa có ảnh cho ${item.productName}`} className="size-full object-cover" />
+              <CatalogImage src={item.image ? catalogImageSrc(item.image.url) : undefined} alt={item.image?.altText ?? t('line.noImageAlt', { name: item.productName })} className="size-full object-cover" />
               {item.image && <BrokenImageFallback alt={item.image.altText} className="absolute inset-0 size-full" />}
             </div>
             <div className="min-w-0">
@@ -92,7 +91,7 @@ export default function CartLine({
                   {item.productName}
                 </Link>
               ) : <p className="font-semibold text-ink">{item.productName}</p>}
-              <p className="mt-1 text-sm text-secondary-text">SKU: {item.sku}</p>
+              <p className="mt-1 text-sm text-secondary-text">{t('line.sku', { sku: item.sku })}</p>
               {Object.entries(item.variantAttributes).length > 0 && (
                 <p className="mt-1 text-sm text-secondary-text">{formatVariantAttributes(item.variantAttributes, item.variantAttributeLabels)}</p>
               )}
@@ -100,8 +99,8 @@ export default function CartLine({
           </div>
         </div>
 
-        <form onSubmit={(event) => event.preventDefault()} className="min-w-0" aria-label={`Số lượng ${item.productName}`} aria-busy={saving}>
-          <label htmlFor={quantityId} className="mb-1 block text-xs font-medium text-secondary-text">Số lượng</label>
+        <form onSubmit={(event) => event.preventDefault()} className="min-w-0" aria-label={t('line.quantityAria', { name: item.productName })} aria-busy={saving}>
+          <label htmlFor={quantityId} className="mb-1 block text-xs font-medium text-secondary-text">{t('line.quantityLabel')}</label>
           <QuantityStepper
             id={quantityId}
             value={quantity}
@@ -112,30 +111,30 @@ export default function CartLine({
             onStep={stepQuantity}
           />
           {fieldError && <p id={errorId} className="mt-1 text-sm text-error-text">{fieldError}</p>}
-          <span className="sr-only" role="status" aria-live="polite">{saving ? 'Đang lưu số lượng…' : ''}</span>
+          <span className="sr-only" role="status" aria-live="polite">{saving ? t('line.savingQuantity') : ''}</span>
         </form>
 
         <div className="min-w-0 xl:text-right">
-          <p className="text-sm text-secondary-text">Đơn giá hiện tại</p>
-          <p className="font-semibold text-ink">{formatVnd(item.unitPriceVnd)}</p>
+          <p className="text-sm text-secondary-text">{t('line.currentPrice')}</p>
+          <p className="font-semibold text-ink">{displayPrice(item.unitPriceVnd)}</p>
         </div>
 
         <div className="min-w-0 xl:text-right">
-          <p className="text-sm text-secondary-text">Thành tiền</p>
-          <p className="font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</p>
+          <p className="text-sm text-secondary-text">{t('line.lineTotal')}</p>
+          <p className="font-semibold text-ink">{displayPrice(item.lineTotalVnd)}</p>
         </div>
 
         <div className="flex items-start xl:justify-end">
-          <Button type="button" variant="destructive" onClick={() => void remove()} disabled={rowDisabled} aria-label={`Xóa ${item.productName} khỏi giỏ hàng`} title={`Xóa ${item.productName} khỏi giỏ hàng`}>{removePending ? 'Đang xóa…' : 'Xóa'}</Button>
+          <Button type="button" variant="destructive" onClick={() => void remove()} disabled={rowDisabled} aria-label={t('line.removeAria', { name: item.productName })} title={t('line.removeAria', { name: item.productName })}>{removePending ? t('line.removing') : t('line.remove')}</Button>
         </div>
       </div>
 
       {(warning || changedPrice || lineError) && (
         <div className="mt-4 grid gap-2" aria-live="polite">
-          {changedPrice && <FormMessage title="Giá hiện tại đã thay đổi" message="Giá hiện tại đã thay đổi so với lúc thêm vào giỏ. Thành tiền sử dụng giá hiện tại." />}
+          {changedPrice && <FormMessage title={t('line.priceChangedTitle')} message={t('line.priceChangedMessage')} />}
           {warning && <FormMessage title={warningTitle} message={warning} />}
-          {item.availability.state === 'INSUFFICIENT_STOCK' && item.availability.availableQuantity !== null && <p className="text-sm text-error-text">Hiện có {item.availability.availableQuantity} sản phẩm; hãy giảm số lượng hoặc xóa dòng này.</p>}
-          {lineError && <FormMessage title="Không thể cập nhật số lượng" message={lineError} action={<Button type="button" variant="outline" disabled={saving} onClick={() => void onReload()}>Tải lại giỏ</Button>} />}
+          {item.availability.state === 'INSUFFICIENT_STOCK' && item.availability.availableQuantity !== null && <p className="text-sm text-error-text">{t('line.insufficientStockDetail', { count: item.availability.availableQuantity })}</p>}
+          {lineError && <FormMessage title={t('line.updateErrorTitle')} message={lineError} action={<Button type="button" variant="outline" disabled={saving} onClick={() => void onReload()}>{t('line.reloadCart')}</Button>} />}
         </div>
       )}
     </li>

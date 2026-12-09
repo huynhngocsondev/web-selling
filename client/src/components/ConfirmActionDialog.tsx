@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -33,6 +34,7 @@ export default function ConfirmActionDialog({
   onOpenChange,
   onConfirm,
 }: ConfirmActionDialogProps) {
+  const { t } = useTranslation('common');
   function restoreFocus() {
     const trigger = triggerRef.current;
     const fallback = fallbackFocusRef.current;
@@ -62,9 +64,9 @@ export default function ConfirmActionDialog({
           {error}
         </div>
         <DialogFooter className="border-t border-line pt-4">
-          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Quay lại</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{t('dialog.back')}</Button>
           <Button type="button" variant={destructive ? 'destructive' : 'default'} disabled={pending} aria-busy={pending} onClick={onConfirm}>
-            {pending ? 'Đang xử lý…' : confirmLabel}
+            {pending ? t('dialog.processing') : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,6 @@
 import type { ProductReviewSummary, ReviewRating } from '../api';
 import { formatVariantAttributes } from './variant-attributes';
+import { formatDate } from '../lib/format';
 
 export type ReviewFilter = 'ALL' | ReviewRating;
 
@@ -72,7 +73,7 @@ export function reviewDateLabel(iso: string): string {
   const timestamp = Date.parse(iso);
   if (!Number.isFinite(timestamp)) return '';
   try {
-    return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(timestamp);
+    return formatDate(timestamp);
   } catch {
     return iso;
   }

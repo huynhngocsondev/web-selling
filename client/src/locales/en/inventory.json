@@ -1,0 +1,40 @@
+{
+  "voucherList": {
+    "status": { "DRAFT": "Draft", "POSTED": "Posted", "CANCELLED": "Cancelled" },
+    "all": "All", "statusLabel": "Status", "search": "Search voucher code or SKU",
+    "searchPlaceholder": "Enter voucher code or SKU", "lines": "Lines", "actions": "Actions",
+    "codeSku": "Voucher code / SKU", "open": "Open voucher", "retry": "Try again"
+  },
+  "issues": {
+    "title": "Stock issues", "description": "Issue only available stock; reserved items cannot be used for an independent issue.",
+    "create": "Create issue", "from": "Issue date from", "to": "Issue date to",
+    "date": "Issue date", "loading": "Loading stock issues…",
+    "loadFallback": "Could not load stock issues. Check your connection and try again.",
+    "loadError": "Could not load stock issues", "notFound": "No matching stock issues",
+    "empty": "No stock issues yet", "emptyHint": "Create a draft to prepare an issue.",
+    "record": "Stock issue {{code}}", "pagination": "stock issues"
+  },
+  "receipts": {
+    "title": "Stock receipts", "description": "Drafts do not change stock balances. Inventory is updated only when a receipt is posted.",
+    "create": "Create receipt", "from": "Receipt date from", "to": "Receipt date to",
+    "date": "Receipt date", "loading": "Loading stock receipts…",
+    "loadFallback": "Could not load stock receipts. Check your connection and try again.",
+    "loadError": "Could not load stock receipts", "notFound": "No matching stock receipts",
+    "empty": "No stock receipts yet", "emptyHint": "Create a draft to start recording incoming stock.",
+    "record": "Stock receipt {{code}}", "pagination": "stock receipts"
+  },
+  "movement": {
+    "kinds": { "OPENING_BALANCE": "Opening balance", "RECEIPT": "Stock receipt", "ISSUE": "Stock issue", "ADJUSTMENT": "Adjustment", "REVERSAL": "Voucher reversal", "RESERVATION": "Order reservation", "RESERVATION_RELEASE": "Reservation release" },
+    "reservedDelta": "Reserved {{value}}", "reservedAfter": "(reserved {{value}})",
+    "title": "Inventory history", "description": "Posted stock movements with SKU, actor and balance after each transaction.",
+    "loadFallback": "Could not load inventory history. Check your connection and try again.",
+    "search": "Filter by SKU", "searchPlaceholder": "Enter SKU or product name",
+    "kind": "Movement type", "all": "All", "from": "From date", "to": "To date",
+    "loading": "Loading inventory history…", "loadError": "Could not load inventory history", "retry": "Try again",
+    "notFound": "No matching stock movements", "empty": "No stock movements yet",
+    "emptyHint": "Try another keyword or filter.",
+    "change": "Change", "stockAfter": "Stock after", "actor": "Actor",
+    "time": "Time", "source": "Order / source voucher", "reason": "Reason / note",
+    "held": "Reserved", "pagination": "inventory history"
+  }
+}

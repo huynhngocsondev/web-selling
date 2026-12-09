@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import {
   catalogImageSrc,
   AuthApiError,
@@ -27,21 +28,20 @@ import { useToast } from '../components/ToastProvider';
 import UnsavedNavigationDialog from '../components/UnsavedNavigationDialog';
 import { Button } from '../components/ui/button';
 import useUnsavedNavigationGuard from '../routes/useUnsavedNavigationGuard';
+import i18n from '../i18n';
+import { formatVnd } from '../lib/format';
 import CheckoutAddressForm, { type CheckoutAddressDraft } from './CheckoutAddressForm';
 import CheckoutQuoteSummary from './CheckoutQuoteSummary';
 
 const emptyAddress: CheckoutAddressDraft = { recipientName: '', phone: '', streetAddress: '', localityId: '', wardCode: '' };
 
-function formatVnd(value: string): string {
-  return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
-}
-
 function toErrorText(error: unknown): string {
   if (error instanceof AuthApiError) return error.message;
-  return 'Chưa tải được báo giá. Kiểm tra kết nối rồi thử lại.';
+  return i18n.t('checkout:page.quoteLoadError');
 }
 
 export default function CheckoutPage() {
+  const { t } = useTranslation(['checkout', 'cart']);
   const { status: cartStatus, cart, error: cartError, reload: reloadCart } = useCart();
   const toast = useToast();
   const [localityState, setLocalityState] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
@@ -103,7 +103,7 @@ export default function CheckoutPage() {
       setDefaultAddressState('error');
       setDefaultAddressError(error instanceof AuthApiError
         ? error.message
-        : 'Kiểm tra kết nối rồi thử tải địa chỉ mặc định lại.');
+        : i18n.t('checkout:page.defaultAddressLoadError'));
     }
   }, []);
 
@@ -185,7 +185,7 @@ export default function CheckoutPage() {
     if (quote.cartId !== cart.cartId || quote.cartVersion !== cart.version) {
       setQuote(null);
       setQuoteNeedsConfirmation(false);
-      setQuoteError('Giỏ hàng đã thay đổi. Hãy kiểm tra lại các dòng hàng rồi tạo báo giá mới.');
+       setQuoteError(i18n.t('checkout:page.cartChanged'));
     }
   }, [cart, quote]);
 
@@ -211,12 +211,12 @@ export default function CheckoutPage() {
       const saved = await saveCustomerDefaultShippingAddress(addressToSave);
       setDefaultAddress(saved);
       setDefaultAddressSaveState('idle');
-      toast.success({ title: 'Đã lưu địa chỉ mặc định', message: 'Địa chỉ này sẽ được điền sẵn ở lần mua sau.' });
+       toast.success({ title: i18n.t('checkout:page.defaultSavedTitle'), message: i18n.t('checkout:page.defaultSavedMessage') });
     } catch (error: unknown) {
       setDefaultAddressSaveState('error');
       setDefaultAddressSaveError(error instanceof AuthApiError
         ? error.message
-        : 'Đơn hàng đã tạo, nhưng chưa lưu được địa chỉ mặc định. Bạn có thể thử lưu lại.');
+         : i18n.t('checkout:page.defaultSaveError'));
     }
   }
 
@@ -303,9 +303,9 @@ export default function CheckoutPage() {
         window.location.assign(url);
         return;
       }
-      setPlacementError('Liên kết thanh toán không còn khả dụng. Hãy mở đơn hàng để xem trạng thái mới nhất.');
+       setPlacementError(i18n.t('checkout:page.handoffUnavailable'));
     } catch {
-      setPlacementError('Hãy mở đơn hàng để kiểm tra trạng thái và tiếp tục thanh toán nếu còn trong hạn.');
+       setPlacementError(i18n.t('checkout:page.handoffCheckOrder'));
     }
   }
 
@@ -316,18 +316,18 @@ export default function CheckoutPage() {
     !localities.some((item) => item.id === defaultAddress?.localityId && item.available);
   const placementMessage = placementResult
     ? placementResult.payment.method === 'COD'
-      ? { title: 'Đơn hàng đã được xác nhận', message: 'Bạn sẽ thanh toán khi nhận hàng.', variant: 'success' as const }
+       ? { title: t('page.codConfirmedTitle'), message: t('page.codConfirmedMessage'), variant: 'success' as const }
       : placementError
-        ? { title: 'Đơn hàng đã tạo nhưng chưa mở được VNPAY', message: placementError, variant: 'error' as const }
+         ? { title: t('page.vnpayOpenFailedTitle'), message: placementError, variant: 'error' as const }
       : placementResult.payment.method === 'VNPAY' && placementResult.handoffUrl
-        ? { title: 'Đơn hàng đã tạo', message: 'Đang chuyển đến VNPAY Sandbox. Nếu trang không tự chuyển, hãy mở đơn hàng để tiếp tục.', variant: 'info' as const }
+         ? { title: t('page.orderCreatedTitle'), message: t('page.vnpayRedirectMessage'), variant: 'info' as const }
       : placementResult.handoffStatus === 'FAILED_CONFIRMED'
-      ? { title: 'Đơn đã tạo, lần thử thanh toán thất bại', message: 'Lần thử đã được xác minh thất bại. Mở đơn hàng để xem trạng thái hiện tại.', variant: 'error' as const }
+       ? { title: t('page.attemptFailedTitle'), message: t('page.attemptFailedMessage'), variant: 'error' as const }
       : placementResult.handoffStatus === 'UNKNOWN' || placementResult.handoffStatus === 'NOT_CHARGEABLE' || placementResult.handoffStatus === 'METHOD_MISMATCH'
-        ? { title: 'Chưa rõ kết quả thanh toán', message: 'Không tạo đơn thứ hai hoặc gửi thêm yêu cầu thu tiền. Mở đơn hàng để tiếp tục theo dõi.', variant: 'info' as const }
+         ? { title: t('page.unknownTitle'), message: t('page.unknownMessage'), variant: 'info' as const }
         : lastAttemptStatus === 'PENDING'
-          ? { title: 'Lần thử thanh toán đang chờ xác minh', message: 'Đơn đã tạo và yêu cầu thanh toán đã được bàn giao. Chưa xác nhận đơn đã thanh toán.', variant: 'info' as const }
-          : { title: 'Đơn hàng đã tạo', message: 'Yêu cầu thanh toán đã được bàn giao. Trạng thái thanh toán chưa được xác nhận.', variant: 'info' as const }
+           ? { title: t('page.attemptPendingTitle'), message: t('page.attemptPendingMessage'), variant: 'info' as const }
+           : { title: t('page.orderCreatedTitle'), message: t('page.handoffMessage'), variant: 'info' as const }
     : null;
 
   return (
@@ -335,43 +335,48 @@ export default function CheckoutPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHeading
           icon={<ReceiptText className="size-4" />}
-          title="Rà soát đơn hàng"
+           title={t('page.title')}
           titleId="checkout-heading"
-          description="Xem lại toàn bộ giỏ hàng và phí giao hàng hiện tại."
+           description={t('page.description')}
           level="h1"
           className="mb-0"
         />
         <Link to="/cart" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <ArrowLeft aria-hidden="true" className="size-4" /> Quay lại giỏ hàng
+           <ArrowLeft aria-hidden="true" className="size-4" /> {t('page.backToCart')}
         </Link>
       </div>
 
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10">
         <div className="grid min-w-0 gap-6">
           <section ref={formRef} tabIndex={-1} aria-labelledby="checkout-items-heading" className="min-w-0">
-            <h2 id="checkout-items-heading" className="text-lg font-semibold text-ink">Sản phẩm trong giỏ</h2>
-            {cartStatus === 'loading' && <div className="mt-4 border-y border-line py-8"><LoadingStatus>Đang tải giỏ hàng…</LoadingStatus></div>}
-            {cartStatus === 'error' && <FormMessage title="Chưa tải được giỏ hàng" message={cartError || 'Kiểm tra kết nối rồi thử lại.'} className="mt-4" action={<Button type="button" variant="outline" onClick={() => void reloadCart()}>Tải lại giỏ hàng</Button>} />}
+             <h2 id="checkout-items-heading" className="text-lg font-semibold text-ink">{t('page.itemsTitle')}</h2>
+             {cartStatus === 'loading' && <div className="mt-4 border-y border-line py-8"><LoadingStatus>{t('page.cartLoading')}</LoadingStatus></div>}
+             {cartStatus === 'error' && <FormMessage title={t('page.cartLoadErrorTitle')} message={cartError || t('page.networkFallback')} className="mt-4" action={<Button type="button" variant="outline" onClick={() => void reloadCart()}>{t('page.reloadCart')}</Button>} />}
             {cartStatus === 'ready' && cart?.items.length === 0 && (
               <div className="mt-4 border-y border-line py-8">
-                <p className="font-medium text-ink">Giỏ hàng đang trống</p>
-                <p className="mt-2 text-sm leading-6 text-secondary-text">Thêm sản phẩm vào giỏ trước khi xem phí giao hàng.</p>
-                <Button asChild variant="outline" className="mt-4"><Link to="/products">Xem sản phẩm</Link></Button>
+                 <p className="font-medium text-ink">{t('page.emptyTitle')}</p>
+                 <p className="mt-2 text-sm leading-6 text-secondary-text">{t('page.emptyMessage')}</p>
+                 <Button asChild variant="outline" className="mt-4"><Link to="/products">{t('page.viewProducts')}</Link></Button>
               </div>
             )}
             {cartStatus === 'ready' && cart && cart.items.length > 0 && (
-              <ul className="mt-3 divide-y divide-line border-y border-line" aria-label="Toàn bộ sản phẩm trong giỏ">
+               <ul className="mt-3 divide-y divide-line border-y border-line" aria-label={t('page.itemsAria')}>
                 {cart.items.map((item) => (
                   <li key={item.variantId} className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] gap-4 py-4 sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:items-center">
-                    {item.image ? <img src={catalogImageSrc(item.image.url)} alt={item.image.altText} className="size-[4.5rem] rounded-sm object-cover sm:size-20" /> : <div aria-hidden="true" className="flex size-[4.5rem] items-center justify-center rounded-sm bg-surface-muted text-xs text-secondary-text sm:size-20">Nội thất</div>}
+                     {item.image ? <img src={catalogImageSrc(item.image.url)} alt={item.image.altText} className="size-[4.5rem] rounded-sm object-cover sm:size-20" /> : <div aria-hidden="true" className="flex size-[4.5rem] items-center justify-center rounded-sm bg-surface-muted text-xs text-secondary-text sm:size-20">{t('page.imageFallback')}</div>}
                     <div className="min-w-0">
                       <p className="break-words font-medium text-ink">{item.productName}</p>
-                      <p className="mt-1 break-all text-xs text-secondary-text">SKU: {item.sku}</p>
-                      <p className="mt-1 text-sm text-secondary-text">Số lượng: {item.quantity}</p>
-                      {item.availability.state !== 'AVAILABLE' && <p className="mt-1 text-sm text-error-text">{item.statusMessage}</p>}
+                       <p className="mt-1 break-all text-xs text-secondary-text">{t('page.sku', { sku: item.sku })}</p>
+                       <p className="mt-1 text-sm text-secondary-text">{t('page.quantity', { quantity: item.quantity })}</p>
+                       {item.availability.state !== 'AVAILABLE' && <p className="mt-1 text-sm text-error-text">
+                         {item.unitPriceVnd === null ? t('cart:line.noCurrentPrice')
+                           : item.availability.state === 'INSUFFICIENT_STOCK' ? t('cart:line.insufficientStock')
+                             : item.availability.state === 'STOCK_NOT_INITIALIZED' ? t('cart:line.stockUnconfirmed')
+                               : t(`cart:line.unavailable.${item.availability.state}` as never)}
+                       </p>}
                     </div>
                     <p className="col-span-2 m-0 text-right text-sm font-semibold text-ink sm:col-span-1">
-                      {item.lineTotalVnd === null ? 'Chưa có giá' : formatVnd(item.lineTotalVnd)}
+                       {item.lineTotalVnd === null ? t('page.noPrice') : formatVnd(item.lineTotalVnd)}
                     </p>
                   </li>
                 ))}
@@ -411,45 +416,45 @@ export default function CheckoutPage() {
       </div>
 
       <section aria-labelledby="checkout-payment-heading" className="mt-6 border border-line bg-surface p-5 sm:p-6">
-        <h2 id="checkout-payment-heading" className="text-lg font-semibold text-ink">Thanh toán</h2>
-        {paymentCapabilityState === 'loading' && <div className="mt-3"><LoadingStatus>Đang kiểm tra phương thức thanh toán…</LoadingStatus></div>}
+         <h2 id="checkout-payment-heading" className="text-lg font-semibold text-ink">{t('page.paymentTitle')}</h2>
+         {paymentCapabilityState === 'loading' && <div className="mt-3"><LoadingStatus>{t('page.paymentLoading')}</LoadingStatus></div>}
         {paymentCapabilityState === 'error' && (
-          <FormMessage title="Chưa kiểm tra được phương thức thanh toán" message={paymentCapabilityError || 'Kiểm tra kết nối rồi thử lại.'} className="mt-3" action={<Button type="button" variant="outline" onClick={() => void loadPaymentCapabilities()}>Thử lại</Button>} />
+           <FormMessage title={t('page.paymentErrorTitle')} message={paymentCapabilityError || t('page.networkFallback')} className="mt-3" action={<Button type="button" variant="outline" onClick={() => void loadPaymentCapabilities()}>{t('page.retry')}</Button>} />
         )}
         {paymentCapabilityState === 'ready' && paymentCapability?.methods.every((method) => !method.available) && (
           <FormMessage
-            title="Phương thức thanh toán chưa khả dụng"
-            message="Giỏ hàng chưa được đặt. Bạn có thể quay lại giỏ hàng; chưa có khoản thanh toán nào được bắt đầu."
+             title={t('page.paymentUnavailableTitle')}
+             message={t('page.paymentUnavailableMessage')}
             className="mt-3"
           />
         )}
         {paymentCapabilityState === 'ready' && paymentCapability?.methods.some((method) => method.available) && (
           <div className="mt-3 grid gap-4">
-            <fieldset className="grid gap-2"><legend className="font-medium text-ink">Chọn phương thức thanh toán</legend>{paymentCapability.methods.map((method) => <label key={method.method} className="flex min-h-11 items-center gap-3 text-sm text-ink"><input type="radio" name="checkout-payment-method" value={method.method} disabled={!method.available} checked={selectedMethod === method.method} onChange={() => setSelectedMethod(method.method)} />{method.method === 'COD' ? 'Thanh toán khi nhận hàng' : 'VNPAY Sandbox'}{!method.available && ' — chưa khả dụng'}</label>)}</fieldset>
-            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!quote || quoteNeedsConfirmation || !selectedMethod || placementBusy || Boolean(placementResult)} aria-busy={placementBusy} onClick={() => void submitOrder()}>{placementBusy ? 'Đang tạo đơn…' : 'Xác nhận đơn hàng'}</Button>
+             <fieldset className="grid gap-2"><legend className="font-medium text-ink">{t('page.selectMethod')}</legend>{paymentCapability.methods.map((method) => <label key={method.method} className="flex min-h-11 items-center gap-3 text-sm text-ink"><input type="radio" name="checkout-payment-method" value={method.method} disabled={!method.available} checked={selectedMethod === method.method} onChange={() => setSelectedMethod(method.method)} />{method.method === 'COD' ? t('page.codMethod') : t('page.vnpayMethod')}{!method.available && t('page.methodUnavailable')}</label>)}</fieldset>
+             <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!quote || quoteNeedsConfirmation || !selectedMethod || placementBusy || Boolean(placementResult)} aria-busy={placementBusy} onClick={() => void submitOrder()}>{placementBusy ? t('page.placing') : t('page.placeOrder')}</Button>
           </div>
         )}
-        {quoteNeedsConfirmation && <FormMessage title="Giá hoặc phí giao hàng đã thay đổi" message="Hãy kiểm tra breakdown mới và xác nhận báo giá trước khi đặt đơn." variant="info" className="mt-3" action={<Button type="button" variant="outline" onClick={() => setQuoteNeedsConfirmation(false)}>Xác nhận báo giá mới</Button>} />}
-        {placementError && !placementResult && <FormMessage title="Chưa tạo được đơn hàng" message={placementError} className="mt-3" />}
+         {quoteNeedsConfirmation && <FormMessage title={t('page.quoteChangedTitle')} message={t('page.quoteChangedMessage')} variant="info" className="mt-3" action={<Button type="button" variant="outline" onClick={() => setQuoteNeedsConfirmation(false)}>{t('page.confirmQuote')}</Button>} />}
+         {placementError && !placementResult && <FormMessage title={t('page.placementErrorTitle')} message={placementError} className="mt-3" />}
         {placementMessage && placementResult && (
           <FormMessage title={placementMessage.title} message={placementMessage.message} variant={placementMessage.variant} className="mt-3" action={(
             <div className="flex flex-wrap gap-2">
               {placementResult.payment.method === 'LOCAL_SIMULATOR' && placementResult.payment.providerId === 'LOCAL_SIMULATOR' && (
-                <Button asChild><Link to={`/payments/simulator/${encodeURIComponent(placementResult.order.id)}`}>Mở thanh toán mô phỏng</Link></Button>
+                 <Button asChild><Link to={`/payments/simulator/${encodeURIComponent(placementResult.order.id)}`}>{t('page.openSimulator')}</Link></Button>
               )}
-              <Button asChild variant="outline"><Link to={`/orders/${encodeURIComponent(placementResult.order.id)}`}>Mở đơn hàng</Link></Button>
+               <Button asChild variant="outline"><Link to={`/orders/${encodeURIComponent(placementResult.order.id)}`}>{t('page.openOrder')}</Link></Button>
             </div>
           )} />
         )}
-        {defaultAddressSaveState === 'saving' && <div role="status" className="mt-3"><LoadingStatus>Đang lưu địa chỉ mặc định…</LoadingStatus></div>}
-        {defaultAddressSaveState === 'error' && <FormMessage title="Đơn hàng đã tạo nhưng chưa lưu được địa chỉ mặc định" message={defaultAddressSaveError || 'Bạn có thể thử lưu lại; việc này không ảnh hưởng đến đơn hàng.'} className="mt-3" action={<Button type="button" variant="outline" disabled={!addressPendingSave} onClick={() => addressPendingSave && void persistDefaultAddress(addressPendingSave)}>Thử lưu lại</Button>} />}
-        {placementBusy && <div role="status" className="mt-3"><LoadingStatus>{defaultAddressSaveState === 'saving' ? 'Đơn hàng đã tạo. Đang lưu địa chỉ mặc định…' : 'Đang tạo đơn và chuẩn bị thông tin thanh toán…'}</LoadingStatus></div>}
+         {defaultAddressSaveState === 'saving' && <div role="status" className="mt-3"><LoadingStatus>{t('page.savingDefault')}</LoadingStatus></div>}
+         {defaultAddressSaveState === 'error' && <FormMessage title={t('page.defaultSaveErrorTitle')} message={defaultAddressSaveError || t('page.defaultSaveRetryHint')} className="mt-3" action={<Button type="button" variant="outline" disabled={!addressPendingSave} onClick={() => addressPendingSave && void persistDefaultAddress(addressPendingSave)}>{t('page.retrySave')}</Button>} />}
+         {placementBusy && <div role="status" className="mt-3"><LoadingStatus>{defaultAddressSaveState === 'saving' ? t('page.orderCreatedSavingAddress') : t('page.orderCreating')}</LoadingStatus></div>}
       </section>
 
       <UnsavedNavigationDialog
         open={navigationGuard.pendingNavigation !== null}
-        title="Địa chỉ giao hàng"
-        details="Thông tin người nhận bạn vừa nhập chưa được lưu."
+         title={t('address.title')}
+         details={t('page.unsavedDetails')}
         triggerRef={navigationGuard.triggerRef}
         fallbackFocusRef={formRef}
         onStay={navigationGuard.stay}

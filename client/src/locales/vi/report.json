@@ -1,0 +1,158 @@
+﻿{
+  "title": "Báo cáo kinh doanh",
+  "description": "Kỳ báo cáo theo giờ Việt Nam (Asia/Ho_Chi_Minh). Doanh thu, tiền thu/hoàn và giá vốn là các nghiệp vụ riêng.",
+  "costComparisonLink": "Đối chiếu giá vốn tồn",
+  "filters": {
+    "title": "Bộ lọc báo cáo",
+    "summaryEmpty": "Chọn kỳ rồi tìm kiếm",
+    "ariaLabel": "Lọc báo cáo kinh doanh",
+    "from": "Từ ngày",
+    "to": "Đến ngày",
+    "groupBy": "Bảng nhóm theo",
+    "chartGroupBy": "Biểu đồ theo",
+    "category": "Danh mục",
+    "product": "Sản phẩm",
+    "sku": "SKU",
+    "keyword": "Tìm tên, mã hoặc SKU",
+    "search": "Tìm kiếm",
+    "reload": "Tải lại",
+    "selectCategory": "Chọn danh mục",
+    "selectProduct": "Chọn sản phẩm",
+    "selectSku": "Chọn SKU",
+    "categoryPickerDescription": "Tìm và chọn danh mục để lọc báo cáo.",
+    "productPickerDescription": "Tìm và chọn sản phẩm để lọc báo cáo.",
+    "skuPickerDescription": "Tìm và chọn SKU để lọc báo cáo.",
+    "allCategories": "Tất cả danh mục",
+    "allProducts": "Tất cả sản phẩm",
+    "allSkus": "Tất cả SKU",
+    "loadingSuggestions": "Đang tải gợi ý danh mục, sản phẩm và SKU…"
+  },
+  "groupBy": {
+    "day": "Theo ngày",
+    "product": "Theo sản phẩm",
+    "category": "Theo danh mục",
+    "sku": "Theo SKU"
+  },
+  "chartGroupBy": {
+    "day": "Ngày",
+    "month": "Tháng",
+    "year": "Năm"
+  },
+  "applied": {
+    "keyword": "Từ khóa: {{value}}",
+    "category": "Danh mục: {{value}}",
+    "product": "Sản phẩm: {{value}}",
+    "sku": "SKU: {{value}}",
+    "chart": "Biểu đồ: {{value}}",
+    "page": "Trang {{page}}/{{total}}"
+  },
+  "sourceTooLarge": {
+    "title": "Kỳ báo cáo quá lớn",
+    "message": "Kỳ này có quá nhiều sự kiện. Hãy chọn khoảng ngày ngắn hơn; hệ thống không trả báo cáo một phần.",
+    "action": "Thu hẹp về một ngày"
+  },
+  "loadError": {
+    "title": "Chưa tải được báo cáo",
+    "fallback": "Chưa tải được báo cáo.",
+    "retry": "Thử lại"
+  },
+  "loading": "Đang đối chiếu sự kiện kinh doanh…",
+  "summary": {
+    "netRevenue": "Doanh thu thuần toàn bộ",
+    "netRevenueDetail": "Tiền hàng {{goods}} · Giảm trừ {{deductions}}",
+    "grossProfit": "Lãi gộp nhóm đủ vốn",
+    "grossProfitDetail": "COGS {{cogs}} · Biên lãi {{margin}}",
+    "missingData": "Nhóm thiếu dữ liệu",
+    "missingDataDetail": "{{count}} đơn thiếu · Tổn thất {{loss}}",
+    "inventoryValue": "Giá trị tồn hiện tại",
+    "inventoryValueDetail": "{{count}} SKU thiếu giá · Có căn cứ {{grounded}}"
+  },
+  "noData": "Chưa đủ dữ liệu",
+  "cash": {
+    "title": "Tiền đã thu và đã hoàn",
+    "collected": "Tiền đã thu",
+    "refunded": "Tiền đã hoàn",
+    "complete": "Đã đối chiếu {{count}} sự kiện tiền.",
+    "incomplete": "Có chứng từ chưa rõ số tiền; không hiển thị số 0 thay cho dữ liệu thiếu."
+  },
+  "provenance": {
+    "title": "Nguồn và provenance",
+    "allGrossProfit": "Lãi gộp toàn bộ: {{value}}.",
+    "estimatedCogsLines": "Dòng COGS ước tính: {{count}}.",
+    "inventoryAsOf": "Truy vấn lúc {{value}}."
+  },
+  "groups": {
+    "title": "Chi tiết {{label}}",
+    "empty": "Chưa có sự kiện kinh doanh phù hợp bộ lọc.",
+    "name": "Tên",
+    "netRevenue": "Doanh thu thuần",
+    "knownCostProfit": "Lãi nhóm đủ vốn",
+    "missingCost": "Thiếu vốn",
+    "mobileAllNetRevenue": "Doanh thu toàn bộ: ",
+    "mobileKnownCostProfit": "Lãi nhóm đủ vốn: ",
+    "mobileMissingCost": "Thiếu vốn: "
+  },
+  "pagination": {
+    "report": "Phân trang báo cáo",
+    "missing": "Phân trang đơn thiếu giá vốn",
+    "previous": "Trước",
+    "next": "Sau",
+    "page": "Trang {{page}}/{{total}}"
+  },
+  "missingOrders": {
+    "title": "Đơn thiếu giá vốn cần đối chiếu",
+    "noOrderLink": "Không có liên kết đơn",
+    "summary": "{{count}} dòng thiếu giá trong cùng kỳ và từ khóa; danh sách này không lọc theo danh mục/SKU."
+  },
+  "chart": {
+    "title": "Biểu đồ doanh thu và lãi theo {{period}}",
+    "description": "Toàn kỳ đã lọc, không giới hạn bởi trang của bảng chi tiết.",
+    "netRevenue": "Doanh thu thuần",
+    "knownCostProfit": "Lãi nhóm đủ vốn",
+    "empty": "Chưa có sự kiện kinh doanh để vẽ biểu đồ trong kỳ này.",
+    "ariaLabel": "Biểu đồ doanh thu và lãi",
+    "maxScale": "Thang tối đa: {{value}}. Nhãn cột rút gọn, giữ nguyên kỳ đầy đủ trong bảng dữ liệu phía dưới.",
+    "caption": "Biểu đồ doanh thu và lãi theo {{period}}",
+    "periodColumn": "Kỳ",
+    "period": {
+      "day": "ngày",
+      "month": "tháng",
+      "year": "năm"
+    }
+  },
+  "picker": {
+    "searchPlaceholder": "Tìm theo tên hoặc mã",
+    "clearSearch": "Xóa",
+    "noResults": "Không tìm thấy kết quả phù hợp.",
+    "close": "Đóng"
+  },
+  "deduction": {
+    "heading": "Giảm trừ không nhận lại hàng",
+    "description": "Phân loại khoản giảm giá trị hàng đã giao theo từng dòng có căn cứ. Thao tác này không hoàn tiền, không nhận hàng về và không thay đổi giá vốn.",
+    "notEligibleTitle": "Cần đối soát trước",
+    "notEligibleMessage": "Đơn không còn đủ điều kiện hoặc có khoản hoàn ngoại lệ. Không dùng quyết định này để phân loại tiền về muộn hay phần dư.",
+    "loadErrorFallback": "Chưa tải được quyết định giảm trừ.",
+    "saveErrorTitle": "Chưa lưu được quyết định",
+    "saveErrorFallback": "Chưa lưu được quyết định. Tải lại đơn để đối chiếu.",
+    "lineNoSku": "Dòng hàng chưa có mã SKU",
+    "lineAmounts": "Giá trị bán {{sale}} · Giảm trừ khác {{other}}",
+    "currentDecision": "Quyết định hiện tại: {{value}}",
+    "notClassified": "Chưa phân loại",
+    "notDeduction": "Không giảm trừ",
+    "adjustAction": "Điều chỉnh quyết định",
+    "classifyAction": "Phân loại giảm trừ",
+    "dialogTitle": "Xác nhận phân loại giảm trừ?",
+    "dialogDescription": "Chỉ phân loại giá trị bán đã ghi nhận của dòng này. Nếu sửa quyết định, báo cáo ghi một sự kiện bù theo ngày quyết định mới.",
+    "classificationLabel": "Phân loại",
+    "classificationNone": "Không giảm trừ",
+    "classificationSalesDeduction": "Giảm trừ doanh thu hàng",
+    "amountLabel": "Số tiền giảm trừ (VND)",
+    "reasonLabel": "Lý do quyết định",
+    "evidenceLabel": "Tham chiếu biên bản",
+    "impact": "Không ghi nhận đã chuyển tiền hoặc hàng đã về. Kiểm tra chứng từ trước khi xác nhận.",
+    "confirm": "Lưu quyết định",
+    "validation": "Nhập số tiền trong giới hạn dòng, lý do và tham chiếu biên bản.",
+    "successTitle": "Đã lưu quyết định",
+    "successMessage": "Đã lưu quyết định giảm trừ. Việc chuyển tiền và xử lý hàng vẫn là các bước riêng."
+  }
+}

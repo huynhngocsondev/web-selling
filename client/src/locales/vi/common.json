@@ -1,0 +1,129 @@
+{
+  "appName": "Nội thất",
+  "documentTitle": "Tài khoản — Nội thất",
+  "documentDescription": "Đăng nhập hoặc tạo tài khoản cho không gian sống của bạn.",
+  "password": { "show": "Hiện mật khẩu", "hide": "Ẩn mật khẩu" },
+  "actions": {
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "close": "Đóng",
+    "confirm": "Xác nhận",
+    "delete": "Xóa",
+    "edit": "Chỉnh sửa",
+    "search": "Tìm kiếm",
+    "retry": "Thử lại",
+    "back": "Quay lại",
+    "viewDetails": "Xem chi tiết",
+    "loading": "Đang tải...",
+    "submit": "Gửi",
+    "continue": "Tiếp tục",
+    "apply": "Áp dụng",
+    "clear": "Xóa lọc",
+    "refresh": "Làm mới",
+    "logout": "Đăng xuất",
+    "loggingOut": "Đang đăng xuất...",
+    "login": "Đăng nhập",
+    "register": "Đăng ký",
+    "saveChanges": "Lưu thay đổi",
+    "backToStore": "Về cửa hàng",
+    "closeMenu": "Đóng menu",
+    "searchButton": "Tìm kiếm",
+    "clearFilters": "Xóa bộ lọc",
+    "collapse": "Thu gọn"
+  },
+  "status": {
+    "loading": "Đang tải dữ liệu.",
+    "error": "Đã xảy ra lỗi.",
+    "empty": "Không có dữ liệu.",
+    "notFound": "Không tìm thấy dữ liệu.",
+    "loadingData": "Đang tải dữ liệu...",
+    "noData": "Chưa có dữ liệu.",
+    "loadError": "Không tải được dữ liệu."
+  },
+  "pagination": {
+    "previous": "Trang trước",
+    "next": "Trang sau",
+    "page": "Trang {{page}} / {{total}}",
+    "noResults": "Không có kết quả",
+    "range": "Hiển thị {{from}}–{{to}} trên {{total}} kết quả",
+    "rangeZero": "Hiển thị 0–0 trên 0 kết quả",
+    "pageSize": "Số dòng",
+    "pageSizeAria": "Số dòng mỗi trang",
+    "paginationLabel": "Phân trang {{label}}",
+    "pages": "Các trang",
+    "pageOf": "Trang {{page}} / {{total}}"
+  },
+  "language": {
+    "label": "Ngôn ngữ",
+    "vi": "Tiếng Việt",
+    "en": "English",
+    "switchTo": "Chuyển sang {{language}}"
+  },
+  "theme": {
+    "label": "Giao diện",
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Theo thiết bị",
+    "toggle": "Đổi chế độ sáng tối",
+    "switchToLight": "Chuyển sang chế độ sáng",
+    "switchToDark": "Chuyển sang chế độ tối",
+    "darkMode": "Chế độ tối"
+  },
+  "misc": {
+    "confirmAction": "Xác nhận thao tác",
+    "loading": "Đang tải..."
+  },
+  "toast": {
+    "regionLabel": "Thông báo",
+    "close": "Đóng thông báo"
+  },
+  "dialog": {
+    "back": "Quay lại",
+    "processing": "Đang xử lý…"
+  },
+  "discard": {
+    "title": "Thay đổi chưa lưu",
+    "message": "Bạn có muốn bỏ nội dung đã nhập và đóng hộp thoại không?",
+    "continueEditing": "Tiếp tục chỉnh sửa",
+    "discard": "Bỏ thay đổi"
+  },
+  "unsaved": {
+    "title": "Rời trang khi còn thay đổi?",
+    "description": "Nội dung chưa lưu trên trang này sẽ bị bỏ.",
+    "impact": "Lưu bản nháp trước khi rời trang nếu bạn muốn giữ các thay đổi này.",
+    "confirm": "Bỏ thay đổi và rời trang"
+  },
+  "quantity": {
+    "groupLabel": "Chọn số lượng",
+    "decrease": "Giảm số lượng",
+    "increase": "Tăng số lượng"
+  },
+  "loginRequired": {
+    "back": "Quay lại",
+    "login": "Đăng nhập"
+  },
+  "tableActions": {
+    "none": "Không có thao tác cho {{label}}",
+    "group": "Thao tác {{label}}",
+    "more": "Thao tác khác cho {{label}}"
+  },
+  "serviceAlert": {
+    "title": "Dịch vụ tài khoản hiện chưa sẵn sàng",
+    "checking": "Đang kiểm tra…",
+    "retry": "Thử kết nối lại"
+  },
+  "financialMetrics": {
+    "defaultLabel": "Tóm tắt số tiền"
+  },
+  "rootMissing": "Không tìm thấy phần tử gốc của trang.",
+  "api": {
+    "network": "Chưa kết nối được. Kiểm tra kết nối rồi thử lại.",
+    "invalidResponse": "Backend trả về phản hồi không hợp lệ.",
+    "httpFailure": "Không thể hoàn tất yêu cầu (HTTP {{status}}).",
+    "csrfUnavailable": "Backend chưa cấp được mã bảo vệ. Vui lòng thử lại.",
+    "vercelProtection": "Truy cập bị chặn bởi Vercel Authentication. Đăng nhập Vercel hoặc dùng https://web-selling.vercel.app/login.",
+    "invalidJson": "Backend trả về dữ liệu không phải JSON hợp lệ.",
+    "httpResponse": "Backend trả HTTP {{status}}.",
+    "invalidContract": "Backend trả về dữ liệu không đúng định dạng theo API contract."
+  }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { getFailedDeliveryReturns, getOrderInTransit, recordFailedDeliveryReturn,
   type FailedDeliveryReturnBatchDto, type InTransitLineDto, type OrderSnapshot } from '../api';
 import ConfirmActionDialog from '../components/ConfirmActionDialog';
@@ -7,15 +8,18 @@ import FormMessage from '../components/FormMessage';
 import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { formatDateTime } from '../lib/format';
+import i18n from '../i18n';
 
 type Draft = { receivedQty: string; sellableQty: string; conditionNote: string; foundLossEventId: string };
 const empty = (): Draft => ({ receivedQty: '0', sellableQty: '0', conditionNote: '', foundLossEventId: '' });
 export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDirtyChange }: { order: Pick<OrderSnapshot, 'id' | 'version' | 'orderCode' | 'items'>; onOrderChanged: () => Promise<void>; onDirtyChange?: (key: string, dirty: boolean) => void }) {
+  const { t } = useTranslation('order');
   const toast = useToast();
   const [batches, setBatches] = useState<FailedDeliveryReturnBatchDto[]>([]); const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [transit, setTransit] = useState<InTransitLineDto[]>([]);
   const [error, setError] = useState(''); const [pending, setPending] = useState(false); const [confirmOpen, setConfirmOpen] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(false);
   const key = useRef<string | null>(null); const trigger = useRef<HTMLElement | null>(null); const heading = useRef<HTMLHeadingElement>(null);
   const dirtyKey = 'failed-return';
   const hasDraft = Object.values(drafts).some((draft) =>
@@ -24,7 +28,7 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
     onDirtyChange?.(dirtyKey, hasDraft);
     return () => onDirtyChange?.(dirtyKey, false);
   }, [hasDraft, dirtyKey, onDirtyChange]);
-  const load = useCallback(async () => { try { setBatches((await getFailedDeliveryReturns(order.id)).batches); } catch (e) { setError(e instanceof Error ? e.message : 'Chưa tải được lịch sử nhận hàng.'); } }, [order.id]);
+  const load = useCallback(async () => { try { setBatches((await getFailedDeliveryReturns(order.id)).batches); } catch (e) { setError(e instanceof Error ? e.message : i18n.t('order:failedDelivery.loadFallback')); } }, [order.id]);
   useEffect(() => {
     void load();
     let current = true;
@@ -53,10 +57,10 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
           conditionNote: draft.conditionNote, ...(draft.foundLossEventId ? { foundLossEventId: draft.foundLossEventId } : {}) };
       });
       await recordFailedDeliveryReturn(order.id, { expectedVersion: order.version, idempotencyKey: key.current, lines });
-      setConfirmOpen(false); setDrafts({}); key.current = null; toast.success({ title: 'Đã ghi nhận', message: 'Đã ghi nhận hàng đã nhận.' });
-      setNotice('Đã ghi nhận hàng đã nhận và kiểm tra. Chỉ lượng bán được mới được nhập kho; trạng thái đơn và khoản thu không đổi.');
+      setConfirmOpen(false); setDrafts({}); key.current = null; toast.success({ title: t('failedDelivery.successTitle'), message: t('failedDelivery.successMessage') });
+      setNotice(true);
       await onOrderChanged(); await load();
-    } catch (e) { setConfirmOpen(false); setError(e instanceof Error ? e.message : 'Chưa ghi nhận được hàng.'); } finally { setPending(false); }
+    } catch (e) { setConfirmOpen(false); setError(e instanceof Error ? e.message : t('failedDelivery.saveFallback')); } finally { setPending(false); }
   }
   const unresolvedTotal = order.items.reduce((sum, item) => {
     const received = batches.flatMap((batch) => batch.lines).filter((line) => line.orderItemId === item.id).reduce((batchSum, line) => batchSum + BigInt(line.receivedQty), 0n);
@@ -66,37 +70,37 @@ export default function FailedDeliveryReturnPanel({ order, onOrderChanged, onDir
   }, 0n);
   const hasFoundLossRemaining = transit.some((line) => line.losses.some((loss) => loss.remainingQty !== '0'));
   const allReceived = !hasFoundLossRemaining && unresolvedTotal === 0n;
-  if (allReceived) return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">Hàng giao thất bại quay về</h2>
-    <p className="mt-2 text-sm text-secondary-text">Đã nhận đủ hàng. Không còn số lượng chưa nhận để ghi nhận thêm.</p>
-    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}
-    {notice && <FormMessage variant="info" title="Đã ghi nhận hàng đã nhận" message={notice} className="mt-3" />}
-    {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{new Date(batch.receivedAt).toLocaleString('vi-VN')} · Người ghi nhận {batch.actorId}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{line.sku}: nhận {line.receivedQty}, bán được {line.sellableQty}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>Xem phiếu nhập</Link>}</div>)}
+  if (allReceived) return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">{t('failedDelivery.heading')}</h2>
+    <p className="mt-2 text-sm text-secondary-text">{t('failedDelivery.allReceived')}</p>
+    {error && <FormMessage title={t('failedDelivery.errorTitle')} message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title={t('failedDelivery.noticeTitle')} message={t('failedDelivery.notice')} className="mt-3" />}
+    {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{t('failedDelivery.recordedBy', { time: formatDateTime(batch.receivedAt), actor: batch.actorId })}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{t('failedDelivery.line', { sku: line.sku, received: line.receivedQty, sellable: line.sellableQty })}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>{t('failedDelivery.viewReceipt')}</Link>}</div>)}
   </section>;
-  return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">Hàng giao thất bại quay về</h2>
-    <p className="mt-2 text-sm text-secondary-text">Chỉ ghi nhận sau khi đã nhận và kiểm tra thực tế. Chỉ lượng bán được sẽ được nhập kho; có thể ghi nhiều đợt.</p>
-    {error && <FormMessage title="Chưa ghi nhận được" message={error} className="mt-3" />}
-    {notice && <FormMessage variant="info" title="Đã ghi nhận hàng đã nhận" message={notice} className="mt-3" />}
-    {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{new Date(batch.receivedAt).toLocaleString('vi-VN')} · Người ghi nhận {batch.actorId}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{line.sku}: nhận {line.receivedQty}, bán được {line.sellableQty}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>Xem phiếu nhập</Link>}</div>)}
+  return <section className="border border-line bg-surface p-5 sm:p-6" aria-labelledby="failed-return-heading"><h2 ref={heading} tabIndex={-1} id="failed-return-heading" className="text-lg font-semibold">{t('failedDelivery.heading')}</h2>
+    <p className="mt-2 text-sm text-secondary-text">{t('failedDelivery.description')}</p>
+    {error && <FormMessage title={t('failedDelivery.errorTitle')} message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title={t('failedDelivery.noticeTitle')} message={t('failedDelivery.notice')} className="mt-3" />}
+    {batches.map((batch) => <div key={batch.id} className="mt-4 border-t border-line pt-3 text-sm"><p>{t('failedDelivery.recordedBy', { time: formatDateTime(batch.receivedAt), actor: batch.actorId })}</p>{batch.lines.map((line) => <p key={line.orderItemId} className="mt-1 text-secondary-text">{t('failedDelivery.line', { sku: line.sku, received: line.receivedQty, sellable: line.sellableQty })}{line.conditionNote && ` — ${line.conditionNote}`}</p>)}{batch.receiptId && <Link className="text-forest underline underline-offset-4" to={`/admin/inventory/receipts/${batch.receiptId}`}>{t('failedDelivery.viewReceipt')}</Link>}</div>)}
     <div className="mt-4 grid gap-4 border-t border-line pt-4">{order.items.map((item) => { const d = drafts[item.id] ?? empty(); const received = batches.flatMap((batch) => batch.lines).filter((line) => line.orderItemId === item.id).reduce((sum, line) => sum + BigInt(line.receivedQty), 0n);
       const transitLine = transit.find((line) => line.orderItemId === item.id); const remaining = transitLine ? BigInt(transitLine.unresolvedQty) : BigInt(item.quantity) - received;
-      return <fieldset key={item.id} className="grid gap-2 border-b border-line pb-4"><legend className="font-medium">{item.productName} · {item.sku}</legend><p className="text-sm text-secondary-text">Còn chưa nhận: {remaining.toString()}</p>
-        {transitLine?.losses.some((loss) => loss.remainingQty !== '0') && <label className="grid gap-1 text-sm">Nguồn hàng nhận
+       return <fieldset key={item.id} className="grid gap-2 border-b border-line pb-4"><legend className="font-medium">{item.productName} · {item.sku}</legend><p className="text-sm text-secondary-text">{t('failedDelivery.unreceived', { count: remaining.toString() })}</p>
+         {transitLine?.losses.some((loss) => loss.remainingQty !== '0') && <label className="grid gap-1 text-sm">{t('failedDelivery.source')}
           <select value={d.foundLossEventId} onChange={(event) => change(item.id, { foundLossEventId: event.target.value, receivedQty: '0', sellableQty: '0', conditionNote: '' })}
             className="min-h-11 min-w-0 rounded-md border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <option value="">Hàng chưa khai mất (còn {remaining.toString()})</option>
+             <option value="">{t('failedDelivery.notLost', { count: remaining.toString() })}</option>
             {transitLine.losses.filter((loss) => loss.remainingQty !== '0').map((loss) =>
-              <option key={loss.id} value={loss.id}>Tìm lại từ biên bản {loss.evidenceReference} (còn {loss.remainingQty})</option>)}
+               <option key={loss.id} value={loss.id}>{t('failedDelivery.found', { reference: loss.evidenceReference, count: loss.remainingQty })}</option>)}
           </select>
         </label>}
-        {d.foundLossEventId && <p className="text-sm text-secondary-text">Ghi chú biên bản tìm lại bắt buộc. Bù tổn thất và ghi nhận hàng thực nhận cùng lần lưu; không thay khoản thanh toán.</p>}
-        <label>Số lượng đã nhận<Input inputMode="numeric" value={d.receivedQty} onChange={(e) => change(item.id, { receivedQty: e.target.value })} /></label>
-        <label>Số lượng đã kiểm tra bán được<Input inputMode="numeric" value={d.sellableQty} onChange={(e) => change(item.id, { sellableQty: e.target.value })} /></label>
-        <label>{d.foundLossEventId ? 'Biên bản tìm lại và tình trạng hàng' : 'Ghi chú hàng không bán được'}<Input value={d.conditionNote} onChange={(e) => change(item.id, { conditionNote: e.target.value })} /></label></fieldset>; })}
-      {invalidDraft && <p role="status" className="text-sm text-error">Kiểm tra số lượng, lượng bán được và ghi chú hàng không bán được.</p>}
-      <Button type="button" disabled={pending || invalidDraft || !order.items.some((item) => /^[1-9]\d*$/.test(drafts[item.id]?.receivedQty ?? ''))} onClick={(e) => { trigger.current = e.currentTarget; setConfirmOpen(true); }}>Ghi nhận hàng đã nhận</Button>
+         {d.foundLossEventId && <p className="text-sm text-secondary-text">{t('failedDelivery.foundHint')}</p>}
+         <label>{t('failedDelivery.receivedQty')}<Input inputMode="numeric" value={d.receivedQty} onChange={(e) => change(item.id, { receivedQty: e.target.value })} /></label>
+         <label>{t('failedDelivery.sellableQty')}<Input inputMode="numeric" value={d.sellableQty} onChange={(e) => change(item.id, { sellableQty: e.target.value })} /></label>
+         <label>{t(d.foundLossEventId ? 'failedDelivery.foundNote' : 'failedDelivery.unsellableNote')}<Input value={d.conditionNote} onChange={(e) => change(item.id, { conditionNote: e.target.value })} /></label></fieldset>; })}
+       {invalidDraft && <p role="status" className="text-sm text-error">{t('failedDelivery.validation')}</p>}
+       <Button type="button" disabled={pending || invalidDraft || !order.items.some((item) => /^[1-9]\d*$/.test(drafts[item.id]?.receivedQty ?? ''))} onClick={(e) => { trigger.current = e.currentTarget; setConfirmOpen(true); }}>{t('failedDelivery.record')}</Button>
     </div>
-    <ConfirmActionDialog open={confirmOpen} title="Xác nhận đã nhận và kiểm tra hàng?" description="Chỉ tiếp tục khi hàng đã thực sự quay về và được kiểm tra."
-      subject={<span>{order.orderCode}</span>} impact="Chỉ lượng đánh giá bán được được nhập kho. Lượng hỏng được lưu riêng, không tự cộng tồn."
-      confirmLabel="Ghi nhận hàng đã nhận" pending={pending} triggerRef={trigger} fallbackFocusRef={heading} onOpenChange={setConfirmOpen} onConfirm={() => void submit()} />
+     <ConfirmActionDialog open={confirmOpen} title={t('failedDelivery.confirmTitle')} description={t('failedDelivery.confirmDescription')}
+       subject={<span>{order.orderCode}</span>} impact={t('failedDelivery.confirmImpact')}
+       confirmLabel={t('failedDelivery.record')} pending={pending} triggerRef={trigger} fallbackFocusRef={heading} onOpenChange={setConfirmOpen} onConfirm={() => void submit()} />
   </section>;
 }

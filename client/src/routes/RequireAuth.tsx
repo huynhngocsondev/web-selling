@@ -1,18 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthProvider';
 import { createLoginRedirect } from './safeReturnTo';
 import ServiceAlert from '../components/ServiceAlert';
 
 export function AuthRoutePending() {
+  const { t } = useTranslation('account');
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-12 sm:px-6 lg:px-8">
-      <p className="text-sm text-secondary-text" role="status" aria-live="polite">Đang kiểm tra phiên đăng nhập…</p>
+       <p className="text-sm text-secondary-text" role="status" aria-live="polite">{t('routeAuth.checkingSession')}</p>
     </div>
   );
 }
 
 export function AuthRouteUnavailable({ message }: { message: string }) {
+  const { t } = useTranslation('account');
   const { refreshCurrentAccount } = useAuth();
   const [retrying, setRetrying] = useState(false);
 
@@ -27,7 +30,7 @@ export function AuthRouteUnavailable({ message }: { message: string }) {
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8">
-      <ServiceAlert message={message || 'Chưa tải được trạng thái đăng nhập. Vui lòng thử lại.'} onRetry={() => void retry()} retrying={retrying} />
+       <ServiceAlert message={message || t('routeAuth.unavailableFallback')} onRetry={() => void retry()} retrying={retrying} />
     </div>
   );
 }

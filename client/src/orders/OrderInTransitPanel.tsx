@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import {
   confirmOrderDeliveryLoss, getOrderInTransit, type InTransitLineDto, type OrderSnapshot,
 } from '../api';
@@ -9,17 +10,19 @@ import { useToast } from '../components/ToastProvider';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { formatVnd } from '../payments/admin-financial-utils';
+import i18n from '../i18n';
 
 type OrderRef = Pick<OrderSnapshot, 'id' | 'version' | 'status' | 'orderCode' | 'deadlinePolicyVersion' | 'paymentSummary'>;
 
 export default function OrderInTransitPanel({ order, onOrderChanged }: {
   order: OrderRef; onOrderChanged: () => Promise<void>;
 }) {
+  const { t } = useTranslation('order');
   const toast = useToast();
   const [items, setItems] = useState<InTransitLineDto[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(false);
   const [selected, setSelected] = useState<InTransitLineDto | null>(null);
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
@@ -39,7 +42,7 @@ export default function OrderInTransitPanel({ order, onOrderChanged }: {
       if (typeof caught === 'object' && caught !== null && 'status' in caught && caught.status === 503) {
         setItems(null);
       } else {
-        setLoadError(caught instanceof Error ? caught.message : 'Chưa tải được hàng đang giao.');
+        setLoadError(caught instanceof Error ? caught.message : i18n.t('order:inTransit.loadFallback'));
       }
     });
     return () => { current = false; };
@@ -59,55 +62,55 @@ export default function OrderInTransitPanel({ order, onOrderChanged }: {
         lines: [{ orderItemId: selected.orderItemId, quantity, reason, evidenceReference: evidence }],
       });
       key.current = null; setSelected(null); setQuantity(''); setReason(''); setEvidence('');
-      toast.success({ title: 'Đã ghi nhận', message: 'Đã xác nhận hàng chưa nhận được.' });
-      setNotice('Đã ghi nhận thất lạc hàng đang đối chiếu. Tồn kho và thanh toán hiện tại không đổi.');
+      toast.success({ title: t('inTransit.successTitle'), message: t('inTransit.successMessage') });
+      setNotice(true);
       await onOrderChanged();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Chưa ghi nhận được thất lạc. Tải lại đơn và đối chiếu.');
+      setError(caught instanceof Error ? caught.message : t('inTransit.saveFallback'));
     } finally { setSaving(false); }
   }
   return <section className="border border-line bg-surface p-4 sm:p-6" aria-labelledby="order-in-transit-heading">
-    <h2 id="order-in-transit-heading" ref={heading} tabIndex={-1} className="text-lg font-semibold text-ink">Hàng đã xuất đang đối chiếu</h2>
-    <p className="mt-2 text-sm text-secondary-text">Chỉ xác nhận thất lạc khi có biên bản. Xác nhận không thay đổi tồn kho, đơn hay khoản thanh toán.</p>
-    {loadError && <FormMessage title="Chưa tải được đối chiếu" message={loadError} className="mt-3" />}
-    {error && <FormMessage title="Chưa xác nhận được" message={error} className="mt-3" />}
-    {notice && <FormMessage variant="info" title="Đã cập nhật đối chiếu" message={notice} className="mt-3" />}
+    <h2 id="order-in-transit-heading" ref={heading} tabIndex={-1} className="text-lg font-semibold text-ink">{t('inTransit.heading')}</h2>
+    <p className="mt-2 text-sm text-secondary-text">{t('inTransit.description')}</p>
+    {loadError && <FormMessage title={t('inTransit.loadErrorTitle')} message={loadError} className="mt-3" />}
+    {error && <FormMessage title={t('inTransit.saveErrorTitle')} message={error} className="mt-3" />}
+    {notice && <FormMessage variant="info" title={t('inTransit.noticeTitle')} message={t('inTransit.notice')} className="mt-3" />}
     <ul className="mt-4 divide-y divide-line border-t border-line">
       {items.map((item) => <li key={item.orderItemId} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <p className="break-all font-medium text-ink">{item.sku}</p>
-          <p className="mt-1 text-sm text-secondary-text">Xuất {item.issuedQty} · Đã nhận {item.returnedQty} · Còn thất lạc {item.lostQty} · Chưa đối chiếu {item.unresolvedQty}</p>
-          <p className="mt-1 text-sm text-secondary-text">Giá trị chưa đối chiếu: {item.unresolvedCostVnd === null ? 'Chưa đủ dữ liệu giá vốn' : formatVnd(item.unresolvedCostVnd)}</p>
+          <p className="mt-1 text-sm text-secondary-text">{t('inTransit.quantities', { issued: item.issuedQty, returned: item.returnedQty, lost: item.lostQty, unresolved: item.unresolvedQty })}</p>
+          <p className="mt-1 text-sm text-secondary-text">{t('inTransit.unresolvedCost', { value: item.unresolvedCostVnd === null ? t('inTransit.missingCost') : formatVnd(item.unresolvedCostVnd) })}</p>
           {item.losses.length > 0 && <ul className="mt-3 space-y-2 border-l border-line pl-3 text-sm">
             {item.losses.map((loss) => <li key={loss.id} className="break-words text-secondary-text">
-              Biên bản: {loss.evidenceReference} · Đã khai mất {loss.quantity}, còn {loss.remainingQty} · {loss.reason}
+              {t('inTransit.lossRecord', { reference: loss.evidenceReference, quantity: loss.quantity, remaining: loss.remainingQty, reason: loss.reason })}
             </li>)}
           </ul>}
         </div>
         {canConfirm && item.unresolvedQty !== '0' && <Button type="button" variant="outline"
           onClick={(event) => { trigger.current = event.currentTarget; setSelected(item); setError(''); setQuantity(''); setReason(''); setEvidence(''); key.current = null; }}>
-          Xác nhận thất lạc
+          {t('inTransit.confirmLoss')}
         </Button>}
       </li>)}
     </ul>
-    {order.status === 'CANCELLED' && <Link to="#failed-return-heading" className="inline-flex min-h-11 items-center text-sm text-forest underline underline-offset-4">Đến phần ghi nhận hàng quay về</Link>}
-    <ConfirmActionDialog open={selected !== null} title="Xác nhận hàng chưa nhận được?"
-      description="Ghi số lượng thất lạc và căn cứ đối chiếu. Nếu hàng được tìm lại, cần ghi bù và nhận hàng trong cùng lần xử lý."
+    {order.status === 'CANCELLED' && <Link to="#failed-return-heading" className="inline-flex min-h-11 items-center text-sm text-forest underline underline-offset-4">{t('inTransit.goToReturn')}</Link>}
+    <ConfirmActionDialog open={selected !== null} title={t('inTransit.confirmTitle')}
+      description={t('inTransit.confirmDescription')}
       subject={<div className="grid gap-3">
-        <p className="text-sm text-ink">{selected?.sku} · còn chưa đối chiếu {selected?.unresolvedQty}</p>
-        <label htmlFor="loss-quantity" className="text-sm text-ink">Số lượng thất lạc
+        <p className="text-sm text-ink">{t('inTransit.selected', { sku: selected?.sku, quantity: selected?.unresolvedQty })}</p>
+        <label htmlFor="loss-quantity" className="text-sm text-ink">{t('inTransit.quantity')}
           <Input id="loss-quantity" inputMode="numeric" value={quantity} onChange={(event) => { setQuantity(event.target.value); key.current = null; }} />
         </label>
-        <label htmlFor="loss-reason" className="text-sm text-ink">Lý do
+        <label htmlFor="loss-reason" className="text-sm text-ink">{t('inTransit.reason')}
           <Input id="loss-reason" maxLength={1000} value={reason} onChange={(event) => { setReason(event.target.value); key.current = null; }} />
         </label>
-        <label htmlFor="loss-evidence" className="text-sm text-ink">Tham chiếu biên bản
+        <label htmlFor="loss-evidence" className="text-sm text-ink">{t('inTransit.evidence')}
           <Input id="loss-evidence" maxLength={1000} value={evidence} onChange={(event) => { setEvidence(event.target.value); key.current = null; }} />
         </label>
       </div>}
-      impact="Không giảm tồn lần nữa; không đánh dấu đã hoàn tiền hay đã giao."
-      confirmLabel="Ghi nhận thất lạc" pending={saving} triggerRef={trigger} fallbackFocusRef={heading}
-      error={selected && (!quantityValid || !reason.trim() || !evidence.trim()) ? <p role="status" className="text-sm text-error">Nhập lượng hợp lệ, lý do và biên bản.</p> : undefined}
+      impact={t('inTransit.impact')}
+      confirmLabel={t('inTransit.recordLoss')} pending={saving} triggerRef={trigger} fallbackFocusRef={heading}
+      error={selected && (!quantityValid || !reason.trim() || !evidence.trim()) ? <p role="status" className="text-sm text-error">{t('inTransit.validation')}</p> : undefined}
       onOpenChange={(open) => { if (!open && !saving) setSelected(null); }}
       onConfirm={() => void submit()} />
   </section>;

@@ -1,0 +1,40 @@
+{
+  "voucherList": {
+    "status": { "DRAFT": "Bản nháp", "POSTED": "Đã ghi sổ", "CANCELLED": "Đã hủy" },
+    "all": "Tất cả", "statusLabel": "Trạng thái", "search": "Tìm mã phiếu hoặc SKU",
+    "searchPlaceholder": "Nhập mã phiếu hoặc SKU", "lines": "Số dòng", "actions": "Thao tác",
+    "codeSku": "Mã phiếu / SKU", "open": "Mở phiếu", "retry": "Thử lại"
+  },
+  "issues": {
+    "title": "Phiếu xuất kho", "description": "Chỉ xuất trong phạm vi lượng có thể bán; hàng đang giữ không được lấy cho phiếu xuất độc lập.",
+    "create": "Tạo phiếu xuất", "from": "Ngày xuất từ", "to": "Ngày xuất đến",
+    "date": "Ngày xuất", "loading": "Đang tải phiếu xuất…",
+    "loadFallback": "Chưa tải được danh sách phiếu xuất. Kiểm tra kết nối rồi thử lại.",
+    "loadError": "Chưa tải được phiếu xuất", "notFound": "Không tìm thấy phiếu xuất phù hợp",
+    "empty": "Chưa có phiếu xuất", "emptyHint": "Tạo bản nháp để chuẩn bị xuất hàng.",
+    "record": "Phiếu xuất {{code}}", "pagination": "phiếu xuất"
+  },
+  "receipts": {
+    "title": "Phiếu nhập kho", "description": "Bản nháp chưa thay đổi số dư. Chỉ ghi sổ mới cập nhật tồn kho.",
+    "create": "Tạo phiếu nhập", "from": "Ngày nhập từ", "to": "Ngày nhập đến",
+    "date": "Ngày nhập", "loading": "Đang tải phiếu nhập…",
+    "loadFallback": "Chưa tải được danh sách phiếu nhập. Kiểm tra kết nối rồi thử lại.",
+    "loadError": "Chưa tải được phiếu nhập", "notFound": "Không tìm thấy phiếu nhập phù hợp",
+    "empty": "Chưa có phiếu nhập", "emptyHint": "Tạo bản nháp để bắt đầu ghi nhận hàng nhập.",
+    "record": "Phiếu nhập {{code}}", "pagination": "phiếu nhập"
+  },
+  "movement": {
+    "kinds": { "OPENING_BALANCE": "Tồn đầu kỳ", "RECEIPT": "Nhập kho", "ISSUE": "Xuất kho", "ADJUSTMENT": "Điều chỉnh", "REVERSAL": "Đảo phiếu", "RESERVATION": "Giữ hàng cho đơn", "RESERVATION_RELEASE": "Giải phóng giữ hàng" },
+    "reservedDelta": "Đang giữ {{value}}", "reservedAfter": "(giữ {{value}})",
+    "title": "Lịch sử kho", "description": "Các biến động đã ghi sổ, kèm SKU, người thao tác và số dư sau giao dịch.",
+    "loadFallback": "Chưa tải được lịch sử kho. Kiểm tra kết nối rồi thử lại.",
+    "search": "Lọc theo SKU", "searchPlaceholder": "Nhập SKU hoặc tên sản phẩm",
+    "kind": "Loại biến động", "all": "Tất cả", "from": "Từ ngày", "to": "Đến ngày",
+    "loading": "Đang tải lịch sử kho…", "loadError": "Chưa tải được lịch sử kho", "retry": "Thử lại",
+    "notFound": "Không tìm thấy biến động phù hợp", "empty": "Chưa có biến động kho",
+    "emptyHint": "Thử đổi từ khóa hoặc bộ lọc.",
+    "change": "Biến động", "stockAfter": "Tồn sau", "actor": "Người thao tác",
+    "time": "Thời điểm", "source": "Đơn / phiếu nguồn", "reason": "Lý do / ghi chú",
+    "held": "Đang giữ", "pagination": "lịch sử kho"
+  }
+}

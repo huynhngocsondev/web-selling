@@ -1,0 +1,68 @@
+{
+  "catalogAdmin": {
+    "validation": {
+      "lineTooLong": "{{label}} mỗi dòng tối đa {{max}} ký tự.",
+      "lineDuplicate": "{{label}} không được trùng nhau.",
+      "maxLines": "{{label}} tối đa {{max}} dòng.",
+      "specFormat": "Mỗi thông số phải có dạng \"Tên: Giá trị\".",
+      "specRequired": "Mỗi thông số phải có cả tên và giá trị.",
+      "specLength": "Tên và giá trị thông số tối đa 120 ký tự.",
+      "specMax": "Tối đa 20 thông số kỹ thuật.",
+      "refInvalidId": "{{field}} chỉ nhận ID sản phẩm hợp lệ (24 ký tự hex).",
+      "refSelf": "{{field}} không thể chọn chính sản phẩm này.",
+      "refDuplicate": "{{field}} không được trùng nhau.",
+      "refMax": "{{field}} tối đa 8 sản phẩm."
+    }
+  },
+  "dashboard": {
+    "title": "Thống kê tổng quan",
+    "description": "Tổng hợp tình hình kinh doanh của cửa hàng.",
+    "live": "Dữ liệu thật từ backend, cập nhật theo kỳ đã chọn.",
+    "today": "Hôm nay",
+    "last7": "7 ngày",
+    "last30": "30 ngày",
+    "thisMonth": "Tháng này",
+    "lastMonth": "Tháng trước",
+    "fromDate": "Từ ngày",
+    "toDate": "Đến ngày",
+    "search": "Tìm kiếm",
+    "loadErrorTitle": "Chưa tải được dữ liệu",
+    "loadErrorFallback": "Chưa tải được dữ liệu tổng quan.",
+    "loading": "Đang tải dữ liệu tổng quan…",
+    "kpi": {
+      "totalOrders": "Tổng đơn hàng",
+      "revenue": "Doanh thu",
+      "newCustomers": "Khách hàng mới",
+      "productsSold": "Sản phẩm bán ra"
+    },
+    "vsPrevious": "{{change}} so với kỳ trước",
+    "revenueChart": "Biểu đồ doanh thu",
+    "revenueChartAria": "Biểu đồ doanh thu",
+    "currentPeriod": "Kỳ hiện tại",
+    "previousPeriod": "Kỳ trước",
+    "orderStatusChart": "Tỷ lệ đơn hàng",
+    "orderStatusAria": "Tỷ lệ đơn hàng",
+    "ordersUnit": "đơn",
+    "totalOrders": "Tổng {{count}} đơn",
+    "recentOrders": "Đơn hàng gần đây",
+    "viewAll": "Xem tất cả",
+    "orderCode": "Mã đơn",
+    "customer": "Khách hàng",
+    "total": "Tổng tiền",
+    "status": "Trạng thái",
+    "time": "Thời gian",
+    "bestSellers": "Sản phẩm bán chạy",
+    "manageProducts": "Quản lý sản phẩm",
+    "sold": "{{count}} đã bán",
+    "statusLabel": {
+      "PENDING_PAYMENT": "Chờ thanh toán",
+      "CONFIRMED": "Đã xác nhận",
+      "PROCESSING": "Đang chuẩn bị",
+      "SHIPPING": "Đang giao",
+      "COMPLETED": "Đã hoàn tất",
+      "CANCELLED": "Đã hủy",
+      "EXPIRED": "Hết hạn",
+      "UNKNOWN": "Cần kiểm tra"
+    }
+  }
+}

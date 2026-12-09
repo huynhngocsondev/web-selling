@@ -163,13 +163,13 @@ button:disabled {
   height: 8px;
   overflow: hidden;
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--art-ink);
   transition: width 180ms ease;
 }
 
 .hero-slide-indicator[data-active="true"] {
   width: 32px;
-  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  background: color-mix(in srgb, var(--art-ink) 45%, transparent);
 }
 
 .hero-slide-progress {
@@ -177,7 +177,7 @@ button:disabled {
   inset: 0;
   transform: scaleX(0);
   transform-origin: left;
-  background: var(--surface);
+  background: var(--art-ink);
   animation: hero-slide-progress 5s linear forwards;
 }
 
@@ -249,7 +249,7 @@ button:disabled {
     right: 20px;
     bottom: 16px;
     left: 20px;
-    color: var(--surface);
+    color: var(--art-ink);
     text-shadow: var(--text-shadow-on-art);
   }
 

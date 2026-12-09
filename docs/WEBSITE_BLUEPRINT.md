@@ -1,5 +1,7 @@
 # Website blueprint — cửa hàng nội thất
 
+**Song ngữ giao diện — đang triển khai 09/12/2026; điều chỉnh nút 10/12:** Nút ngôn ngữ ở Storefront, Auth, Admin và Staff Inventory chuyển Việt ↔ Anh ngay khi bấm, cờ hiển thị ngôn ngữ hiện tại thay vì mở danh sách. Cùng route, role và quyền backend; lựa chọn giữ tại trình duyệt, không thêm profile API. Các nhãn chỉ được coi là đã dịch khi màn hình đã nối namespace hai ngôn ngữ; trạng thái triển khai/kiểm tra theo `docs/STATUS.md`. Nội dung sản phẩm/danh mục từ database giữ nguyên.
+
 **Điều chỉnh trang chủ theo chỉ dẫn mới nhất 07/12/2026:** `/` chỉ hiện tối đa 6 danh mục gốc từ API, không hiện con. “Xem toàn bộ danh mục” tới `/products`, nơi cây danh mục mở/thu gọn và filter theo `categoryId`; tất cả nhóm còn truy cập được. Phần mô tả “mục lục đầy đủ” ở mốc làm mới UI ngay dưới là lịch sử trước điều chỉnh này. Hero, sản phẩm, route/role/layout không đổi.
 
 **Trang chủ CUSTOMER/guest 07/12/2026:** route `/` vẫn trong `StorefrontLayout`, ADMIN vẫn được chuyển về `/admin`. Hero ba ảnh/điều khiển đã chốt giữ nguyên hành vi, nhưng ảnh phủ toàn khung; tiếp theo là sáu sản phẩm đầu từ catalog API và mục lục đầy đủ danh mục cha/con. CTA và card dẫn sang `/products` hoặc `/products/:slug`; link danh mục gửi `categoryId`. Không có tính năng hay nguồn dữ liệu mới. Mô tả thứ tự cũ “hero → danh mục → sản phẩm” ở §3.1 là lịch sử trước lần chỉnh trình bày này.
@@ -68,6 +70,8 @@ Ba layout phải có ranh giới rõ ràng; nội dung quản trị không đặ
 **Overlay thông báo dùng chung (29–30/11, spec mới 30/11):** `ToastProvider` nằm ngoài ba layout; `ToastViewport` render qua portal ra `document.body` để phản hồi sau thao tác hiển thị ở góc phải trên trên cả Storefront/Auth/Admin/Staff. Toast mới ở trên, tối đa 5 có hàng đợi, tự đóng theo trạng thái (3/4/5/6 giây), tạm dừng khi tương tác, animation vào 300ms/ra 400ms và hỗ trợ reduced-motion. Toast không thay thế `FormMessage`/Alert nội tuyến cho lỗi field, lỗi tải, dữ liệu cần duy trì hoặc thông tin cần hành động tại chỗ. Không thêm provider, dependency hay alert nổi riêng theo từng trang.
 
 ### StorefrontLayout — cửa hàng và tài khoản
+
+- **Giao diện Sáng/Tối:** mặc định sáng; một nút đổi qua lại trực tiếp trên Storefront, Auth, Admin và Staff Inventory. Nút ở header Storefront (menu thu gọn dưới `lg`), thanh trên cùng Admin/Staff và cạnh dấu hiệu cửa hàng trong Auth. Giữ nguyên route và kiểm tra quyền; lựa chọn giữ trên trình duyệt.
 
 - Dùng cho `/`, `/products`, `/products/:slug`, `/account` và các trang CUSTOMER sau này.
 - Header: tên cửa hàng, điều hướng danh mục, tìm kiếm và tài khoản dành cho guest/CUSTOMER/STAFF; ADMIN đã xác thực không render Storefront. Guest thấy cặp nút cạnh nhau ở góc phải: “Đăng nhập” (brand outline) → `/login?returnTo=...` và “Đăng ký” (primary) → `/register?returnTo=...`, cùng chiều cao; dưới `sm` là icon 44×44px, menu mobile giữ cả hai nhãn với `returnTo` an toàn theo trang hiện tại. CUSTOMER/STAFF thay bằng “Tài khoản” → `/account`; không hiện cả cặp nút guest. Đây là action xác thực nên đi thẳng route tương ứng, không dùng `LoginRequiredDialog` dành cho action bị chặn. Theo yêu cầu 30/11, guest không còn link “Sản phẩm vừa xem” ở header/menu; route `/recently-viewed` vẫn dùng được qua URL trực tiếp. Không đổi form/auth page hay backend trong bản thiết kế header này.

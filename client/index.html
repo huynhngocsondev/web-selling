@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f3f6f3" />
+    <script>
+      (() => {
+        try {
+          document.documentElement.classList.toggle('dark', localStorage.getItem('webselling.theme') === 'dark');
+        } catch {}
+      })();
+    </script>
     <meta name="description" content="Đăng nhập hoặc tạo tài khoản cho không gian sống của bạn." />
     <title>Tài khoản — Nội thất</title>
   </head>

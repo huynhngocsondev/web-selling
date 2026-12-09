@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
@@ -23,11 +24,12 @@ export default function ListPagination({
   label,
   pageSizeOptions,
   onPageSizeChange,
-  pageSizeLabel = 'Số dòng',
+  pageSizeLabel,
   showOnlyWhenMultiplePages = false,
   alwaysShowControls = false,
   showPageNumbers = false,
 }: ListPaginationProps) {
+  const { t } = useTranslation('common');
   const pageSizeId = `list-page-size-${label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(Math.max(page, 1), totalPages);
@@ -36,21 +38,21 @@ export default function ListPagination({
 
   if (!alwaysShowControls && showOnlyWhenMultiplePages && totalPages <= 1 && !pageSizeOptions) return (
     <p aria-live="polite" className="text-sm text-secondary-text">
-      {totalItems === 0 ? 'Không có kết quả' : `Hiển thị ${firstItem}–${lastItem} trên ${totalItems} kết quả`}
+      {totalItems === 0 ? t('pagination.noResults') : t('pagination.range', { from: firstItem, to: lastItem, total: totalItems })}
     </p>
   );
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
       <p aria-live="polite" className="m-0 text-sm text-secondary-text">
-        {totalItems === 0 ? (alwaysShowControls ? 'Hiển thị 0–0 trên 0 kết quả' : 'Không có kết quả') : `Hiển thị ${firstItem}–${lastItem} trên ${totalItems} kết quả`}
+        {totalItems === 0 ? (alwaysShowControls ? t('pagination.rangeZero') : t('pagination.noResults')) : t('pagination.range', { from: firstItem, to: lastItem, total: totalItems })}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {pageSizeOptions && onPageSizeChange && (
           <div className="flex items-center gap-2">
-            <label htmlFor={pageSizeId} className="text-sm text-secondary-text">{pageSizeLabel}</label>
+            <label htmlFor={pageSizeId} className="text-sm text-secondary-text">{pageSizeLabel ?? t('pagination.pageSize')}</label>
             <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
-              <SelectTrigger id={pageSizeId} aria-label="Số dòng mỗi trang" className="min-h-11 w-24 bg-surface">
+              <SelectTrigger id={pageSizeId} aria-label={t('pagination.pageSizeAria')} className="min-h-11 w-24 bg-surface">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -61,12 +63,12 @@ export default function ListPagination({
           </div>
         )}
         {(alwaysShowControls || totalPages > 1) && (
-          <nav aria-label={`Phân trang ${label}`} className="flex items-center gap-2">
+          <nav aria-label={t('pagination.paginationLabel', { label })} className="flex items-center gap-2">
             <Button type="button" variant="outline" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)}>
-              Trang trước
+              {t('pagination.previous')}
             </Button>
             {showPageNumbers ? (
-              <ol className="flex items-center gap-1" aria-label="Các trang">
+              <ol className="flex items-center gap-1" aria-label={t('pagination.pages')}>
                 {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
                   <li key={pageNumber}>
                     <Button
@@ -82,10 +84,10 @@ export default function ListPagination({
                 ))}
               </ol>
             ) : (
-              <span aria-live="polite" className="min-w-20 text-center text-sm text-secondary-text">Trang {safePage} / {totalPages}</span>
+              <span aria-live="polite" className="min-w-20 text-center text-sm text-secondary-text">{t('pagination.pageOf', { page: safePage, total: totalPages })}</span>
             )}
             <Button type="button" variant="outline" disabled={safePage >= totalPages} onClick={() => onPageChange(safePage + 1)}>
-              Trang sau
+              {t('pagination.next')}
             </Button>
           </nav>
         )}

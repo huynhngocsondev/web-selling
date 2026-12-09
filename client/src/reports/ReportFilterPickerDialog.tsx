@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
@@ -18,6 +19,7 @@ export default function ReportFilterPickerDialog({
   onClose: () => void;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation('report');
   const [query, setQuery] = useState('');
   const wasOpenRef = useRef(false);
 
@@ -52,11 +54,11 @@ export default function ReportFilterPickerDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc mã" className="min-h-11" />
-          <Button type="button" variant="outline" className="min-h-11 shrink-0" onClick={() => setQuery('')}>Xóa</Button>
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('picker.searchPlaceholder')} aria-label={t('picker.searchPlaceholder')} className="min-h-11" />
+          <Button type="button" variant="outline" className="min-h-11 shrink-0" onClick={() => setQuery('')}>{t('picker.clearSearch')}</Button>
         </div>
         <div className="max-h-80 overflow-y-auto border border-line bg-surface">
-          {filtered.length === 0 ? <p className="p-4 text-sm text-secondary-text">Không tìm thấy kết quả phù hợp.</p> : (
+          {filtered.length === 0 ? <p className="p-4 text-sm text-secondary-text">{t('picker.noResults')}</p> : (
             <ul className="divide-y divide-line">
               {filtered.map((option) => (
                 <li key={option.id}>
@@ -71,7 +73,7 @@ export default function ReportFilterPickerDialog({
           )}
         </div>
         <div className="flex justify-end border-t border-line pt-4">
-          <Button type="button" variant="outline" onClick={onClose}>Đóng</Button>
+          <Button type="button" variant="outline" onClick={onClose}>{t('picker.close')}</Button>
         </div>
       </DialogContent>
     </Dialog>

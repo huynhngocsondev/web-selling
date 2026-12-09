@@ -1,3 +1,5 @@
+import i18n from '../../i18n';
+
 export interface EditableSpecification {
   label: string;
   value: string;
@@ -13,11 +15,11 @@ export function linesToValues(text: string, maxItems: number, maxLength: number,
   const values: string[] = [];
   const seen = new Set<string>();
   for (const value of splitLines(text)) {
-    if (value.length > maxLength) throw new Error(`${label} mỗi dòng tối đa ${maxLength} ký tự.`);
-    if (seen.has(value)) throw new Error(`${label} không được trùng nhau.`);
+    if (value.length > maxLength) throw new Error(i18n.t('catalogAdmin.validation.lineTooLong', { ns: 'admin', label, max: maxLength }));
+    if (seen.has(value)) throw new Error(i18n.t('catalogAdmin.validation.lineDuplicate', { ns: 'admin', label }));
     seen.add(value);
     values.push(value);
-    if (values.length > maxItems) throw new Error(`${label} tối đa ${maxItems} dòng.`);
+    if (values.length > maxItems) throw new Error(i18n.t('catalogAdmin.validation.maxLines', { ns: 'admin', label, max: maxItems }));
   }
   return values;
 }
@@ -30,13 +32,13 @@ export function parseSpecifications(text: string): EditableSpecification[] {
   const rows: EditableSpecification[] = [];
   for (const line of splitLines(text)) {
     const separator = line.indexOf(':');
-    if (separator <= 0) throw new Error('Mỗi thông số phải có dạng "Tên: Giá trị".');
+    if (separator <= 0) throw new Error(i18n.t('catalogAdmin.validation.specFormat', { ns: 'admin' }));
     const label = line.slice(0, separator).trim();
     const value = line.slice(separator + 1).trim();
-    if (!label || !value) throw new Error('Mỗi thông số phải có cả tên và giá trị.');
-    if (label.length > 120 || value.length > 120) throw new Error('Tên và giá trị thông số tối đa 120 ký tự.');
+    if (!label || !value) throw new Error(i18n.t('catalogAdmin.validation.specRequired', { ns: 'admin' }));
+    if (label.length > 120 || value.length > 120) throw new Error(i18n.t('catalogAdmin.validation.specLength', { ns: 'admin' }));
     rows.push({ label, value });
-    if (rows.length > 20) throw new Error('Tối đa 20 thông số kỹ thuật.');
+    if (rows.length > 20) throw new Error(i18n.t('catalogAdmin.validation.specMax', { ns: 'admin' }));
   }
   return rows;
 }
@@ -49,13 +51,13 @@ export function parseProductReferenceIds(text: string, field: string, selfId = '
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const line of splitLines(text)) {
-    if (!OBJECT_ID.test(line)) throw new Error(`${field} chỉ nhận ID sản phẩm hợp lệ (24 ký tự hex).`);
+    if (!OBJECT_ID.test(line)) throw new Error(i18n.t('catalogAdmin.validation.refInvalidId', { ns: 'admin', field }));
     const id = line.toLowerCase();
-    if (id === selfId.toLowerCase()) throw new Error(`${field} không thể chọn chính sản phẩm này.`);
-    if (seen.has(id)) throw new Error(`${field} không được trùng nhau.`);
+    if (id === selfId.toLowerCase()) throw new Error(i18n.t('catalogAdmin.validation.refSelf', { ns: 'admin', field }));
+    if (seen.has(id)) throw new Error(i18n.t('catalogAdmin.validation.refDuplicate', { ns: 'admin', field }));
     seen.add(id);
     ids.push(id);
-    if (ids.length > 8) throw new Error(`${field} tối đa 8 sản phẩm.`);
+    if (ids.length > 8) throw new Error(i18n.t('catalogAdmin.validation.refMax', { ns: 'admin', field }));
   }
   return ids;
 }

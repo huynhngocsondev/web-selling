@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, UsersRound } from 'lucide-react';
 import { useSearchParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import {
   AuthApiError,
   getManagedAccounts,
@@ -18,6 +19,7 @@ import ListPagination from '../components/ListPagination';
 import ListSearchForm from '../components/ListSearchForm';
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../lib/list-query';
+import i18n from '../i18n';
 import {
   Select,
   SelectContent,
@@ -29,11 +31,8 @@ import {
 type RoleFilter = 'all' | 'CUSTOMER' | 'STAFF';
 type StatusFilter = 'all' | 'true' | 'false';
 
-function roleLabel(role: ManagedAccount['role']): string {
-  return role === 'CUSTOMER' ? 'Khách hàng' : 'Nhân viên';
-}
-
 export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { t } = useTranslation('account');
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
@@ -72,10 +71,10 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
       if (!current) return;
       setData(null);
       setError(caught instanceof AuthApiError && caught.status === 403
-        ? 'Bạn không có quyền thực hiện thao tác này.'
+         ? i18n.t('account:adminAccounts.permissionError')
         : caught instanceof Error
           ? caught.message
-          : 'Chưa tải được danh sách tài khoản.');
+           : i18n.t('account:adminAccounts.loadErrorFallback'));
     }).finally(() => {
       if (current) setIsLoading(false);
     });
@@ -108,11 +107,14 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
     setRowError('');
     try {
       const updated = await setManagedAccountStatus(confirming.id, !confirming.isActive);
-      toast.success({ title: 'Đã cập nhật trạng thái', message: `${updated.displayName} đã ${updated.isActive ? 'được kích hoạt' : 'được vô hiệu hóa'}.` });
+       toast.success({
+         title: t('adminAccounts.updateSuccessTitle'),
+         message: t(updated.isActive ? 'adminAccounts.updateSuccessActive' : 'adminAccounts.updateSuccessInactive', { name: updated.displayName }),
+       });
       setConfirming(null);
       setReloadKey((current) => current + 1);
     } catch (caught) {
-      setRowError(caught instanceof Error ? caught.message : 'Chưa cập nhật được trạng thái.');
+       setRowError(caught instanceof Error ? caught.message : t('adminAccounts.updateErrorFallback'));
     } finally {
       setPendingId(null);
     }
@@ -124,32 +126,32 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
         className="mb-5"
         icon={<UsersRound size={18} />}
         titleId="accounts-title"
-        title="Tài khoản khách hàng và nhân viên"
-        description="Chỉ CUSTOMER và STAFF xuất hiện trong danh sách này."
+         title={t('adminAccounts.title')}
+         description={t('adminAccounts.description')}
       />
 
-      <ListSearchForm id="accounts-search" label="Tìm theo tên hoặc email" value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder="Nhập tên hoặc email" onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.role === 'all' && filterDraft.isActive === 'all' && !query && role === 'all' && active === 'all'} className="mb-4 border border-border bg-surface p-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1.3fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
-        <FormField id="filter-role" label="Vai trò" className="gap-1.5">
+       <ListSearchForm id="accounts-search" label={t('adminAccounts.searchLabel')} value={filterDraft.q} onChange={(q) => setFilterDraft((current) => ({ ...current, q }))} placeholder={t('adminAccounts.searchPlaceholder')} onSubmit={applyFilters} onClear={clearFilters} clearDisabled={!filterDraft.q && filterDraft.role === 'all' && filterDraft.isActive === 'all' && !query && role === 'all' && active === 'all'} className="mb-4 border border-border bg-surface p-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1.3fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
+         <FormField id="filter-role" label={t('adminAccounts.roleFilterLabel')} className="gap-1.5">
           <Select value={filterDraft.role} onValueChange={(value) => setFilterDraft((current) => ({ ...current, role: value as RoleFilter }))}>
-            <SelectTrigger id="filter-role" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo vai trò">
+             <SelectTrigger id="filter-role" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label={t('adminAccounts.roleFilterAria')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả</SelectItem>
-              <SelectItem value="CUSTOMER">Khách hàng</SelectItem>
-              <SelectItem value="STAFF">Nhân viên</SelectItem>
+               <SelectItem value="all">{t('adminAccounts.all')}</SelectItem>
+               <SelectItem value="CUSTOMER">{t('roles.CUSTOMER')}</SelectItem>
+               <SelectItem value="STAFF">{t('roles.STAFF')}</SelectItem>
             </SelectContent>
           </Select>
         </FormField>
-        <FormField id="filter-status" label="Trạng thái" className="gap-1.5">
+         <FormField id="filter-status" label={t('adminAccounts.statusFilterLabel')} className="gap-1.5">
           <Select value={filterDraft.isActive} onValueChange={(value) => setFilterDraft((current) => ({ ...current, isActive: value as StatusFilter }))}>
-            <SelectTrigger id="filter-status" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label="Lọc theo trạng thái">
+             <SelectTrigger id="filter-status" className="h-11 w-full rounded-lg bg-surface text-sm text-ink" aria-label={t('adminAccounts.statusFilterAria')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả</SelectItem>
-              <SelectItem value="true">Đang hoạt động</SelectItem>
-              <SelectItem value="false">Đã vô hiệu hóa</SelectItem>
+               <SelectItem value="all">{t('adminAccounts.all')}</SelectItem>
+               <SelectItem value="true">{t('status.active')}</SelectItem>
+               <SelectItem value="false">{t('status.inactive')}</SelectItem>
             </SelectContent>
           </Select>
         </FormField>
@@ -159,25 +161,25 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
             <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
               <thead className="bg-surface-muted text-secondary-text">
                 <tr>
-                  <th scope="col" className="w-[20%] px-4 py-3 font-medium">Tên</th>
-                  <th scope="col" className="w-[31%] px-4 py-3 font-medium">Email</th>
-                  <th scope="col" className="w-[16%] px-4 py-3 font-medium">Vai trò</th>
-                  <th scope="col" className="w-[17%] px-4 py-3 font-medium">Trạng thái</th>
-                  <th scope="col" className="w-[16%] px-4 py-3 text-right font-medium">Thao tác</th>
+                   <th scope="col" className="w-[20%] px-4 py-3 font-medium">{t('adminAccounts.table.name')}</th>
+                   <th scope="col" className="w-[31%] px-4 py-3 font-medium">{t('adminAccounts.table.email')}</th>
+                   <th scope="col" className="w-[16%] px-4 py-3 font-medium">{t('adminAccounts.table.role')}</th>
+                   <th scope="col" className="w-[17%] px-4 py-3 font-medium">{t('adminAccounts.table.status')}</th>
+                   <th scope="col" className="w-[16%] px-4 py-3 text-right font-medium">{t('adminAccounts.table.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {isLoading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải danh sách tài khoản…</td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được danh sách" message={error} /></td></tr> : accounts.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy tài khoản phù hợp.</td></tr> : accounts.map((account) => (
+                 {isLoading ? <tr><td colSpan={5} className="p-4" role="status">{t('adminAccounts.loading')}</td></tr> : error ? <tr><td colSpan={5} className="p-4"><FormMessage title={t('adminAccounts.loadErrorTitle')} message={error} /></td></tr> : accounts.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{t('adminAccounts.empty')}</td></tr> : accounts.map((account) => (
                   <Fragment key={account.id}>
                     <tr>
                       <td className="px-4 py-4 font-semibold text-ink">{account.displayName}</td>
                       <td className="break-all px-4 py-4 text-secondary-text">{account.email}</td>
-                      <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{roleLabel(account.role)}</span></td>
-                      <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</span></td>
+                       <td className="px-4 py-4"><span className="inline-flex min-h-7 items-center rounded-full bg-role px-2.5 py-1 text-xs font-medium text-role-ink">{t(`roles.${account.role}` as never)}</span></td>
+                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${account.isActive ? 'bg-surface-success text-success' : 'bg-status-inactive text-status-inactive-ink'}`}>{account.isActive ? t('status.active') : t('status.inactive')}</span></td>
                       <td className="px-4 py-3 text-right">
                         <AdminTableActions recordLabel={`${account.displayName} · ${account.email}`} disabled={pendingId !== null} primary={<Button type="button" size="status" variant="outline" onClick={(event) => { confirmationTriggerRef.current = event.currentTarget; setConfirming(account); setRowError(''); }} disabled={pendingId !== null}>
                           {account.isActive ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                          {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                           {account.isActive ? t('adminAccounts.deactivate') : t('adminAccounts.activate')}
                         </Button>} />
                       </td>
                     </tr>
@@ -190,25 +192,25 @@ export default function AdminAccountsPanel({ refreshKey = 0 }: { refreshKey?: nu
         page={data.page}
         pageSize={data.limit}
         totalItems={data.totalItems}
-        label="tài khoản"
+         label={t('adminAccounts.paginationLabel')}
         alwaysShowControls
         pageSizeOptions={ADMIN_PAGE_SIZE_OPTIONS}
         onPageSizeChange={(limit) => patchListQuery(setSearchParams, { limit }, 'page')}
         onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage })}
       />}
-      <h2 ref={headingRef} tabIndex={-1} className="sr-only">Danh sách tài khoản</h2>
+       <h2 ref={headingRef} tabIndex={-1} className="sr-only">{t('adminAccounts.listHeading')}</h2>
       {confirming && <ConfirmActionDialog
         open
-        title={confirming.isActive ? 'Vô hiệu hóa tài khoản?' : 'Kích hoạt tài khoản?'}
-        description={confirming.isActive ? 'Người này sẽ không thể tiếp tục dùng tài khoản.' : 'Người này có thể đăng nhập lại sau khi được kích hoạt.'}
-        subject={<dl className="grid gap-1"><dt className="font-semibold">{confirming.displayName} · {roleLabel(confirming.role)}</dt><dd className="m-0 break-all text-secondary-text">{confirming.email}</dd></dl>}
+         title={confirming.isActive ? t('adminAccounts.confirmDeactivateTitle') : t('adminAccounts.confirmActivateTitle')}
+         description={confirming.isActive ? t('adminAccounts.confirmDeactivateDescription') : t('adminAccounts.confirmActivateDescription')}
+         subject={<dl className="grid gap-1"><dt className="font-semibold">{confirming.displayName} · {t(`roles.${confirming.role}` as never)}</dt><dd className="m-0 break-all text-secondary-text">{confirming.email}</dd></dl>}
         impact={confirming.isActive
-          ? 'Đăng nhập mới sẽ bị chặn và phiên hiện tại bị từ chối ở lần kiểm tra tiếp theo.'
-          : 'Tài khoản được phép đăng nhập lại. Phiên cũ không được khôi phục; cần đăng nhập mới.'}
-        confirmLabel={confirming.isActive ? 'Vô hiệu hóa tài khoản' : 'Kích hoạt tài khoản'}
+           ? t('adminAccounts.confirmDeactivateImpact')
+           : t('adminAccounts.confirmActivateImpact')}
+         confirmLabel={confirming.isActive ? t('adminAccounts.confirmDeactivateAction') : t('adminAccounts.confirmActivateAction')}
         destructive={confirming.isActive}
         pending={pendingId !== null}
-        error={rowError && <FormMessage title="Chưa cập nhật được trạng thái" message={rowError} />}
+         error={rowError && <FormMessage title={t('adminAccounts.updateErrorTitle')} message={rowError} />}
         triggerRef={confirmationTriggerRef}
         fallbackFocusRef={headingRef}
         onOpenChange={(open) => { if (!open) { setConfirming(null); setRowError(''); } }}

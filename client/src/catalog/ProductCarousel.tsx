@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { CatalogEmpty } from './CatalogStates';
 import {
   chunkForCarousel,
@@ -42,6 +43,7 @@ export default function ProductCarousel<T>({
   getKey,
   renderItem,
 }: ProductCarouselProps<T>) {
+  const { t } = useTranslation('catalog');
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef(0);
   const [page, setPage] = useState(0);
@@ -113,7 +115,7 @@ export default function ProductCarousel<T>({
             ref={viewportRef}
             id={viewportId}
             role="region"
-            aria-label={`${title} — danh sách cuộn ngang`}
+             aria-label={t('detailParts.carouselRegion', { title })}
             tabIndex={0}
             onScroll={syncPageFromScroll}
             className="product-carousel-viewport flex snap-x snap-mandatory overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -133,9 +135,9 @@ export default function ProductCarousel<T>({
           {pageCount > 1 && page > 0 && (
             <button
               type="button"
-              aria-label={`${title} — trang trước`}
+               aria-label={t('detailParts.carouselPreviousAria', { title })}
               aria-controls={viewportId}
-              title="Trang trước"
+               title={t('detailParts.carouselPrevious')}
               onClick={() => goToPage(pageRef.current - 1)}
               className="absolute left-2 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-all duration-150 hover:bg-black/65 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 lg:opacity-0 lg:pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto lg:focus-within:opacity-100 lg:focus-within:pointer-events-auto"
             >
@@ -146,9 +148,9 @@ export default function ProductCarousel<T>({
           {pageCount > 1 && page < pageCount - 1 && (
             <button
               type="button"
-              aria-label={`${title} — trang tiếp theo`}
+               aria-label={t('detailParts.carouselNextAria', { title })}
               aria-controls={viewportId}
-              title="Trang tiếp theo"
+               title={t('detailParts.carouselNext')}
               onClick={() => goToPage(pageRef.current + 1)}
               className="absolute right-2 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-all duration-150 hover:bg-black/65 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 lg:opacity-0 lg:pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto lg:focus-within:opacity-100 lg:focus-within:pointer-events-auto"
             >
@@ -159,7 +161,7 @@ export default function ProductCarousel<T>({
       )}
       {pageCount > 1 && (
         <p role="status" aria-live="polite" className="sr-only">
-          {`${title}: trang ${page + 1}/${pageCount}`}
+           {t('detailParts.carouselPage', { title, page: page + 1, total: pageCount })}
         </p>
       )}
     </section>

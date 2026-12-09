@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { LoaderCircle, X } from 'lucide-react';
 import { catalogImageSrc, type CatalogProductSummary } from '../api';
 import { Button } from '../components/ui/button';
 import { BrokenImageFallback, CatalogImage } from './CatalogStates';
 import FavoriteButton from './FavoriteButton';
 
-function formatVnd(value: string | null): string {
-  return value === null ? 'Chưa có giá' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
+function formatVnd(value: string): string {
+  return `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
 }
 
 export function RemoveRecentlyViewedButton({ productName, pending, onClick }: {
@@ -14,14 +15,15 @@ export function RemoveRecentlyViewedButton({ productName, pending, onClick }: {
   pending: boolean;
   onClick: () => void;
 }) {
+  const { t } = useTranslation('catalog');
   return (
     <Button
       type="button"
       variant="outline"
       size="icon"
       className="min-h-11 min-w-11 rounded-full border-line bg-surface shadow-popover hover:border-forest hover:bg-surface-muted"
-      aria-label={`Bỏ khỏi lịch sử xem: ${productName}`}
-      title="Bỏ khỏi lịch sử xem"
+      aria-label={t('product.removeRecentlyViewed', { name: productName })}
+      title={t('product.removeRecentlyViewedShort')}
       disabled={pending}
       onClick={onClick}
     >
@@ -37,6 +39,7 @@ export default function ProductCard({ product, presentation = 'default', onFavor
   onRemoveRecentlyViewed?: () => void;
   removePending?: boolean;
 }) {
+  const { t } = useTranslation('catalog');
   const image = product.images[0];
   const isCatalog = presentation === 'catalog';
 
@@ -52,7 +55,7 @@ export default function ProductCard({ product, presentation = 'default', onFavor
         <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
           <CatalogImage
             src={image ? catalogImageSrc(image.url) : undefined}
-            alt={image?.altText ?? `Chưa có ảnh cho ${product.name}`}
+            alt={image?.altText ?? t('product.missingImageAlt', { name: product.name })}
             className="aspect-[4/3] transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
           />
           {image && <BrokenImageFallback alt={image.altText} className="absolute inset-0 w-full" />}
@@ -61,12 +64,12 @@ export default function ProductCard({ product, presentation = 'default', onFavor
           <p className="break-words text-xs text-secondary-text">{product.productCode}</p>
           <h3 className="break-words text-base font-semibold leading-6 text-ink group-hover:text-forest"><span className={isCatalog ? '' : 'underline decoration-line-accent underline-offset-4 group-hover:decoration-forest'}>{product.name}</span></h3>
           <p className={isCatalog ? 'mt-auto pt-3 text-sm font-semibold text-forest' : 'pt-1 text-sm font-semibold text-forest'}>
-            {product.hasPriceRange && <span className="font-normal text-secondary-text">Từ </span>}
-            {formatVnd(product.startingPriceVnd)}
+            {product.hasPriceRange && <span className="font-normal text-secondary-text">{t('product.from')} </span>}
+            {product.startingPriceVnd === null ? t('product.priceMissing') : formatVnd(product.startingPriceVnd)}
           </p>
           {product.availability && product.availability !== 'AVAILABLE' && (
             <p className="pt-1 text-sm font-medium text-secondary-text">
-              {product.availability === 'OUT_OF_STOCK' ? 'Hết hàng' : 'Chưa ghi nhận tồn kho'}
+              {product.availability === 'OUT_OF_STOCK' ? t('product.outOfStock') : t('product.stockUnrecorded')}
             </p>
           )}
         </div>

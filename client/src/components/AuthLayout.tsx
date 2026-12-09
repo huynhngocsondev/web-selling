@@ -2,8 +2,11 @@ import type { ReactNode } from 'react';
 import { Armchair } from 'lucide-react';
 import { Link, Outlet } from 'react-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthProvider';
 import ServiceAlert from './ServiceAlert';
+import LanguageSwitcher from './LanguageSwitcher';
+import ThemeToggle from './ThemeToggle';
 
 interface AuthLayoutProps {
   children?: ReactNode;
@@ -11,6 +14,7 @@ interface AuthLayoutProps {
 }
 
 export default function AuthLayout({ children, notice }: AuthLayoutProps) {
+  const { t } = useTranslation(['auth', 'layout', 'common']);
   const { status, message, refreshCurrentAccount } = useAuth();
   const [retrying, setRetrying] = useState(false);
 
@@ -33,19 +37,25 @@ export default function AuthLayout({ children, notice }: AuthLayoutProps) {
     <main className="page-shell">
       <div className="auth-layout">
         <section className="auth-panel">
-          <Link className="store-mark" to="/" aria-label="Trang chủ nội thất">
-            <span className="store-mark-icon" aria-hidden="true"><Armchair size={21} strokeWidth={1.5} /></span>
-            <span>Nội thất</span>
-          </Link>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <Link className="store-mark" to="/" aria-label={t('layout:storefront.homeAria')}>
+              <span className="store-mark-icon" aria-hidden="true"><Armchair size={21} strokeWidth={1.5} /></span>
+              <span>{t('common:appName')}</span>
+            </Link>
+            <div className="flex items-center gap-1">
+              <LanguageSwitcher compact />
+              <ThemeToggle compact />
+            </div>
+          </div>
           {notice ?? defaultNotice}
           {children ?? <Outlet />}
-          <p className="auth-footnote">Một không gian được sắp đặt theo cách của bạn.</p>
+          <p className="auth-footnote">{t('auth:layout.footnote')}</p>
         </section>
 
         <aside className="interior-art" aria-hidden="true">
           <div className="art-caption">
             <span className="caption-rule" />
-            <p>Chạm vào chất liệu, cảm nhận sự an yên.</p>
+            <p>{t('auth:layout.artCaption')}</p>
           </div>
         </aside>
       </div>

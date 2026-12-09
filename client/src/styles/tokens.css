@@ -42,6 +42,15 @@
   --role-ink: #445b50;
   --status-inactive-surface: #f8e9e7;
   --status-inactive-ink: #9f3028;
+  --scrim: var(--ink);
+  --art-ink: var(--surface);
+  --art-shade: var(--forest);
+  --art-button-hover: var(--surface-muted);
+  --chart-revenue: #2563eb;
+  --chart-previous: #93c5fd;
+  --chart-profit: #d97706;
+  --chart-track: #e5e7eb;
+  --chart-status-strength: 100%;
 
   /* shadcn semantic aliases point to the same canonical palette above. */
   --background: var(--canvas);
@@ -85,6 +94,61 @@
   --type-input-mobile-size: 1rem;
 }
 
+:root.dark {
+  color-scheme: dark;
+  background-color: var(--canvas);
+  color: var(--ink);
+  --canvas: #141d1b;
+  --surface: #1d2825;
+  --surface-muted: #273632;
+  --surface-success: #203b30;
+  --surface-warning: #392e23;
+  --surface-error: #3c2828;
+  --surface-error-icon: #502e2c;
+  --art-surface: #26362f;
+  --ink: #edf1e8;
+  --forest: #9ad6be;
+  --forest-hover: #b9e7d4;
+  --forest-disabled: #8ca098;
+  --walnut: #deb58f;
+  --line: #465950;
+  --line-hover: #80968b;
+  --line-accent: #6e8a7e;
+  --line-success: #5c8b74;
+  --line-error: #6f4341;
+  --secondary: #2a3934;
+  --secondary-text: #bccdc4;
+  --muted-text: #a6b9af;
+  --error: #ffaaa3;
+  --error-strong: #ffbdb7;
+  --error-text: #f3c7c2;
+  --error-border: #ab6964;
+  --error-dark: #ffb5ae;
+  --warning: #f0c398;
+  --warning-strong: #ffcd9d;
+  --warning-text: #e8cfb5;
+  --warning-border: #a7825f;
+  --success: #a0e2bf;
+  --star: #f1c56b;
+  --star-surface: #40341d;
+  --role-surface: #2b4037;
+  --role-ink: #c0e0d1;
+  --status-inactive-surface: #482f30;
+  --status-inactive-ink: #ffb5ae;
+  --primary-foreground: #14241e;
+  --input: var(--line-hover);
+  --scrim: #070e0c;
+  --art-ink: #ffffff;
+  --art-shade: #17382e;
+  --art-button-hover: #edf2ef;
+  --chart-revenue: #92b9ff;
+  --chart-previous: #6385bf;
+  --chart-profit: #efb76c;
+  --chart-track: var(--surface-muted);
+  --chart-status-strength: 78%;
+  --shadow-popover-value: 0 12px 32px rgb(7 14 12 / 48%);
+}
+
 @theme inline {
   --font-sans: var(--type-font-family);
   --font-heading: var(--font-sans);
@@ -105,6 +169,14 @@
   --color-surface-success: var(--surface-success);
   --color-surface-warning: var(--surface-warning);
   --color-art-surface: var(--art-surface);
+  --color-art-ink: var(--art-ink);
+  --color-art-shade: var(--art-shade);
+  --color-art-button-hover: var(--art-button-hover);
+  --color-scrim: var(--scrim);
+  --color-chart-revenue: var(--chart-revenue);
+  --color-chart-previous: var(--chart-previous);
+  --color-chart-profit: var(--chart-profit);
+  --color-chart-track: var(--chart-track);
   --color-warning: var(--warning);
   --color-warning-strong: var(--warning-strong);
   --color-warning-text: var(--warning-text);

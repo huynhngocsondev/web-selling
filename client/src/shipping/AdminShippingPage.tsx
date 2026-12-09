@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { MapPin, Pencil, Plus, Truck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   getAdminShippingGroupsPage,
   getAdminShippingLocalities,
@@ -25,20 +26,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import useListFilterDraft from '../lib/useListFilterDraft';
 import { patchListQuery, readPositivePage } from '../lib/list-query';
 import { foldSearchText } from '../lib/search-text';
+import { formatVnd as formatMoney } from '../lib/format';
+import i18n from '../i18n';
 
 type GroupDraft = { code: string; name: string; description: string; perUnitSurchargeVnd: string; isActive: boolean };
 type RateDraft = { baseFeeVnd: string; isServed: boolean };
 const emptyGroup: GroupDraft = { code: '', name: '', description: '', perUnitSurchargeVnd: '', isActive: true };
 
 function formatVnd(value: string | null): string {
-  return value === null ? 'Chưa cấu hình' : `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
+  return value === null ? i18n.t('shipping:unconfigured') : formatMoney(value);
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : 'Chưa lưu được cấu hình. Kiểm tra kết nối rồi thử lại.';
+  return error instanceof Error ? error.message : i18n.t('shipping:saveFallback');
 }
 
 export default function AdminShippingPage() {
+  const { t } = useTranslation('shipping');
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState<ShippingGroupDto[]>([]);
@@ -184,7 +188,7 @@ export default function AdminShippingPage() {
         expectedRevision: editingGroup?.revision,
       }, editingGroup?.id);
       setGroupDialogOpen(false);
-      toast.success({ title: 'Đã cập nhật cấu hình', message: editingGroup ? 'Đã cập nhật nhóm vận chuyển.' : 'Đã thêm nhóm vận chuyển.' });
+      toast.success({ title: t('successTitle'), message: t(editingGroup ? 'groupUpdated' : 'groupCreated') });
       await reload();
     } catch (error) {
       setGroupSaveError(errorText(error));
@@ -205,7 +209,7 @@ export default function AdminShippingPage() {
         expectedRevision: editingLocality.rate?.revision,
       }, editingLocality.rate?.id);
       setRateDialogOpen(false);
-      toast.success({ title: 'Đã cập nhật cấu hình', message: 'Đã cập nhật phí giao hàng.' });
+      toast.success({ title: t('successTitle'), message: t('rateUpdated') });
       await reload();
     } catch (error) {
       setPageError(errorText(error));
@@ -218,67 +222,67 @@ export default function AdminShippingPage() {
     <div className="grid gap-7">
       <SectionHeading
         icon={<Truck className="size-4" />}
-        title="Cấu hình vận chuyển"
+        title={t('title')}
         titleId="admin-shipping-heading"
-        description="Quản lý phí nền theo tỉnh/thành và phụ phí theo nhóm vận chuyển."
+        description={t('description')}
         level="h1"
       />
-      {pageError && <FormMessage title="Chưa tải hoặc lưu được cấu hình" message={pageError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} />}
+      {pageError && <FormMessage title={t('pageError')} message={pageError} action={<Button type="button" variant="outline" onClick={() => void reload()}>{t('reload')}</Button>} />}
 
       <section aria-labelledby="shipping-locality-heading" className="grid gap-4 border border-line bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <MapPin aria-hidden="true" className="mt-1 size-5 text-forest" />
             <div>
-              <h2 id="shipping-locality-heading" className="text-lg font-semibold text-ink">Khu vực giao hàng</h2>
-              <p className="mt-1 text-sm leading-6 text-secondary-text">Phí nền được tính một lần cho mỗi đơn hàng.</p>
+              <h2 id="shipping-locality-heading" className="text-lg font-semibold text-ink">{t('locality.title')}</h2>
+              <p className="mt-1 text-sm leading-6 text-secondary-text">{t('locality.description')}</p>
             </div>
           </div>
         </div>
         {!loading && localityData?.available && localityData.localities.length > 0 && (
-          <ListSearchForm id="shipping-locality-search" label="Tìm tỉnh/thành hoặc mã" value={localityDraft.q} onChange={(q) => setLocalityDraft((current) => ({ ...current, q }))} placeholder="Nhập tên hoặc mã" onSubmit={applyLocalityFilters} onClear={clearLocalityFilters} clearDisabled={!localityDraft.q && localityDraft.service === 'all' && localityDraft.rate === 'all' && !localityQuery && localityService === 'all' && localityRate === 'all' && !searchParams.has('localityPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
-            <FormField id="shipping-locality-service-filter" label="Trạng thái phục vụ"><Select value={localityDraft.service} onValueChange={(service) => setLocalityDraft((current) => ({ ...current, service }))}><SelectTrigger id="shipping-locality-service-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="served">Đang phục vụ</SelectItem><SelectItem value="not-served">Chưa phục vụ</SelectItem></SelectContent></Select></FormField>
-            <FormField id="shipping-locality-rate-filter" label="Phí nền"><Select value={localityDraft.rate} onValueChange={(rate) => setLocalityDraft((current) => ({ ...current, rate }))}><SelectTrigger id="shipping-locality-rate-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="configured">Đã cấu hình</SelectItem><SelectItem value="unconfigured">Chưa cấu hình</SelectItem></SelectContent></Select></FormField>
+          <ListSearchForm id="shipping-locality-search" label={t('locality.search')} value={localityDraft.q} onChange={(q) => setLocalityDraft((current) => ({ ...current, q }))} placeholder={t('locality.placeholder')} onSubmit={applyLocalityFilters} onClear={clearLocalityFilters} clearDisabled={!localityDraft.q && localityDraft.service === 'all' && localityDraft.rate === 'all' && !localityQuery && localityService === 'all' && localityRate === 'all' && !searchParams.has('localityPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)_minmax(12rem,.5fr)]">
+            <FormField id="shipping-locality-service-filter" label={t('locality.service')}><Select value={localityDraft.service} onValueChange={(service) => setLocalityDraft((current) => ({ ...current, service }))}><SelectTrigger id="shipping-locality-service-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t('locality.all')}</SelectItem><SelectItem value="served">{t('locality.served')}</SelectItem><SelectItem value="not-served">{t('locality.notServed')}</SelectItem></SelectContent></Select></FormField>
+            <FormField id="shipping-locality-rate-filter" label={t('locality.baseFee')}><Select value={localityDraft.rate} onValueChange={(rate) => setLocalityDraft((current) => ({ ...current, rate }))}><SelectTrigger id="shipping-locality-rate-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t('locality.all')}</SelectItem><SelectItem value="configured">{t('locality.configured')}</SelectItem><SelectItem value="unconfigured">{t('locality.unconfigured')}</SelectItem></SelectContent></Select></FormField>
           </ListSearchForm>
         )}
             <div className="w-full overflow-x-auto border-y border-line">
               <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
-                <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">Tỉnh/thành</th><th className="px-4 py-3 font-medium">Mã danh mục</th><th className="px-4 py-3 font-medium">Phí nền</th><th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
+                 <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">{t('locality.name')}</th><th className="px-4 py-3 font-medium">{t('locality.code')}</th><th className="px-4 py-3 font-medium">{t('locality.baseFee')}</th><th className="px-4 py-3 font-medium">{t('locality.status')}</th><th className="px-4 py-3 text-right font-medium">{t('locality.actions')}</th></tr></thead>
                 <tbody className="divide-y divide-line">
-                  {loading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải khu vực…</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được khu vực" message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} /></td></tr> : !localityData?.available ? <tr><td colSpan={5} className="p-4"><FormMessage title="Danh sách tỉnh/thành chưa sẵn sàng" message="Cần danh sách địa phương chính thức trước khi cấu hình nơi giao hàng." /></td></tr> : pageLocalities.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy tỉnh/thành phù hợp với bộ lọc.</td></tr> : pageLocalities.map((locality) => (
+                   {loading ? <tr><td colSpan={5} className="p-4" role="status">{t('locality.loading')}</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title={t('locality.loadError')} message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>{t('reload')}</Button>} /></td></tr> : !localityData?.available ? <tr><td colSpan={5} className="p-4"><FormMessage title={t('locality.unavailable')} message={t('locality.unavailableDescription')} /></td></tr> : pageLocalities.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{t('locality.empty')}</td></tr> : pageLocalities.map((locality) => (
                     <tr key={locality.id}>
                       <td className="px-4 py-4 font-medium text-ink">{locality.name}</td>
                       <td className="px-4 py-4 text-secondary-text">{locality.sourceLocalityCode}</td>
                        <td className="px-4 py-4 text-ink">{formatVnd(locality.rate?.baseFeeVnd ?? null)}</td>
-                      <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${locality.rate?.isServed ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{locality.rate?.isServed ? 'Đang phục vụ' : 'Chưa phục vụ'}</span></td>
-                       <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={locality.name} primary={<Button type="button" variant="outline" onClick={() => openEditRate(locality)}><Pencil aria-hidden="true" />{locality.rate ? 'Sửa phí' : 'Cấu hình phí'}</Button>} /></td>
+                       <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${locality.rate?.isServed ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{t(locality.rate?.isServed ? 'locality.served' : 'locality.notServed')}</span></td>
+                        <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={locality.name} primary={<Button type="button" variant="outline" onClick={() => openEditRate(locality)}><Pencil aria-hidden="true" />{t(locality.rate ? 'locality.edit' : 'locality.configure')}</Button>} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {!loading && !listError && localityData?.available && <ListPagination page={Math.min(localityPage, localityTotalPages)} pageSize={localityPageSize} totalItems={visibleLocalities.length} label="khu vực giao hàng" alwaysShowControls pageSizeOptions={[10, 20, 50]} onPageSizeChange={(size) => patchListQuery(setSearchParams, { localitySize: size }, 'localityPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { localityPage: nextPage }, null)} />}
+             {!loading && !listError && localityData?.available && <ListPagination page={Math.min(localityPage, localityTotalPages)} pageSize={localityPageSize} totalItems={visibleLocalities.length} label={t('locality.pagination')} alwaysShowControls pageSizeOptions={[10, 20, 50]} onPageSizeChange={(size) => patchListQuery(setSearchParams, { localitySize: size }, 'localityPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { localityPage: nextPage }, null)} />}
       </section>
 
       <section aria-labelledby="shipping-groups-heading" className="grid gap-4 border border-line bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3"><Truck aria-hidden="true" className="mt-1 size-5 text-forest" /><div><h2 id="shipping-groups-heading" className="text-lg font-semibold text-ink">Nhóm vận chuyển</h2><p className="mt-1 text-sm leading-6 text-secondary-text">Phụ phí được tính theo từng sản phẩm trong đơn.</p></div></div>
-          <Button type="button" variant="secondary" onClick={openCreateGroup} disabled={busy} className="min-h-11"><Plus aria-hidden="true" />Thêm nhóm</Button>
+           <div className="flex items-start gap-3"><Truck aria-hidden="true" className="mt-1 size-5 text-forest" /><div><h2 id="shipping-groups-heading" className="text-lg font-semibold text-ink">{t('group.title')}</h2><p className="mt-1 text-sm leading-6 text-secondary-text">{t('group.description')}</p></div></div>
+           <Button type="button" variant="secondary" onClick={openCreateGroup} disabled={busy} className="min-h-11"><Plus aria-hidden="true" />{t('group.add')}</Button>
         </div>
-        <ListSearchForm id="shipping-group-search" label="Tìm mã hoặc tên nhóm" value={groupDraft.q} onChange={(q) => setGroupDraft((current) => ({ ...current, q }))} placeholder="Nhập mã hoặc tên" onSubmit={applyGroupFilters} onClear={clearGroupFilters} clearDisabled={!groupDraft.q && groupDraft.active === 'all' && !groupQuery && groupActive === 'all' && !searchParams.has('groupPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)]">
-          <FormField id="shipping-group-active-filter" label="Trạng thái nhóm"><Select value={groupDraft.active} onValueChange={(active) => setGroupDraft((current) => ({ ...current, active }))}><SelectTrigger id="shipping-group-active-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Tất cả</SelectItem><SelectItem value="active">Đang hoạt động</SelectItem><SelectItem value="inactive">Ngừng hoạt động</SelectItem></SelectContent></Select></FormField>
+         <ListSearchForm id="shipping-group-search" label={t('group.search')} value={groupDraft.q} onChange={(q) => setGroupDraft((current) => ({ ...current, q }))} placeholder={t('group.placeholder')} onSubmit={applyGroupFilters} onClear={clearGroupFilters} clearDisabled={!groupDraft.q && groupDraft.active === 'all' && !groupQuery && groupActive === 'all' && !searchParams.has('groupPage')} className="border-y border-line py-4" fieldsClassName="sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(12rem,.5fr)]">
+           <FormField id="shipping-group-active-filter" label={t('group.statusFilter')}><Select value={groupDraft.active} onValueChange={(active) => setGroupDraft((current) => ({ ...current, active }))}><SelectTrigger id="shipping-group-active-filter" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t('group.all')}</SelectItem><SelectItem value="active">{t('group.active')}</SelectItem><SelectItem value="inactive">{t('group.inactive')}</SelectItem></SelectContent></Select></FormField>
         </ListSearchForm>
             <div className="w-full overflow-x-auto border-y border-line">
               <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
-                <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">Mã nhóm</th><th className="px-4 py-3 font-medium">Tên nhóm</th><th className="px-4 py-3 font-medium">Phụ phí/đơn vị</th><th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th></tr></thead>
-                <tbody className="divide-y divide-line">{loading ? <tr><td colSpan={5} className="p-4" role="status">Đang tải nhóm vận chuyển…</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title="Chưa tải được nhóm vận chuyển" message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>Tải lại</Button>} /></td></tr> : pageGroups.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">Không tìm thấy nhóm vận chuyển phù hợp.</td></tr> : pageGroups.map((group) => <tr key={group.id}>
+                 <thead className="bg-surface-muted text-secondary-text"><tr><th className="px-4 py-3 font-medium">{t('group.code')}</th><th className="px-4 py-3 font-medium">{t('group.name')}</th><th className="px-4 py-3 font-medium">{t('group.surcharge')}</th><th className="px-4 py-3 font-medium">{t('group.status')}</th><th className="px-4 py-3 text-right font-medium">{t('group.actions')}</th></tr></thead>
+                 <tbody className="divide-y divide-line">{loading ? <tr><td colSpan={5} className="p-4" role="status">{t('group.loading')}</td></tr> : listError ? <tr><td colSpan={5} className="p-4"><FormMessage title={t('group.loadError')} message={listError} action={<Button type="button" variant="outline" onClick={() => void reload()}>{t('reload')}</Button>} /></td></tr> : pageGroups.length === 0 ? <tr><td colSpan={5} className="p-4 text-secondary-text">{t('group.empty')}</td></tr> : pageGroups.map((group) => <tr key={group.id}>
                   <td className="px-4 py-4 text-ink">{group.code}</td><td className="px-4 py-4 font-medium text-ink">{group.name}</td><td className="px-4 py-4 text-ink">{formatVnd(group.perUnitSurchargeVnd)}</td>
-                  <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${group.isActive ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{group.isActive ? 'Đang hoạt động' : 'Đã tắt'}</span></td>
-                   <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={group.name} primary={<Button type="button" variant="outline" onClick={() => openEditGroup(group)}><Pencil aria-hidden="true" />Sửa</Button>} /></td>
+                   <td className="px-4 py-4"><span className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${group.isActive ? 'bg-surface-success text-success' : 'bg-surface-muted text-secondary-text'}`}>{t(group.isActive ? 'group.active' : 'group.off')}</span></td>
+                    <td className="px-4 py-3 text-right"><AdminTableActions recordLabel={group.name} primary={<Button type="button" variant="outline" onClick={() => openEditGroup(group)}><Pencil aria-hidden="true" />{t('group.edit')}</Button>} /></td>
                 </tr>)}</tbody>
               </table>
             </div>
-        {!loading && !listError && <ListPagination page={Math.min(groupPage, groupTotalPages)} pageSize={groupPageSize} totalItems={groupTotalItems} label="nhóm vận chuyển" alwaysShowControls pageSizeOptions={groupTotalItems > 10 ? [10, 20, 50] : undefined} onPageSizeChange={(size) => patchListQuery(setSearchParams, { groupSize: size }, 'groupPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { groupPage: nextPage }, null)} />}
+        {!loading && !listError && <ListPagination page={Math.min(groupPage, groupTotalPages)} pageSize={groupPageSize} totalItems={groupTotalItems} label={t('group.pagination')} alwaysShowControls pageSizeOptions={groupTotalItems > 10 ? [10, 20, 50] : undefined} onPageSizeChange={(size) => patchListQuery(setSearchParams, { groupSize: size }, 'groupPage')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { groupPage: nextPage }, null)} />}
       </section>
 
       <ShippingGroupDialog open={groupDialogOpen} group={editingGroup} busy={busy} error={groupSaveError} onOpenChange={setGroupDialogOpen} onSave={saveGroup} />
@@ -295,6 +299,7 @@ function ShippingGroupDialog({ open, group, busy, error, onOpenChange, onSave }:
   onOpenChange: (open: boolean) => void;
   onSave: (draft: GroupDraft) => Promise<void>;
 }) {
+  const { t } = useTranslation('shipping');
   const initial: GroupDraft = group ? {
     code: group.code,
     name: group.name,
@@ -329,16 +334,16 @@ function ShippingGroupDialog({ open, group, busy, error, onOpenChange, onSave }:
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); else onOpenChange(true); }}>
       <DialogContent className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onInteractOutside={(event) => { if (busy) event.preventDefault(); }}>
-        <DialogHeader><DialogTitle>{group ? 'Sửa nhóm vận chuyển' : 'Thêm nhóm vận chuyển'}</DialogTitle><DialogDescription>Mỗi nhóm xác định phụ phí cho từng sản phẩm trong đơn.</DialogDescription></DialogHeader>
+         <DialogHeader><DialogTitle>{t(group ? 'dialog.editGroup' : 'dialog.addGroup')}</DialogTitle><DialogDescription>{t('dialog.groupDescription')}</DialogDescription></DialogHeader>
         <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void onSave(draft); }} className="grid gap-4">
-          {error && <FormMessage title="Chưa lưu được nhóm vận chuyển" message={error} />}
+           {error && <FormMessage title={t('dialog.groupError')} message={error} />}
           {discardPrompt && <DiscardChangesPrompt onContinue={() => setDiscardPrompt(false)} onDiscard={closeDiscarded} />}
-          <FormField id="shipping-group-code" label="Mã nhóm"><Input id="shipping-group-code" required maxLength={80} value={draft.code} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, code: event.target.value }))} /></FormField>
-          <FormField id="shipping-group-name" label="Tên nhóm"><Input id="shipping-group-name" required maxLength={120} value={draft.name} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></FormField>
-          <FormField id="shipping-group-description" label="Mô tả (không bắt buộc)"><Input id="shipping-group-description" maxLength={500} value={draft.description} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} /></FormField>
-          <FormField id="shipping-group-surcharge" label="Phụ phí mỗi đơn vị (VND)"><Input id="shipping-group-surcharge" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={draft.perUnitSurchargeVnd} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, perUnitSurchargeVnd: event.target.value }))} /><p className="text-xs leading-5 text-secondary-text">Nhập số nguyên không âm; 0 được chấp nhận khi cấu hình rõ.</p></FormField>
-          <FormField id="shipping-group-active" label="Trạng thái"><Select value={draft.isActive ? 'active' : 'inactive'} onValueChange={(value) => setDraft((current) => ({ ...current, isActive: value === 'active' }))} disabled={busy}><SelectTrigger id="shipping-group-active" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">Đang hoạt động</SelectItem><SelectItem value="inactive">Đã tắt</SelectItem></SelectContent></Select></FormField>
-          <DialogFooter className="border-t border-line pt-4"><Button type="button" variant="outline" disabled={busy} onClick={requestClose}>Hủy</Button><Button type="submit" disabled={busy || !draft.code.trim() || !draft.name.trim() || !/^(0|[1-9]\d*)$/.test(draft.perUnitSurchargeVnd)}>{busy ? 'Đang lưu…' : group ? 'Lưu thay đổi' : 'Thêm nhóm'}</Button></DialogFooter>
+           <FormField id="shipping-group-code" label={t('group.code')}><Input id="shipping-group-code" required maxLength={80} value={draft.code} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, code: event.target.value }))} /></FormField>
+           <FormField id="shipping-group-name" label={t('group.name')}><Input id="shipping-group-name" required maxLength={120} value={draft.name} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></FormField>
+           <FormField id="shipping-group-description" label={t('dialog.groupDescriptionField')}><Input id="shipping-group-description" maxLength={500} value={draft.description} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} /></FormField>
+           <FormField id="shipping-group-surcharge" label={t('dialog.groupSurcharge')}><Input id="shipping-group-surcharge" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={draft.perUnitSurchargeVnd} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, perUnitSurchargeVnd: event.target.value }))} /><p className="text-xs leading-5 text-secondary-text">{t('dialog.groupSurchargeHint')}</p></FormField>
+           <FormField id="shipping-group-active" label={t('group.status')}><Select value={draft.isActive ? 'active' : 'inactive'} onValueChange={(value) => setDraft((current) => ({ ...current, isActive: value === 'active' }))} disabled={busy}><SelectTrigger id="shipping-group-active" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">{t('group.active')}</SelectItem><SelectItem value="inactive">{t('group.off')}</SelectItem></SelectContent></Select></FormField>
+           <DialogFooter className="border-t border-line pt-4"><Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{t('dialog.cancel')}</Button><Button type="submit" disabled={busy || !draft.code.trim() || !draft.name.trim() || !/^(0|[1-9]\d*)$/.test(draft.perUnitSurchargeVnd)}>{busy ? t('dialog.saving') : group ? t('dialog.saveChanges') : t('group.add')}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -352,6 +357,7 @@ function ShippingRateDialog({ open, locality, busy, onOpenChange, onSave }: {
   onOpenChange: (open: boolean) => void;
   onSave: (draft: RateDraft) => Promise<void>;
 }) {
+  const { t } = useTranslation('shipping');
   const initial: RateDraft = { baseFeeVnd: locality?.rate?.baseFeeVnd ?? '', isServed: locality?.rate?.isServed ?? true };
   const [draft, setDraft] = useState<RateDraft>(initial);
   const [discardPrompt, setDiscardPrompt] = useState(false);
@@ -374,12 +380,12 @@ function ShippingRateDialog({ open, locality, busy, onOpenChange, onSave }: {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); else onOpenChange(true); }}>
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onInteractOutside={(event) => { if (busy) event.preventDefault(); }}>
-        <DialogHeader><DialogTitle>{locality?.rate ? 'Sửa phí giao hàng' : 'Cấu hình phí giao hàng'}</DialogTitle><DialogDescription>{locality?.name} · {locality?.sourceLocalityCode}</DialogDescription></DialogHeader>
+         <DialogHeader><DialogTitle>{t(locality?.rate ? 'dialog.editRate' : 'dialog.configureRate')}</DialogTitle><DialogDescription>{locality?.name} · {locality?.sourceLocalityCode}</DialogDescription></DialogHeader>
         <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void onSave(draft); }} className="grid gap-4">
           {discardPrompt && <DiscardChangesPrompt onContinue={() => setDiscardPrompt(false)} onDiscard={() => { setDraft(initial); setDiscardPrompt(false); onOpenChange(false); }} />}
-          <FormField id="shipping-base-fee" label="Phí nền (VND)"><Input id="shipping-base-fee" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={draft.baseFeeVnd} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, baseFeeVnd: event.target.value }))} /><p className="text-xs leading-5 text-secondary-text">Nhập 0 nếu tỉnh/thành này được giao miễn phí.</p></FormField>
-          <FormField id="shipping-rate-served" label="Trạng thái phục vụ"><Select value={draft.isServed ? 'served' : 'not-served'} onValueChange={(value) => setDraft((current) => ({ ...current, isServed: value === 'served' }))} disabled={busy}><SelectTrigger id="shipping-rate-served" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="served">Đang phục vụ</SelectItem><SelectItem value="not-served">Chưa phục vụ</SelectItem></SelectContent></Select></FormField>
-          <DialogFooter className="border-t border-line pt-4"><Button type="button" variant="outline" disabled={busy} onClick={requestClose}>Hủy</Button><Button type="submit" disabled={busy || !/^(0|[1-9]\d*)$/.test(draft.baseFeeVnd)}>{busy ? 'Đang lưu…' : 'Lưu cấu hình'}</Button></DialogFooter>
+           <FormField id="shipping-base-fee" label={t('dialog.baseFee')}><Input id="shipping-base-fee" required inputMode="numeric" pattern="0|[1-9][0-9]*" value={draft.baseFeeVnd} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, baseFeeVnd: event.target.value }))} /><p className="text-xs leading-5 text-secondary-text">{t('dialog.baseFeeHint')}</p></FormField>
+           <FormField id="shipping-rate-served" label={t('locality.service')}><Select value={draft.isServed ? 'served' : 'not-served'} onValueChange={(value) => setDraft((current) => ({ ...current, isServed: value === 'served' }))} disabled={busy}><SelectTrigger id="shipping-rate-served" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="served">{t('locality.served')}</SelectItem><SelectItem value="not-served">{t('locality.notServed')}</SelectItem></SelectContent></Select></FormField>
+           <DialogFooter className="border-t border-line pt-4"><Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{t('dialog.cancel')}</Button><Button type="submit" disabled={busy || !/^(0|[1-9]\d*)$/.test(draft.baseFeeVnd)}>{busy ? t('dialog.saving') : t('dialog.saveRate')}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

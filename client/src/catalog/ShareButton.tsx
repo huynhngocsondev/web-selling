@@ -1,8 +1,10 @@
 import { Share2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/button';
 import { useToast } from '../components/ToastProvider';
 
 export default function ShareButton({ productName }: { productName: string }) {
+  const { t } = useTranslation('catalog');
   const toast = useToast();
 
   async function share() {
@@ -10,15 +12,15 @@ export default function ShareButton({ productName }: { productName: string }) {
     try {
       if (navigator.share) {
         await navigator.share({ title: productName, url });
-        toast.success('Đã chia sẻ', `Đã mở tính năng chia sẻ cho “${productName}”.`);
+         toast.success(t('detailParts.shareOpenedTitle'), t('detailParts.shareOpened', { name: productName }));
         return;
       }
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard không khả dụng');
+       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(url);
-      toast.success('Đã sao chép liên kết', `Liên kết của “${productName}” đã được sao chép.`);
+       toast.success(t('detailParts.shareCopiedTitle'), t('detailParts.shareCopied', { name: productName }));
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === 'AbortError') return;
-      toast.error('Chưa chia sẻ được', 'Trình duyệt chưa cho phép chia sẻ. Hãy sao chép địa chỉ trang này.');
+       toast.error(t('detailParts.shareErrorTitle'), t('detailParts.shareError'));
     }
   }
 
@@ -27,8 +29,8 @@ export default function ShareButton({ productName }: { productName: string }) {
       type="button"
       variant="outline"
       size="icon"
-      aria-label={`Chia sẻ sản phẩm ${productName}`}
-      title="Chia sẻ sản phẩm"
+       aria-label={t('detailParts.shareAria', { name: productName })}
+       title={t('detailParts.shareTitle')}
       onClick={() => void share()}
     >
       <Share2 aria-hidden="true" className="size-5" />

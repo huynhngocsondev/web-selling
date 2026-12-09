@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -7,7 +8,9 @@ import { Input } from './ui/input';
 type PasswordInputProps = Omit<ComponentProps<typeof Input>, 'type'>;
 
 export default function PasswordInput({ className, id, ...props }: PasswordInputProps) {
+  const { t } = useTranslation('common');
   const [isVisible, setIsVisible] = useState(false);
+  const visibilityLabel = t(isVisible ? 'password.hide' : 'password.show');
 
   return (
     <div className="relative w-full">
@@ -23,8 +26,8 @@ export default function PasswordInput({ className, id, ...props }: PasswordInput
         variant="ghost"
         size="icon"
         disabled={props.disabled}
-        aria-label={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-        title={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        aria-label={visibilityLabel}
+        title={visibilityLabel}
         aria-pressed={isVisible}
         aria-controls={id}
         onClick={() => setIsVisible((visible) => !visible)}

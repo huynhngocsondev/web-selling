@@ -1,0 +1,199 @@
+{
+  "return": {
+    "referenceMissing": "Không tìm thấy mã đơn phù hợp.",
+    "loadFallback": "Chưa tải được đơn hàng.",
+    "title": "Kiểm tra đơn hàng",
+    "errorTitle": "Chưa tải được đơn hàng",
+    "ordersLink": "Xem đơn hàng của tôi",
+    "loading": "Đang tải trạng thái từ hệ thống…"
+  },
+  "shared": {
+    "noTime": "Chưa có thời điểm",
+    "invalidTime": "Thời điểm không hợp lệ",
+    "reviewNeeded": "Cần kiểm tra",
+    "simulatedSuffix": "mô phỏng",
+    "unknownMethod": "Chưa rõ phương thức",
+    "reasonMissing": "Lý do chưa có trong dữ liệu",
+    "receiptReasonMissing": "Chưa có lý do đối soát trong dữ liệu.",
+    "receiptReview": "Khoản nhận đang chờ ADMIN kiểm tra.",
+    "orderStatus": {
+      "PENDING_PAYMENT": "Chờ thanh toán", "CONFIRMED": "Đã xác nhận", "PROCESSING": "Đang chuẩn bị",
+      "SHIPPING": "Đang giao", "COMPLETED": "Đã hoàn tất", "CANCELLED": "Đã hủy"
+    },
+    "paymentStatus": {
+      "UNPAID": "Chưa thanh toán", "PENDING": "Chờ xác minh", "PAID": "Đã xác nhận",
+      "FAILED": "Thất bại", "EXPIRED": "Hết hạn", "CANCELLED": "Đã hủy"
+    },
+    "refundStatus": {
+      "PENDING_REVIEW": "Chờ xử lý", "PARTIALLY_REFUNDED": "Hoàn một phần", "REFUNDED": "Đã hoàn đủ"
+    },
+    "method": {
+      "BANK_TRANSFER": "Chuyển khoản", "LOCAL_SIMULATOR": "Thanh toán mô phỏng",
+      "ADMIN_DEMO_FIXTURE": "Thanh toán mô phỏng — dữ liệu mẫu", "COD": "Tiền mặt khi nhận hàng", "VNPAY": "VNPAY Sandbox"
+    },
+    "refundReason": {
+      "PAYMENT_AFTER_EXPIRY": "Tiền đến sau hạn thanh toán",
+      "PAYMENT_AFTER_CANCELLATION": "Tiền đến sau khi đơn đã hủy",
+      "PD05_SURPLUS": "Hoàn phần tiền thanh toán dư",
+      "VNPAY_CANCELLED_UNVERIFIED_TIME": "Đơn đã hủy — khoản VNPAY chưa xác minh thời điểm"
+    },
+    "receiptReason": {
+      "ORDER_TERMINAL": "Đơn đã kết thúc; khoản nhận cần đối soát riêng.",
+      "ORDER_MEMO_MISSING": "Khoản nhận thiếu nội dung chuyển khoản.",
+      "ORDER_MEMO_MISMATCH": "Nội dung chuyển khoản không khớp mã đơn.",
+      "ORDER_REFERENCE_UNMATCHED": "Chưa ghép được khoản nhận với đơn hàng.",
+      "RECEIPT_AMOUNT_INVALID": "Số tiền nhận chưa hợp lệ.",
+      "AMOUNT_SHORT": "Số tiền nhận thấp hơn số phải thu.",
+      "AMOUNT_EXCESS": "Số tiền nhận cao hơn số phải thu.",
+      "RECEIPT_LATE": "Tiền nhận từ hạn thanh toán trở đi; không cộng vào tiền xác nhận đơn.",
+      "VERIFICATION_LATE": "Khoản nhận được xác minh sau thời hạn.",
+      "RECEIPT_ALREADY_CLAIMED": "Khoản nhận đã được gắn với hồ sơ khác.",
+      "SIMULATOR_EVENT_IDENTITY_MISMATCH": "Kết quả mô phỏng không khớp giao dịch mô phỏng này.",
+      "VNPAY_PAID_TIME_UNVERIFIED": "VNPAY báo khoản nhận; thời điểm thanh toán chưa có nguồn đáng tin, cần đối soát.",
+      "VNPAY_AMOUNT_MISMATCH": "Số tiền VNPAY báo không khớp đơn, cần đối soát.",
+      "VNPAY_MANUAL_REFUND_REQUIRED": "Khoản VNPAY đã được gắn với hồ sơ hoàn thủ công."
+    },
+    "historyReason": {
+      "ORDER_ISSUE_POSTED": "Đã ghi sổ phiếu xuất toàn đơn.",
+      "CUSTOMER_REQUEST": "Khách hàng yêu cầu hủy đơn.",
+      "EXPIRED": "Đơn hết thời hạn thanh toán.",
+      "ADMIN_PAYMENT_RECONCILIATION": "ADMIN đã xác nhận qua đối soát.",
+      "PAYMENT_SETTLED": "Thanh toán đã được xác minh.",
+      "COD_COLLECTED": "Đã giao thành công và xác nhận thu đủ tiền.",
+      "DELIVERY_FAILED": "Giao hàng không thành công.",
+      "PAID_CANCEL_APPROVED": "Yêu cầu hủy đơn đã thanh toán được duyệt."
+    }
+  },
+  "refundAttempts": {
+    "SUBMITTING": "Đang gửi (cần xác minh)",
+    "UNKNOWN": "Chưa rõ kết quả",
+    "PENDING": "Đang xử lý",
+    "SUCCEEDED_VERIFIED": "Đã xác minh hoàn thành",
+    "FAILED_CONFIRMED": "Đã xác minh thất bại",
+    "loadFallback": "Chưa tải được lịch sử lần hoàn.",
+    "checking": "Đang kiểm tra khoản hoàn cũ…",
+    "heading": "Lịch sử hoàn qua VNPAY",
+    "loadError": "Chưa tải được lịch sử",
+    "pendingTitle": "Khoản hoàn cũ cần đối soát",
+    "pendingMessage": "Có {{amount}} đang chờ xác minh. Hãy đối soát khoản hoàn cũ với VNPAY trước khi ghi nhận khoản hoàn mới cho đơn này.",
+    "loading": "Đang tải lịch sử…",
+    "reference": "Mã lần hoàn: {{id}}",
+    "reserved": "Đang giữ hạn mức",
+    "reload": "Tải lại lịch sử"
+  },
+  "unlinked": {
+    "loadFallback": "Chưa tải được nghĩa vụ hoàn.",
+    "title": "Nghĩa vụ hoàn thiếu liên kết",
+    "description": "Hồ sơ lịch sử được giữ riêng vì không tìm thấy yêu cầu trả hàng đã liên kết.",
+    "back": "Quay lại danh sách trả hàng và hoàn tiền",
+    "loading": "Đang tải nghĩa vụ hoàn…",
+    "errorTitle": "Chưa tải được nghĩa vụ hoàn",
+    "reload": "Tải lại",
+    "demoTitle": "Dữ liệu mô phỏng — không dùng tiền thật",
+    "demoMessage": "Không có khoản tiền thật được nhận hoặc chuyển.",
+    "steps": { "review": "Xét duyệt", "inspection": "Nhận và kiểm tra", "obligation": "Xác nhận nghĩa vụ", "refund": "Ghi nhận hoàn tiền" },
+    "infoTitle": "Thông tin lưu trữ",
+    "obligationId": "Mã nghĩa vụ",
+    "requestId": "Mã yêu cầu được tham chiếu",
+    "customer": "Khách hàng",
+    "order": "Đơn hàng",
+    "status": "Trạng thái nghĩa vụ",
+    "created": "Ngày tạo",
+    "target": "Cần hoàn",
+    "refunded": "Đã hoàn",
+    "noData": "Chưa có dữ liệu",
+    "readOnly": "Không có thao tác thay đổi nào trên hồ sơ thiếu liên kết. Không được gắn tự động theo mã đơn hoặc số tiền."
+  },
+  "workflow": {
+    "complete": "Hoàn tất",
+    "pending": "Đang chờ",
+    "rejected": "Đã từ chối",
+    "not-applicable": "Không áp dụng",
+    "missing": "Chưa có dữ liệu",
+    "ariaLabel": "Tiến độ xử lý hồ sơ",
+    "stepsLabel": "Các bước xử lý hồ sơ"
+  },
+  "simulator": {
+    "scenarios": {
+      "SUCCESS": { "label": "Xác nhận mô phỏng", "helper": "Ghi một khoản nhận mẫu theo thời điểm lần thử." },
+      "FAILURE": { "label": "Mô phỏng thất bại", "helper": "Ghi nhận lần thử thất bại dứt điểm." },
+      "PENDING": { "label": "Để ở trạng thái chờ", "helper": "Giữ lần thử ở trạng thái đang chờ xác minh." },
+      "TIMEOUT_UNKNOWN": { "label": "Mô phỏng chưa rõ kết quả", "helper": "Không bắt đầu lần thu mới; chỉ tra lại lần thử này." },
+      "DELAYED_CALLBACK": { "label": "Gửi kết quả trễ", "helper": "Gửi callback mẫu với thời điểm nhận tách biệt." },
+      "DUPLICATE_CALLBACK": { "label": "Gửi lại callback", "helper": "Kiểm tra hệ thống bỏ qua sự kiện đã nhận." },
+      "LATE_RECEIPT": { "label": "Mô phỏng tiền về muộn", "helper": "Kiểm tra khoản nhận tại hạn thanh toán cần đối soát." },
+      "QUERY": { "label": "Kiểm tra lần thử hiện tại", "helper": "Chỉ tra lại lần thử hiện có, không tạo lần mới." }
+    },
+    "result": {
+      "SUCCEEDED_VERIFIED": "Sự kiện mô phỏng đã được xử lý. Tải lại đơn để xem trạng thái do máy chủ lưu.",
+      "FAILED_CONFIRMED": "Lần thử mô phỏng thất bại dứt điểm. Chưa có tiền thật được chuyển.",
+      "PENDING": "Lần thử mô phỏng đang chờ xác minh.",
+      "UNKNOWN": "Kết quả mô phỏng chưa rõ. Dùng kiểm tra lần thử hiện tại; không tạo lần thu mới.",
+      "RECONCILIATION_REQUIRED": "Khoản nhận mô phỏng cần đối soát; đơn không được tự xác nhận hoặc mở lại.",
+      "UNPAID": "Chưa thanh toán.",
+      "FAILED": "Thanh toán thất bại.",
+      "CANCELLED": "Đã hủy.",
+      "EXPIRED": "Đã hết hạn thanh toán.",
+      "READY_TO_SUBMIT": "Chưa bắt đầu lần thử.",
+      "SUBMITTING": "Đang gửi yêu cầu mô phỏng.",
+      "fallback": "Đã ghi nhận kết quả thử nghiệm. Kiểm tra chi tiết đơn để biết trạng thái xác nhận.",
+      "duplicate": " Sự kiện trùng đã được bỏ qua.",
+      "title": "Kết quả mô phỏng",
+      "retryStarted": "Đã bắt đầu một lần thử mô phỏng mới cùng phương thức. Hạn thanh toán của đơn không thay đổi."
+    },
+    "paymentStatus": {
+      "UNPAID": "Chưa thanh toán",
+      "PENDING": "Đang xác minh",
+      "PAID": "Đã xác nhận thanh toán",
+      "FAILED": "Thanh toán thất bại",
+      "EXPIRED": "Hết hạn thanh toán",
+      "CANCELLED": "Đã hủy phương thức thanh toán"
+    },
+    "attemptStatus": {
+      "READY_TO_SUBMIT": "Chưa bắt đầu",
+      "SUBMITTING": "Đang gửi yêu cầu",
+      "PENDING": "Đang xác minh",
+      "UNKNOWN": "Chưa rõ kết quả",
+      "FAILED_CONFIRMED": "Đã xác minh thất bại",
+      "SUCCEEDED_VERIFIED": "Đã xác minh kết quả",
+      "CANCELLED": "Đã hủy lần thử",
+      "EXPIRED": "Lần thử đã hết hạn"
+    },
+    "orderStatus": {
+      "PENDING_PAYMENT": "Chờ thanh toán",
+      "CONFIRMED": "Đã xác nhận",
+      "PROCESSING": "Đang chuẩn bị",
+      "SHIPPING": "Đang giao",
+      "COMPLETED": "Đã hoàn tất",
+      "CANCELLED": "Đã hủy"
+    },
+    "loadFallback": "Chưa tải được đơn hàng.",
+    "actionFallback": "Chưa xử lý được kịch bản mô phỏng. Hãy tải lại đơn rồi thử lại.",
+    "retryFallback": "Chưa bắt đầu được lần thử mới. Hãy tải lại đơn hàng.",
+    "title": "Thanh toán mô phỏng",
+    "backToOrder": "Quay lại đơn hàng",
+    "loading": "Đang tải trạng thái mô phỏng…",
+    "errorTitle": "Không thể tải hoặc xử lý mô phỏng",
+    "reload": "Tải lại đơn hàng",
+    "wrongOrderTitle": "Đơn này không dùng thanh toán mô phỏng",
+    "wrongOrderMessage": "Chỉ đơn được máy chủ đánh dấu LOCAL_SIMULATOR mới có thể mở trang này.",
+    "noticeTitle": "Thanh toán mô phỏng — không dùng tiền thật",
+    "noticeMessage": "Các nút bên dưới chỉ tạo sự kiện trong cơ sở dữ liệu local. Không gọi VNPAY/ngân hàng, không gửi thông báo và không chuyển tiền thật.",
+    "resultsTitle": "Kết quả mô phỏng",
+    "resultsDescription": "Chọn một tình huống để kiểm tra hành vi của cùng đơn và lần thử hiện tại.",
+    "retrying": "Đang thử lại…",
+    "retry": "Thử lại thanh toán mô phỏng",
+    "processing": "Đang xử lý…",
+    "orderHeading": "Trạng thái đơn",
+    "orderCode": "Mã đơn",
+    "orderState": "Trạng thái đơn hàng",
+    "paymentState": "Trạng thái thanh toán",
+    "attempt": "Lần thử hiện tại",
+    "paymentDue": "Hạn thanh toán",
+    "verificationEnds": "Kết thúc xác minh",
+    "noStatus": "Chưa có trạng thái",
+    "noAttempt": "Chưa có lần thử",
+    "notAvailable": "Không có",
+    "cancelledNotice": "Đơn vẫn giữ trạng thái đã hủy. Khoản nhận đến sau đó chỉ được đối soát; đơn không được mở lại."
+  }
+}

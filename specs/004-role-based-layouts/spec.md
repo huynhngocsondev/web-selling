@@ -1,5 +1,7 @@
 # Feature Specification: Tách layout cửa hàng, xác thực và quản trị; điều hướng theo vai trò
 
+**Bổ sung giao diện 09/12/2026:** guest/CUSTOMER, ADMIN và STAFF dùng chung nút chuyển trực tiếp **Sáng ↔ Tối**, mặc định sáng kể cả khi hệ điều hành đang tối. Lựa chọn được giữ qua tải lại, đổi route hoặc đăng xuất trong cùng trình duyệt. Nút có thao tác bàn phím, tên truy cập và trạng thái bật/tắt; palette áp dụng tới dialog/toast và không đổi ảnh, auth, quyền hoặc API. Kiểm tra trang sản phẩm, Auth, ADMIN chi tiết đơn và STAFF tồn kho ở desktop/mobile.
+
 **Chốt trình bày bổ sung 07/12/2026:** danh mục trên `/` giới hạn sáu nhóm gốc đầu tiên theo API; không hiển thị nhóm con trên trang chủ, không tự mở dài khi thêm nhiều nhóm. Link tới `/products` đưa khách tới cây danh mục đầy đủ có điều khiển mở/thu gọn. Phần “mục lục đầy đủ” của mốc làm mới bên dưới đã bị thay; không đổi API hoặc lọc category.
 
 **Làm mới UI trang chủ 07/12/2026:** giữ quyền guest/CUSTOMER/STAFF trên `/`, ADMIN redirect `/admin`; hero dùng đúng ba ảnh owner-supplied và hành vi autoplay/điều khiển/reduced-motion đã chốt. Trình bày ảnh toàn khung và đưa sáu sản phẩm đầu trang từ API lên trước mục lục đầy đủ danh mục; không tạo catalog giả, ưu đãi hoặc API mới. Điểm ra `/products`, category query và product detail giữ nguyên; đây là đổi layout, không phải bổ sung nghiệp vụ.

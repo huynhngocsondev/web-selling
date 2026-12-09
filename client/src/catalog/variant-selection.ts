@@ -1,12 +1,9 @@
 import type { CatalogImage, CatalogVariant } from '../api';
+import i18n from '../i18n';
 import { variantAttributeLabel } from './variant-attributes';
 
 export const BASE_VARIANT_GROUP_KEY = '__base__';
 export const BASE_VARIANT_VALUE = 'default';
-
-const NOT_APPLICABLE_LABEL = 'Không áp dụng';
-const BASE_GROUP_LABEL = 'Phiên bản';
-const BASE_OPTION_LABEL = 'Phiên bản gốc';
 
 export type VariantSelection = Record<string, string>;
 export type VariantAvailability = NonNullable<CatalogVariant['availability']>;
@@ -52,7 +49,7 @@ function availabilityRank(availability: VariantAvailability | undefined): number
  * out-of-stock / unconfirmed stock remain selectable for information and the
  * caller still blocks add-to-cart.
  */
-export function buildVariantGroups(variants: CatalogVariant[], selection: VariantSelection = {}): VariantGroup[] {
+export function buildVariantGroups(variants: CatalogVariant[], selection: VariantSelection = {}, language?: string): VariantGroup[] {
   const keys: string[] = [];
   const valuesByKey = new Map<string, string[]>();
   const labelsByKey = new Map<string, string>();
@@ -85,15 +82,15 @@ export function buildVariantGroups(variants: CatalogVariant[], selection: Varian
     // A fully unattributed variant is represented by its own base group; the
     // not-applicable option is only needed when an attributed variant omits this key.
     if (key !== BASE_VARIANT_GROUP_KEY && variants.some((variant) => hasAttributes(variant) && variantCoordinate(variant, key) === '')) {
-      options.push({ value: '', label: NOT_APPLICABLE_LABEL });
+      options.push({ value: '', label: i18n.t('catalog:attribute.notApplicable', { lng: language }) });
     }
-    if (key === BASE_VARIANT_GROUP_KEY) options.push({ value: BASE_VARIANT_VALUE, label: BASE_OPTION_LABEL });
+    if (key === BASE_VARIANT_GROUP_KEY) options.push({ value: BASE_VARIANT_VALUE, label: i18n.t('catalog:attribute.baseOption', { lng: language }) });
 
     return {
       key,
       label: key === BASE_VARIANT_GROUP_KEY
-        ? BASE_GROUP_LABEL
-        : variantAttributeLabel(key, Object.fromEntries(labelsByKey)),
+        ? i18n.t('catalog:attribute.baseGroup', { lng: language })
+        : variantAttributeLabel(key, Object.fromEntries(labelsByKey), language),
       options: options.map(({ value, label }) => {
         const candidates = variants.filter((variant) => variantCoordinate(variant, key) === value);
 
@@ -181,8 +178,8 @@ export function resolveSelectedVariant(
 }
 
 export function variantAvailabilityLabel(availability: VariantAvailability | undefined): string {
-  if (availability === 'AVAILABLE') return 'Có thể mua';
-  if (availability === 'OUT_OF_STOCK') return 'Hết hàng';
-  if (availability === 'STOCK_NOT_CONFIRMED') return 'Chưa ghi nhận tồn kho';
-  return 'Chưa xác định tình trạng';
+  if (availability === 'AVAILABLE') return i18n.t('catalog:detailParts.available');
+  if (availability === 'OUT_OF_STOCK') return i18n.t('catalog:product.outOfStock');
+  if (availability === 'STOCK_NOT_CONFIRMED') return i18n.t('catalog:product.stockUnrecorded');
+  return i18n.t('catalog:detailParts.availabilityMissing');
 }

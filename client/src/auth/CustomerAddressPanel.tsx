@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MapPin } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   AuthApiError,
   getCheckoutLocalities,
@@ -17,6 +18,7 @@ import LoadingStatus from '../components/LoadingStatus';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import i18n from '../i18n';
 
 type AddressDraft = {
   recipientName: string;
@@ -39,10 +41,11 @@ const emptyAddress: AddressDraft = {
 function getErrorMessage(error: unknown): string {
   return error instanceof AuthApiError
     ? error.message
-    : 'Không thể kết nối để tải địa chỉ. Kiểm tra mạng rồi thử lại.';
+    : i18n.t('account:address.loadErrorFallback');
 }
 
 export default function CustomerAddressPanel() {
+  const { t } = useTranslation('account');
   const toast = useToast();
   const { user } = useAuth();
   const [address, setAddress] = useState<AddressDraft>(emptyAddress);
@@ -125,19 +128,19 @@ export default function CustomerAddressPanel() {
   function validateAddress(): Partial<Record<AddressField, string>> {
     const errors: Partial<Record<AddressField, string>> = {};
     if (!address.recipientName.trim() || address.recipientName.trim().length > 100) {
-      errors.recipientName = 'Nhập tên người nhận (tối đa 100 ký tự).';
+       errors.recipientName = t('address.recipientNameError');
     }
     if (!address.phone.trim() || address.phone.trim().length > 40) {
-      errors.phone = 'Nhập số điện thoại liên hệ (tối đa 40 ký tự).';
+       errors.phone = t('address.phoneError');
     }
     if (!address.streetAddress.trim() || address.streetAddress.trim().length > 300) {
-      errors.streetAddress = 'Nhập địa chỉ cụ thể (tối đa 300 ký tự).';
+       errors.streetAddress = t('address.streetAddressError');
     }
     if (!address.localityId || !localities.some((locality) => locality.id === address.localityId)) {
-      errors.localityId = 'Chọn tỉnh/thành trong danh sách.';
+       errors.localityId = t('address.localityError');
     }
     if (!address.wardCode || !wards.some((ward) => ward.code === address.wardCode)) {
-      errors.wardCode = 'Chọn phường/xã trong danh sách.';
+       errors.wardCode = t('address.wardError');
     }
     return errors;
   }
@@ -157,11 +160,11 @@ export default function CustomerAddressPanel() {
         streetAddress: address.streetAddress.trim(),
       });
       setAddress({ ...saved, wardCode: saved.wardCode ?? '' });
-      toast.success({ title: 'Đã lưu địa chỉ', message: 'Địa chỉ mặc định đã được lưu cho lần mua sau.' });
+       toast.success({ title: t('address.saveSuccessTitle'), message: t('address.saveSuccessMessage') });
     } catch (error: unknown) {
-      toast.error({ title: 'Chưa lưu được địa chỉ', message: error instanceof AuthApiError
+       toast.error({ title: t('address.saveErrorTitle'), message: error instanceof AuthApiError
         ? error.message
-        : 'Chưa lưu được địa chỉ. Kiểm tra kết nối rồi thử lại.' });
+         : t('address.saveErrorFallback') });
     } finally {
       setSaving(false);
     }
@@ -177,27 +180,27 @@ export default function CustomerAddressPanel() {
           <MapPin className="size-5" />
         </span>
         <div className="min-w-0">
-          <h2 id="account-address-heading" className="m-0 text-lg font-semibold text-ink">Địa chỉ giao hàng</h2>
-          <p className="mt-1 text-sm leading-5 text-secondary-text">Lưu địa chỉ để điền nhanh hơn ở lần mua sau.</p>
+           <h2 id="account-address-heading" className="m-0 text-lg font-semibold text-ink">{t('address.heading')}</h2>
+           <p className="mt-1 text-sm leading-5 text-secondary-text">{t('address.description')}</p>
         </div>
       </div>
 
-      {loading && <div className="py-6"><LoadingStatus>Đang tải địa chỉ…</LoadingStatus></div>}
+       {loading && <div className="py-6"><LoadingStatus>{t('address.loading')}</LoadingStatus></div>}
       {!loading && loadError && (
         <div className="mt-4">
           <FormMessage
-            title="Chưa tải được thông tin địa chỉ"
+             title={t('address.loadErrorTitle')}
             message={loadError}
-            action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>Tải lại</Button>}
+             action={<Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>{t('address.reload')}</Button>}
           />
         </div>
       )}
       {!loading && !loadError && (
         <form className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2" onSubmit={(event) => void submitAddress(event)} noValidate>
-          <FormField id="account-address-email" label="Email">
+           <FormField id="account-address-email" label={t('address.email')}>
             <Input id="account-address-email" type="email" value={user?.email ?? ''} readOnly aria-readonly="true" className="bg-surface-muted" />
           </FormField>
-          <FormField id="account-address-recipient" label="Tên người nhận" error={fieldErrors.recipientName}>
+           <FormField id="account-address-recipient" label={t('address.recipientName')} error={fieldErrors.recipientName}>
             <Input
               id="account-address-recipient"
               value={address.recipientName}
@@ -209,7 +212,7 @@ export default function CustomerAddressPanel() {
               aria-describedby={fieldErrors.recipientName ? 'account-address-recipient-error' : undefined}
             />
           </FormField>
-          <FormField id="account-address-phone" label="Số điện thoại" error={fieldErrors.phone}>
+           <FormField id="account-address-phone" label={t('address.phone')} error={fieldErrors.phone}>
             <Input
               id="account-address-phone"
               type="tel"
@@ -222,17 +225,17 @@ export default function CustomerAddressPanel() {
               aria-describedby={fieldErrors.phone ? 'account-address-phone-error' : undefined}
             />
           </FormField>
-          <FormField id="account-address-province" label="Tỉnh / Thành phố" error={fieldErrors.localityId}>
+           <FormField id="account-address-province" label={t('address.locality')} error={fieldErrors.localityId}>
             <Select value={address.localityId} onValueChange={(value) => updateAddress('localityId', value)}>
               <SelectTrigger
                 id="account-address-province"
                 className="w-full"
-                aria-label="Tỉnh / Thành phố"
+                 aria-label={t('address.locality')}
                 aria-required="true"
                 aria-invalid={Boolean(fieldErrors.localityId)}
                 aria-describedby={fieldErrors.localityId ? 'account-address-province-error' : undefined}
               >
-                <SelectValue placeholder="Chọn tỉnh/thành" />
+                 <SelectValue placeholder={t('address.localityPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
                 {localities.map((locality) => <SelectItem key={locality.id} value={locality.id}>{locality.name}</SelectItem>)}
@@ -240,39 +243,39 @@ export default function CustomerAddressPanel() {
             </Select>
           </FormField>
           {savedLocalityNoLongerListed && (
-            <p className="sm:col-span-2 text-sm leading-5 text-secondary-text">Tỉnh/thành đã lưu không còn trong danh sách hiện hành. Hãy chọn lại trước khi cập nhật.</p>
+             <p className="sm:col-span-2 text-sm leading-5 text-secondary-text">{t('address.localityNotListed')}</p>
           )}
-          <FormField id="account-address-ward" label="Phường / Xã" error={fieldErrors.wardCode}>
+           <FormField id="account-address-ward" label={t('address.ward')} error={fieldErrors.wardCode}>
             <Select value={address.wardCode} onValueChange={(value) => updateAddress('wardCode', value)} disabled={wardState !== 'ready' || wards.length === 0}>
               <SelectTrigger
                 id="account-address-ward"
                 className="w-full"
-                aria-label="Phường / Xã"
+                 aria-label={t('address.ward')}
                 aria-required="true"
                 aria-invalid={Boolean(fieldErrors.wardCode)}
                 aria-describedby={fieldErrors.wardCode ? 'account-address-ward-error' : undefined}
               >
-                <SelectValue placeholder={wardState === 'ready' ? 'Chọn phường/xã' : 'Chọn tỉnh/thành trước'} />
+                 <SelectValue placeholder={wardState === 'ready' ? t('address.wardPlaceholder') : t('address.wardSelectLocalityFirst')} />
               </SelectTrigger>
               <SelectContent>
                 {wards.map((ward) => <SelectItem key={ward.code} value={ward.code}>{ward.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormField>
-          {wardState === 'loading' && <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">Đang tải phường/xã…</p>}
+           {wardState === 'loading' && <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">{t('address.wardLoading')}</p>}
           {wardState === 'error' && (
             <div className="sm:col-span-2">
               <FormMessage
-                title="Chưa tải được phường/xã"
+                 title={t('address.wardLoadErrorTitle')}
                 message={wardError}
-                action={<Button type="button" variant="outline" onClick={() => { if (selectedProvinceCode) void loadWards(selectedProvinceCode); }}>Tải lại danh sách</Button>}
+                 action={<Button type="button" variant="outline" onClick={() => { if (selectedProvinceCode) void loadWards(selectedProvinceCode); }}>{t('address.wardReload')}</Button>}
               />
             </div>
           )}
           {savedWardNoLongerListed && (
-            <p className="sm:col-span-2 text-sm leading-5 text-error-text">Phường/xã đã lưu không còn trong danh sách. Hãy chọn lại trước khi cập nhật địa chỉ.</p>
+             <p className="sm:col-span-2 text-sm leading-5 text-error-text">{t('address.wardNotListed')}</p>
           )}
-          <FormField id="account-address-street" label="Địa chỉ cụ thể" className="sm:col-span-2" error={fieldErrors.streetAddress}>
+           <FormField id="account-address-street" label={t('address.streetAddress')} className="sm:col-span-2" error={fieldErrors.streetAddress}>
             <Input
               id="account-address-street"
               value={address.streetAddress}
@@ -286,7 +289,7 @@ export default function CustomerAddressPanel() {
           </FormField>
           <div className="sm:col-span-2">
             <Button type="submit" disabled={saving || wardState !== 'ready' || savedWardNoLongerListed}>
-              {saving ? 'Đang lưu…' : 'Lưu địa chỉ'}
+               {saving ? t('address.saving') : t('address.save')}
             </Button>
           </div>
         </form>

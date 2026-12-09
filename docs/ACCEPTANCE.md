@@ -274,6 +274,15 @@ Các tình huống này thay kỳ vọng cũ cho đơn mới dùng COD/VNPAY San
 | AC-14-10 | ADMIN mở `/admin/reviews`, lọc/tìm/phân trang, duyệt/từ chối; CUSTOMER/STAFF/guest thử route và API; thử direct URL/reload. | Chỉ ADMIN dùng workspace; backend kiểm role và CSRF cho write; replay idempotent; public chỉ đọc approved; route storefront/role behavior không đổi. | R-14-11/12; PD-14-04; spec 014 §8. |
 | AC-14-11 | Với hơn 4 sản phẩm bán chạy, bấm Next/Previous và vuốt ngang ở 1280/768/360px; đổi slide rồi thử link sản phẩm/yêu thích. | Mỗi trang có đúng 4/3/2/1 card theo breakpoint, không trùng/lặp và không slide trống; nút ẩn tại đầu/cuối; mobile không tràn ngang; card giữ chức năng và giá thật. Trang chi tiết không còn dãy “Sản phẩm vừa xem”. | R-14-13; chỉ dẫn carousel 01/12/2026; spec 014 §6a/§8. |
 
+## Feature 015 — Song ngữ giao diện Việt / Anh (chưa nghiệm thu toàn website)
+
+| Mã | Tình huống | Kết quả cần đạt | Căn cứ |
+|---|---|---|---|
+| AC-15-01 | Guest chưa lưu lựa chọn, browser English; chọn English rồi mở URL trực tiếp, reload, Back, đăng nhập/đăng xuất. | Mặc định Việt; sau khi chọn English giữ ngôn ngữ ở bốn shell, `html.lang=en`; storage lỗi không chặn render. Route/role guard không thay. | FR-015-01/08; R-01; spec 015 US1. |
+| AC-15-02 | CUSTOMER xem đơn `CANCELLED` có payment `PAID` và khoản hoàn đã ghi; đổi ngôn ngữ tại `/orders/:id`, mở biên nhận, đối chiếu hàng giao thất bại. | Nhãn hai ngôn ngữ cho order/payment/refund/loss tách biệt; tên/SKU/biên bản từ API không đổi; amount/deadline/ID và payload không đổi; khoản mô phỏng không bị gọi là tiền thật. | FR-015-02…06; R-03/R-06…R-10; spec 015 US2. |
+| AC-15-03 | STAFF/ADMIN mở trực tiếp kho, editor phiếu, shipping, product/category/review, payment/refund và report ở desktop/360px rồi chuyển vi/en. | Các state loading/empty/error/dialog/validation/aria/tooltip đổi ngôn ngữ, không có key thô; quyền/backend và draft/form/payload không đổi, focus/keyboard không tràn. | FR-015-02…08; R-01…R-14 theo màn hình; spec 015 US3–US5. |
+| AC-15-04 | Backend trả mã lỗi đã ánh xạ và mã lạ/message tiếng Việt. | Chỉ mã đã hiểu mới dịch; mã lạ giữ message gốc, không suy đoán settlement/refund từ chuỗi lỗi. | FR-015-07; spec 015 US5. |
+
 ## Dữ liệu thử nghiệm đề xuất
 
 - Một sản phẩm có hai biến thể khác giá và tồn.

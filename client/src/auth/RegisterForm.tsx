@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AuthApiError } from '../api';
 import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
@@ -21,6 +22,7 @@ interface RegisterFormProps {
 }
 
 export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFormProps) {
+  const { t } = useTranslation('auth');
   const toast = useToast();
   const [values, setValues] = useState<RegisterValues>({
     email: '',
@@ -42,16 +44,16 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
   function validate(): boolean {
     const errors: typeof fieldErrors = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
-      errors.email = 'Nhập địa chỉ email hợp lệ.';
+      errors.email = t('register.emailInvalid');
     }
     if (!values.displayName.trim() || values.displayName.trim().length > 100 || /[\u0000-\u001F\u007F]/.test(values.displayName)) {
-      errors.displayName = 'Tên cần có từ 1 đến 100 ký tự.';
+      errors.displayName = t('register.nameInvalid');
     }
     if (!values.password || new TextEncoder().encode(values.password).length > 1024) {
-      errors.password = 'Nhập mật khẩu trong giới hạn cho phép.';
+      errors.password = t('register.passwordInvalid');
     }
     if (values.confirmation !== values.password) {
-      errors.confirmation = 'Mật khẩu xác nhận chưa khớp.';
+      errors.confirmation = t('register.confirmationMismatch');
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -69,20 +71,20 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         displayName: values.displayName.trim(),
         password: values.password,
       });
-      toast.success('Tài khoản đã được tạo', 'Đăng nhập để tiếp tục mua sắm.');
+      toast.success(t('register.successToastTitle'), t('register.successToastMessage'));
       setSuccess(true);
       setValues({ email: '', displayName: '', password: '', confirmation: '' });
     } catch (error) {
       if (error instanceof AuthApiError && error.code === 'EMAIL_ALREADY_EXISTS') {
-        setFieldErrors((current) => ({ ...current, email: 'Email này đã được đăng ký.' }));
+        setFieldErrors((current) => ({ ...current, email: t('register.emailExists') }));
       } else if (error instanceof AuthApiError && error.status === 429) {
         setRateLimitMessage(error.retryAfter
-          ? `Bạn thao tác quá nhiều. Hãy thử lại sau ${error.retryAfter} giây.`
-          : 'Bạn thao tác quá nhiều. Vui lòng thử lại sau.');
+          ? t('register.rateLimited', { seconds: error.retryAfter })
+          : t('register.rateLimitedNoRetry'));
       } else {
-        toast.error({ title: 'Không thể tạo tài khoản', message: error instanceof Error
+        toast.error({ title: t('register.createErrorTitle'), message: error instanceof Error
           ? error.message
-          : 'Chưa kết nối được. Kiểm tra kết nối rồi thử lại.' });
+          : t('register.connectError') });
       }
     } finally {
       setIsSubmitting(false);
@@ -92,9 +94,9 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
   if (success) {
     return (
       <section className="flex flex-col items-start gap-4">
-        <p className="text-sm leading-6 text-secondary-text">Tài khoản của bạn đã sẵn sàng. Đăng nhập để tiếp tục mua sắm.</p>
+        <p className="text-sm leading-6 text-secondary-text">{t('register.successMessage')}</p>
         <Button type="button" size="auth" onClick={onNavigateLogin}>
-          Đến trang đăng nhập
+          {t('register.goToLogin')}
         </Button>
       </section>
     );
@@ -102,7 +104,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
 
   return (
     <form className="flex flex-col gap-3.5" onSubmit={submit} noValidate aria-busy={isSubmitting}>
-      <FormField id="register-name" label="Tên hiển thị" error={fieldErrors.displayName}>
+      <FormField id="register-name" label={t('register.displayName')} error={fieldErrors.displayName}>
         <Input
           id="register-name"
           name="displayName"
@@ -116,7 +118,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      <FormField id="register-email" label="Email" error={fieldErrors.email}>
+      <FormField id="register-email" label={t('register.email')} error={fieldErrors.email}>
         <Input
           id="register-email"
           name="email"
@@ -132,7 +134,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      <FormField id="register-password" label="Mật khẩu" error={fieldErrors.password}>
+      <FormField id="register-password" label={t('register.password')} error={fieldErrors.password}>
         <PasswordInput
           id="register-password"
           name="password"
@@ -146,7 +148,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      <FormField id="register-confirmation" label="Nhập lại mật khẩu" error={fieldErrors.confirmation}>
+      <FormField id="register-confirmation" label={t('register.confirmation')} error={fieldErrors.confirmation}>
         <PasswordInput
           id="register-confirmation"
           name="confirmation"
@@ -160,15 +162,15 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      {rateLimitMessage && <FormMessage title="Không thể tạo tài khoản" message={rateLimitMessage} />}
-      {isSubmitting && <LoadingStatus>Đang tạo tài khoản…</LoadingStatus>}
+      {rateLimitMessage && <FormMessage title={t('register.createErrorTitle')} message={rateLimitMessage} />}
+      {isSubmitting && <LoadingStatus>{t('register.submitting')}</LoadingStatus>}
       <Button type="submit" size="auth" disabled={isSubmitting}>
-        {isSubmitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
+        {isSubmitting ? t('register.submitting') : t('register.submit')}
       </Button>
       <p className="mt-0.5 text-center text-sm text-secondary-text">
-        Đã có tài khoản?{' '}
+        {t('register.hasAccount')}{' '}
         <Button type="button" variant="link" size="authLink" onClick={onNavigateLogin} disabled={isSubmitting}>
-          Đăng nhập
+          {t('register.signIn')}
         </Button>
       </p>
     </form>

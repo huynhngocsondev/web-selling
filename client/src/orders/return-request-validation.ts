@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 export interface ReturnSubmissionLine {
   description: string;
   explanation: string;
@@ -7,13 +9,13 @@ export interface ReturnSubmissionLine {
 
 export function validateReturnSubmission(lines: readonly ReturnSubmissionLine[]): string | null {
   if (lines.some((line) => line.visibleDefect && line.evidenceIds.length === 0)) {
-    return 'Hãy tải ảnh minh chứng cho vấn đề có thể nhìn thấy trong ảnh.';
+    return i18n.t('order:return.validation.photo');
   }
   if (lines.some((line) => !line.description.trim())) {
-    return 'Hãy mô tả vấn đề của từng sản phẩm được chọn.';
+    return i18n.t('order:return.validation.description');
   }
   if (lines.some((line) => line.evidenceIds.length === 0 && !line.explanation.trim())) {
-    return 'Hãy giải thích vấn đề nếu chưa tải ảnh minh chứng.';
+    return i18n.t('order:return.validation.explanation');
   }
   return null;
 }

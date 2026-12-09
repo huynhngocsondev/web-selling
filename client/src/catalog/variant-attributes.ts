@@ -1,8 +1,5 @@
-const standardAttributeLabels: Record<string, string> = {
-  color: 'Màu sắc',
-  material: 'Chất liệu',
-  size: 'Kích thước',
-};
+import i18n from '../i18n';
+import { resolveLocale } from '../lib/format';
 
 export function stableVariantAttributeKey(label: string): string {
   const normalized = label.normalize('NFD')
@@ -16,16 +13,18 @@ export function stableVariantAttributeKey(label: string): string {
   return known[normalized] ?? normalized;
 }
 
-export function variantAttributeLabel(key: string, labels: Record<string, string> = {}): string {
+export function variantAttributeLabel(key: string, labels: Record<string, string> = {}, language?: string): string {
   const explicit = labels[key]?.trim();
   if (explicit) return explicit;
-  const standard = standardAttributeLabels[key.toLowerCase()];
-  if (standard) return standard;
-  return key.replace(/[-_]+/g, ' ').trim().replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase('vi'));
+  const standard = key.toLowerCase();
+  if (standard === 'color' || standard === 'material' || standard === 'size') {
+    return i18n.t(`catalog:attribute.${standard}`, { lng: language });
+  }
+  return key.replace(/[-_]+/g, ' ').trim().replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase(resolveLocale(language)));
 }
 
-export function formatVariantAttributes(attributes: Record<string, string>, labels: Record<string, string> = {}): string {
+export function formatVariantAttributes(attributes: Record<string, string>, labels: Record<string, string> = {}, language?: string): string {
   return Object.entries(attributes)
-    .map(([key, value]) => `${variantAttributeLabel(key, labels)}: ${value}`)
+    .map(([key, value]) => `${variantAttributeLabel(key, labels, language)}: ${value}`)
     .join(' · ');
 }

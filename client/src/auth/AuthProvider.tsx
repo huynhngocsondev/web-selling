@@ -9,6 +9,7 @@ import {
   subscribeToAuthInvalidation,
   type AuthAccount,
 } from '../api';
+import i18n from '../i18n';
 
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in' | 'error';
 
@@ -75,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setStatus('signed-out');
         if (shouldExplainExpiry && error.status === 401) {
-          setMessage('Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.');
+           setMessage(i18n.t('account:session.expired'));
         } else {
           setMessage('');
         }
@@ -86,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeUserIdRef.current = null;
       setUser(null);
       setStatus('error');
-      setMessage(error instanceof Error ? error.message : 'Chưa tải được thông tin tài khoản.');
+       setMessage(error instanceof Error ? error.message : i18n.t('account:session.loadErrorFallback'));
     }
   }, [advanceSessionGeneration]);
 
@@ -129,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('signed-out');
       setMessage(
         hadSession || code === 'ACCOUNT_UNAVAILABLE'
-          ? 'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.'
+           ? i18n.t('account:session.expired')
           : '',
       );
       if (!suppressBroadcast.current) broadcastAuthChange();
@@ -181,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       hadAuthenticatedSession.current = false;
       setStatus('signed-out');
-      setMessage('Bạn đã đăng xuất.');
+       setMessage(i18n.t('account:session.signedOut'));
       broadcastAuthChange();
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
@@ -190,7 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         hadAuthenticatedSession.current = false;
         setStatus('signed-out');
-        setMessage('Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.');
+         setMessage(i18n.t('account:session.expired'));
         return;
       }
       throw error;
