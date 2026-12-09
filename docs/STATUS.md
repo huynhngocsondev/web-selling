@@ -1,9 +1,9 @@
 
 # Trạng thái và việc tiếp theo
 
-## Chuẩn bị đẩy toàn bộ thay đổi hiện tại lên GitHub — 10/12/2026
+## Đã đẩy toàn bộ thay đổi hiện tại lên GitHub — 10/12/2026
 
-- Chủ dự án chọn **toàn bộ trạng thái hiện tại** lên `origin/main`, bao gồm theme sáng/tối và feature 015 **chưa nghiệm thu toàn site**; không giới hạn ở nút cờ. Remote `origin/main` đã fetch và trùng HEAD `48324f2` trước commit (`0/0`), không cần merge/force. Đã kiểm 151 file staged: không có tên `.env`/khóa riêng hay mẫu secret rủi ro; các URI MongoDB trong tài liệu là loopback `_test` lịch sử. `git diff --cached --check` PASS; client unit **136/136** PASS, build/typecheck PASS (cảnh báo bundle lớn). Chưa chạy server/integration hay browser role đầy đủ vì thay đổi staged chỉ ở client/docs; không xác nhận feature 015 hoàn thành. **Commit và push đang chờ**, không suy từ lựa chọn này rằng production đã cập nhật.
+- Chủ dự án chọn **toàn bộ trạng thái hiện tại** lên `origin/main`, bao gồm theme sáng/tối và feature 015 **chưa nghiệm thu toàn site**; không giới hạn ở nút cờ. Remote `origin/main` đã fetch và trùng HEAD `48324f2` trước commit (`0/0`), không cần merge/force. Đã kiểm 151 file staged: không có tên `.env`/khóa riêng hay mẫu secret rủi ro; các URI MongoDB trong tài liệu là loopback `_test` lịch sử. `git diff --cached --check` PASS; client unit **136/136** PASS, build/typecheck PASS (cảnh báo bundle lớn). Đã commit `71a8487` (`feat: add bilingual UI and theme controls`) rồi push `main` thành công; `git ls-remote origin refs/heads/main` trả đúng hash `71a8487140f35d48daa75fc1b33716092d7bc328`, local sạch tại mốc này. Chưa chạy server/integration hay browser role đầy đủ vì thay đổi chỉ ở client/docs; **không xác nhận feature 015 hoàn thành hoặc Vercel Production đã deploy**. Bước kế tiếp: kiểm kết quả deploy và ma trận role/locale/browser riêng, không thay Atlas hay gọi provider trong lần push này.
 
 ## Feature 015 — nút đổi ngôn ngữ trực tiếp có cờ (10/12/2026)
 
