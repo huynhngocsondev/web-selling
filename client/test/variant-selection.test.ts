@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CatalogVariant } from '../src/api.js';
+import { cardVariants } from '../src/catalog/card-variants.js';
+import palette from '../src/catalog/color-palette.json';
+import { isConfiguredColorHex, resolveSwatch } from '../src/catalog/swatch-color.js';
 import {
   BASE_VARIANT_GROUP_KEY,
   BASE_VARIANT_VALUE,
@@ -21,6 +24,72 @@ function variant(input: Partial<CatalogVariant> & Pick<CatalogVariant, 'id' | 's
     ...input,
   };
 }
+
+test('a configured display color overrides legacy samples without combining distinct names', () => {
+  const colorHex = '#382E14';
+  const variants = ['Kem', 'Kem', 'New weave'].map((color, i) =>
+    variant({ id: String(i), sku: `sample-${i}`, attributes: { color, material: String(i) }, colorHex }));
+  const colors = buildVariantGroups(variants).find(g => g.key === 'color')!.options;
+  assert.deepEqual(colors.map(o => o.label), ['Kem', 'New weave']);
+  const solid = { kind: 'solid', color: colorHex };
+  assert.deepEqual(colors.map(o => resolveSwatch(o.value, o.colorHex)), [solid, solid]);
+  assert.deepEqual(resolveSwatch('#112233', colorHex), solid);
+  assert.deepEqual(resolveSwatch('Kem + Nâu', colorHex, { url: '/fixture.png', altText: '' }), solid);
+  assert.equal(isConfiguredColorHex('#do'), false);
+  assert.deepEqual(resolveSwatch('Kem', '#do'), { kind: 'solid', color: palette.kem });
+  assert.equal(cardVariants(variants, 'Kem').directVariant, undefined);
+});
+
+test('legacy swatches keep the existing palette, literal HEX, image and stripe fallbacks', () => {
+  assert.equal(Object.keys(palette).length, 41);
+  for (const [name, color] of Object.entries(palette)) {
+    assert.deepEqual(resolveSwatch(` Màu ${name.toUpperCase()} `), { kind: 'solid', color });
+  }
+  const image = { url: '/fixture.png', altText: '' };
+  assert.deepEqual(resolveSwatch('#112233'), { kind: 'solid', color: '#112233' });
+  assert.deepEqual(resolveSwatch('Kem', undefined, image), { kind: 'solid', color: palette.kem });
+  assert.deepEqual(resolveSwatch('Kem + Nâu', undefined, image), { kind: 'image', image });
+  assert.deepEqual(resolveSwatch('Kem + Nâu'), { kind: 'stripes', colors: [palette.kem, palette.nau] });
+  assert.deepEqual(resolveSwatch('Kem + New weave'), { kind: 'empty' });
+  assert.deepEqual(resolveSwatch('#do'), { kind: 'empty' });
+  assert.deepEqual(resolveSwatch('New weave'), { kind: 'empty' });
+});
+
+test('a representative quotes a finish but cannot purchase an unconfirmed size', () => {
+  const sku = (id: string, color: string, size: string, priceVnd: string, available = true) =>
+    variant({ id, sku: id, attributes: { color, size }, priceVnd, availability: available ? 'AVAILABLE' : 'OUT_OF_STOCK' });
+  const sofa = [
+    sku('01', 'Beige', '2', '6990000'), sku('02', 'Beige', '3', '8990000'), sku('03', 'Beige', '4', '3990000', false),
+    sku('04', 'Olive', '2', '7490000'), sku('05', 'Olive', '3', '9490000'), sku('06', 'Grey', '3', '8490000'),
+  ];
+  const initial = cardVariants(sofa);
+  assert.equal(initial.selectedColor, 'Beige');
+  assert.equal(initial.displayVariant?.id, '01');
+  assert.equal(initial.directVariant, undefined);
+  assert.equal(initial.hasRange, true);
+  const olive = cardVariants(sofa, 'Olive');
+  assert.equal(olive.displayVariant?.id, '04');
+  const groups = buildVariantGroups(olive.visible);
+  assert.equal(resolveSelectedVariant(olive.visible, groups, { color: 'Olive' }), null);
+  assert.equal(resolveSelectedVariant(olive.visible, groups, { color: 'Olive', size: '3' })?.id, '05');
+  assert.equal(cardVariants(sofa, 'Grey').directVariant?.id, '06');
+  assert.equal(cardVariants(sofa, 'Grey').hasRange, false);
+});
+
+test('ties keep source order; unavailable, unknown and absent stock never imply a buyable SKU', () => {
+  const a = variant({ id: 'a', sku: 'A', priceVnd: '9007199254740993' });
+  const b = { ...a, id: 'b' };
+  const blocked = { ...a, id: 'c', priceVnd: '1', availability: 'OUT_OF_STOCK' as const };
+  const view = cardVariants([{ ...blocked, isArchived: true }, blocked, b, a]);
+  assert.equal(view.displayVariant?.id, 'b');
+  assert.equal(view.hasRange, false);
+  assert.equal(view.directVariant, undefined);
+  assert.equal(cardVariants([blocked]).availability, 'OUT_OF_STOCK');
+  assert.equal(cardVariants([blocked, { ...b, availability: 'STOCK_NOT_CONFIRMED' }]).availability, 'STOCK_NOT_CONFIRMED');
+  assert.equal(cardVariants([{ ...a, isActive: false }]).inactive, true);
+  assert.equal(cardVariants([]).directVariant, undefined);
+  assert.equal(cardVariants([a]).colorKey, undefined);
+});
 
 test('groups come from real attributes and an unattributed variant gets a neutral group', () => {
   const variants = [

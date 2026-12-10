@@ -1,0 +1,7 @@
+# API và dữ liệu
+
+Khi chỉ đổi mẫu, form PATCH `colorHex` và `colorValue` (tên hiện tại để đối chiếu), không gửi giá, ảnh, nhóm vận chuyển hoặc thuộc tính. Backend trả 409 nếu tên kỳ vọng không khớp, giúp tránh áp một mẫu cũ lên màu vừa được đổi tên. `colorValue` không phải nguồn định danh mới.
+
+- `POST /api/admin/catalog/products/:productId/variants` và `PATCH /api/admin/catalog/variants/:id`: tùy chọn `colorHex`. Chuỗi `#RRGGBB` → chuẩn hóa in hoa; `null` → bỏ mẫu; thiếu key → không ghi đè mẫu, cả khi request cũ gửi lại toàn bộ attributes. Backend lấy tên từ thuộc tính sau chuẩn hóa, không từ tham số tên độc lập. Thiếu tên hoặc HEX sai → 400. Vẫn dùng quyền ADMIN, CSRF và transaction của nghiệp vụ SKU.
+- `Product.colorSamples?: {value: string, hex: string}[]`: tối đa một mẫu cho mỗi giá trị chính xác do service thay phần tử cùng tên trong transaction có ghi Product. Không dùng tên làm key Mongo; HEX không có ràng buộc unique. Không cần chạy migration, sửa index hoặc backfill. Không lưu bản sao mẫu trong Variant. Thay tên SKU không tự đổi tên mẫu mà các SKU khác đang dùng.
+- Response tạo/sửa và DTO biến thể trong chi tiết sản phẩm có `colorHex` nếu có liên kết. Tên hiển thị vẫn từ `attributes.color`, không đổi SKU hoặc các bộ lọc. Public/admin đọc được; Cart/Order tiếp tục tham chiếu SKU cũ. Client cũ bỏ qua field mới. Rollback mã nguồn giữ metadata đã ghi; không rollback bằng xóa dữ liệu.

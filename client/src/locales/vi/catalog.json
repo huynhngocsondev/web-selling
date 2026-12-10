@@ -8,6 +8,15 @@
     "brokenAlt": "{{alt}}. Ảnh không tải được."
   },
   "product": {
+    "sharedImage": "Ảnh chung của sản phẩm: {{name}}. Chưa có ảnh riêng cho phiên bản này.",
+    "quickView": "Xem nhanh",
+    "chooseOptions": "Chọn tùy chọn",
+    "moreColors": "Xem thêm {{count}} màu",
+    "unavailable": "Chưa thể mua",
+    "viewDetails": "Xem chi tiết sản phẩm",
+    "favoriteRemoved": "Đã bỏ yêu thích",
+    "rating": "{{average}} trên 5 sao, {{count}} đánh giá",
+    "addFailed": "Chưa thêm được sản phẩm. Kiểm tra lại giỏ hàng và tồn kho.",
     "priceMissing": "Chưa có giá",
     "from": "Từ",
     "outOfStock": "Hết hàng",

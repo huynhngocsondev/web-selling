@@ -2,6 +2,7 @@ import { ImageOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import FormMessage from '../components/FormMessage';
 import LoadingStatus from '../components/LoadingStatus';
+import { cn } from '../lib/utils';
 
 export function CatalogLoading({ children }: { children?: string }) {
   const { t } = useTranslation('catalog');
@@ -39,7 +40,7 @@ export function CatalogImage({ src, alt, className = '' }: { src?: string; alt: 
       src={src}
       alt={alt}
       loading="lazy"
-      className={`aspect-[4/3] w-full bg-surface-muted object-cover ${className}`}
+      className={cn('aspect-[4/3] w-full bg-surface-muted object-cover', className)}
       onError={(event) => {
         event.currentTarget.hidden = true;
         const fallback = event.currentTarget.nextElementSibling;

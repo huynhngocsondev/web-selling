@@ -143,8 +143,8 @@ export default function CustomerCatalogPage() {
               <div className="mt-6"><CatalogEmpty>{t('catalog:list.notFound')}</CatalogEmpty></div>
             ) : (
               <>
-                <ul className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 xl:grid-cols-3">
-                  {pageData.items.map((product) => <ProductCard key={product.id} product={product} presentation="catalog" />)}
+                <ul className="product-card-grid mt-6">
+                  {pageData.items.map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
                 </ul>
                 <div className="mt-10">
                   <ListPagination page={pageData.page} pageSize={pageData.pageSize} totalItems={pageData.totalItems} label={t('catalog:list.publicProductsLabel')} onPageChange={(nextPage) => patchListQuery(setSearchParams, { page: nextPage }, null)} />

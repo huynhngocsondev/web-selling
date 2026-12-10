@@ -32,6 +32,13 @@ const specificationSchema = new Schema({
 }, { _id: false });
 
 const productSchema = new Schema({
+  colorSamples: {
+    type: [new Schema({
+      value: { type: String, required: true, trim: true, maxlength: 100 },
+      hex: { type: String, required: true, match: /^#[0-9A-F]{6}$/ },
+    }, { _id: false })],
+    default: undefined,
+  },
   productCode: {
     type: String,
     required: true,

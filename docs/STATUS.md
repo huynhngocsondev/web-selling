@@ -1,6 +1,93 @@
 
 # Trạng thái và việc tiếp theo
 
+## Kết thúc 016 — chủ dự án nghiệm thu phạm vi Color Picker (10/12/2026)
+
+- T1–T3, T4a và T4b đã kiểm chứng; **T4 nghiệm thu toàn site chưa hoàn thành**. Giữ `Product.colorSamples` và quy tắc last-write-wins theo thứ tự commit khi hai ADMIN sửa cùng màu. Lượt đóng feature chỉ cập nhật tài liệu, không migration, không ghi dữ liệu thử vào DB thật.
+- **Cart integration, lượt chạy cuối:** `npm run test:integration:cart -w server` trên replica set `_test` kết thúc **exit 1**, `skipped 0`. Worker `cart-guest.test.ts` chưa thoát sau 15 phút và đã được dừng; runner báo file thất bại sau khoảng 900 giây. Không có bằng chứng về một assertion cụ thể trong file bị sai. Kết quả 22/22 ở lượt trước là lịch sử, không thay thế kết quả lần này.
+- **Technical debt E2E ngoài picker:** `catalog-lifecycle`, `checkout-flow`, `wishlist-recently-viewed` đều chưa đạt. Cùng script, assertion và fixture trên commit `ea66303` và working tree tái hiện cùng điểm dừng; chi tiết ngay bên dưới và trong [tasks 016](../specs/016-variant-color-picker/tasks.md). Không sửa hoặc bỏ qua test để đóng feature.
+
+## Dọn logic hiển thị màu 016 — 10/12/2026
+
+- Bảng object 10 màu từng nằm trong `CardOptions.tsx` đã được thay bằng JSON trước lượt này (xem lịch sử bên dưới). Rà source và người dùng trực tiếp: `const finishes` hiện chỉ là bí danh của `color-palette.json` trong `swatch-color.ts`; đã bỏ bí danh và hai hàm rời `swatchColor`/`swatchStripes`, dùng một `resolveSwatch` cho Card/Quick View/Detail. Giữ nguyên cả 41 mục JSON, tra HEX/CSS cũ, ưu tiên ảnh trên mẫu ghép, vòng rỗng và CSS hiện tại. Giá trị HEX hợp lệ do ADMIN chỉ định luôn thắng; dùng chung kiểm tra `#RRGGBB` với `VariantEditor`, không thay contract hoặc dữ liệu.
+- Rà còn màu token sáng/tối, màu biểu đồ/trạng thái ADMIN và danh sách tên màu của script seed local; không có bảng tra swatch thứ hai trong runtime. Không sửa các phần ngoài 016, DB thật, API hay palette giao diện.
+- Client **140/140**, catalog integration `_test` **11/11**, root typecheck, client build (cảnh báo kích thước bundle) và diff-check PASS. Chrome kiểm picker ADMIN và RGB trên Card/Quick View/Detail với API `_test`, 4 viewport/geometry và thao tác SKU; kiểm chỉ đọc 5 sản phẩm local và đối chiếu 22 đầu vào ở Quick View/Detail. Không chạy lại ba E2E toàn site đang theo dõi ở T4; chưa deploy.
+
+## Nghiệm thu biệt lập 016 và đối chứng trước/sau — 10/12/2026
+
+- Đã chạy Spec Kit `check-prerequisites -RequireSpec -RequireTasks -IncludeTasks` cho 016; đối chiếu T1–T3 với `Product.colorSamples`, transaction/DTO catalog, `VariantEditor`, `buildVariantGroups`, `swatchColor` và `CardOptions`. Không thay đổi mã chạy, giao diện, schema hay dữ liệu thật trong lượt nghiệm thu.
+- Catalog integration **11/11**: đọc lại Product trong Mongo `_test`, hai ADMIN thật qua hai session PATCH đồng thời cùng/khác tên, hai Product cùng tên màu vẫn độc lập. Đổi tên qua request không có `colorHex` giữ ID/SKU/giá, không mang mẫu cũ sang tên mới; đổi lại tên nhận mẫu cũ. Catalog chỉ hỗ trợ lưu trữ, không xóa cứng SKU: sau archive SKU cuối, mẫu còn ở Product nhưng SKU không xuất hiện ở public; restore trả lại cùng ID và HEX. Xóa HEX riêng bằng `null` bỏ liên kết hiển thị cho nhóm đó. Cùng một tên: transaction commit sau cùng quyết định HEX, không có cảnh báo hai người cùng sửa HEX.
+- Client **139/139**, customer-products integration **19/19**. Chrome + API `_test` kiểm lưu, sửa, hủy và RGB trên ba giao diện; smoke SKU/Wishlist/Cart, bốn viewport, 30/24px, gap 8px đạt. Build/typecheck client và server đạt; còn cảnh báo kích thước bundle, không có lint script.
+- **Đối chứng E2E:** chạy `git archive ea66303 client package.json` ngoài repo, cùng dependencies, Chrome headless, Vite, mock API và ba script E2E không sửa; chạy lại trên working tree. `ea66303` là commit trước 016, không phải snapshot của mọi thay đổi chưa commit. Git diff không có thay đổi ở ba script và `client/src/cart`; diff `client/src/api.ts` chỉ thêm type `colorHex?`.
+  - `catalog-lifecycle` cả hai dừng tại `old archived cart line` (line 581). Fixture `VARIANT_ARCHIVED` đặt `unitPriceVnd:null`; `CartLine.tsx` ưu tiên thông báo thiếu giá trước lý do archived, khác chuỗi assertion.
+  - `checkout-flow` cả hai dừng ở line 274: selector click link “Đăng nhập” đầu tiên, vào `/login`; luồng checkout trong `CartPage.tsx` thực tế mở dialog bằng **button** rồi mới cung cấp `returnTo=/checkout`.
+  - `wishlist-recently-viewed` cả hai dừng ở `customer product detail` (line 276): fixture GET detail trả object không có enrichment/reviewSummary mà guard chi tiết yêu cầu; HTTP 200 chưa đủ để render H1.
+- Ba failure có trước 016; giữ nguyên test và các luồng ngoài phạm vi. T1–T3 và xác minh picker đạt, **T4 toàn site vẫn mở**. Không migration, không deploy.
+
+## 016 — Picker màu trong từng dialog SKU (10/12/2026)
+
+- ADMIN lưu sản phẩm theo quy trình hiện có, rồi thêm/sửa **một biến thể**: nhập tên màu, chọn mẫu/nhập `#RRGGBB` hoặc để trống. Tên trùng trong cùng sản phẩm dùng chung một mẫu trên `Product.colorSamples`; HEX không tham gia identity. Chỉ đổi HEX thì không gửi giá/thuộc tính, backend kiểm tên kỳ vọng. Không có migration/index, không ghi DB thật. Không triển khai danh mục màu riêng được đề xuất ở mục lịch sử.
+- Đã dùng bộ command và script Spec Kit cài trong repo, giữ Constitution, spec/clarifications, research, plan, data model, checklist, tasks, contract và demo ở `specs/016-variant-color-picker/`. Không tạo route mới.
+- Kiểm bằng Chrome + API/replica set `_test` qua form SKU: trước khi nhập tên không chọn được màu, giá trị ban đầu trống, sai HEX không hợp lệ, chọn màu qua sự kiện của input native, lưu/tải lại, sửa qua ô HEX, hủy sửa. Đo cùng RGB của màu mới trên Card, Quick View và Detail, kiểm 4+N, vùng 30/24px cách 8px, 1440/768/390/320px, chọn size/mua đúng SKU, Wishlist; không có console error trong smoke này. Không tự động điều khiển cửa sổ chọn màu của hệ điều hành.
+- Client **139 pass**, server unit **305 pass**, integration auth **8**, catalog **10**, inventory **12**, cart **22**, customer-products **19** pass. Checkout **266 ca**: lần đầu 253 pass/10 fail/3 skip do VNPAY Sandbox local bật trong khi hai file yêu cầu nó tắt; rerun riêng hai file với `VNPAY_SANDBOX_ENABLED=false` trong process test: **8/8 + 11/11 pass**. Tổng unit/integration theo kết quả cuối từng ca: **778 pass, 0 fail, 3 skip**. Build/typecheck client và server, diff-check đạt; bundle Vite còn cảnh báo kích thước. Không có script lint.
+- Chưa nghiệm thu hồi quy toàn site: ba smoke Chrome dùng fixture cũ dừng ở `catalog-lifecycle` (không tìm thấy dòng giỏ đã lưu trữ), `checkout-flow` (link được click tới `/login` thiếu `returnTo=/checkout`), `wishlist-recently-viewed` (fixture detail thiếu các trường enrichment mà client yêu cầu). Chưa sửa các luồng ngoài picker; bước tiếp theo là đối chiếu fixture/selector với contract và hành trình hiện tại, rồi chạy lại ba smoke. Chưa deploy production.
+
+## Dùng chung bộ chọn màu catalog — 10/12/2026
+
+- Trang chi tiết dùng bộ chọn màu của Card/Quick View, giữ handler chọn/bỏ chọn hiện có. HEX sai không còn đi qua bước chuẩn hóa tên màu (`#do` trước đây khớp `do`); option thiếu thuộc tính không bị vẽ như swatch. Không sửa dữ liệu hoặc API. Schema/DTO hiện chỉ có `attributes` và `attributeLabels` dạng chuỗi cùng ảnh riêng SKU; không có mẫu màu mang ID, tên và HEX độc lập.
+- Chrome: đối chiếu 22 đầu vào Quick View/chi tiết, gồm HEX mới, HEX sai, ảnh, màu ghép, màu không xác định; kiểm thao tác chọn trên chi tiết. Smoke Card/Quick View trên `_test` đạt ở 320/390/768/1440px, 30/24px và gap 8px, Wishlist/giá theo màu/đúng SKU và không ghi nhận lỗi console. Client 138/138, build/typecheck đạt.
+- Đề xuất chờ duyệt: ADMIN quản lý danh mục màu có ID ổn định, tên, HEX được kiểm tra và/hoặc ảnh mẫu catalog. SKU liên kết ID; API trả metadata cùng biến thể. Các giá trị tên cũ vẫn dùng palette đến khi ADMIN liên kết rõ ràng, không gộp bản ghi theo HEX hoặc tự suy diễn từ tên sản phẩm.
+
+## Mở rộng bảng mẫu màu dùng chung — 10/12/2026
+
+- `client/src/catalog/color-palette.json` có 41 tên màu (giữ 10 tên cũ, thêm 31); các mã mới là mẫu hiển thị tham khảo. `swatchColor` nhận thêm tiền tố “màu”/“mau” khi tra bảng, không thêm màu vào SKU. Đã kiểm 41 khóa/HEX với chữ hoa, khoảng trắng và tiền tố, tên có dấu và tên không biết; client 138/138 test, build/typecheck đạt. Chưa kiểm browser riêng cho 31 tên mới.
+
+## Bảng màu sản phẩm dùng chung — 10/12/2026
+
+- `client/src/catalog/color-palette.json` là nguồn 10 mẫu HEX theo tên màu. `CardOptions.tsx` dùng hàm `swatchColor` từ `client/src/catalog/swatch-color.ts`; các màn hình khác có thể import cùng hàm. Thêm tên chuẩn hóa vào JSON không tạo biến thể và không sửa dữ liệu catalog.
+- Build/typecheck, 138/138 test client và kiểm Chrome local trên 5 sản phẩm + 20 đầu vào màu đạt; chưa kiểm production.
+
+## Khôi phục màu swatch theo tên — 10/12/2026
+
+- Khôi phục hai mẫu hiển thị cũ `Kem → ivory`, `Nâu tự nhiên → burlywood` trong `CardOptions.tsx`. Trước sửa, Chrome đo cả hai là trong suốt; không phải lỗi CSS của hai vòng tròn. `CardOptions.tsx` còn untracked, phần lịch sử bỏ hai mapping có trong mục “Hoàn thiện ảnh, tên, swatch và Wishlist” bên dưới. Chỉ sửa bảng tra và thứ tự giải màu: HEX, tên chuẩn hóa, màu CSS, rồi fallback ảnh/trạng thái chưa biết như trước. Không đổi DB hay kích thước.
+- Đọc API 33 sản phẩm public local; kiểm Chrome thật trên Dream, Flow Green, Maxine, Bolero, Bàn Ăn Mây Mới. Nâu tự nhiên `#DEB887`, Kem `#FFFFF0`, Xám nhạt `#D3D3D3`, xanh lá `#008000`. Thử thêm 20 đầu vào bằng fixture trình duyệt: tên Việt, hoa/thường/khoảng trắng/không dấu, HEX/CSS, ảnh họa tiết, màu ghép và màu chưa biết đều đạt. `đỏ3` không có mapping, không tự đổi thành đỏ. Mẫu theo tên không xác nhận màu thực của ảnh SKU. Client 138/138 test, build/typecheck đạt.
+
+## Căn đồng tâm Color Swatch — 10/12/2026
+
+- `CardOptions.tsx`: vòng ngoài 30px, vòng trong 24px, khoảng cách 8px; viền chọn không chiếm thêm diện tích, gạch hết hàng đặt tại tâm. Chrome đo 12 swatch ở mỗi viewport 1440/768/390/320px: hai vòng đúng kích thước, mép trong cách mép ngoài 3px mỗi phía, không co ngang. Luồng chọn màu/Quick View, Wishlist và mua đúng SKU trên `_test` đạt. Client 138/138 test và build/typecheck đạt.
+
+## Sửa fallback swatch và focus tên — 10/12/2026
+
+- Đã bỏ `slice(0, 2)` trên swatch, giữ tên đầy đủ qua tooltip/aria, hỗ trợ tra tên không dấu kể cả `đ`, HEX ngắn/dài, màu ghép theo giá trị thực. Không có mẫu/ảnh thì vòng rỗng nét đứt. Tên thêm gạch chân khi focus. Giá đã đúng U+20AB và không có text-decoration.
+- Đối chiếu MongoDB local (chỉ đọc) và public API, sau đó kiểm Chrome cả Dream, Flow Green, Maxine, Bolero và Bàn Ăn Mây Mới: không có chữ trong swatch, tên thường/focus và giá đúng. Các SKU này không có ảnh riêng hoặc HEX; Bolero chỉ có màu Xám nhạt được khai báo và hết hàng, không suy họa tiết từ tên sản phẩm. Chrome fixture 320/390/768/1440px, Wishlist, đổi màu, Quick View và mua đúng SKU đạt; 138/138 test client và build/typecheck đạt. Chưa kiểm production.
+
+## Hoàn thiện ảnh, tên, swatch và Wishlist trên thẻ — 10/12/2026
+
+- Kiểm tra chỉ đọc API catalog local: `NX-3117793` có hai ảnh chung Velvet Red 1000×666. SKU `-01` không có `attributes.color`, `-02` Nâu tự nhiên, `-03` Xám nhạt, `-V001` xanh lá (chưa xác nhận tồn); cả bốn `image:null`, không có HEX. Không thể xác nhận ảnh đúng từng màu. Bỏ mẫu `burlywood`/`ivory` gán cho tên hoàn thiện; tooltip/alt ảnh chung khi chọn màu thiếu ảnh SKU. Không sửa DB. Lấy mẫu pixel trên lưới 100×100: phần ảnh khác gần trắng nằm khoảng x=29–70 và 25–74, nên khoảng trắng hai bên đã nằm trong file gốc.
+- Bỏ padding/nền xanh sau ảnh, giữ 4:3 và contain; Wishlist 40/44px, tên chỉ gạch khi hover, swatch cách 6px có tooltip focus. Chrome 1440/768/390/320px: tên ngắn/dài, có/không đánh giá và màu, ảnh fixture ngang/dọc/vuông/siêu rộng, vị trí giá/CTA, tooltip và bố cục đạt. Fixture với API trên DB `_test` kiểm Wishlist, giá “Từ”, hết hàng, đổi màu, Quick View và mua đúng SKU/số lượng đạt. Client 138/138 test, build/typecheck đạt (cảnh báo bundle lớn). Không có giá khuyến mại trong public DTO để kiểm giá giảm thực.
+
+## Căn hàng tên, đánh giá, màu và giá trên Product Card — 10/12/2026
+
+- Chỉ đổi bố cục thân thẻ và tooltip tên: danh mục → tên/đánh giá → màu → giá/CTA. Chrome kiểm 1440/768/390/320px bằng fixture hiển thị tên ngắn, 1–2 dòng, vượt 2 dòng và từ dài không có dấu cách, không đánh giá/99.999 lượt, không màu/5 màu. Đo thực tế vùng tên 44px, không chồng lấn; swatch, giá, CTA ngang hàng; thu gọn số lượt theo chiều rộng vùng nội dung; focus tên hiện tooltip đầy đủ.
+- Sau khi gỡ fixture hiển thị, kiểm lại luồng với API thật trên DB `_test`: Wishlist sau reload, `+N`, giá “Từ”, hết hàng, Quick View và thêm đúng SKU/số lượng đạt. Client 138/138 test; build/typecheck đạt với cảnh báo bundle lớn. Public DTO không có giá giảm/giá gốc nên không kiểm được trường hợp giảm giá thực.
+
+## Tinh chỉnh hiển thị Product Card — 10/12/2026
+
+- `ProductCard.tsx` và `CardOptions.tsx`: khung ảnh ngang 4:3, ảnh giữ tỷ lệ với khoảng đệm nhỏ, Quick View giữa mép dưới, swatch 20–24px cách nhau 4px. Đồng nhất tiền trên thẻ và Quick View (`19.530.000₫`); giữ nhãn “Từ” và quyết định thêm SKU theo màu hiện tại. SKU chưa có ảnh riêng vẫn dùng ảnh chung của sản phẩm.
+- Chrome với API và DB `_test` ở 1440/768/390/320px: đo tỷ lệ ảnh, tâm nút Xem nhanh, chiều cao card, vị trí giá/CTA cùng hàng và overflow đều đạt. Kiểm màu kế thừa, giá có/không có “Từ”, `+N`, Wishlist sau reload, chọn SKU trong modal và thêm trực tiếp vào giỏ đạt. Client 138/138 test, build/typecheck đạt (Vite cảnh báo bundle lớn). Chưa kiểm bằng screen reader hoặc trên production.
+
+## Product Card theo màu và SKU đã xác nhận — 10/12/2026
+
+- Một card/Product; không hiện chất liệu, SKU, số lượng hoặc bộ chọn ngoài màu trên thẻ. Giá theo nhóm màu, tối đa 4 swatch và `+N`; Quick View nhận màu, chỉ thêm SKU đã xác định đầy đủ. Màu có đúng một SKU active còn hàng hỗ trợ thêm trực tiếp. Wishlist vẫn theo Product ID. API cart lấy Product từ SKU; catalog chưa có SKU mặc định do ADMIN đặt, giá gốc/khuyến mại, nhãn mới hay API mua theo Product không có SKU.
+- Kiểm tra mới: 138/138 test client, build/typecheck và diff-check đạt (Vite cảnh báo kích thước bundle). Chrome + API trên DB `_test`: fixture 4 sản phẩm nhiều SKU, 5 màu → 4 swatch và `+1`; 4/3/2/1 cột ở 1440/768/390/320px, thẻ cùng hàng cao bằng nhau, không tràn ngang. Kiểm giá theo màu, màu hết hàng, giữ màu khi mở modal, chặn mua thiếu kích thước, xác nhận đúng SKU/2 đơn vị trong DB; cùng sản phẩm, màu khác thêm trực tiếp hai lần tạo dòng khác có số lượng 2. Lưu/reload/bỏ yêu thích đạt, không thấy lỗi console JS trong hành trình. Không thay backend/DB schema; chưa kiểm screen reader thủ công hoặc production.
+
+## Product Card và Xem nhanh — 10/12/2026
+
+- Đổi thẻ storefront và bán chạy, giữ palette/font/theme. Dùng API hiện có: khi thẻ vào vùng nhìn mới lấy chi tiết; chọn màu/thuộc tính dùng chung giữa thẻ và modal, thêm đúng SKU qua CartProvider. Wishlist dùng backend hiện có. Không thay Header, Footer, API, Mongo schema hay cài thư viện.
+- Chrome headless + API thật/fixture MongoDB loopback `_test`: `/products` ở 1440/768/390/320px có 4/3/2/1 cột, thẻ cùng hàng cao bằng nhau, không tràn ngang trang. CUSTOMER lưu yêu thích → reload → bỏ; chọn SKU khác ảnh/giá (hết hàng khóa mua), chọn lại SKU còn tồn; giữ màu trong modal; khóa cuộn, đóng bằng nền/nút/Escape và phục hồi focus. Thêm số lượng 2 trong modal, đọc lại cart đúng variantId và quantity; không thấy exception/console.error trong lượt kiểm. Browser local cũng đọc được danh mục thật ở `/products`; không đặt đơn. Client 136/136 test và build/typecheck đạt; Vite cảnh báo kích thước bundle.
+- Cũng đã thử yêu cầu 9 đơn vị khi chỉ có 8: backend từ chối, modal hiển thị hạn mức; sửa lại số lượng rồi thêm thành công. Card và trang chi tiết dùng chung cách đọc thông báo giới hạn tồn.
+- Giới hạn: không có giá gốc, dấu giảm giá hoặc cờ sản phẩm mới trong public DTO. Màu lấy từ tên thuộc tính/ảnh SKU, không phải mã sơn đã xác minh. Chưa kiểm screen reader thủ công, mọi thẻ ở mọi route hoặc bản deploy.
+
 ## Đã đẩy toàn bộ thay đổi hiện tại lên GitHub — 10/12/2026
 
 - Chủ dự án chọn **toàn bộ trạng thái hiện tại** lên `origin/main`, bao gồm theme sáng/tối và feature 015 **chưa nghiệm thu toàn site**; không giới hạn ở nút cờ. Remote `origin/main` đã fetch và trùng HEAD `48324f2` trước commit (`0/0`), không cần merge/force. Đã kiểm 151 file staged: không có tên `.env`/khóa riêng hay mẫu secret rủi ro; các URI MongoDB trong tài liệu là loopback `_test` lịch sử. `git diff --cached --check` PASS; client unit **136/136** PASS, build/typecheck PASS (cảnh báo bundle lớn). Đã commit `71a8487` (`feat: add bilingual UI and theme controls`) rồi push `main` thành công; `git ls-remote origin refs/heads/main` trả đúng hash `71a8487140f35d48daa75fc1b33716092d7bc328`, local sạch tại mốc này. Chưa chạy server/integration hay browser role đầy đủ vì thay đổi chỉ ở client/docs; **không xác nhận feature 015 hoàn thành hoặc Vercel Production đã deploy**. Bước kế tiếp: kiểm kết quả deploy và ma trận role/locale/browser riêng, không thay Atlas hay gọi provider trong lần push này.

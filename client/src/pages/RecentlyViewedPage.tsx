@@ -151,12 +151,11 @@ export default function RecentlyViewedPage() {
            <Link to="/products" className="mt-5 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('recent.explore')}</Link>
         </div>
       ) : !error && (
-        <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="product-card-grid">
           {visibleItems.map((item) => item.product ? (
             <ProductCard
               key={item.id}
               product={item.product}
-              presentation="catalog"
               onRemoveRecentlyViewed={() => void removeItem(item.productId)}
               removePending={removePendingId === item.productId}
             />

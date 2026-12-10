@@ -10,8 +10,9 @@ test('page size follows desktop, tablet and mobile breakpoints', () => {
   assert.equal(pageSizeForWidth(1280), 4);
   assert.equal(pageSizeForWidth(1024), 4);
   assert.equal(pageSizeForWidth(768), 3);
-  assert.equal(pageSizeForWidth(640), 2);
-  assert.equal(pageSizeForWidth(360), 1);
+  assert.equal(pageSizeForWidth(640), 3);
+  assert.equal(pageSizeForWidth(360), 2);
+  assert.equal(pageSizeForWidth(320), 1);
 });
 
 test('items are split into non-empty pages without gaps or duplicates', () => {

@@ -13,6 +13,7 @@ import FormField from '../../components/FormField';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import CatalogLifecycleDialog from './CatalogLifecycleDialog';
 import CatalogLifecycleHistoryDialog from './CatalogLifecycleHistoryDialog';
+import { isConfiguredColorHex } from '../swatch-color';
 import { formatVariantAttributes, stableVariantAttributeKey, variantAttributeLabel } from '../variant-attributes';
 
 interface VariantAttributeDraft {
@@ -21,6 +22,7 @@ interface VariantAttributeDraft {
   label: string;
   value: string;
   keyLocked: boolean;
+  hexDraft?: string;
 }
 
 let nextAttributeDraftId = 0;
@@ -67,6 +69,14 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
   const initialForm = () => ({ sku: '', attributes: suggestedAttributes(), price: '', isActive: true, shippingGroupId: '', image: null as CatalogImage | null });
   const formValues = JSON.stringify({ sku, attributes, price, isActive, shippingGroupId, image: variantImage });
   const isDirty = formValues !== initialFormValuesRef.current;
+
+  function savedHex(value: string) {
+    return variants.find(v => v.attributes.color === value.trim() && v.colorHex)?.colorHex ?? '';
+  }
+
+  function setHex(draftId: string, hexDraft: string) {
+    setAttributes(rows => rows.map(row => row.draftId === draftId ? { ...row, hexDraft } : row));
+  }
 
   useEffect(() => { onDirtyChange(dialogOpen && isDirty); }, [dialogOpen, isDirty, onDirtyChange]);
 
@@ -119,13 +129,25 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
     setError('');
     const uploadedUrls: string[] = [];
     try {
+      const color = attributes.find(row => row.key === 'color');
+      const hex = color?.hexDraft?.trim();
+      if (hex && (!color?.value.trim() || !isConfiguredColorHex(hex))) {
+        throw new Error('Nhập tên màu và mã HEX có dạng #RRGGBB.');
+      }
       let image = variantImage;
       if (variantImageFile) {
         image = { ...await uploadAdminProductImage(variantImageFile), altText: variantImage?.altText ?? '' };
         uploadedUrls.push(image.url);
       }
-      await saveAdminVariant(productId, {
-        attributeRows: attributes.map(({ key, label, value }) => ({ key, label, value })),
+      const colorChange = color && hex !== undefined && hex.toUpperCase() !== savedHex(color.value)
+        ? { colorHex: hex || null, colorValue: color.value.trim() } : undefined;
+      const onlyColorChanged = editingId && colorChange && !variantImageFile && initialFormValuesRef.current === JSON.stringify({
+        sku, attributes: attributes.map(({ hexDraft: _draft, ...row }) => row), price, isActive, shippingGroupId, image: variantImage,
+      });
+      await saveAdminVariant(productId, onlyColorChanged ? colorChange : {
+        attributeRows: attributes.filter(row => !row.draftId.startsWith('suggested-') || row.value.trim())
+          .map(({ key, label, value }) => ({ key, label, value })),
+        ...colorChange,
         priceVnd: price,
         isActive,
         shippingGroupId: shippingGroupId || null,
@@ -133,7 +155,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
       }, editingId || undefined);
       uploadedUrls.length = 0;
       toast.success({ title: 'Thành công', message: editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể.' });
-      setNotice(editingId ? 'Đã cập nhật biến thể. Các SKU khác trong sản phẩm không bị thay đổi.' : 'Đã thêm biến thể mới cho sản phẩm này.');
+      setNotice(editingId ? 'Đã cập nhật biến thể.' : 'Đã thêm biến thể mới cho sản phẩm này.');
       await onSaved();
       resetForm();
       setDialogOpen(false);
@@ -191,7 +213,7 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
       value,
       keyLocked: true,
     }));
-    initialFormValuesRef.current = JSON.stringify({ sku: variant.sku, attributes: variantAttributes, price: variant.priceVnd, isActive: variant.isActive, shippingGroupId: variant.shippingGroupId ?? '' });
+    initialFormValuesRef.current = JSON.stringify({ sku: variant.sku, attributes: variantAttributes, price: variant.priceVnd, isActive: variant.isActive, shippingGroupId: variant.shippingGroupId ?? '', image: variant.image ?? null });
     setEditingId(variant.id);
     setSku(variant.sku);
     setAttributes(variantAttributes);
@@ -334,11 +356,31 @@ export default function VariantEditor({ productId, variants, onSaved, onDirtyCha
             </fieldset>
             <fieldset className="grid min-w-0 gap-3 border-t border-line pt-4">
               <legend className="px-1 text-sm font-semibold text-ink">Thuộc tính</legend>
-              {attributes.map((attribute, index) => <div key={attribute.draftId} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              {attributes.map((attribute, index) => {
+                const hex = attribute.hexDraft ?? savedHex(attribute.value);
+                const hasHex = isConfiguredColorHex(hex);
+                return <div key={attribute.draftId} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                 <FormField id={`variant-attribute-key-${index}`} label="Tên thuộc tính"><Input id={`variant-attribute-key-${index}`} value={attribute.label} disabled={saving} list="variant-attribute-suggestions" onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, label: event.target.value, key: item.keyLocked ? item.key : stableVariantAttributeKey(event.target.value) } : item))} /></FormField>
-                <FormField id={`variant-attribute-value-${index}`} label="Giá trị"><Input id={`variant-attribute-value-${index}`} value={attribute.value} disabled={saving} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item))} /></FormField>
+                <FormField id={`variant-attribute-value-${index}`} label="Giá trị"><Input id={`variant-attribute-value-${index}`} value={attribute.value} disabled={saving} onChange={(event) => setAttributes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value, hexDraft: undefined } : item))} /></FormField>
                 <Button type="button" variant="outline" onClick={() => setAttributes((current) => current.filter((_, itemIndex) => itemIndex !== index))} disabled={saving} aria-label={`Gỡ thuộc tính ${index + 1}`} title={`Gỡ thuộc tính ${index + 1}`} className="min-h-11 self-end"><Trash2 aria-hidden="true" />Gỡ</Button>
-              </div>)}
+                {attribute.key === 'color' && <div className="grid gap-1 sm:col-span-3">
+                  <label htmlFor={`hex-${attribute.draftId}`} className="text-sm font-medium">Mã màu (tùy chọn)</label>
+                  <div className="flex items-center gap-2">
+                    <label className={`relative flex size-11 shrink-0 items-center justify-center rounded border border-input has-focus-visible:ring-2 has-focus-visible:ring-ring ${hasHex ? '' : 'border-dashed'}`}
+                      style={{ backgroundColor: hasHex ? hex : undefined }} title="Chọn màu hiển thị">
+                      {!hasHex && <Plus aria-hidden="true" className="size-4 text-secondary-text" />}
+                      <input type="color" aria-label="Chọn màu hiển thị" disabled={saving || !attribute.value.trim()}
+                        className="absolute inset-0 size-full cursor-pointer opacity-0" value={hasHex ? hex : '#000000'}
+                        onChange={event => setHex(attribute.draftId, event.target.value.toUpperCase())} />
+                    </label>
+                    <Input id={`hex-${attribute.draftId}`} value={hex} placeholder="#RRGGBB"
+                      aria-describedby={`hex-help-${attribute.draftId}`} pattern="#[a-fA-F0-9]{6}" title="Nhập # và 6 chữ số thập lục phân"
+                      disabled={saving || !attribute.value.trim()} onChange={event => setHex(attribute.draftId, event.target.value)} />
+                  </div>
+                  <p id={`hex-help-${attribute.draftId}`} className="text-xs text-secondary-text">Nhập tên màu rồi chọn mẫu hoặc nhập HEX. Các SKU cùng tên màu trong sản phẩm dùng chung mẫu. Để trống nếu không muốn chỉ định màu.</p>
+                </div>}
+              </div>;
+              })}
               <datalist id="variant-attribute-suggestions"><option value="Màu sắc" /><option value="Chất liệu" /><option value="Kích thước" /></datalist>
               <Button type="button" variant="outline" onClick={() => setAttributes((current) => [...current, newAttributeDraft()])} disabled={saving} className="min-h-11 justify-self-start"><Plus aria-hidden="true" />Thêm thuộc tính</Button>
             </fieldset>

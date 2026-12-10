@@ -24,6 +24,7 @@ import ProductRelationsSection from './ProductRelationsSection';
 import ReviewsSection from './ReviewsSection';
 import ShareButton from './ShareButton';
 import { formatVnd } from './product-format';
+import { cartStockMessage } from './cart-stock-message';
 import i18n from '../i18n';
 import { applyProductSeo, buildProductSeoPlan } from './product-seo';
 import VariantSelector from './VariantSelector';
@@ -35,21 +36,6 @@ import {
   variantAvailabilityLabel,
   type VariantSelection,
 } from './variant-selection';
-
-interface CartStockErrorDetails {
-  currentAvailableQuantity: string | null;
-  quantityInCart: string;
-  requestedAdditionalQuantity: string;
-  maximumAdditionalQuantity: string | null;
-}
-
-function isCartStockErrorDetails(value: unknown): value is CartStockErrorDetails {
-  if (!value || typeof value !== 'object') return false;
-  const details = value as Record<string, unknown>;
-  return (details.currentAvailableQuantity === null || typeof details.currentAvailableQuantity === 'string') &&
-    typeof details.quantityInCart === 'string' && typeof details.requestedAdditionalQuantity === 'string' &&
-    (details.maximumAdditionalQuantity === null || typeof details.maximumAdditionalQuantity === 'string');
-}
 
 export default function ProductDetailPage() {
   const { t, i18n: activeI18n } = useTranslation('catalog');
@@ -132,15 +118,7 @@ export default function ProductDetailPage() {
     : product?.images?.[0]
       ? { url: product.images[0].url, altText: product.name }
       : null;
-  const failure = cart.addFailure;
-  const addStockDetails = failure && failure.variantId === selectedVariant?.id && isCartStockErrorDetails(failure.details)
-    ? failure.details
-    : null;
-  const addStockMessage = addStockDetails && failure?.code === 'CART_STOCK_LIMIT'
-    ? t('detailParts.stockLimit', { available: addStockDetails.currentAvailableQuantity ?? '0', inCart: addStockDetails.quantityInCart, maximum: addStockDetails.maximumAdditionalQuantity ?? '0' })
-    : addStockDetails && failure?.code === 'CART_STOCK_UNAVAILABLE'
-      ? t('detailParts.stockUnconfirmed', { inCart: addStockDetails.quantityInCart })
-    : null;
+  const addStockMessage = cartStockMessage(cart.addFailure, selectedVariant?.id);
   const canAddToCart = Boolean(
     selectedVariant?.isActive && product?.businessStatus === 'ACTIVE' &&
     selectedVariant.availability === 'AVAILABLE' &&

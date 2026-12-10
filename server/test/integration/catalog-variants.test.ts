@@ -3,10 +3,105 @@ import test from 'node:test';
 import { createCategory, createProduct } from '../../src/catalog/catalog-service.js';
 import CatalogIdentifierSequence from '../../src/models/CatalogIdentifierSequence.js';
 import Variant from '../../src/models/Variant.js';
+import Product from '../../src/models/Product.js';
 import { catalogApiRequest, createCatalogUser, loginCatalogUser, startCatalogApiTest, stopCatalogApiTest } from '../helpers/catalog-api.js';
 
 test.before(startCatalogApiTest);
 test.after(stopCatalogApiTest);
+
+test('a product color sample is shared by exact name without changing SKU identity', async () => {
+  const category = await createCategory({ name: 'Sample furniture' });
+  const product = await createProduct({ name: 'Sample seats', productCode: 'SAMPLE-SEATS', categoryId: category.id });
+  const admin = await createCatalogUser('ADMIN', 'color-edit@example.test');
+  const session = await loginCatalogUser(admin.email);
+  const path = `/api/admin/catalog/products/${product.id}/variants`;
+  const create = (attributes: Record<string, string>, colorHex?: string) =>
+    catalogApiRequest(path, 'POST', { attributes, priceVnd: '123', colorHex }, session);
+  const first = await create({ color: 'Linen', size: 'S' }, '#ab42c0');
+  assert.equal(first.status, 201, await first.clone().text());
+  const { variant } = await first.json();
+  assert.equal(variant.colorHex, '#AB42C0');
+  const second = await create({ color: 'Linen', size: 'L' });
+  assert.equal((await second.json()).variant.colorHex, '#AB42C0');
+  assert.equal((await create({ color: 'Silk' }, '#ab42c0')).status, 201);
+  assert.equal((await create({ color: 'Linen', size: 'L' }, '#FFFFFF')).status, 409);
+  assert.equal((await create({ size: 'M' }, '#123456')).status, 400);
+  const patch = (colorHex: string | null) => catalogApiRequest(`/api/admin/catalog/variants/${variant.id}`, 'PATCH', { colorHex }, session);
+  assert.equal((await patch('#do')).status, 400);
+  const stale = await catalogApiRequest(`/api/admin/catalog/variants/${variant.id}`, 'PATCH', {
+    colorValue: 'Old name', colorHex: '#000000',
+  }, session);
+  assert.equal(stale.status, 409);
+  const publicRead = async () => (await (await catalogApiRequest(`/api/catalog/products/${product.slug}`, 'GET')).json()).product.variants as Array<{
+    id: string; sku: string; priceVnd: string; attributes: Record<string, string>; colorHex?: string;
+  }>;
+  assert.deepEqual((await publicRead()).map(v => v.colorHex), Array(3).fill('#AB42C0'));
+  assert.equal((await patch('#123456')).status, 200);
+  const variants = await publicRead();
+  assert.equal(variants.find(v => v.id === variant.id)?.sku, variant.sku);
+  assert.ok(variants.every(v => v.priceVnd === '123' && v.colorHex === (v.attributes.color === 'Silk' ? '#AB42C0' : '#123456')));
+  assert.equal((await patch(null)).status, 200);
+  assert.ok((await publicRead()).filter(v => v.attributes.color === 'Linen').every(v => v.colorHex === undefined));
+});
+
+test('color samples survive concurrent ADMIN edits, renames and archive/restore without crossing products', async () => {
+  const category = await createCategory({ name: 'Textiles' });
+  const create = (code: string) => createProduct({ name: code, productCode: code, categoryId: category.id });
+  const product = await create('COLOR-RACE');
+  const other = await create('COLOR-OTHER');
+  const sessions = await Promise.all(['first', 'second'].map(async name => {
+    const user = await createCatalogUser('ADMIN', `${name}-sample@example.test`);
+    return loginCatalogUser(user.email);
+  }));
+  const add = async (productId: string, color: string, colorHex?: string) => {
+    const response = await catalogApiRequest(`/api/admin/catalog/products/${productId}/variants`, 'POST',
+      { attributes: { color }, priceVnd: '300', colorHex }, sessions[0]);
+    assert.equal(response.status, 201, await response.clone().text());
+    return (await response.json()).variant;
+  };
+  const a = await add(product.id, 'Kem');
+  assert.equal(a.colorHex, undefined);
+  assert.equal((await Product.findById(product.id).lean())?.colorSamples, undefined);
+  const b = await add(product.id, 'Textured');
+  await add(other.id, 'Kem', '#443322');
+  const patch = (id: string, input: Record<string, unknown>, admin: number) =>
+    catalogApiRequest(`/api/admin/catalog/variants/${id}`, 'PATCH', input, sessions[admin]);
+  const samples = async (id: string) => (await Product.findById(id).lean())!.colorSamples!;
+  const parallel = async (secondId: string) => {
+    const responses = await Promise.all([
+      patch(a.id, { colorHex: '#112233' }, 0),
+      patch(secondId, { colorHex: '#AABBCC' }, 1),
+    ]);
+    assert.deepEqual(responses.map(r => r.status), [200, 200]);
+  };
+  await parallel(b.id);
+  assert.deepEqual(Object.fromEntries((await samples(product.id)).map(s => [s.value, s.hex])), { Kem: '#112233', Textured: '#AABBCC' });
+  await parallel(a.id);
+  const final = await samples(product.id);
+  assert.equal(final.length, 2);
+  const kem = final.filter(s => s.value === 'Kem');
+  assert.equal(kem.length, 1);
+  assert.ok(['#112233', '#AABBCC'].includes(kem[0]!.hex));
+  assert.equal((await samples(other.id))[0]!.hex, '#443322');
+  const renamed = await patch(a.id, { attributes: { color: 'New linen' } }, 0);
+  assert.equal(renamed.status, 200);
+  const after = (await renamed.json()).variant;
+  assert.deepEqual([after.id, after.sku, after.priceVnd, after.colorHex], [a.id, a.sku, a.priceVnd, undefined]);
+  assert.deepEqual(await samples(product.id), final);
+  const reused = await patch(a.id, { attributes: { color: 'Kem' } }, 0);
+  assert.equal(reused.status, 200);
+  assert.equal((await reused.json()).variant.colorHex, kem[0]!.hex);
+  const lifecycle = (action: string) => catalogApiRequest(`/api/admin/catalog/variants/${b.id}/${action}`, 'POST', {}, sessions[1]);
+  assert.equal((await lifecycle('archive')).status, 200);
+  const read = async () => (await (await catalogApiRequest(`/api/catalog/products/${product.slug}`)).json()).product;
+  const archived = await read();
+  assert.equal(archived.id, product.id);
+  assert.deepEqual(archived.variants.map((v: { id: string }) => v.id), [a.id]);
+  assert.deepEqual(await samples(product.id), final);
+  assert.equal((await lifecycle('restore')).status, 200);
+  const restored = (await read()).variants.find((v: { id: string }) => v.id === b.id);
+  assert.deepEqual([restored.sku, restored.colorHex], [b.sku, '#AABBCC']);
+});
 
 test('variant API auto-assigns immutable SKU codes, supports optional labeled attributes and prevents duplicate bundles', async () => {
   const category = await createCategory({ name: 'Bàn ăn' });

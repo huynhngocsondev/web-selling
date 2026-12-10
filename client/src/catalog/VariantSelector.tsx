@@ -1,6 +1,8 @@
 import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { catalogImageSrc } from '../api';
+import CardOptions from './CardOptions';
+import { stableVariantAttributeKey } from './variant-attributes';
 import {
   BASE_VARIANT_GROUP_KEY,
   BASE_VARIANT_VALUE,
@@ -47,7 +49,11 @@ export default function VariantSelector({
                : t('detailParts.variantEmptyHint')}
       </p>
 
-      {groups.map((group) => (
+      {groups.map((group) => stableVariantAttributeKey(group.key) === 'color' ? (
+        <div key={group.key} className="mt-5">
+          <CardOptions groups={[group]} selection={selection} choose={onChange} disabled={false} />
+        </div>
+      ) : (
         <fieldset key={group.key} className="mt-5">
           <legend className="text-sm font-semibold text-ink">{group.label}</legend>
           <div className="mt-3 flex flex-wrap gap-2">

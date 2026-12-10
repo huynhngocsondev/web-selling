@@ -92,6 +92,7 @@ export interface CatalogImage {
 }
 
 export interface CatalogVariant {
+  colorHex?: string;
   id: string;
   sku: string;
   attributes: Record<string, string>;

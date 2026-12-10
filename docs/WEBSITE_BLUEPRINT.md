@@ -1,5 +1,7 @@
 # Website blueprint — cửa hàng nội thất
 
+**Thẻ sản phẩm (10/12/2026):** mỗi sản phẩm có một thẻ trong danh sách, chỉ chọn màu tại thẻ. Màu xác định đúng một SKU active còn hàng thì thêm trực tiếp; còn nhiều SKU thì mở Xem nhanh và chọn đủ thuộc tính. `+N` mở toàn bộ màu. Modal không tạo route riêng. Ảnh, tên và liên kết chi tiết vẫn dẫn đến `/products/:slug`; quyền giỏ/yêu thích giữ nguyên.
+
 **Song ngữ giao diện — đang triển khai 09/12/2026; điều chỉnh nút 10/12:** Nút ngôn ngữ ở Storefront, Auth, Admin và Staff Inventory chuyển Việt ↔ Anh ngay khi bấm, cờ hiển thị ngôn ngữ hiện tại thay vì mở danh sách. Cùng route, role và quyền backend; lựa chọn giữ tại trình duyệt, không thêm profile API. Các nhãn chỉ được coi là đã dịch khi màn hình đã nối namespace hai ngôn ngữ; trạng thái triển khai/kiểm tra theo `docs/STATUS.md`. Nội dung sản phẩm/danh mục từ database giữ nguyên.
 
 **Điều chỉnh trang chủ theo chỉ dẫn mới nhất 07/12/2026:** `/` chỉ hiện tối đa 6 danh mục gốc từ API, không hiện con. “Xem toàn bộ danh mục” tới `/products`, nơi cây danh mục mở/thu gọn và filter theo `categoryId`; tất cả nhóm còn truy cập được. Phần mô tả “mục lục đầy đủ” ở mốc làm mới UI ngay dưới là lịch sử trước điều chỉnh này. Hero, sản phẩm, route/role/layout không đổi.

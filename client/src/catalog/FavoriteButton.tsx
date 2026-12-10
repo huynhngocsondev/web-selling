@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider';
 import FormMessage from '../components/FormMessage';
 import LoginRequiredDialog from '../components/LoginRequiredDialog';
 import { Button } from '../components/ui/button';
+import { useToast } from '../components/ToastProvider';
 import { useWishlist } from '../customer-products/WishlistProvider';
 
 export default function FavoriteButton({ productId, productName, disabled = false, onChanged, iconOnly = false }: {
@@ -19,6 +20,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
   const { t } = useTranslation('catalog');
   const { status: authStatus, user } = useAuth();
   const wishlist = useWishlist();
+  const toast = useToast();
   const location = useLocation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -40,7 +42,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
      ? t(isSaved ? 'detailParts.favoriteRemoveLabel' : 'detailParts.favoriteAddLabel', { name: productName })
      : t('detailParts.favoriteLoginLabel', { name: productName });
   const iconClassName = iconOnly
-    ? 'min-h-11 min-w-11 rounded-full border-line bg-surface shadow-popover hover:border-forest hover:bg-surface-muted'
+    ? 'size-11 rounded-full border-line bg-surface shadow-none hover:border-forest hover:bg-surface-muted [@media(min-width:64rem)_and_(pointer:fine)]:size-10'
     : 'min-h-11 gap-2 px-3';
 
   async function activate() {
@@ -49,6 +51,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
     setError('');
     try {
       await wishlist.toggle(productId, isSaved);
+      toast.success(t(isSaved ? 'product.favoriteRemoved' : 'detailParts.favoriteSaved'), productName);
       onChanged?.();
     } catch (reason) {
        setError(reason instanceof AuthApiError ? reason.message : t('detailParts.favoriteUpdateFallback'));
@@ -102,7 +105,7 @@ export default function FavoriteButton({ productId, productName, disabled = fals
       >
         {pending || isChecking
           ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
-          : <Heart aria-hidden="true" className={isSaved ? 'size-5 fill-current' : 'size-5'} />}
+          : <Heart aria-hidden="true" className={`size-5 motion-safe:transition-[fill,transform] motion-safe:duration-200 ${isSaved ? 'scale-105 fill-current' : 'fill-transparent'}`} />}
          {!iconOnly && <span>{pending ? t('detailParts.saving') : isChecking ? t('detailParts.loading') : isSaved ? t('detailParts.favoriteSaved') : t('detailParts.favorite')}</span>}
       </Button>
       )}

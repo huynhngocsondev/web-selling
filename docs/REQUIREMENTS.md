@@ -38,6 +38,8 @@ Việc ẩn nút trên giao diện không thay thế kiểm tra quyền ở back
 
 ## R-02 Sản phẩm và biến thể
 
+**Picker màu SKU (10/12/2026):** ADMIN nhập tên và tùy chọn một mã màu ngay khi thêm/sửa từng SKU. Các SKU cùng giá trị màu trong một sản phẩm dùng chung mẫu hiển thị. Không dùng HEX làm danh tính, không thêm trang quản lý màu hoặc tạo nhiều màu trong một lượt.
+
 Nguồn: mục 2.
 
 - Sản phẩm mô tả một mẫu nội thất, có tên, mã sản phẩm, danh mục, mô tả, hình ảnh và trạng thái kinh doanh.

@@ -1,8 +1,8 @@
 /** Responsive page size follows the Tailwind breakpoints used by product grids. */
 export function pageSizeForWidth(width: number): 1 | 2 | 3 | 4 {
-  if (width >= 1024) return 4;
-  if (width >= 768) return 3;
-  if (width >= 640) return 2;
+  if (width >= 880) return 4;
+  if (width >= 640) return 3;
+  if (width >= 328) return 2;
   return 1;
 }
 

@@ -8,6 +8,15 @@
     "brokenAlt": "{{alt}}. The image could not be loaded."
   },
   "product": {
+    "sharedImage": "Product image: {{name}}. No image is available for this variant.",
+    "quickView": "Quick view",
+    "chooseOptions": "Choose options",
+    "moreColors": "View {{count}} more colors",
+    "unavailable": "Unavailable",
+    "viewDetails": "View product details",
+    "favoriteRemoved": "Removed from favorites",
+    "rating": "{{average}} out of 5 stars, {{count}} reviews",
+    "addFailed": "Item not added. Check your cart and stock availability.",
     "priceMissing": "Price not available",
     "from": "From",
     "outOfStock": "Out of stock",

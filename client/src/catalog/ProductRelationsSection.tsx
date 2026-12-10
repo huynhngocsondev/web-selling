@@ -19,8 +19,8 @@ function SummaryGrid({ title, description, items, labelId }: {
     <section aria-labelledby={labelId} className="mt-12 border-t border-line-accent pt-8">
       <h2 id={labelId} className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
       <p className="mt-1 text-sm text-secondary-text">{description}</p>
-      <ul className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {items.map((item) => <ProductCard key={item.id} product={item} presentation="catalog" />)}
+      <ul className="product-card-grid mt-5">
+        {items.map((item) => <ProductCard key={item.id} product={item} />)}
       </ul>
     </section>
   );

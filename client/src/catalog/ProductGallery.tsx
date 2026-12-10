@@ -60,8 +60,8 @@ export default function ProductGallery({
   return (
      <section aria-label={t('detailParts.galleryLabel')} className="min-w-0">
       <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
-        <CatalogImageDisplay src={selected ? catalogImageSrc(selected.url) : undefined} alt={imageAlt} className="aspect-[4/3]" />
-        {selected && <BrokenImageFallback alt={selected.altText} className="absolute inset-0 w-full" />}
+        <CatalogImageDisplay key={selected?.url} src={selected ? catalogImageSrc(selected.url) : undefined} alt={imageAlt} className="aspect-[4/3]" />
+        {selected && <BrokenImageFallback key={`fallback-${selected.url}`} alt={selected.altText} className="absolute inset-0 w-full" />}
         {selected && (
           <button
             ref={triggerRef}

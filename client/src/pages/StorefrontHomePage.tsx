@@ -148,8 +148,8 @@ export default function StorefrontHomePage() {
             {!products?.items.length ? (
               <div className="mt-5"><CatalogEmpty>{t('catalog:home.emptyProducts')}</CatalogEmpty></div>
             ) : (
-              <ul className="mt-7 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-                {products.items.slice(0, 6).map((product) => <ProductCard key={product.id} product={product} />)}
+              <ul className="product-card-grid mt-7">
+                {products.items.slice(0, 6).map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
               </ul>
             )}
           </section>

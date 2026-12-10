@@ -68,6 +68,8 @@ interface ProductInput extends ProductEnrichmentInput {
 }
 interface CategoryInput { name: string; parentId?: string | null }
 interface VariantInput {
+  colorHex?: string | null;
+  colorValue?: string;
   sku?: string;
   attributes?: Record<string, string>;
   attributeLabels?: Record<string, string>;
@@ -104,6 +106,7 @@ interface CategoryRecord extends CategoryNode {
   updatedAt?: Date;
 }
 interface ProductRecord {
+  colorSamples?: Array<{ value: string; hex: string }>;
   _id: Types.ObjectId;
   productCode: string;
   slug: string;
@@ -308,6 +311,13 @@ function parseVariantInput(value: unknown, partial = false, options: { autoAssig
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput();
   const input = value as Record<string, unknown>;
   const result: Partial<VariantInput> = {};
+  if (input.colorHex !== undefined) {
+    if (input.colorHex !== null && (typeof input.colorHex !== 'string' || !/^#[\da-f]{6}$/i.test(input.colorHex))) {
+      throw invalidCatalogInput('Mã màu phải có dạng #RRGGBB.');
+    }
+    result.colorHex = input.colorHex?.toUpperCase() ?? null;
+    if (input.colorValue !== undefined) result.colorValue = readText(input.colorValue, 'Tên màu', 100);
+  }
   if (!options.autoAssignSku && (input.sku !== undefined || !partial)) result.sku = readText(input.sku, 'SKU', 200);
   if (input.priceVnd !== undefined || !partial) result.priceVnd = String(parseVnd(input.priceVnd));
   if (input.attributeRows !== undefined) {
@@ -360,11 +370,26 @@ function variantAttributeLabels(value: VariantRecord['attributeLabels'], attribu
   return normalizeStoredVariantAttributes(attributes, stored).attributeLabels;
 }
 
-function variantDto(variant: VariantRecord, includeShippingGroup = false, includeLifecycle = includeShippingGroup) {
+type ColorSamples = NonNullable<ProductRecord['colorSamples']>;
+
+function changeColorSample(samples: ColorSamples, value: string | undefined, hex: string | null, expectedValue?: string) {
+  if (expectedValue !== undefined && expectedValue !== value) {
+    throw catalogWriteConflict('Tên màu của SKU đã thay đổi. Hãy tải lại sản phẩm.');
+  }
+  if (!value) throw invalidCatalogInput('Nhập tên màu trước khi lưu mã màu.');
+  const next = samples.filter(sample => sample.value !== value);
+  if (hex) next.push({ value, hex });
+  return next;
+}
+
+function variantDto(variant: VariantRecord, includeShippingGroup = false, includeLifecycle = includeShippingGroup, samples?: ColorSamples) {
+  const attributes = variantAttributes(variant.attributes);
+  const sample = samples?.find(item => item.value === attributes.color);
   return {
     id: String(variant._id),
     sku: variant.sku,
-    attributes: variantAttributes(variant.attributes),
+    attributes,
+    ...(sample ? { colorHex: sample.hex } : {}),
     attributeLabels: variantAttributeLabels(variant.attributeLabels, variantAttributes(variant.attributes)),
     priceVnd: serializeVnd(variant.priceVnd),
     image: variant.image ? { url: variant.image.url, altText: variant.image.altText } : null,
@@ -399,9 +424,9 @@ async function publicAvailabilityByVariant(variants: VariantRecord[]): Promise<M
   }));
 }
 
-function publicVariantDto(variant: VariantRecord, availability: PublicAvailability | undefined) {
+function publicVariantDto(variant: VariantRecord, availability: PublicAvailability | undefined, samples?: ColorSamples) {
   return {
-    ...variantDto(variant),
+    ...variantDto(variant, false, false, samples),
     ...(variant.isActive ? { availability: availability ?? 'STOCK_NOT_CONFIRMED' as const } : {}),
   };
 }
@@ -429,7 +454,7 @@ function publicProductDetail(product: ProductRecord, variants: VariantRecord[], 
     ...productDto(product, activeVariants, false),
     ...productEnrichmentDto(product),
     availability: summarizeAvailability(activeVariants, availability),
-    variants: variants.map((variant) => publicVariantDto(variant, availability.get(String(variant._id)))),
+    variants: variants.map((variant) => publicVariantDto(variant, availability.get(String(variant._id)), product.colorSamples)),
   };
 }
 
@@ -454,7 +479,7 @@ function productDto(product: ProductRecord, variants: VariantRecord[] = [], incl
     images: product.images.map((image) => ({ url: image.url, altText: image.altText })),
     startingPriceVnd: serializeVnd(startingPrice),
     hasPriceRange,
-    variants: variants.map((variant) => variantDto(variant, includeShippingGroup, includeLifecycle)),
+    variants: variants.map((variant) => variantDto(variant, includeShippingGroup, includeLifecycle, product.colorSamples)),
   };
 }
 
@@ -1172,6 +1197,7 @@ export async function createVariant(productIdValue: string, value: unknown, opti
   const attributeLabels = input.attributeLabels ?? {};
   const attributeIdentity = input.attributeIdentity ?? normalizeVariantAttributeMaps(attributes, attributeLabels).identity;
   let created: VariantRecord | undefined;
+  let samples: ColorSamples | undefined;
   for (let retry = 0; retry < 8 && !created; retry += 1) {
     let attemptCreated: VariantRecord | undefined;
     try {
@@ -1179,6 +1205,8 @@ export async function createVariant(productIdValue: string, value: unknown, opti
         const product = await Product.findById(productId).session(session).exec();
         if (!product) throw catalogNotFound();
         if (product.isArchived === true) throw catalogWriteConflict('Không thể thêm SKU vào sản phẩm đã lưu trữ.');
+        if (input.colorHex !== undefined) product.set('colorSamples', changeColorSample(product.colorSamples ?? [], attributes.color, input.colorHex, input.colorValue));
+        samples = product.colorSamples ?? undefined;
         product.lifecycleVersion += 1;
         await product.save({ session });
         await touchCategoryLifecycleFences(product.categoryId, session);
@@ -1216,7 +1244,7 @@ export async function createVariant(productIdValue: string, value: unknown, opti
     }
   }
   if (!created) throw catalogUnavailable();
-  return variantDto(created, true);
+  return variantDto(created, true, true, samples);
 }
 
 export async function updateVariant(variantIdValue: string, value: unknown) {
@@ -1225,6 +1253,7 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
   const input = parseVariantInput(value, true);
   await requireTransactionalWrite();
   let updated: VariantRecord | undefined;
+  let samples: ColorSamples | undefined;
   await mongoose.connection.transaction(async (session) => {
     const variant = await Variant.findById(variantId).session(session).exec();
     if (!variant) throw catalogNotFound();
@@ -1233,6 +1262,11 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
     }
     const product = await Product.findById(variant.productId).session(session).exec();
     if (!product) throw catalogNotFound();
+    if (input.colorHex !== undefined) {
+      const color = input.attributes === undefined ? variant.attributes.get('color') : input.attributes.color;
+      product.set('colorSamples', changeColorSample(product.colorSamples ?? [], color, input.colorHex, input.colorValue));
+    }
+    samples = product.colorSamples ?? undefined;
     product.lifecycleVersion += 1;
     await product.save({ session });
     await touchCategoryLifecycleFences(product.categoryId, session);
@@ -1261,7 +1295,7 @@ export async function updateVariant(variantIdValue: string, value: unknown) {
     updated = variant.toObject() as VariantRecord;
   });
   if (!updated) throw catalogUnavailable();
-  return variantDto(updated, true);
+  return variantDto(updated, true, true, samples);
 }
 
 const PRODUCT_CODE_SEQUENCE_ID = 'catalog-product-code';

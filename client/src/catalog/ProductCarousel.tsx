@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -59,22 +58,17 @@ export default function ProductCarousel<T>({
     setPage(next);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const update = () => setWidth(window.innerWidth);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
+    setWidth(viewport.clientWidth);
     const clamped = clampCarouselPage(pageRef.current, pageCount);
     if (clamped !== pageRef.current) setActivePage(clamped);
     viewport.scrollTo({ left: clamped * viewport.clientWidth, behavior: 'auto' });
 
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      setWidth(viewport.clientWidth);
       viewport.scrollTo({ left: pageRef.current * viewport.clientWidth, behavior: 'auto' });
     });
     observer.observe(viewport);

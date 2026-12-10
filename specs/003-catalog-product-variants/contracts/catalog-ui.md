@@ -10,6 +10,10 @@ Copy is Vietnamese. Reuse the approved tokens, typography, shared form/status co
 
 ## Storefront
 
+**Product cards (10 Dec 2026; R-02/R-04, existing cart and wishlist contracts):** Responsive cards expose Quick View without navigation. Public detail supplies real attributes, reviews and specifications; a complete selection determines the SKU, image, price and availability. Unknown or unavailable stock cannot be added. The shared cart provider adds the selected quantity and the wishlist remains account-bound. Omit promotional pricing and new-product badges without authoritative fields.
+
+One card per product; show at most four finishes plus an overflow control. Quote the lowest available active SKU in the selected finish, using catalog order for ties. Do not infer a configured default. Displaying that SKU does not select its size/material. A unique active SKU can be bought directly; otherwise Quick View inherits the finish and requires a complete, unambiguous, available combination. Never substitute an available SKU for a selected sold-out one. A product with no SKU is view-only under the existing cart contract.
+
 - Show a two-level category tree. Choosing a root includes eligible products from its leaf descendants; choosing a child returns only its products. Products belong to exactly one leaf.
 - On `/products`, each parent with children has its own accessible expand/collapse button separate from the category filter link; multiple groups may remain open. Loading or navigating Back/Forward to a selected category opens its parent. On narrow screens a separate button shows/hides the category region. Expanding/collapsing alone does not navigate or fetch.
 - `/products` uses bordered, rounded product cards with consistent 4:3 image regions, a missing/broken image fallback, readable name/price and visible hover/focus states. Cards in a row stretch equally; the product and category links in this area do not use underlines. The product card remains a link to the existing detail route.

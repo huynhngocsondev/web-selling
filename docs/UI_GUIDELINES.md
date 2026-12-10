@@ -1,5 +1,14 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
+## Thẻ sản phẩm — 10/12/2026
+
+- Vùng ảnh thật trên thẻ dùng tỷ lệ 4:3, nền trắng từ token `art-ink`, không padding, `object-contain` căn giữa cho cả ảnh chính/phụ. Nút Xem nhanh nằm giữa mép dưới. Wishlist cách mép 12px, 40px trên desktop con trỏ chính xác, mặc định 44px. Tên chỉ gạch chân khi hover/focus. Swatch có vòng ngoài 30px, vòng trong 24px đồng tâm, cách nhau 8px giữa các nút, tooltip tên màu đầy đủ và viền chọn; khi thiếu màu/ảnh xác thực dùng vòng rỗng nét đứt, không dùng chữ viết tắt. Giá trên thẻ và trong Quick View dùng dạng `19.530.000₫` ở cả hai ngôn ngữ.
+
+- Storefront dùng cùng kiểu thẻ cho danh mục, trang chủ, yêu thích, vừa xem, liên quan và bán chạy. Ảnh ở trên, tên tối đa hai dòng; giá và thao tác neo cuối thẻ. Mẫu màu là dữ liệu nhận diện sản phẩm; nền, chữ, nút, focus và shadow dùng token hiện tại ở cả hai theme.
+- Số cột theo chiều rộng **vùng danh sách**: 1 dưới 328px, 2 từ 328px, 3 từ 640px, 4 từ 880px (ở cỡ chữ mặc định). Thay các mốc carousel cũ ở mục 01/12. Xem nhanh luôn dùng được bằng chạm/bàn phím. Hover nâng 4px, ảnh phóng nhẹ đến đúng kích thước khung để tránh cắt sản phẩm; tôn trọng reduced motion.
+- Một thẻ ứng với một Product. Dưới danh mục, tên và đánh giá cùng hàng flex, cách 8px; tên dành hai dòng, có tooltip khi hover/focus. Khi vùng nội dung rộng tối đa 12rem, chỉ ẩn số lượt đánh giá về mặt thị giác. Tiếp theo là hàng màu (tối đa bốn màu thực, `+N` mở Quick View); giá nằm ngay trên nút hành động ở đáy thẻ. Không đưa SKU, chất liệu, kích cỡ hay số lượng lên thẻ. Màu đang xem có viền/check, màu hết hàng có gạch và tên trạng thái truy cập được.
+- Khởi tạo màu từ SKU active còn hàng rẻ nhất, cùng giá giữ thứ tự API. SKU đại diện dùng cho ảnh và giá tham khảo; “Từ” chỉ khi các SKU còn hàng của màu đó khác giá. Chỉ thêm trực tiếp khi còn đúng một SKU active trong phạm vi và SKU đó còn hàng. Cùng màu nhiều SKU: “Chọn tùy chọn” mở Quick View mang theo màu, không điền sẵn các nhóm khác. Chưa biết tồn khác với hết hàng.
+
 ## Song ngữ giao diện — đang triển khai 09/12/2026
 
 - Theo chỉ dẫn 10/12, nút ngôn ngữ dùng `Button` viền, một lần bấm chuyển ngay Việt ↔ Anh; cờ SVG hiển thị **ngôn ngữ hiện tại** (VN/UK), không dùng dropdown. Header gọn chỉ có cờ trong target tối thiểu 44px; menu mobile có thêm tên ngôn ngữ và biểu tượng chuyển đổi. `aria-label`/`title` nêu **ngôn ngữ sẽ chuyển tới**, không nhầm cờ hiện tại với hành động. Giữ focus-visible, keyboard, lưu lựa chọn, `html.lang`, cùng component ở bốn shell; màu cờ là màu biểu trưng, không thay semantic palette của giao diện.
@@ -480,3 +489,4 @@ Các shell là route layouts thực tế, dùng `<Outlet>` và route tree trong 
 - Không social login, email verification, email tự động, quên hoặc khôi phục mật khẩu. Đổi mật khẩu trong dialog account là phạm vi được chủ dự án duyệt ngày 2026-11-06.
 - Cart navigation và mini-cart drawer đã được triển khai theo feature 006. Chỉ thêm entry/action checkout, đơn hàng, payment hoặc refund khi feature tương ứng hoạt động thật; không dùng link kho để ngụ ý có order holds.
 - Ẩn control chỉ là UX. Mọi list/status/STAFF API đều phải xác thực và authorize ở backend.
+- **Mẫu màu catalog:** Trong dialog SKU, hiển thị một picker cạnh dòng màu và ô HEX tùy chọn; khi chưa có mẫu, hiển thị dấu cộng thay vì một màu mặc định. Card, Quick View và chi tiết dùng chung `CardOptions`, ưu tiên HEX do ADMIN lưu rồi đến fallback cũ. Nhận diện lựa chọn bằng giá trị thuộc tính, không bằng HEX hiển thị. Giá trị “không áp dụng” là lựa chọn chữ.

@@ -64,9 +64,9 @@ export default function WishlistPage() {
         </div>
       ) : !error && data && (
         <>
-          <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="product-card-grid">
             {data.items.map((item) => item.product ? (
-              <ProductCard key={item.id} product={item.product} presentation="catalog" onFavoriteChanged={() => setReload((value) => value + 1)} />
+              <ProductCard key={item.id} product={item.product} onFavoriteChanged={() => setReload((value) => value + 1)} />
             ) : (
               <li key={item.id} className="flex min-h-48 flex-col justify-between gap-5 border border-line bg-surface p-5">
                 <div>

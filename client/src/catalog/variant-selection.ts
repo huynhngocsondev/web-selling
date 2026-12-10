@@ -10,6 +10,7 @@ export type VariantAvailability = NonNullable<CatalogVariant['availability']>;
 export type VariantOptionDisabledReason = 'INACTIVE';
 
 export interface VariantOption {
+  colorHex?: string;
   value: string;
   label: string;
   image: CatalogImage | null;
@@ -36,7 +37,7 @@ function variantCoordinate(variant: CatalogVariant, key: string): string {
 
 function availabilityRank(availability: VariantAvailability | undefined): number {
   if (availability === 'AVAILABLE') return 3;
-  if (availability === 'STOCK_NOT_CONFIRMED') return 2;
+  if (availability === 'STOCK_NOT_CONFIRMED' || availability === undefined) return 2;
   if (availability === 'OUT_OF_STOCK') return 1;
   return 0;
 }
@@ -126,6 +127,7 @@ export function buildVariantGroups(variants: CatalogVariant[], selection: Varian
         return {
           value,
           label,
+          ...(key === 'color' && representative?.colorHex ? { colorHex: representative.colorHex } : {}),
           image: withImage?.image ?? null,
           availability: representative?.availability,
           disabled,
