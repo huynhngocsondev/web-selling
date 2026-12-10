@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { assertLegacyUnpricedReceiptSeedAllowed } from './legacy-inventory-seed-guard.js';
+import { localVariantColorSamples } from './seed-local-variant-color-samples.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -55,6 +56,7 @@ type VariantPlan = {
   productName: string;
   ordinal: 2 | 3;
   color: string;
+  colorHex: string;
   priceVnd: string;
   openingQuantity: string;
 };
@@ -103,7 +105,7 @@ const localRoot = process.env.LOCALAPPDATA
   ? join(process.env.LOCALAPPDATA, 'Webselling', 'LocalVariantInventoryDisplay')
   : join(homedir(), 'AppData', 'Local', 'Webselling', 'LocalVariantInventoryDisplay');
 const manifestPath = join(localRoot, 'manifest.json');
-const colors = ['Xám nhạt', 'Kem', 'Nâu tự nhiên'];
+const samplesBySku = new Map(localVariantColorSamples.map(sample => [sample.sku, sample]));
 
 function readOpeningQuantity(index: number): string {
   if (index % 11 === 0) return '0';
@@ -123,13 +125,17 @@ function derivePlan(products: ProductRecord[], variants: VariantRecord[]): Varia
     if (current.length !== 1) throw new Error(`Expected exactly one existing variant for ${product.productCode}.`);
     const totalVariants = index % 3 === 0 ? 3 : 2;
     for (let ordinal = 2; ordinal <= totalVariants; ordinal += 1) {
+      const sku = `${product.productCode}-${String(ordinal).padStart(2, '0')}`;
+      const sample = samplesBySku.get(sku);
+      if (!sample) throw new Error(`Missing seed color sample for ${sku}.`);
       pending.push({
-        sku: `${product.productCode}-${String(ordinal).padStart(2, '0')}`,
+        sku,
         productId: String(product._id),
         productCode: product.productCode,
         productName: product.name,
         ordinal: ordinal as 2 | 3,
-        color: colors[(ordinal + index) % colors.length]!,
+        color: sample.value,
+        colorHex: sample.hex,
         priceVnd: current[0]!.priceVnd.toString(),
       });
     }
@@ -399,6 +405,11 @@ try {
           });
           variantId = created.id;
         }
+        await Product.updateOne(
+          { _id: variant.productId, 'colorSamples.value': { $ne: variant.color } },
+          { $push: { colorSamples: { value: variant.color, hex: variant.colorHex } } },
+          { runValidators: true },
+        ).exec();
         manifest.variants.push({ sku: variant.sku, id: variantId });
         await saveManifest(manifest);
       }

@@ -33,7 +33,6 @@ export default function CardOptions({ groups, selection, choose, disabled, more 
             className={`relative flex items-center justify-center border text-xs text-ink focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${hasSwatch ? 'm-0 box-border size-[30px] shrink-0 rounded-[50%] p-0 after:absolute after:inset-x-0 after:-inset-y-[7px]' : 'my-1 min-h-11 min-w-11 gap-1 rounded-md px-2'} ${selected ? 'border-forest ring-1 ring-forest' : 'border-line-hover'}`}>
             {swatch ? <span aria-hidden="true" className="flex box-border size-[24px] shrink-0 items-center justify-center overflow-hidden rounded-[50%] border border-dashed border-line-hover" style={{ backgroundColor: swatch.kind === 'solid' ? swatch.color : undefined, borderStyle: swatch.kind === 'empty' ? undefined : 'solid' }}>
               {swatch.kind === 'image' && <img loading="lazy" alt="" className="size-full object-cover" src={catalogImageSrc(swatch.image.url)} />}
-              {swatch.kind === 'stripes' && swatch.colors.map((backgroundColor, i) => <span key={i} className="h-full flex-1" style={{ backgroundColor }} />)}
             </span> : <span className="px-1">{option.label}</span>}
             {out && <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 w-3/4 -translate-x-1/2 -translate-y-1/2 -rotate-45 border-t-2 border-ink" />}
             {selected && !isColor && <Check aria-hidden="true" className="absolute bottom-0 right-0 size-3 rounded-full bg-surface text-forest" />}

@@ -1,6 +1,26 @@
 
 # Trạng thái và việc tiếp theo
 
+## 017 — Đồng bộ đúng màu đang hiển thị vào MongoDB local — 10/12/2026
+
+- Chỉ dùng kết quả `resolveSwatch` cũ; không dùng đề xuất đổi tên/ảnh. Dry-run **33 Product/73 SKU**, 43 nhóm: **41 mẫu thêm vào 30 Product**, giữ `#C7C7C7` ADMIN, `đỏ3` không gán và 30 SKU tiếp tục không khai báo màu. SHA kế hoạch `2e9e7bb15a306e6fa9717e13ed6698ba80f97b4b376e41d780eecd5801319cd2`. Trước apply có `mongodump` collection Product và backup field; bản sao kiểm hash tại `%LOCALAPPDATA%\Webselling\Backups\catalog-colors-017-20261210`. Đã diễn tập nguyên kế hoạch trong `_test`: apply 30, replay 0, rollback khớp. Local apply 30, replay 0; không ghi production.
+- Oplog xác nhận transaction 30 cập nhật chỉ thêm `products.colorSamples`. So lại **43/43 kết quả swatch**, toàn bộ Product ngoài field mẫu, Variant, asset ảnh, Order và các collection kho ngoài timestamp `InventoryBalance` khớp. Trước thời điểm migration có cập nhật `updatedAt` trên `InventoryBalance` và một giỏ guest rỗng mới; 62 giỏ cũ khớp hết, không đổi số lượng kho, không can thiệp các ghi độc lập này.
+- Đã xóa `color-palette.json` và fallback tên/CSS/màu ghép; `resolveSwatch` giữ mẫu lưu → HEX thuộc tính → ảnh SKU → chưa xác định. Chỉ seed kho local dùng fixture 40 SKU theo dữ liệu hiện có, đối chiếu 40/40 tên và HEX; giữ mẫu đã có khi seed, không chạy lại seed trên dữ liệu thật. Không đổi layout, Picker, schema/API. Không còn tham chiếu bảng cũ trong mã chạy.
+- Kiểm sau đổi: client **140/140**, catalog integration **11/11**, migration integration PASS; typecheck/build, diff-check, Spec Kit prerequisites PASS. Chrome/API `_test` kiểm thêm/sửa/tải lại SKU, Card/Quick View/Detail, các viewport và hành trình Wishlist/Cart. Chưa push/deploy.
+
+## 017 — Báo cáo trực quan duyệt màu catalog local — 10/12/2026
+
+- Đã tạo bản HTML duyệt màu 33 Product/73 SKU để mở offline với ảnh nhúng; bản đề xuất cũ này giữ local. Có 28 mẫu HEX đại diện ước lượng theo ảnh, 13 HEX đề xuất cho SKU demo có sẵn, 1 mẫu họa tiết Bolero xin duyệt riêng việc dùng ảnh, 1 mã `#C7C7C7` của ADMIN giữ nguyên và 30 SKU tiếp tục không khai báo màu. Không thêm SKU. `đỏ3` và `nhựa pvc3` cùng nằm ở SKU `SP000002-V001` tạo 28/11; chưa có bằng chứng người nhập hay ý nghĩa hậu tố, không giả định nguồn.
+- 28 SKU có đề xuất đổi tên màu. Đối chiếu tất cả 73 tổ hợp bằng hàm chuẩn hóa backend không phát hiện trùng; đọc thấy 1 giỏ và 5 đơn tham chiếu SKU trong nhóm đổi tên. Nếu được duyệt, giữ mã/ID và snapshot giỏ/đơn; nhãn snapshot cũ có thể khác. Bản đề xuất máy đọc được chưa duyệt nằm ngoài Git tại `%LOCALAPPDATA%\Temp\opencode\017-color-review\de-xuat-chua-duyet.json`.
+- Mở báo cáo bằng Chromium, kiểm đủ hàng và ảnh. Kiểm prerequisites bằng script Spec Kit 017. Chưa ghi DB, chưa đổi seed hoặc xóa palette. Bước tiếp theo cần duyệt mẫu, 28 lần đổi tên và phương án ảnh Bolero; nếu duyệt đổi tên/ảnh, bổ sung dry-run/rollback SKU vì CLI hiện chỉ ghi mẫu của tên đang tồn tại.
+
+## 017 — Audit và dry-run chuẩn hóa màu, chờ duyệt — 10/12/2026
+
+- Dùng hướng dẫn và script Spec Kit trong repo để lập spec/clarifications, plan, checklist, tasks, đối chiếu yêu cầu–task và chuẩn bị triển khai/kiểm chứng. Không có command `speckit.verification` riêng; verification dựa vào kiểm thử dưới đây. Giữ feature pointer/nhánh cũ, truyền `SPECIFY_FEATURE_DIRECTORY` cho script.
+- `furniture_dev` local, chỉ đọc: **33 Product/73 SKU**, 30 SKU không màu, **43 nhóm** trên 32 Product; 1 nhóm có HEX `#C7C7C7`, **42 cần xác minh**, 41 dùng fallback JSON, 0 ảnh riêng SKU. 30 sản phẩm có ảnh chung nhưng không có căn cứ gắn với màu SKU; seed có ba tên gán luân phiên. **0 HEX mới được đề xuất**, hai lần dry-run trùng SHA-256. Xem đủ nhóm, bảng trước/sau và lý do ở `specs/017-catalog-color-migration/review.md`. Không suy kết quả này cho Atlas.
+- Đã thêm CLI `server/src/cli/migrate-catalog-color-samples.ts` và integration test biệt lập. Test PASS: dry-run chỉ đọc, kiểm hash, bảo toàn Admin, hai sản phẩm cùng màu khác HEX, hai SKU cùng màu, apply/rollback nhiều Product, chạy lại, hủy transaction khi có drift, SKU/Cart/Order/tồn không đổi. Client **140/140**, root typecheck/build, diff-check PASS; Chrome/API `_test` kiểm picker, Card/Quick View/Detail, ba bề mặt cùng RGB, 4 viewport và hành trình SKU/Wishlist/Cart. Chưa có nghiệm thu sau gỡ palette hoặc kiểm lại ba smoke toàn site của 016.
+- **Dừng tại cổng duyệt:** chưa ghi database thật, chưa gỡ palette/CSS tên màu; chưa đổi seed minh họa thành HEX. Cần ảnh/mẫu đã xác minh hoặc xác nhận cho phép những dòng chưa xác định giữ vòng rỗng trước khi bỏ fallback.
+
 ## Kết thúc 016 — chủ dự án nghiệm thu phạm vi Color Picker (10/12/2026)
 
 - T1–T3, T4a và T4b đã kiểm chứng; **T4 nghiệm thu toàn site chưa hoàn thành**. Giữ `Product.colorSamples` và quy tắc last-write-wins theo thứ tự commit khi hai ADMIN sửa cùng màu. Lượt đóng feature chỉ cập nhật tài liệu, không migration, không ghi dữ liệu thử vào DB thật.

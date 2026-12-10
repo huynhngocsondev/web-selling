@@ -1,5 +1,7 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
+**R-02 — đồng bộ mẫu màu (017, 10/12/2026):** Theo chỉ dẫn cuối, chỉ đồng bộ màu đã hiển thị vào `Product.colorSamples` trên `furniture_dev` local; giữ nguyên tên, thuộc tính, ảnh, ID SKU và mã ADMIN. Sau đối chiếu, runtime bỏ bảng tra tên cũ; thứ tự là mẫu đã lưu, thuộc tính HEX, ảnh SKU, rồi chưa xác định. Không cập nhật production. Xem `docs/STATUS.md`.
+
 **Làm rõ R-08/R-09 — 07/12/2026:** `CANCELLED` là trạng thái đơn, `PAID` là tiền đã thu, `REFUNDED` là khoản hoàn đã ghi nhận — không đồng nhất. ADMIN chỉ cần cảnh báo đối soát thanh toán khi receipt chưa gắn trên đơn hủy/cần đối soát hoặc hồ sơ đối soát còn mở; đơn hủy có receipt đã gắn và khoản hoàn đủ không được tự gắn “Cần đối soát” chỉ vì từng thu tiền. Hồ sơ hoàn thủ công theo dõi riêng, không tự cập nhật Payment thành chưa thu.
 
 **Cập nhật báo cáo 07/12/2026 (thay phân loại REAL/UNCLASSIFIED):** ADMIN không phân loại “giao dịch thật” trên chi tiết đơn. Báo cáo lấy sự kiện đã ghi của đơn không mô phỏng (không `demoOnly`, không `LOCAL_SIMULATOR`), không dựa vào nhãn scope lịch sử; receipt mô phỏng bị loại. Không thêm SALE/COGS hồi tố cho đơn hoàn tất trước khi bật ledger. Giữ bản ghi phân loại cũ làm lịch sử, không xóa/migrate. Nhóm đủ/thiếu giá vốn và nguồn giá vốn GROUNDED/ESTIMATED là nghiệp vụ khác, tiếp tục tách riêng.

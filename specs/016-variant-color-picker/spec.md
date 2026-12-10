@@ -11,7 +11,7 @@ Nguồn: yêu cầu chủ dự án 10/12/2026, R-02. ADMIN lưu sản phẩm tr�
 2. P1 SKU thứ hai cùng màu và khác size nhận lại HEX. Sửa/xóa mẫu trong một lần lưu cập nhật hiển thị cho cả nhóm; hủy không ghi. Product/SKU ID, tồn, giá không đổi vì HEX.
 3. P1 Khách xem cùng một mẫu trên Card/Quick View/Detail; khi thiếu metadata vẫn áp dụng fallback cũ, tooltip tên, 4+N, geometry và hành trình mua không đổi.
 
-`resolveSwatch` dùng mã `colorHex` hợp lệ từ `Product.colorSamples` trước. Khi thiếu hoặc sai mã, giữ luồng cũ: HEX/CSS ghi trực tiếp hoặc tra tên trong `color-palette.json`, rồi ảnh SKU, mẫu ghép hoặc vòng rỗng. JSON là bảng tra tên duy nhất, chỉ phục vụ hiển thị; không dùng làm nguồn biến thể hoặc điền mặc định cho form ADMIN.
+Sau 017, `resolveSwatch` dùng mã `colorHex` hợp lệ từ `Product.colorSamples` trước, rồi thuộc tính HEX, ảnh SKU hoặc vòng rỗng. Đã bỏ tra tên màu/cú pháp CSS và mẫu ghép suy từ tên. Không đổi nguồn biến thể hay điền mặc định cho form ADMIN.
 
 ## Quyết định nghiệm thu — 10/12/2026
 

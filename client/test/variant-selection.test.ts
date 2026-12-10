@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CatalogVariant } from '../src/api.js';
 import { cardVariants } from '../src/catalog/card-variants.js';
-import palette from '../src/catalog/color-palette.json';
 import { isConfiguredColorHex, resolveSwatch } from '../src/catalog/swatch-color.js';
 import {
   BASE_VARIANT_GROUP_KEY,
@@ -36,22 +35,20 @@ test('a configured display color overrides legacy samples without combining dist
   assert.deepEqual(resolveSwatch('#112233', colorHex), solid);
   assert.deepEqual(resolveSwatch('Kem + Nâu', colorHex, { url: '/fixture.png', altText: '' }), solid);
   assert.equal(isConfiguredColorHex('#do'), false);
-  assert.deepEqual(resolveSwatch('Kem', '#do'), { kind: 'solid', color: palette.kem });
+  assert.deepEqual(resolveSwatch('Kem', '#do'), { kind: 'empty' });
   assert.equal(cardVariants(variants, 'Kem').directVariant, undefined);
 });
 
-test('legacy swatches keep the existing palette, literal HEX, image and stripe fallbacks', () => {
-  assert.equal(Object.keys(palette).length, 41);
-  for (const [name, color] of Object.entries(palette)) {
-    assert.deepEqual(resolveSwatch(` Màu ${name.toUpperCase()} `), { kind: 'solid', color });
-  }
+test('display uses literal HEX or the SKU image without inventing a color from names', () => {
   const image = { url: '/fixture.png', altText: '' };
   assert.deepEqual(resolveSwatch('#112233'), { kind: 'solid', color: '#112233' });
-  assert.deepEqual(resolveSwatch('Kem', undefined, image), { kind: 'solid', color: palette.kem });
+  assert.deepEqual(resolveSwatch(' #aBc ', undefined, image), { kind: 'solid', color: '#aBc' });
+  assert.deepEqual(resolveSwatch('Kem', undefined, image), { kind: 'image', image });
   assert.deepEqual(resolveSwatch('Kem + Nâu', undefined, image), { kind: 'image', image });
-  assert.deepEqual(resolveSwatch('Kem + Nâu'), { kind: 'stripes', colors: [palette.kem, palette.nau] });
+  assert.deepEqual(resolveSwatch('Kem + Nâu'), { kind: 'empty' });
   assert.deepEqual(resolveSwatch('Kem + New weave'), { kind: 'empty' });
   assert.deepEqual(resolveSwatch('#do'), { kind: 'empty' });
+  assert.deepEqual(resolveSwatch('đỏ3'), { kind: 'empty' });
   assert.deepEqual(resolveSwatch('New weave'), { kind: 'empty' });
 });
 
