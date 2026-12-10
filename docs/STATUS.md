@@ -1,6 +1,12 @@
 
 # Trạng thái và việc tiếp theo
 
+## 017/018 — Chuẩn bị `main` và đồng bộ mẫu màu lên Atlas — 10/12/2026
+
+- Theo yêu cầu mới nhất, đưa `2c99794` (017) và `8457d9a` (018) lên `main`. Trước khi push, đối chiếu Atlas `furniture_dev` với local: **33/33 Product**, **73/73 SKU** khớp định danh và thuộc tính màu; Atlas có **0** mẫu, local có **42**.
+- Sao lưu `Product.colorSamples` trên Atlas vào `%LOCALAPPDATA%\Webselling\Backups\atlas-017-colorSamples-before-20261210-153121.ejson`, SHA-256 `6e9c99082f571adaf9d7d2b01ecd62b930fb15b87941be517a316f69d4d1e58b`; đã kiểm đọc lại và kiểm drift trong transaction. Ghi riêng trường `colorSamples` trên **31 Product** bằng một transaction và đọc lại: **42/42 mẫu** khớp local, kiểm lại kế hoạch còn 0 ghi. Không restore đè database, không ghi local.
+- Phạm vi đồng bộ là dữ liệu màu phục vụ 017. Preflight thấy giỏ hàng (63 local/56 Atlas) và lịch sử gộp vừa xem (11/10) lệch số bản ghi; giữ dữ liệu hiện tại ở mỗi bên. Bản HTML đề xuất cũ và backup nằm ngoài commit.
+
 ## Nhánh Git cho 017/018 — 10/12/2026
 
 - Hai commit được chuẩn bị trên nhánh `017-018-catalog-cleanup` để push riêng; giữ `origin/main` ở mốc hiện tại. Đồng bộ `Product.colorSamples` của 017 chỉ áp dụng cho database local, chưa có bằng chứng tương đương trên Atlas. Báo cáo HTML đề xuất cũ có ảnh nhúng và backup migration giữ local.
