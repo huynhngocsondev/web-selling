@@ -1,7 +1,14 @@
 import { MAX_INT64, type CostSource } from '../models/cost-model-validation.js';
 
-type BusinessKind = 'SALE' | 'COGS' | 'COGS_REVERSAL' | 'SALES_DEDUCTION' |
-  'DEDUCTION_COMPENSATION' | 'DAMAGE_LOSS' | 'DELIVERY_LOSS' | 'LOSS_COMPENSATION';
+type BusinessKind =
+  | 'SALE'
+  | 'COGS'
+  | 'COGS_REVERSAL'
+  | 'SALES_DEDUCTION'
+  | 'DEDUCTION_COMPENSATION'
+  | 'DAMAGE_LOSS'
+  | 'DELIVERY_LOSS'
+  | 'LOSS_COMPENSATION';
 export interface ReportEventInput {
   kind: BusinessKind;
   orderId: string | null;
@@ -14,45 +21,80 @@ export interface ReportEventInput {
 const str = (amount: bigint) => amount.toString();
 function margin(gross: bigint, net: bigint): string | null {
   if (net <= 0n) return null;
-  const scaled = gross * 10_000n / net;
+  const scaled = (gross * 10_000n) / net;
   const absolute = scaled < 0n ? -scaled : scaled;
   return `${scaled < 0n ? '-' : ''}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, '0')}`;
 }
 
 /** Pure ledger arithmetic: never use a refund transfer or sales price to infer COGS. */
 export function summarizeBusinessEvents(events: ReadonlyArray<ReportEventInput>) {
-  let allGoods = 0n; let knownGoods = 0n; let missingGoods = 0n;
-  let allDeductions = 0n; let knownDeductions = 0n; let unattributed = 0n;
-  let knownCogs = 0n; let missingCogs = false;
-  let missingSale = false; let missingDeductionAttribution = false;
-  let loss = 0n; let missingLoss = false;
+  let allGoods = 0n;
+  let knownGoods = 0n;
+  let missingGoods = 0n;
+  let allDeductions = 0n;
+  let knownDeductions = 0n;
+  let unattributed = 0n;
+  let knownCogs = 0n;
+  let missingCogs = false;
+  let missingSale = false;
+  let missingDeductionAttribution = false;
+  let loss = 0n;
+  let missingLoss = false;
   const costSourceLineCounts: Record<CostSource, number> = { GROUNDED: 0, ESTIMATED: 0 };
   const missingOrders = new Set<string>();
-  const knownCogsLines = new Set(events.filter((event) =>
-    event.kind === 'COGS' && event.costState === 'KNOWN' && event.amountVnd !== null &&
-    event.orderId && event.orderItemId).map((event) => `${event.orderId}:${event.orderItemId}`));
-  const missingPairLines = new Set(events.filter((event) =>
-    event.kind === 'SALE' && event.costState === 'KNOWN' &&
-    (!event.orderId || !event.orderItemId ||
-      !knownCogsLines.has(`${event.orderId}:${event.orderItemId}`)))
-    .map((event) => `${event.orderId ?? ''}:${event.orderItemId ?? ''}`));
+  const knownCogsLines = new Set(
+    events
+      .filter(
+        (event) =>
+          event.kind === 'COGS' &&
+          event.costState === 'KNOWN' &&
+          event.amountVnd !== null &&
+          event.orderId &&
+          event.orderItemId,
+      )
+      .map((event) => `${event.orderId}:${event.orderItemId}`),
+  );
+  const missingPairLines = new Set(
+    events
+      .filter(
+        (event) =>
+          event.kind === 'SALE' &&
+          event.costState === 'KNOWN' &&
+          (!event.orderId ||
+            !event.orderItemId ||
+            !knownCogsLines.has(`${event.orderId}:${event.orderItemId}`)),
+      )
+      .map((event) => `${event.orderId ?? ''}:${event.orderItemId ?? ''}`),
+  );
   for (const event of events) {
     const amount = event.amountVnd;
-    if (amount !== null && (amount > MAX_INT64 || amount < -MAX_INT64)) throw new RangeError('Report source amount exceeds int64.');
+    if (amount !== null && (amount > MAX_INT64 || amount < -MAX_INT64))
+      throw new RangeError('Report source amount exceeds int64.');
     if (event.kind === 'SALE') {
-      if (amount === null || amount < 0n) throw new RangeError('SALE must have known nonnegative goods revenue.');
+      if (amount === null || amount < 0n)
+        throw new RangeError('SALE must have known nonnegative goods revenue.');
       allGoods += amount;
-      if (event.costState === 'KNOWN' &&
-          !missingPairLines.has(`${event.orderId ?? ''}:${event.orderItemId ?? ''}`)) {
+      if (
+        event.costState === 'KNOWN' &&
+        !missingPairLines.has(`${event.orderId ?? ''}:${event.orderItemId ?? ''}`)
+      ) {
         knownGoods += amount;
+      } else {
+        missingGoods += amount;
+        missingSale = true;
+        if (event.orderId) missingOrders.add(event.orderId);
       }
-      else { missingGoods += amount; missingSale = true; if (event.orderId) missingOrders.add(event.orderId); }
     } else if (event.kind === 'SALES_DEDUCTION' || event.kind === 'DEDUCTION_COMPENSATION') {
       if (amount === null) throw new RangeError('Decision deduction requires an exact amount.');
       allDeductions += amount;
-      if (event.orderItemId === null) { unattributed += amount; missingDeductionAttribution = true; }
-      else if (event.costState === 'KNOWN' &&
-               !missingPairLines.has(`${event.orderId ?? ''}:${event.orderItemId}`)) knownDeductions += amount;
+      if (event.orderItemId === null) {
+        unattributed += amount;
+        missingDeductionAttribution = true;
+      } else if (
+        event.costState === 'KNOWN' &&
+        !missingPairLines.has(`${event.orderId ?? ''}:${event.orderItemId}`)
+      )
+        knownDeductions += amount;
       else missingDeductionAttribution = true;
     } else if (event.kind === 'COGS' || event.kind === 'COGS_REVERSAL') {
       if (amount === null || event.costState !== 'KNOWN') missingCogs = true;
@@ -60,7 +102,11 @@ export function summarizeBusinessEvents(events: ReadonlyArray<ReportEventInput>)
         knownCogs += event.kind === 'COGS' ? amount : -amount;
         if (event.kind === 'COGS') costSourceLineCounts[event.costSource ?? 'GROUNDED'] += 1;
       }
-    } else if (event.kind === 'DAMAGE_LOSS' || event.kind === 'DELIVERY_LOSS' || event.kind === 'LOSS_COMPENSATION') {
+    } else if (
+      event.kind === 'DAMAGE_LOSS' ||
+      event.kind === 'DELIVERY_LOSS' ||
+      event.kind === 'LOSS_COMPENSATION'
+    ) {
       if (amount === null || event.costState !== 'KNOWN') missingLoss = true;
       else loss += amount;
     }
@@ -114,7 +160,10 @@ export function summarizeReportPayments(events: ReadonlyArray<ReportPaymentInput
   const seen = new Map<string, bigint>();
   for (const event of events) {
     const amount = event.amountVnd;
-    if (amount === null || amount < 0n || amount > MAX_INT64) { complete = false; continue; }
+    if (amount === null || amount < 0n || amount > MAX_INT64) {
+      complete = false;
+      continue;
+    }
     const key = `${event.kind}:${event.identity ?? `event:${event.eventId}`}`;
     const previous = seen.get(key);
     if (previous !== undefined) {
@@ -128,7 +177,7 @@ export function summarizeReportPayments(events: ReadonlyArray<ReportPaymentInput
   return {
     collectedVnd: complete ? str(collected) : null,
     refundedVnd: complete ? str(refunded) : null,
-    cashDataState: complete ? 'COMPLETE' as const : 'INCOMPLETE' as const,
+    cashDataState: complete ? ('COMPLETE' as const) : ('INCOMPLETE' as const),
     cashEventCount: events.length,
   };
 }

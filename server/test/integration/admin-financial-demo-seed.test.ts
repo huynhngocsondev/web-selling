@@ -29,8 +29,11 @@ const { recordRefundTransfer } = await import('../../src/payments/refund-service
 const { reconcilePaymentReceipts } = await import('../../src/payments/payment-reconciliation-service.js');
 
 const ORDER_CODES = [
-  'DEMO-ADMIN-PENDING-01', 'DEMO-ADMIN-PAID-01', 'DEMO-ADMIN-LATE-PENDING-01',
-  'DEMO-ADMIN-LATE-PARTIAL-01', 'DEMO-ADMIN-LATE-FULL-01',
+  'DEMO-ADMIN-PENDING-01',
+  'DEMO-ADMIN-PAID-01',
+  'DEMO-ADMIN-LATE-PENDING-01',
+  'DEMO-ADMIN-LATE-PARTIAL-01',
+  'DEMO-ADMIN-LATE-FULL-01',
 ];
 
 test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and replays without touching inventory or shipping', async () => {
@@ -47,9 +50,13 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
       ADMIN_FINANCIAL_DEMO_SEED_ADMIN_ID: String(admin._id),
       LOCAL_PAYMENT_SIMULATOR_ENABLED: 'false',
     };
-    const run = (mode: '--dry-run' | '--apply') => spawnSync(process.execPath, [
-      '--import', 'tsx', 'src/cli/admin-financial-demo-seed.ts', mode,
-    ], { cwd: resolve(process.cwd()), env: seedEnv, encoding: 'utf8', timeout: 60_000 });
+    const run = (mode: '--dry-run' | '--apply') =>
+      spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/admin-financial-demo-seed.ts', mode], {
+        cwd: resolve(process.cwd()),
+        env: seedEnv,
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
     const snapshotCounts = async () => ({
       users: await User.countDocuments(),
       categories: await Category.countDocuments(),
@@ -72,41 +79,110 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     assert.match(dryRun.stdout, /"result":"DRY_RUN"/);
     assert.match(dryRun.stdout, /"database":"webselling_auth_checkout_/);
     assert.doesNotMatch(dryRun.stdout, /mongodb(?:\+srv)?:\/\//i);
-    assert.deepEqual(await snapshotCounts(), beforeDryRun, 'dry-run must not write any fixture or stock/config record');
+    assert.deepEqual(
+      await snapshotCounts(),
+      beforeDryRun,
+      'dry-run must not write any fixture or stock/config record',
+    );
 
     const applied = run('--apply');
     assert.equal(applied.status, 0, applied.stderr || applied.stdout);
     assert.match(applied.stdout, /"result":"CREATED"/);
     assert.doesNotMatch(applied.stdout, /mongodb(?:\+srv)?:\/\//i);
-    const orders = await Order.find({ orderCode: { $in: ORDER_CODES } }).sort({ orderCode: 1 }).lean().exec();
+    const orders = await Order.find({ orderCode: { $in: ORDER_CODES } })
+      .sort({ orderCode: 1 })
+      .lean()
+      .exec();
     assert.equal(orders.length, 5);
-    assert.deepEqual(orders.map((order) => order.status).sort(), ['CANCELLED', 'CANCELLED', 'CANCELLED', 'PENDING_PAYMENT', 'PROCESSING']);
+    assert.deepEqual(orders.map((order) => order.status).sort(), [
+      'CANCELLED',
+      'CANCELLED',
+      'CANCELLED',
+      'PENDING_PAYMENT',
+      'PROCESSING',
+    ]);
     assert.ok(orders.every((order) => order.demoOnly === true && order.simulationProviderId == null));
     const orderIds = orders.map((order) => order._id);
-    const payments = await Payment.find({ orderId: { $in: orderIds } }).lean().exec();
-    const attempts = await PaymentAttempt.find({ orderId: { $in: orderIds } }).lean().exec();
-    const receipts = await PaymentEvent.find({ orderId: { $in: orderIds }, eventKind: 'VERIFIED_RECEIPT' }).lean().exec();
-    const refunds = await RefundCase.find({ orderId: { $in: orderIds } }).lean().exec();
-    const refundEvents = await PaymentEvent.find({ orderId: { $in: orderIds }, eventKind: 'REFUND_TRANSFER_CONFIRMED' }).lean().exec();
+    const payments = await Payment.find({ orderId: { $in: orderIds } })
+      .lean()
+      .exec();
+    const attempts = await PaymentAttempt.find({ orderId: { $in: orderIds } })
+      .lean()
+      .exec();
+    const receipts = await PaymentEvent.find({ orderId: { $in: orderIds }, eventKind: 'VERIFIED_RECEIPT' })
+      .lean()
+      .exec();
+    const refunds = await RefundCase.find({ orderId: { $in: orderIds } })
+      .lean()
+      .exec();
+    const refundEvents = await PaymentEvent.find({
+      orderId: { $in: orderIds },
+      eventKind: 'REFUND_TRANSFER_CONFIRMED',
+    })
+      .lean()
+      .exec();
     assert.equal(payments.length, 5);
     assert.equal(attempts.length, 5);
     assert.equal(receipts.length, 4);
     assert.equal(refunds.length, 3);
     assert.equal(refundEvents.length, 2);
-    assert.ok(payments.every((payment) => payment.demoOnly && payment.method === 'ADMIN_DEMO_FIXTURE' && payment.providerId === 'ADMIN_DEMO_FIXTURE'));
-    assert.ok(attempts.every((attempt) => attempt.demoOnly && attempt.method === 'ADMIN_DEMO_FIXTURE' && attempt.providerId === 'ADMIN_DEMO_FIXTURE'));
-    assert.ok(receipts.every((event) => event.demoOnly && event.provider === 'ADMIN_DEMO_FIXTURE' && event.source === 'ADMIN_DEMO_SEED'));
-    assert.ok(refunds.every((refund) => refund.demoOnly && String(refund.targetAmountVnd) === '1940000' &&
-      BigInt(String(refund.targetAmountVnd)) - BigInt(String(refund.amountRefundedVnd)) >= 0n));
-    assert.deepEqual(refunds.map((refund) => refund.status).sort(), ['PARTIALLY_REFUNDED', 'PENDING_REVIEW', 'REFUNDED']);
-    assert.ok(refundEvents.every((event) => event.demoOnly && event.source === 'ADMIN_DEMO_SEED' &&
-      event.provider === 'ADMIN_DEMO_FIXTURE' && event.actorId == null && event.verifiedAt == null));
+    assert.ok(
+      payments.every(
+        (payment) =>
+          payment.demoOnly &&
+          payment.method === 'ADMIN_DEMO_FIXTURE' &&
+          payment.providerId === 'ADMIN_DEMO_FIXTURE',
+      ),
+    );
+    assert.ok(
+      attempts.every(
+        (attempt) =>
+          attempt.demoOnly &&
+          attempt.method === 'ADMIN_DEMO_FIXTURE' &&
+          attempt.providerId === 'ADMIN_DEMO_FIXTURE',
+      ),
+    );
+    assert.ok(
+      receipts.every(
+        (event) =>
+          event.demoOnly && event.provider === 'ADMIN_DEMO_FIXTURE' && event.source === 'ADMIN_DEMO_SEED',
+      ),
+    );
+    assert.ok(
+      refunds.every(
+        (refund) =>
+          refund.demoOnly &&
+          String(refund.targetAmountVnd) === '1940000' &&
+          BigInt(String(refund.targetAmountVnd)) - BigInt(String(refund.amountRefundedVnd)) >= 0n,
+      ),
+    );
+    assert.deepEqual(refunds.map((refund) => refund.status).sort(), [
+      'PARTIALLY_REFUNDED',
+      'PENDING_REVIEW',
+      'REFUNDED',
+    ]);
+    assert.ok(
+      refundEvents.every(
+        (event) =>
+          event.demoOnly &&
+          event.source === 'ADMIN_DEMO_SEED' &&
+          event.provider === 'ADMIN_DEMO_FIXTURE' &&
+          event.actorId == null &&
+          event.verifiedAt == null,
+      ),
+    );
     const pending = orders.find((order) => order.status === 'PENDING_PAYMENT');
     const paid = orders.find((order) => order.orderCode === 'DEMO-ADMIN-PAID-01');
     const lateOrders = orders.filter((order) => order.status === 'CANCELLED');
     assert.ok(pending && paid && lateOrders.length === 3);
-    assert.equal(String((await Payment.findOne({ orderId: pending._id }).lean().exec())?.verifiedReceivedAmountVnd), '0');
-    assert.equal(String((await Payment.findOne({ orderId: paid._id }).lean().exec())?.verifiedReceivedAmountVnd), '1940000');
+    assert.equal(
+      String((await Payment.findOne({ orderId: pending._id }).lean().exec())?.verifiedReceivedAmountVnd),
+      '0',
+    );
+    assert.equal(
+      String((await Payment.findOne({ orderId: paid._id }).lean().exec())?.verifiedReceivedAmountVnd),
+      '1940000',
+    );
     for (const order of lateOrders) {
       const event = receipts.find((receipt) => String(receipt.orderId) === String(order._id));
       assert.ok(event);
@@ -134,7 +210,11 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     assert.equal(refundDto.transfers[0]?.demoOnly, true);
     assert.equal(refundDto.order.status, 'CANCELLED');
 
-    const balanceBeforeReplay = await InventoryBalance.findOne({ variantId: (await Variant.findOne({ sku: 'DEMO-ADMIN-FINANCIAL-001-V1' }).lean().exec())?._id }).lean().exec();
+    const balanceBeforeReplay = await InventoryBalance.findOne({
+      variantId: (await Variant.findOne({ sku: 'DEMO-ADMIN-FINANCIAL-001-V1' }).lean().exec())?._id,
+    })
+      .lean()
+      .exec();
     assert.equal(balanceBeforeReplay, null, 'sample-only SKU has no stock balance');
     const countsBeforeReplay = await snapshotCounts();
     const replay = run('--apply');
@@ -149,33 +229,78 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
 
     const sampleVariant = await Variant.findOne({ sku: 'DEMO-ADMIN-FINANCIAL-001-V1' }).lean().exec();
     assert.ok(sampleVariant);
-    await InventoryBalance.create({ variantId: sampleVariant._id, onHand: 0n, reserved: 0n, openingStatus: 'OPENING_PENDING' });
+    await InventoryBalance.create({
+      variantId: sampleVariant._id,
+      onHand: 0n,
+      reserved: 0n,
+      openingStatus: 'OPENING_PENDING',
+    });
     const initializedBalanceReplay = run('--dry-run');
-    assert.equal(initializedBalanceReplay.status, 0, initializedBalanceReplay.stderr || initializedBalanceReplay.stdout);
+    assert.equal(
+      initializedBalanceReplay.status,
+      0,
+      initializedBalanceReplay.stderr || initializedBalanceReplay.stdout,
+    );
     assert.match(initializedBalanceReplay.stdout, /"operation":"KEEP"/);
-    await InventoryBalance.updateOne({ variantId: sampleVariant._id }, { $set: { openingStatus: 'OPENING_RECORDED' } });
+    await InventoryBalance.updateOne(
+      { variantId: sampleVariant._id },
+      { $set: { openingStatus: 'OPENING_RECORDED' } },
+    );
     const stockConflict = run('--dry-run');
     assert.notEqual(stockConflict.status, 0, 'recorded stock must fail closed');
-    await InventoryBalance.updateOne({ variantId: sampleVariant._id }, { $set: { openingStatus: 'OPENING_PENDING' } });
+    await InventoryBalance.updateOne(
+      { variantId: sampleVariant._id },
+      { $set: { openingStatus: 'OPENING_PENDING' } },
+    );
 
-    const sampleCustomer = await User.findOne({ email: 'admin-financial-sample-customer@furniture.local' }).lean().exec();
+    const sampleCustomer = await User.findOne({ email: 'admin-financial-sample-customer@furniture.local' })
+      .lean()
+      .exec();
     assert.ok(sampleCustomer);
-    await assert.rejects(cancelCustomerOrder(String(sampleCustomer._id), String(pending._id), pending.version), { code: 'ORDER_DEMO_ONLY' });
-    assert.equal(await expirePendingOrder(String(pending._id), new Date(pending.verificationEndsAt!.getTime() + 1)), false);
-    await assert.rejects(transitionAdminOrder(String(admin._id), String(paid._id), paid.version, 'SHIPPING'), { code: 'ORDER_DEMO_ONLY' });
-    await assert.rejects(recordRefundTransfer({
-      refundCaseId: String(partial._id), adminId: String(admin._id), amountVnd: 1n,
-      refundMethod: 'CASH', evidenceIds: [new mongoose.Types.ObjectId().toString()], idempotencyKey: 'DEMO_ONLY_ATTEMPT_01',
-      expectedVersion: partial.version, now: new Date(), actualTransferConfirmed: true,
-    }), { code: 'REFUND_DEMO_ONLY' });
-    await assert.rejects(reconcilePaymentReceipts({
-      orderId: String(partial.orderId), paymentId: String(partial.paymentId), adminId: String(admin._id),
-      receiptEventIds: [String(partial.receiptEventIds[0])], configuredAccountScope: 'ADMIN_DEMO_FIXTURE',
-      expectedOrderVersion: orders.find((order) => String(order._id) === String(partial.orderId))!.version,
-      expectedPaymentVersion: payments.find((payment) => String(payment._id) === String(partial.paymentId))!.version,
-      now: new Date(),
-    }), { code: 'PAYMENT_DEMO_ONLY' });
-    assert.equal(String((await ShippingRate.findById(shippingBefore.shippingRateId).lean().exec())?.baseFeeVnd), '100000');
+    await assert.rejects(
+      cancelCustomerOrder(String(sampleCustomer._id), String(pending._id), pending.version),
+      { code: 'ORDER_DEMO_ONLY' },
+    );
+    assert.equal(
+      await expirePendingOrder(String(pending._id), new Date(pending.verificationEndsAt!.getTime() + 1)),
+      false,
+    );
+    await assert.rejects(
+      transitionAdminOrder(String(admin._id), String(paid._id), paid.version, 'SHIPPING'),
+      { code: 'ORDER_DEMO_ONLY' },
+    );
+    await assert.rejects(
+      recordRefundTransfer({
+        refundCaseId: String(partial._id),
+        adminId: String(admin._id),
+        amountVnd: 1n,
+        refundMethod: 'CASH',
+        evidenceIds: [new mongoose.Types.ObjectId().toString()],
+        idempotencyKey: 'DEMO_ONLY_ATTEMPT_01',
+        expectedVersion: partial.version,
+        now: new Date(),
+        actualTransferConfirmed: true,
+      }),
+      { code: 'REFUND_DEMO_ONLY' },
+    );
+    await assert.rejects(
+      reconcilePaymentReceipts({
+        orderId: String(partial.orderId),
+        paymentId: String(partial.paymentId),
+        adminId: String(admin._id),
+        receiptEventIds: [String(partial.receiptEventIds[0])],
+        configuredAccountScope: 'ADMIN_DEMO_FIXTURE',
+        expectedOrderVersion: orders.find((order) => String(order._id) === String(partial.orderId))!.version,
+        expectedPaymentVersion: payments.find((payment) => String(payment._id) === String(partial.paymentId))!
+          .version,
+        now: new Date(),
+      }),
+      { code: 'PAYMENT_DEMO_ONLY' },
+    );
+    assert.equal(
+      String((await ShippingRate.findById(shippingBefore.shippingRateId).lean().exec())?.baseFeeVnd),
+      '100000',
+    );
 
     await Order.collection.updateOne({ _id: pending._id }, { $set: { demoOnly: false } });
     const beforeConflictRun = await snapshotCounts();
@@ -183,7 +308,11 @@ test('Admin financial sample CLI dry-runs, seeds linked read-only fixtures, and 
     assert.notEqual(conflict.status, 0);
     assert.match(conflict.stderr, /không khớp|conflict/i);
     assert.deepEqual(await snapshotCounts(), beforeConflictRun);
-    assert.equal((await Order.findById(pending._id).lean().exec())?.demoOnly, false, 'conflicting user/test state must not be overwritten');
+    assert.equal(
+      (await Order.findById(pending._id).lean().exec())?.demoOnly,
+      false,
+      'conflicting user/test state must not be overwritten',
+    );
   } finally {
     await checkoutApi.stopCheckoutApiTest();
   }

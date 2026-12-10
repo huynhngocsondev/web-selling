@@ -5,10 +5,15 @@ export function needsPaymentReconciliation(input: {
   receipts: ReadonlyArray<{ claimState?: unknown }>;
   reconciliations: ReadonlyArray<{ status?: unknown }>;
 }): boolean {
-  return input.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
-    input.reconciliations.some((entry) =>
-      entry.status === 'OPEN' || entry.status === 'LATE_REFUND_REQUIRED' ||
-      entry.status === 'SURPLUS_REFUND_REQUIRED') ||
+  return (
+    input.receipts.some((receipt) => receipt.claimState === 'RECONCILIATION') ||
+    input.reconciliations.some(
+      (entry) =>
+        entry.status === 'OPEN' ||
+        entry.status === 'LATE_REFUND_REQUIRED' ||
+        entry.status === 'SURPLUS_REFUND_REQUIRED',
+    ) ||
     (input.orderStatus === 'CANCELLED' &&
-      input.receipts.some((receipt) => receipt.claimState === 'UNCLAIMED'));
+      input.receipts.some((receipt) => receipt.claimState === 'UNCLAIMED'))
+  );
 }

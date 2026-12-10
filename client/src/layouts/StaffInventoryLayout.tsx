@@ -9,11 +9,32 @@ import ThemeToggle from '../components/ThemeToggle';
 import { Button } from '../components/ui/button';
 
 const navigation = [
-  { to: '/staff/inventory', labelKey: 'balances', icon: <Boxes aria-hidden="true" className="size-4" />, end: true },
-  { to: '/staff/inventory/receipts', labelKey: 'receipts', icon: <PackagePlus aria-hidden="true" className="size-4" /> },
-  { to: '/staff/inventory/returns', labelKey: 'returns', icon: <PackageCheck aria-hidden="true" className="size-4" /> },
-  { to: '/staff/inventory/issues', labelKey: 'issues', icon: <PackageMinus aria-hidden="true" className="size-4" /> },
-  { to: '/staff/inventory/movements', labelKey: 'movements', icon: <History aria-hidden="true" className="size-4" /> },
+  {
+    to: '/staff/inventory',
+    labelKey: 'balances',
+    icon: <Boxes aria-hidden="true" className="size-4" />,
+    end: true,
+  },
+  {
+    to: '/staff/inventory/receipts',
+    labelKey: 'receipts',
+    icon: <PackagePlus aria-hidden="true" className="size-4" />,
+  },
+  {
+    to: '/staff/inventory/returns',
+    labelKey: 'returns',
+    icon: <PackageCheck aria-hidden="true" className="size-4" />,
+  },
+  {
+    to: '/staff/inventory/issues',
+    labelKey: 'issues',
+    icon: <PackageMinus aria-hidden="true" className="size-4" />,
+  },
+  {
+    to: '/staff/inventory/movements',
+    labelKey: 'movements',
+    icon: <History aria-hidden="true" className="size-4" />,
+  },
 ];
 
 export default function StaffInventoryLayout() {
@@ -43,16 +64,24 @@ export default function StaffInventoryLayout() {
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <div className="min-w-0">
-            <Link to="/staff/inventory" className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <Link
+              to="/staff/inventory"
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               <Boxes aria-hidden="true" className="size-5" />
               <span>{t('staff.title')}</span>
             </Link>
-            <p className="mt-1 max-w-full truncate text-sm text-secondary-text">{user?.displayName} · {t('staff.role')}</p>
+            <p className="mt-1 max-w-full truncate text-sm text-secondary-text">
+              {user?.displayName} · {t('staff.role')}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <LanguageSwitcher compact />
             <ThemeToggle compact />
-            <Link to="/account" className="inline-flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <Link
+              to="/account"
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               <ArrowLeft aria-hidden="true" className="size-4" />
               <span>{t('staff.backToAccount')}</span>
             </Link>
@@ -69,16 +98,36 @@ export default function StaffInventoryLayout() {
                 <NavLink
                   to={item.to}
                   end={item.end}
-                  aria-current={location.pathname === item.to || (item.to.endsWith('receipts') && location.pathname.startsWith('/staff/inventory/receipts')) ? 'page' : undefined}
-                  className={({ isActive }) => `inline-flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'bg-surface-muted font-semibold text-forest decoration-forest' : 'text-secondary-text hover:bg-surface-muted hover:text-ink'}`}
+                  aria-current={
+                    location.pathname === item.to ||
+                    (item.to.endsWith('receipts') &&
+                      location.pathname.startsWith('/staff/inventory/receipts'))
+                      ? 'page'
+                      : undefined
+                  }
+                  className={({ isActive }) =>
+                    `inline-flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'bg-surface-muted font-semibold text-forest decoration-forest' : 'text-secondary-text hover:bg-surface-muted hover:text-ink'}`
+                  }
                 >
-                  {item.icon}<span>{t(`staff.${item.labelKey}` as never)}</span>
+                  {item.icon}
+                  <span>{t(`staff.${item.labelKey}` as never)}</span>
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
-        {logoutError && <FormMessage title={t('staff.logoutErrorTitle')} message={logoutError} className="mx-4 mb-3 sm:mx-6 lg:mx-8" action={<Button type="button" variant="outline" onClick={() => void signOut()} disabled={loggingOut}>{t('common:actions.retry')}</Button>} />}
+        {logoutError && (
+          <FormMessage
+            title={t('staff.logoutErrorTitle')}
+            message={logoutError}
+            className="mx-4 mb-3 sm:mx-6 lg:mx-8"
+            action={
+              <Button type="button" variant="outline" onClick={() => void signOut()} disabled={loggingOut}>
+                {t('common:actions.retry')}
+              </Button>
+            }
+          />
+        )}
       </header>
       <main className="mx-auto min-w-0 max-w-screen-2xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <Outlet />

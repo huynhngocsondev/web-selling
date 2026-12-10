@@ -8,18 +8,24 @@ export interface EditableSpecification {
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 
 function splitLines(text: string): string[] {
-  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 }
 
 export function linesToValues(text: string, maxItems: number, maxLength: number, label: string): string[] {
   const values: string[] = [];
   const seen = new Set<string>();
   for (const value of splitLines(text)) {
-    if (value.length > maxLength) throw new Error(i18n.t('catalogAdmin.validation.lineTooLong', { ns: 'admin', label, max: maxLength }));
-    if (seen.has(value)) throw new Error(i18n.t('catalogAdmin.validation.lineDuplicate', { ns: 'admin', label }));
+    if (value.length > maxLength)
+      throw new Error(i18n.t('catalogAdmin.validation.lineTooLong', { ns: 'admin', label, max: maxLength }));
+    if (seen.has(value))
+      throw new Error(i18n.t('catalogAdmin.validation.lineDuplicate', { ns: 'admin', label }));
     seen.add(value);
     values.push(value);
-    if (values.length > maxItems) throw new Error(i18n.t('catalogAdmin.validation.maxLines', { ns: 'admin', label, max: maxItems }));
+    if (values.length > maxItems)
+      throw new Error(i18n.t('catalogAdmin.validation.maxLines', { ns: 'admin', label, max: maxItems }));
   }
   return values;
 }
@@ -36,7 +42,8 @@ export function parseSpecifications(text: string): EditableSpecification[] {
     const label = line.slice(0, separator).trim();
     const value = line.slice(separator + 1).trim();
     if (!label || !value) throw new Error(i18n.t('catalogAdmin.validation.specRequired', { ns: 'admin' }));
-    if (label.length > 120 || value.length > 120) throw new Error(i18n.t('catalogAdmin.validation.specLength', { ns: 'admin' }));
+    if (label.length > 120 || value.length > 120)
+      throw new Error(i18n.t('catalogAdmin.validation.specLength', { ns: 'admin' }));
     rows.push({ label, value });
     if (rows.length > 20) throw new Error(i18n.t('catalogAdmin.validation.specMax', { ns: 'admin' }));
   }
@@ -51,9 +58,11 @@ export function parseProductReferenceIds(text: string, field: string, selfId = '
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const line of splitLines(text)) {
-    if (!OBJECT_ID.test(line)) throw new Error(i18n.t('catalogAdmin.validation.refInvalidId', { ns: 'admin', field }));
+    if (!OBJECT_ID.test(line))
+      throw new Error(i18n.t('catalogAdmin.validation.refInvalidId', { ns: 'admin', field }));
     const id = line.toLowerCase();
-    if (id === selfId.toLowerCase()) throw new Error(i18n.t('catalogAdmin.validation.refSelf', { ns: 'admin', field }));
+    if (id === selfId.toLowerCase())
+      throw new Error(i18n.t('catalogAdmin.validation.refSelf', { ns: 'admin', field }));
     if (seen.has(id)) throw new Error(i18n.t('catalogAdmin.validation.refDuplicate', { ns: 'admin', field }));
     seen.add(id);
     ids.push(id);

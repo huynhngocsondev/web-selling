@@ -45,20 +45,26 @@ test('concurrent bootstrap creates one initial ADMIN and rerun never mutates cre
       role: firstAdmin.role,
       passwordHash: firstAdmin.passwordHash,
     };
-    assert.equal(await bootstrapInitialAdmin({
-      email: 'replacement@example.test',
-      displayName: 'Replacement Administrator',
-      password: 'Never-replace-this-password',
-    }), 'already_bootstrapped');
+    assert.equal(
+      await bootstrapInitialAdmin({
+        email: 'replacement@example.test',
+        displayName: 'Replacement Administrator',
+        password: 'Never-replace-this-password',
+      }),
+      'already_bootstrapped',
+    );
     const afterRerun = await User.findById(firstAdmin._id).select('+passwordHash +authVersion');
     assert.ok(afterRerun);
-    assert.deepEqual({
-      id: String(afterRerun._id),
-      email: afterRerun.email,
-      displayName: afterRerun.displayName,
-      role: afterRerun.role,
-      passwordHash: afterRerun.passwordHash,
-    }, original);
+    assert.deepEqual(
+      {
+        id: String(afterRerun._id),
+        email: afterRerun.email,
+        displayName: afterRerun.displayName,
+        role: afterRerun.role,
+        passwordHash: afterRerun.passwordHash,
+      },
+      original,
+    );
   } finally {
     console.log = originalLog;
     console.error = originalError;
@@ -66,6 +72,12 @@ test('concurrent bootstrap creates one initial ADMIN and rerun never mutates cre
 
   assert.deepEqual(outcomes!.sort(), ['already_bootstrapped', 'created']);
   assert.equal(await User.countDocuments({ isInitialAdmin: true }), 1);
-  assert.equal(passwords.some((password) => capturedOutput.join('\n').includes(password)), false);
-  assert.equal(capturedOutput.some((line) => line.includes('passwordHash')), false);
+  assert.equal(
+    passwords.some((password) => capturedOutput.join('\n').includes(password)),
+    false,
+  );
+  assert.equal(
+    capturedOutput.some((line) => line.includes('passwordHash')),
+    false,
+  );
 });

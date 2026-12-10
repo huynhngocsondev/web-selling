@@ -137,10 +137,18 @@ interface CanonicalTransfer {
 function parseAmount(value: AmountInput): bigint | null {
   if (typeof value === 'bigint') return value >= 0n ? value : null;
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
-  if (typeof value !== 'string' && (typeof value !== 'object' || value === null || typeof value.toString !== 'function')) return null;
+  if (
+    typeof value !== 'string' &&
+    (typeof value !== 'object' || value === null || typeof value.toString !== 'function')
+  )
+    return null;
   const decimal = typeof value === 'string' ? value : value.toString();
   if (!/^(0|[1-9]\d*)$/u.test(decimal)) return null;
-  try { return BigInt(decimal); } catch { return null; }
+  try {
+    return BigInt(decimal);
+  } catch {
+    return null;
+  }
 }
 
 function amountString(value: AmountInput): string | null {
@@ -163,9 +171,17 @@ function canonicalIdentityKeys(event: RefundTransferReadEvent): Set<string> {
 }
 
 function eventAmountAndStatusAreValid(event: RefundTransferReadEvent): boolean {
-  return ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(event.eventKind) &&
-    event.processingStatus === 'PROCESSED' && event.currency === 'VND' && parseAmount(event.amountVnd) !== null &&
-    (event.verifiedAt instanceof Date || (typeof event.verifiedAt === 'string' && Number.isFinite(Date.parse(event.verifiedAt))) || event.demoOnly === true);
+  return (
+    ['REFUND_TRANSFER_CONFIRMED', 'RETURN_REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(
+      event.eventKind,
+    ) &&
+    event.processingStatus === 'PROCESSED' &&
+    event.currency === 'VND' &&
+    parseAmount(event.amountVnd) !== null &&
+    (event.verifiedAt instanceof Date ||
+      (typeof event.verifiedAt === 'string' && Number.isFinite(Date.parse(event.verifiedAt))) ||
+      event.demoOnly === true)
+  );
 }
 
 function unionFind(size: number): { find(index: number): number; join(left: number, right: number): void } {
@@ -193,34 +209,68 @@ export function summarizeRefundRecords(input: {
   transferEvents: RefundTransferReadEvent[];
 }): RefundSummary {
   const sources: SourceRecord[] = [
-    ...input.refundCases.filter((item) => item.orderId === input.orderId).map((item) => ({
-      kind: 'CASE' as const, id: item.id, requestId: null, paymentId: item.paymentId, status: item.status,
-      target: parseAmount(item.targetAmountVnd), refunded: parseAmount(item.amountRefundedVnd),
-      eventIds: item.eventIds, demoOnly: item.demoOnly === true,
-    })),
-    ...input.returnRefundObligations.filter((item) => item.orderId === input.orderId).map((item) => ({
-      kind: 'RETURN' as const, id: item.id, requestId: item.requestId, paymentId: item.paymentId, status: item.status,
-      target: parseAmount(item.targetAmountVnd), refunded: parseAmount(item.amountRefundedVnd),
-      eventIds: item.refundEventIds, demoOnly: item.demoOnly === true,
-    })),
+    ...input.refundCases
+      .filter((item) => item.orderId === input.orderId)
+      .map((item) => ({
+        kind: 'CASE' as const,
+        id: item.id,
+        requestId: null,
+        paymentId: item.paymentId,
+        status: item.status,
+        target: parseAmount(item.targetAmountVnd),
+        refunded: parseAmount(item.amountRefundedVnd),
+        eventIds: item.eventIds,
+        demoOnly: item.demoOnly === true,
+      })),
+    ...input.returnRefundObligations
+      .filter((item) => item.orderId === input.orderId)
+      .map((item) => ({
+        kind: 'RETURN' as const,
+        id: item.id,
+        requestId: item.requestId,
+        paymentId: item.paymentId,
+        status: item.status,
+        target: parseAmount(item.targetAmountVnd),
+        refunded: parseAmount(item.amountRefundedVnd),
+        eventIds: item.refundEventIds,
+        demoOnly: item.demoOnly === true,
+      })),
   ];
 
   if (sources.length === 0 && input.transferEvents.length === 0) {
-    return { dataState: 'NONE', targetAmountVnd: '0', refundedAmountVnd: '0', remainingAmountVnd: '0', records: [] };
+    return {
+      dataState: 'NONE',
+      targetAmountVnd: '0',
+      refundedAmountVnd: '0',
+      remainingAmountVnd: '0',
+      records: [],
+    };
   }
 
-  const sourceIndexesByKey = new Map(sources.map((source, index) => [recordKey(source.kind, source.id), index]));
+  const sourceIndexesByKey = new Map(
+    sources.map((source, index) => [recordKey(source.kind, source.id), index]),
+  );
   const recordEvents = sources.map(() => new Set<string>());
   const knownPaymentIds = new Set([
     ...(input.paymentId ? [input.paymentId] : []),
     ...sources.map((source) => source.paymentId).filter((id): id is string => id !== null),
   ]);
   const sourceRecordIds = new Set(sources.map((source) => recordKey(source.kind, source.id)));
-  const rawEvents = input.transferEvents.filter((event) => event.orderId === null || event.orderId === input.orderId ||
-    (event.paymentId !== null && event.paymentId !== undefined && knownPaymentIds.has(event.paymentId)) ||
-    (event.refundCaseId !== null && event.refundCaseId !== undefined && sourceRecordIds.has(recordKey('CASE', event.refundCaseId))) ||
-    (event.returnRefundObligationId !== null && event.returnRefundObligationId !== undefined && sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))) ||
-    (event.returnRefundObligationId !== null && event.returnRefundObligationId !== undefined && sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))));
+  const rawEvents = input.transferEvents.filter(
+    (event) =>
+      event.orderId === null ||
+      event.orderId === input.orderId ||
+      (event.paymentId !== null && event.paymentId !== undefined && knownPaymentIds.has(event.paymentId)) ||
+      (event.refundCaseId !== null &&
+        event.refundCaseId !== undefined &&
+        sourceRecordIds.has(recordKey('CASE', event.refundCaseId))) ||
+      (event.returnRefundObligationId !== null &&
+        event.returnRefundObligationId !== undefined &&
+        sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))) ||
+      (event.returnRefundObligationId !== null &&
+        event.returnRefundObligationId !== undefined &&
+        sourceRecordIds.has(recordKey('RETURN', event.returnRefundObligationId))),
+  );
   const canonicalTransfers = new Map<string, CanonicalTransfer>();
   const eventIdToCanonical = new Map<string, string>();
   const conflictingIdentityKeys = new Set<string>();
@@ -228,19 +278,29 @@ export function summarizeRefundRecords(input: {
   for (const event of rawEvents) {
     const keys = canonicalIdentityKeys(event);
     const existingKey = [...keys].find((key) => canonicalTransfers.has(key));
-    const eventKey = existingKey
-      ? canonicalTransfers.get(existingKey)!.canonicalKey
-      : `EVENT:${event.id}`;
+    const eventKey = existingKey ? canonicalTransfers.get(existingKey)!.canonicalKey : `EVENT:${event.id}`;
     const amount = parseAmount(event.amountVnd);
     const valid = eventAmountAndStatusAreValid(event);
     let canonical = canonicalTransfers.get(eventKey);
     if (!canonical) {
       canonical = {
-        canonicalKey: eventKey, id: event.id, identityKeys: new Set(), orderId: event.orderId, paymentId: event.paymentId,
-        amount, valid, demoOnly: event.demoOnly === true, linkedRecordKeys: new Set(),
+        canonicalKey: eventKey,
+        id: event.id,
+        identityKeys: new Set(),
+        orderId: event.orderId,
+        paymentId: event.paymentId,
+        amount,
+        valid,
+        demoOnly: event.demoOnly === true,
+        linkedRecordKeys: new Set(),
       };
       canonicalTransfers.set(eventKey, canonical);
-    } else if (canonical.amount !== amount || canonical.orderId !== event.orderId || canonical.paymentId !== event.paymentId || canonical.valid !== valid) {
+    } else if (
+      canonical.amount !== amount ||
+      canonical.orderId !== event.orderId ||
+      canonical.paymentId !== event.paymentId ||
+      canonical.valid !== valid
+    ) {
       for (const key of keys) conflictingIdentityKeys.add(key);
       for (const key of canonical.identityKeys) conflictingIdentityKeys.add(key);
       canonical.valid = false;
@@ -274,25 +334,45 @@ export function summarizeRefundRecords(input: {
     }
   }
 
-  const refundEventsWithNoRecord = [...new Set(canonicalTransfers.values())].some((event) =>
-    (event.orderId === input.orderId || (event.paymentId !== null && knownPaymentIds.has(event.paymentId))) &&
-    event.valid && event.amount !== null && event.amount > 0n && event.linkedRecordKeys.size === 0);
+  const refundEventsWithNoRecord = [...new Set(canonicalTransfers.values())].some(
+    (event) =>
+      (event.orderId === input.orderId ||
+        (event.paymentId !== null && knownPaymentIds.has(event.paymentId))) &&
+      event.valid &&
+      event.amount !== null &&
+      event.amount > 0n &&
+      event.linkedRecordKeys.size === 0,
+  );
   const recordRefundTotals = sources.map((source, index) => {
     const uniqueKeys = recordEvents[index]!;
     if (source.demoOnly) {
-      return { source, eventKeys: uniqueKeys, eventTotal: source.refunded ?? 0n, complete: source.refunded !== null };
+      return {
+        source,
+        eventKeys: uniqueKeys,
+        eventTotal: source.refunded ?? 0n,
+        complete: source.refunded !== null,
+      };
     }
     let eventTotal = 0n;
     let complete = true;
     for (const key of uniqueKeys) {
       const event = canonicalTransfers.get(key);
-      if (!event?.valid || event.amount === null || [...event.identityKeys].some((identity) => conflictingIdentityKeys.has(identity))) {
+      if (
+        !event?.valid ||
+        event.amount === null ||
+        [...event.identityKeys].some((identity) => conflictingIdentityKeys.has(identity))
+      ) {
         complete = false;
         continue;
       }
       eventTotal += event.amount;
     }
-    if (source.refunded === null || (source.refunded > 0n && uniqueKeys.size === 0) || source.refunded !== eventTotal) complete = false;
+    if (
+      source.refunded === null ||
+      (source.refunded > 0n && uniqueKeys.size === 0) ||
+      source.refunded !== eventTotal
+    )
+      complete = false;
     return { source, eventKeys: uniqueKeys, eventTotal, complete };
   });
 
@@ -312,7 +392,9 @@ export function summarizeRefundRecords(input: {
       const a = sources[left]!;
       const b = sources[right]!;
       if (a.paymentId && a.paymentId === b.paymentId && a.kind !== b.kind) {
-        const sharedIdentity = [...recordEvents[left]!].some((eventKey) => recordEvents[right]!.has(eventKey));
+        const sharedIdentity = [...recordEvents[left]!].some((eventKey) =>
+          recordEvents[right]!.has(eventKey),
+        );
         if (!sharedIdentity) overlappingCrossKindWithoutIdentity = true;
       }
     }
@@ -331,10 +413,14 @@ export function summarizeRefundRecords(input: {
   for (const groupIndexes of groups.values()) {
     const groupSources = groupIndexes.map((index) => sources[index]!);
     const groupTargets = groupSources.map((source) => source.target);
-    if (groupTargets.some((value) => value === null) || groupTargets.some((value) => value !== groupTargets[0])) targetComplete = false;
+    if (
+      groupTargets.some((value) => value === null) ||
+      groupTargets.some((value) => value !== groupTargets[0])
+    )
+      targetComplete = false;
     else targetTotal += groupTargets[0]!;
 
-    const groupEvents = new Set(groupIndexes.flatMap((index) => [...recordEvents[index]! ]));
+    const groupEvents = new Set(groupIndexes.flatMap((index) => [...recordEvents[index]!]));
     let groupEventTotal = 0n;
     const groupDemoOnly = groupSources.every((source) => source.demoOnly);
     const groupMixesDemoAndReal = groupSources.some((source) => source.demoOnly) && !groupDemoOnly;
@@ -342,7 +428,10 @@ export function summarizeRefundRecords(input: {
       refundedComplete = false;
     } else if (groupDemoOnly) {
       const demoRefundValues = groupSources.map((source) => source.refunded);
-      if (demoRefundValues.some((value) => value === null) || demoRefundValues.some((value) => value !== demoRefundValues[0])) {
+      if (
+        demoRefundValues.some((value) => value === null) ||
+        demoRefundValues.some((value) => value !== demoRefundValues[0])
+      ) {
         refundedComplete = false;
       } else {
         groupEventTotal = demoRefundValues[0]!;
@@ -350,7 +439,11 @@ export function summarizeRefundRecords(input: {
     } else {
       for (const eventKey of groupEvents) {
         const event = canonicalTransfers.get(eventKey);
-        if (!event?.valid || event.amount === null || [...event.identityKeys].some((identity) => conflictingIdentityKeys.has(identity))) {
+        if (
+          !event?.valid ||
+          event.amount === null ||
+          [...event.identityKeys].some((identity) => conflictingIdentityKeys.has(identity))
+        ) {
           refundedComplete = false;
           continue;
         }
@@ -361,7 +454,8 @@ export function summarizeRefundRecords(input: {
     refundedTotal += groupEventTotal;
   }
 
-  const remaining = targetComplete && refundedComplete && targetTotal >= refundedTotal ? targetTotal - refundedTotal : null;
+  const remaining =
+    targetComplete && refundedComplete && targetTotal >= refundedTotal ? targetTotal - refundedTotal : null;
   if (targetComplete && refundedComplete && targetTotal < refundedTotal) {
     targetComplete = false;
     refundedComplete = false;
@@ -375,11 +469,15 @@ export function summarizeRefundRecords(input: {
     status: source.status,
     targetAmountVnd: source.target?.toString() ?? null,
     refundedAmountVnd: complete ? eventTotal.toString() : null,
-    remainingAmountVnd: complete && source.target !== null && source.target >= eventTotal ? (source.target - eventTotal).toString() : null,
+    remainingAmountVnd:
+      complete && source.target !== null && source.target >= eventTotal
+        ? (source.target - eventTotal).toString()
+        : null,
     demoOnly: source.demoOnly,
   }));
 
-  const dataState: RefundDataState = targetComplete && refundedComplete && remaining !== null ? 'AVAILABLE' : 'INCOMPLETE';
+  const dataState: RefundDataState =
+    targetComplete && refundedComplete && remaining !== null ? 'AVAILABLE' : 'INCOMPLETE';
   return {
     dataState,
     targetAmountVnd: targetComplete ? targetTotal.toString() : null,
@@ -395,7 +493,8 @@ function summarizeReceived(input: AdminOrderFinancialSummaryInput): string | nul
   for (const receipt of input.receipts) {
     if (receipt.eventKind !== 'VERIFIED_RECEIPT') continue;
     const amount = parseAmount(receipt.amountVnd);
-    if (receipt.currency !== 'VND' || receipt.processingStatus !== 'PROCESSED' || amount === null) return null;
+    if (receipt.currency !== 'VND' || receipt.processingStatus !== 'PROCESSED' || amount === null)
+      return null;
     const existing = unique.get(receipt.id);
     if (existing !== undefined && existing !== amount) return null;
     unique.set(receipt.id, amount);
@@ -409,13 +508,20 @@ function summarizeReceived(input: AdminOrderFinancialSummaryInput): string | nul
   return amountString(payment.verifiedReceivedAmountVnd);
 }
 
-export function buildAdminOrderFinancialSummary(input: AdminOrderFinancialSummaryInput): AdminOrderFinancialSummary {
+export function buildAdminOrderFinancialSummary(
+  input: AdminOrderFinancialSummaryInput,
+): AdminOrderFinancialSummary {
   const payment = input.payment;
   const receivedAmountVnd = summarizeReceived(input);
   const allocatedAmountVnd = payment ? amountString(payment.verifiedReceivedAmountVnd) : null;
-  const demoOnly = input.order.demoOnly === true || input.order.simulationProviderId === 'LOCAL_SIMULATOR' ||
-    payment?.demoOnly === true || payment?.method === 'ADMIN_DEMO_FIXTURE' || payment?.method === 'LOCAL_SIMULATOR' ||
-    payment?.providerId === 'ADMIN_DEMO_FIXTURE' || payment?.providerId === 'LOCAL_SIMULATOR';
+  const demoOnly =
+    input.order.demoOnly === true ||
+    input.order.simulationProviderId === 'LOCAL_SIMULATOR' ||
+    payment?.demoOnly === true ||
+    payment?.method === 'ADMIN_DEMO_FIXTURE' ||
+    payment?.method === 'LOCAL_SIMULATOR' ||
+    payment?.providerId === 'ADMIN_DEMO_FIXTURE' ||
+    payment?.providerId === 'LOCAL_SIMULATOR';
   const refund = summarizeRefundRecords({
     orderId: input.orderId,
     paymentId: payment?.id ?? null,
@@ -438,7 +544,8 @@ export function buildAdminOrderFinancialSummary(input: AdminOrderFinancialSummar
       allocatedAmountVnd,
       providerId: payment?.providerId ?? null,
       demoOnly,
-      dataState: payment && receivedAmountVnd !== null && allocatedAmountVnd !== null ? 'AVAILABLE' : 'INCOMPLETE',
+      dataState:
+        payment && receivedAmountVnd !== null && allocatedAmountVnd !== null ? 'AVAILABLE' : 'INCOMPLETE',
     },
     refund,
   };

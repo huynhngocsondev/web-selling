@@ -28,34 +28,64 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
 
   async function openVariant(sku: string, quantity: string) {
     const variant = await createInventoryVariant({ sku });
-    const draft = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-      lines: [{ variantId: variant.id, quantity, countSource: `Kiểm kê ${sku}` }],
-    }, adminSession);
+    const draft = await inventoryApiRequest(
+      '/api/admin/inventory/opening-balances',
+      'POST',
+      {
+        lines: [{ variantId: variant.id, quantity, countSource: `Kiểm kê ${sku}` }],
+      },
+      adminSession,
+    );
     assert.equal(draft.status, 201);
-    const body = await draft.json() as { voucher: { id: string } };
-    const posted = await inventoryApiRequest(`/api/admin/inventory/opening-balances/${body.voucher.id}/post`, 'POST', {}, adminSession);
+    const body = (await draft.json()) as { voucher: { id: string } };
+    const posted = await inventoryApiRequest(
+      `/api/admin/inventory/opening-balances/${body.voucher.id}/post`,
+      'POST',
+      {},
+      adminSession,
+    );
     assert.equal(posted.status, 200);
     return variant;
   }
 
   async function postReceipt(variantId: string, quantity: string) {
-    const draft = await inventoryApiRequest('/api/admin/inventory/receipts', 'POST', {
-      lines: [{ variantId, quantity }],
-    }, adminSession);
+    const draft = await inventoryApiRequest(
+      '/api/admin/inventory/receipts',
+      'POST',
+      {
+        lines: [{ variantId, quantity }],
+      },
+      adminSession,
+    );
     assert.equal(draft.status, 201);
-    const body = await draft.json() as { voucher: { id: string; lines: Array<{ id: string }> } };
-    const posted = await inventoryApiRequest(`/api/admin/inventory/receipts/${body.voucher.id}/post`, 'POST', {}, adminSession);
+    const body = (await draft.json()) as { voucher: { id: string; lines: Array<{ id: string }> } };
+    const posted = await inventoryApiRequest(
+      `/api/admin/inventory/receipts/${body.voucher.id}/post`,
+      'POST',
+      {},
+      adminSession,
+    );
     assert.equal(posted.status, 200);
     return body.voucher;
   }
 
   async function postIssue(variantId: string, quantity: string) {
-    const draft = await inventoryApiRequest('/api/admin/inventory/issues', 'POST', {
-      lines: [{ variantId, quantity }],
-    }, adminSession);
+    const draft = await inventoryApiRequest(
+      '/api/admin/inventory/issues',
+      'POST',
+      {
+        lines: [{ variantId, quantity }],
+      },
+      adminSession,
+    );
     assert.equal(draft.status, 201);
-    const body = await draft.json() as { voucher: { id: string; lines: Array<{ id: string }> } };
-    const posted = await inventoryApiRequest(`/api/admin/inventory/issues/${body.voucher.id}/post`, 'POST', {}, adminSession);
+    const body = (await draft.json()) as { voucher: { id: string; lines: Array<{ id: string }> } };
+    const posted = await inventoryApiRequest(
+      `/api/admin/inventory/issues/${body.voucher.id}/post`,
+      'POST',
+      {},
+      adminSession,
+    );
     assert.equal(posted.status, 200);
     return body.voucher;
   }
@@ -65,17 +95,25 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
   }
 
   async function postAdjustment(adjustmentId: string) {
-    return inventoryApiRequest(`/api/admin/inventory/adjustments/${adjustmentId}/post`, 'POST', {}, adminSession);
+    return inventoryApiRequest(
+      `/api/admin/inventory/adjustments/${adjustmentId}/post`,
+      'POST',
+      {},
+      adminSession,
+    );
   }
 
   const unauthorized = await inventoryApiRequest('/api/admin/inventory/adjustments', 'GET');
   assert.equal(unauthorized.status, 401);
-  const staffCannotSupplyPhysicalAuthority = await createAdjustment({
-    kind: 'REVERSAL',
-    reason: 'Staff không được đảo phiếu',
-    physicalGoodsConfirmed: true,
-    lines: [],
-  }, staffSession);
+  const staffCannotSupplyPhysicalAuthority = await createAdjustment(
+    {
+      kind: 'REVERSAL',
+      reason: 'Staff không được đảo phiếu',
+      physicalGoodsConfirmed: true,
+      lines: [],
+    },
+    staffSession,
+  );
   assert.equal(staffCannotSupplyPhysicalAuthority.status, 403);
 
   const heldVariant = await openVariant('INV-ADJUST-HELD', '6');
@@ -86,13 +124,16 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     lines: [{ variantId: heldVariant.id, quantity: '3', direction: 'DECREASE' }],
   });
   assert.equal(unavailableAdjustment.status, 201);
-  const unavailableAdjustmentBody = await unavailableAdjustment.json() as { adjustment: { id: string } };
+  const unavailableAdjustmentBody = (await unavailableAdjustment.json()) as { adjustment: { id: string } };
   const unavailablePost = await postAdjustment(unavailableAdjustmentBody.adjustment.id);
   assert.equal(unavailablePost.status, 409);
   const heldAfterReject = await InventoryBalance.findOne({ variantId: heldVariant.id }).exec();
   assert.equal(heldAfterReject?.onHand, 6n);
   assert.equal(heldAfterReject?.reserved, 4n);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: unavailableAdjustmentBody.adjustment.id }), 0);
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: unavailableAdjustmentBody.adjustment.id }),
+    0,
+  );
 
   const positiveAdjustment = await createAdjustment({
     kind: 'COUNT_ADJUSTMENT',
@@ -100,10 +141,12 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     lines: [{ variantId: heldVariant.id, quantity: '2', direction: 'INCREASE' }],
   });
   assert.equal(positiveAdjustment.status, 201);
-  const positiveBody = await positiveAdjustment.json() as { adjustment: { id: string } };
+  const positiveBody = (await positiveAdjustment.json()) as { adjustment: { id: string } };
   const positivePost = await postAdjustment(positiveBody.adjustment.id);
   assert.equal(positivePost.status, 200);
-  const positiveMovement = await InventoryMovement.findOne({ referenceId: positiveBody.adjustment.id }).exec();
+  const positiveMovement = await InventoryMovement.findOne({
+    referenceId: positiveBody.adjustment.id,
+  }).exec();
   assert.equal(positiveMovement?.deltaOnHand, 2n);
   assert.equal(positiveMovement?.deltaReserved, 0n);
   assert.equal(positiveMovement?.actorId.toString(), admin.id);
@@ -122,7 +165,7 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     ],
   });
   assert.equal(rollbackAdjustment.status, 201);
-  const rollbackBody = await rollbackAdjustment.json() as { adjustment: { id: string } };
+  const rollbackBody = (await rollbackAdjustment.json()) as { adjustment: { id: string } };
   const rollbackPost = await postAdjustment(rollbackBody.adjustment.id);
   assert.equal(rollbackPost.status, 409);
   assert.equal((await InventoryBalance.findOne({ variantId: heldVariant.id }).exec())?.onHand, 8n);
@@ -140,7 +183,7 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     lines: [{ variantId: receiptVariant.id, quantity: '5', direction: 'DECREASE' }],
   });
   assert.equal(receiptReversal.status, 201);
-  const receiptReversalBody = await receiptReversal.json() as { adjustment: { id: string } };
+  const receiptReversalBody = (await receiptReversal.json()) as { adjustment: { id: string } };
   const blockedReceiptReversal = await postAdjustment(receiptReversalBody.adjustment.id);
   assert.equal(blockedReceiptReversal.status, 409);
   assert.equal((await InventoryReceipt.findById(receipt.id).exec())?.status, 'POSTED');
@@ -156,7 +199,9 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     reason: 'Đảo phiếu xuất khi chưa xác nhận hàng',
     sourceVoucherId: issue.id,
     sourceLineId: issue.lines[0].id,
-    lines: [{ variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: false }],
+    lines: [
+      { variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: false },
+    ],
   });
   assert.equal(missingPhysicalConfirmation.status, 409);
 
@@ -165,19 +210,30 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     reason: 'Hàng trả lại đã kiểm tra thực tế',
     sourceVoucherId: issue.id,
     sourceLineId: issue.lines[0].id,
-    lines: [{ variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: true }],
+    lines: [
+      { variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: true },
+    ],
   });
   assert.equal(validIssueReversal.status, 201);
-  const validIssueReversalBody = await validIssueReversal.json() as { adjustment: { id: string; sourceLineId: string; lines: Array<{ id: string }> } };
+  const validIssueReversalBody = (await validIssueReversal.json()) as {
+    adjustment: { id: string; sourceLineId: string; lines: Array<{ id: string }> };
+  };
   const validIssueReversalPost = await postAdjustment(validIssueReversalBody.adjustment.id);
   assert.equal(validIssueReversalPost.status, 200);
-  const reversalMovement = await InventoryMovement.findOne({ referenceId: validIssueReversalBody.adjustment.id }).exec();
+  const reversalMovement = await InventoryMovement.findOne({
+    referenceId: validIssueReversalBody.adjustment.id,
+  }).exec();
   assert.equal(reversalMovement?.kind, 'REVERSAL');
   assert.equal(reversalMovement?.reason, 'Hàng trả lại đã kiểm tra thực tế');
   assert.equal(reversalMovement?.actorId.toString(), admin.id);
   assert.equal(reversalMovement?.referenceId.toString(), validIssueReversalBody.adjustment.id);
   assert.equal(reversalMovement?.referenceLineId.toString(), validIssueReversalBody.adjustment.lines[0].id);
-  assert.equal((await InventoryAdjustment.findById(validIssueReversalBody.adjustment.id).exec())?.sourceLineId?.toString(), issue.lines[0].id);
+  assert.equal(
+    (
+      await InventoryAdjustment.findById(validIssueReversalBody.adjustment.id).exec()
+    )?.sourceLineId?.toString(),
+    issue.lines[0].id,
+  );
   assert.equal(reversalMovement?.deltaReserved, 0n);
   assert.equal((await InventoryBalance.findOne({ variantId: issueVariant.id }).exec())?.onHand, 6n);
   assert.equal((await InventoryBalance.findOne({ variantId: issueVariant.id }).exec())?.reserved, 0n);
@@ -187,10 +243,12 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     reason: 'Duplicate inverse must conflict',
     sourceVoucherId: issue.id,
     sourceLineId: issue.lines[0].id,
-    lines: [{ variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: true }],
+    lines: [
+      { variantId: issueVariant.id, quantity: '2', direction: 'INCREASE', physicalGoodsConfirmed: true },
+    ],
   });
   assert.equal(duplicateReversal.status, 201);
-  const duplicateBody = await duplicateReversal.json() as { adjustment: { id: string } };
+  const duplicateBody = (await duplicateReversal.json()) as { adjustment: { id: string } };
   assert.equal((await postAdjustment(duplicateBody.adjustment.id)).status, 409);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: duplicateBody.adjustment.id }), 0);
 
@@ -200,24 +258,36 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     reason: 'Điều chỉnh trước khi sửa có kiểm soát',
     lines: [{ variantId: editRaceVariant.id, quantity: '1', direction: 'INCREASE' }],
   });
-  const editRaceDraft = await editRaceDraftResponse.json() as { adjustment: { id: string; version: number } };
+  const editRaceDraft = (await editRaceDraftResponse.json()) as {
+    adjustment: { id: string; version: number };
+  };
   const editRaceGate = pauseNextInventoryMovement(editRaceVariant.id);
   const editRacePostPromise = postAdjustment(editRaceDraft.adjustment.id);
   try {
     await editRaceGate.waitUntilPaused();
-    const editRacePatch = await inventoryApiRequest(`/api/admin/inventory/adjustments/${editRaceDraft.adjustment.id}`, 'PATCH', {
-      version: editRaceDraft.adjustment.version,
-      reason: 'Điều chỉnh sửa trước khi ghi sổ',
-      lines: [{ variantId: editRaceVariant.id, quantity: '4', direction: 'INCREASE' }],
-    }, adminSession);
+    const editRacePatch = await inventoryApiRequest(
+      `/api/admin/inventory/adjustments/${editRaceDraft.adjustment.id}`,
+      'PATCH',
+      {
+        version: editRaceDraft.adjustment.version,
+        reason: 'Điều chỉnh sửa trước khi ghi sổ',
+        lines: [{ variantId: editRaceVariant.id, quantity: '4', direction: 'INCREASE' }],
+      },
+      adminSession,
+    );
     assert.equal(editRacePatch.status, 200);
-    const editedRaceBody = await editRacePatch.json() as { adjustment: { version: number } };
+    const editedRaceBody = (await editRacePatch.json()) as { adjustment: { version: number } };
     assert.ok(editedRaceBody.adjustment.version > editRaceDraft.adjustment.version);
-    const staleEdit = await inventoryApiRequest(`/api/admin/inventory/adjustments/${editRaceDraft.adjustment.id}`, 'PATCH', {
-      version: editRaceDraft.adjustment.version,
-      reason: 'Không được ghi đè bản sửa mới hơn',
-      lines: [{ variantId: editRaceVariant.id, quantity: '6', direction: 'INCREASE' }],
-    }, adminSession);
+    const staleEdit = await inventoryApiRequest(
+      `/api/admin/inventory/adjustments/${editRaceDraft.adjustment.id}`,
+      'PATCH',
+      {
+        version: editRaceDraft.adjustment.version,
+        reason: 'Không được ghi đè bản sửa mới hơn',
+        lines: [{ variantId: editRaceVariant.id, quantity: '6', direction: 'INCREASE' }],
+      },
+      adminSession,
+    );
     assert.equal(staleEdit.status, 409);
   } finally {
     editRaceGate.resume();
@@ -227,7 +297,9 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
   assert.equal(editRacePost.status, 200);
   const editRaceAdjustment = await InventoryAdjustment.findById(editRaceDraft.adjustment.id).exec();
   const editRaceBalance = await InventoryBalance.findOne({ variantId: editRaceVariant.id }).exec();
-  const editRaceMovement = await InventoryMovement.findOne({ referenceId: editRaceDraft.adjustment.id }).exec();
+  const editRaceMovement = await InventoryMovement.findOne({
+    referenceId: editRaceDraft.adjustment.id,
+  }).exec();
   assert.equal(editRaceAdjustment?.status, 'POSTED');
   assert.equal(editRaceAdjustment?.lines[0]?.quantity, 4n);
   assert.equal(editRaceAdjustment?.reason, 'Điều chỉnh sửa trước khi ghi sổ');
@@ -243,9 +315,16 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
     reason: 'Điều chỉnh cạnh tranh hủy',
     lines: [{ variantId: cancelRaceVariant.id, quantity: '2', direction: 'INCREASE' }],
   });
-  const cancelRaceDraft = await cancelRaceDraftResponse.json() as { adjustment: { id: string; version: number } };
+  const cancelRaceDraft = (await cancelRaceDraftResponse.json()) as {
+    adjustment: { id: string; version: number };
+  };
   const cancelRaceGate = pauseNextVoucherCancellationSave('adjustment', cancelRaceDraft.adjustment.id);
-  const cancelRacePromise = inventoryApiRequest(`/api/admin/inventory/adjustments/${cancelRaceDraft.adjustment.id}/cancel`, 'POST', { version: cancelRaceDraft.adjustment.version }, adminSession);
+  const cancelRacePromise = inventoryApiRequest(
+    `/api/admin/inventory/adjustments/${cancelRaceDraft.adjustment.id}/cancel`,
+    'POST',
+    { version: cancelRaceDraft.adjustment.version },
+    adminSession,
+  );
   let cancelRacePost: Response | undefined;
   try {
     await cancelRaceGate.waitUntilPaused();
@@ -259,7 +338,9 @@ test('Admin adjustments and full reversals preserve audit history, held stock an
   assert.equal(cancelRaceCancel.status, 409);
   const cancelRaceAdjustment = await InventoryAdjustment.findById(cancelRaceDraft.adjustment.id).exec();
   const cancelRaceBalance = await InventoryBalance.findOne({ variantId: cancelRaceVariant.id }).exec();
-  const cancelRaceMovement = await InventoryMovement.findOne({ referenceId: cancelRaceDraft.adjustment.id }).exec();
+  const cancelRaceMovement = await InventoryMovement.findOne({
+    referenceId: cancelRaceDraft.adjustment.id,
+  }).exec();
   assert.equal(cancelRaceAdjustment?.status, 'POSTED');
   assert.equal(cancelRaceAdjustment?.lines[0]?.quantity, 2n);
   assert.equal(cancelRaceBalance?.onHand, 7n);

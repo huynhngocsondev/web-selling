@@ -2,11 +2,7 @@ import mongoose from 'mongoose';
 import { config } from './config.js';
 
 export type DatabaseStatus =
-  | 'connected'
-  | 'connecting'
-  | 'not_configured'
-  | 'configuration_invalid'
-  | 'unavailable';
+  'connected' | 'connecting' | 'not_configured' | 'configuration_invalid' | 'unavailable';
 
 export type DatabaseErrorCode =
   | 'DATABASE_NOT_CONFIGURED'
@@ -74,9 +70,7 @@ export function startDatabaseConnection(): Promise<boolean> {
   return initialConnectionPromise;
 }
 
-function unavailableResponse(
-  currentStatus: Exclude<DatabaseStatus, 'connected'>,
-): DatabaseReadiness {
+function unavailableResponse(currentStatus: Exclude<DatabaseStatus, 'connected'>): DatabaseReadiness {
   const errors: Record<Exclude<DatabaseStatus, 'connected'>, DatabaseReadiness['error']> = {
     not_configured: {
       code: 'DATABASE_NOT_CONFIGURED',
@@ -136,8 +130,7 @@ export async function closeDatabaseConnection(): Promise<void> {
     // and live replica-set primary before dropping anything.
   } finally {
     await mongoose.disconnect();
-    status = config.initialDatabaseState === 'configuration_invalid'
-      ? 'configuration_invalid'
-      : 'unavailable';
+    status =
+      config.initialDatabaseState === 'configuration_invalid' ? 'configuration_invalid' : 'unavailable';
   }
 }

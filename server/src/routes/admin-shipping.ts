@@ -77,10 +77,12 @@ adminShippingRouter.patch('/rates/:rateId', requireCsrf, async (request, respons
 
 function sendShippingAdminError(response: import('express').Response, error: unknown): void {
   if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
-    response.status(409).json({ error: {
-      code: 'SHIPPING_CONFIGURATION_CHANGED',
-      message: 'Cấu hình giao hàng đã tồn tại hoặc vừa được cập nhật. Hãy tải lại.',
-    } });
+    response.status(409).json({
+      error: {
+        code: 'SHIPPING_CONFIGURATION_CHANGED',
+        message: 'Cấu hình giao hàng đã tồn tại hoặc vừa được cập nhật. Hãy tải lại.',
+      },
+    });
     return;
   }
   sendCheckoutError(response, error);

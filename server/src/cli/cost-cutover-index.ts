@@ -6,11 +6,21 @@ import { fileURLToPath } from 'node:url';
 import { EJSON } from 'bson';
 import mongoose from 'mongoose';
 import { canonicalIndexSpec, costIndexPlan, type CostIndexSpec } from '../inventory/cost-index-plan.js';
-import { backupDirectoryForNow, indexManifestDirectory, resolveCostIndexTarget } from './cost-index-target.js';
+import {
+  backupDirectoryForNow,
+  indexManifestDirectory,
+  resolveCostIndexTarget,
+} from './cost-index-target.js';
 
 const MANIFEST_VERSION = 1;
 type MongoDatabase = NonNullable<typeof mongoose.connection.db>;
-type StoredIndex = { name?: string; key?: Record<string, 1 | -1>; unique?: boolean; sparse?: boolean; partialFilterExpression?: unknown };
+type StoredIndex = {
+  name?: string;
+  key?: Record<string, 1 | -1>;
+  unique?: boolean;
+  sparse?: boolean;
+  partialFilterExpression?: unknown;
+};
 
 interface BackupManifest {
   schemaVersion: number;
@@ -44,21 +54,33 @@ function findStoredIndex(indexes: StoredIndex[], spec: CostIndexSpec): StoredInd
   return indexes.find((index) => index.name === spec.name);
 }
 
-function compareExisting(spec: CostIndexSpec, stored: StoredIndex | undefined): 'MISSING' | 'MATCH' | 'CONFLICT' {
+function compareExisting(
+  spec: CostIndexSpec,
+  stored: StoredIndex | undefined,
+): 'MISSING' | 'MATCH' | 'CONFLICT' {
   if (!stored) return 'MISSING';
   const expected = canonicalIndexSpec(spec);
-  const actual = canonicalIndexSpec({ key: stored.key ?? {}, options: {
-    unique: stored.unique, sparse: stored.sparse, partialFilterExpression: stored.partialFilterExpression,
-  } });
+  const actual = canonicalIndexSpec({
+    key: stored.key ?? {},
+    options: {
+      unique: stored.unique,
+      sparse: stored.sparse,
+      partialFilterExpression: stored.partialFilterExpression,
+    },
+  });
   return expected === actual ? 'MATCH' : 'CONFLICT';
 }
 
 async function readIndexes(db: MongoDatabase, collection: string): Promise<StoredIndex[]> {
   try {
-    return await db.collection(collection).indexes() as unknown as StoredIndex[];
+    return (await db.collection(collection).indexes()) as unknown as StoredIndex[];
   } catch (error) {
-    if (error && typeof error === 'object' &&
-        (('code' in error && error.code === 26) || ('codeName' in error && error.codeName === 'NamespaceNotFound'))) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      (('code' in error && error.code === 26) ||
+        ('codeName' in error && error.codeName === 'NamespaceNotFound'))
+    ) {
       return [];
     }
     throw error;
@@ -88,11 +110,21 @@ async function createBackup(db: MongoDatabase, target: string): Promise<BackupMa
   const checksum = createHash('sha256').update(indexesContent).update(documentsContent).digest('hex');
   await writeFile(resolve(directory, 'indexes-before.json'), indexesContent, { flag: 'wx' });
   await writeFile(resolve(directory, 'collections-before.ejson'), documentsContent, { flag: 'wx' });
-  await writeFile(resolve(directory, 'checksums.sha256'), `${checksum}  indexes-before.json+collections-before.ejson\n`, { flag: 'wx' });
+  await writeFile(
+    resolve(directory, 'checksums.sha256'),
+    `${checksum}  indexes-before.json+collections-before.ejson\n`,
+    { flag: 'wx' },
+  );
   const manifest: BackupManifest = {
-    schemaVersion: MANIFEST_VERSION, purpose: 'Feature 012 COD index cutover backup (no document mutation)',
-    target, capturedAt: new Date().toISOString(), backupDir: directory, collections,
-    indexCounts, documentCounts, checksumSha256: checksum,
+    schemaVersion: MANIFEST_VERSION,
+    purpose: 'Feature 012 COD index cutover backup (no document mutation)',
+    target,
+    capturedAt: new Date().toISOString(),
+    backupDir: directory,
+    collections,
+    indexCounts,
+    documentCounts,
+    checksumSha256: checksum,
   };
   await writeJson(resolve(directory, 'backup-manifest.json'), manifest);
   return manifest;
@@ -107,19 +139,34 @@ async function verifyBackup(backup: BackupManifest): Promise<void> {
   const indexes = JSON.parse(indexesContent) as Record<string, StoredIndex[]>;
   const documents = EJSON.parse(documentsContent) as Record<string, unknown[]>;
   for (const collection of backup.collections) {
-    assert.equal(indexes[collection]?.length, backup.indexCounts[collection], `Backup index count mismatch: ${collection}`);
-    assert.equal(documents[collection]?.length, backup.documentCounts[collection], `Backup document count mismatch: ${collection}`);
+    assert.equal(
+      indexes[collection]?.length,
+      backup.indexCounts[collection],
+      `Backup index count mismatch: ${collection}`,
+    );
+    assert.equal(
+      documents[collection]?.length,
+      backup.documentCounts[collection],
+      `Backup document count mismatch: ${collection}`,
+    );
   }
 }
 
 async function main(): Promise<void> {
   const target = resolveCostIndexTarget({
-    uri: process.env.COST_CUTOVER_MONGODB_URI, nodeEnv: process.env.NODE_ENV,
-    args: process.argv.slice(2), applyFlag: process.env.COST_CUTOVER_APPLY,
+    uri: process.env.COST_CUTOVER_MONGODB_URI,
+    nodeEnv: process.env.NODE_ENV,
+    args: process.argv.slice(2),
+    applyFlag: process.env.COST_CUTOVER_APPLY,
     rollbackFlag: process.env.COST_CUTOVER_ROLLBACK,
   });
   if (target.mode === 'DISABLED') {
-    console.log(JSON.stringify({ mode: 'DISABLED', message: 'Explicit COST_CUTOVER_APPLY=YES or COST_CUTOVER_ROLLBACK=YES is required.' }));
+    console.log(
+      JSON.stringify({
+        mode: 'DISABLED',
+        message: 'Explicit COST_CUTOVER_APPLY=YES or COST_CUTOVER_ROLLBACK=YES is required.',
+      }),
+    );
     return;
   }
   await mongoose.connect(target.uri, { autoIndex: false, autoCreate: false });
@@ -131,15 +178,27 @@ async function main(): Promise<void> {
     const plan = costIndexPlan();
 
     if (target.mode === 'DRY_RUN') {
-      const state = await Promise.all(plan.map(async (spec) => ({
-        collection: spec.collection, name: spec.name,
-        state: compareExisting(spec, findStoredIndex(await readIndexes(db, spec.collection), spec)),
-      })));
-      console.log(JSON.stringify({ mode: 'DRY_RUN', database: target.databaseName,
-        missing: state.filter((item) => item.state === 'MISSING'),
-        conflicts: state.filter((item) => item.state === 'CONFLICT'),
-        presentCount: state.filter((item) => item.state === 'MATCH').length,
-        backupWillBeCreatedBeforeApply: true }, null, 2));
+      const state = await Promise.all(
+        plan.map(async (spec) => ({
+          collection: spec.collection,
+          name: spec.name,
+          state: compareExisting(spec, findStoredIndex(await readIndexes(db, spec.collection), spec)),
+        })),
+      );
+      console.log(
+        JSON.stringify(
+          {
+            mode: 'DRY_RUN',
+            database: target.databaseName,
+            missing: state.filter((item) => item.state === 'MISSING'),
+            conflicts: state.filter((item) => item.state === 'CONFLICT'),
+            presentCount: state.filter((item) => item.state === 'MATCH').length,
+            backupWillBeCreatedBeforeApply: true,
+          },
+          null,
+          2,
+        ),
+      );
       return;
     }
 
@@ -151,7 +210,8 @@ async function main(): Promise<void> {
         for (const spec of plan) {
           const existing = findStoredIndex(await readIndexes(db, spec.collection), spec);
           const state = compareExisting(spec, existing);
-          if (state === 'CONFLICT') throw new Error(`Existing index ${spec.collection}.${spec.name} differs from the model.`);
+          if (state === 'CONFLICT')
+            throw new Error(`Existing index ${spec.collection}.${spec.name} differs from the model.`);
           if (state === 'MISSING') {
             await db.collection(spec.collection).createIndex(spec.key, spec.options);
             created.push({ collection: spec.collection, name: spec.name });
@@ -163,15 +223,33 @@ async function main(): Promise<void> {
         }
       } catch (error) {
         for (const item of [...created].reverse()) {
-          try { await db.collection(item.collection).dropIndex(item.name); } catch { /* best effort only */ }
+          try {
+            await db.collection(item.collection).dropIndex(item.name);
+          } catch {
+            /* best effort only */
+          }
         }
         throw error;
       }
-      const manifest: ApplyManifest = { ...backup, createdIndexes: created, appliedAt: new Date().toISOString() };
+      const manifest: ApplyManifest = {
+        ...backup,
+        createdIndexes: created,
+        appliedAt: new Date().toISOString(),
+      };
       await writeJson(resolve(backup.backupDir, 'apply-manifest.json'), manifest);
-      console.log(JSON.stringify({ mode: 'APPLY', database: target.databaseName,
-        createdIndexes: created, backupDir: backup.backupDir,
-        manifestPath: resolve(backup.backupDir, 'apply-manifest.json') }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            mode: 'APPLY',
+            database: target.databaseName,
+            createdIndexes: created,
+            backupDir: backup.backupDir,
+            manifestPath: resolve(backup.backupDir, 'apply-manifest.json'),
+          },
+          null,
+          2,
+        ),
+      );
       return;
     }
 
@@ -181,12 +259,16 @@ async function main(): Promise<void> {
     assert.equal(manifest.target, target.databaseName);
     assert.ok(Array.isArray(manifest.createdIndexes));
     await verifyBackup(manifest);
-    const indexSnapshotBefore = JSON.parse(await readFile(resolve(manifest.backupDir, 'indexes-before.json'), 'utf8')) as Record<string, StoredIndex[]>;
+    const indexSnapshotBefore = JSON.parse(
+      await readFile(resolve(manifest.backupDir, 'indexes-before.json'), 'utf8'),
+    ) as Record<string, StoredIndex[]>;
     const dropped: Array<{ collection: string; name: string }> = [];
     for (const item of [...manifest.createdIndexes].reverse()) {
       const existing = (await readIndexes(db, item.collection)).find((index) => index.name === item.name);
       if (!existing) continue;
-      const expected = costIndexPlan().find((spec) => spec.collection === item.collection && spec.name === item.name);
+      const expected = costIndexPlan().find(
+        (spec) => spec.collection === item.collection && spec.name === item.name,
+      );
       if (!expected || compareExisting(expected, existing) !== 'MATCH') {
         throw new Error(`Refusing to drop changed index ${item.collection}.${item.name}; inspect manually.`);
       }
@@ -197,18 +279,32 @@ async function main(): Promise<void> {
       const current = await readIndexes(db, collection);
       for (const index of indexes) {
         if (!index.name) continue;
-        assert.ok(current.some((item) => item.name === index.name), `Pre-existing index missing after rollback: ${collection}.${index.name}`);
+        assert.ok(
+          current.some((item) => item.name === index.name),
+          `Pre-existing index missing after rollback: ${collection}.${index.name}`,
+        );
       }
     }
     for (const item of manifest.createdIndexes) {
-      assert.ok(!(await readIndexes(db, item.collection)).some((index) => index.name === item.name),
-        `Rollback readback failed: ${item.collection}.${item.name}`);
+      assert.ok(
+        !(await readIndexes(db, item.collection)).some((index) => index.name === item.name),
+        `Rollback readback failed: ${item.collection}.${item.name}`,
+      );
     }
-    await writeJson(resolve(indexManifestDirectory(manifestPath), 'rollback-receipt.json'), {
-      rolledBackAt: new Date().toISOString(), database: target.databaseName, dropped,
-      manifestPath, backupDir: manifest.backupDir,
-    }, 'w');
-    console.log(JSON.stringify({ mode: 'ROLLBACK', database: target.databaseName, dropped, manifestPath }, null, 2));
+    await writeJson(
+      resolve(indexManifestDirectory(manifestPath), 'rollback-receipt.json'),
+      {
+        rolledBackAt: new Date().toISOString(),
+        database: target.databaseName,
+        dropped,
+        manifestPath,
+        backupDir: manifest.backupDir,
+      },
+      'w',
+    );
+    console.log(
+      JSON.stringify({ mode: 'ROLLBACK', database: target.databaseName, dropped, manifestPath }, null, 2),
+    );
   } finally {
     await mongoose.disconnect();
   }

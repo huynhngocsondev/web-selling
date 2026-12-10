@@ -8,9 +8,32 @@ import Product from '../models/Product.js';
 import User from '../models/User.js';
 import Variant from '../models/Variant.js';
 import { normalizeStoredVariantAttributes } from '../catalog/variant-attributes.js';
-import { cartConflict, cartContextChanged, cartInvalid, cartItemLimit, cartItemNotSellable, cartNotFound, cartStockLimit, cartStockUnavailable, cartUnavailable, guestCartContextStale } from './cart-errors.js';
-import { serializeCartSnapshot, type CartDto, type CartLineDto, type CartAvailabilityState } from './cart-dto.js';
-import { MAX_CART_QUANTITY, parseCartId, parseCartOwner, parseCartQuantity, parseCartVariantId, parseCartVersion } from './cart-validation.js';
+import {
+  cartConflict,
+  cartContextChanged,
+  cartInvalid,
+  cartItemLimit,
+  cartItemNotSellable,
+  cartNotFound,
+  cartStockLimit,
+  cartStockUnavailable,
+  cartUnavailable,
+  guestCartContextStale,
+} from './cart-errors.js';
+import {
+  serializeCartSnapshot,
+  type CartDto,
+  type CartLineDto,
+  type CartAvailabilityState,
+} from './cart-dto.js';
+import {
+  MAX_CART_QUANTITY,
+  parseCartId,
+  parseCartOwner,
+  parseCartQuantity,
+  parseCartVariantId,
+  parseCartVersion,
+} from './cart-validation.js';
 
 const MILLISECONDS_PER_DAY = 86_400_000;
 const MERGED_TOMBSTONE_CLEANUP_MS = 24 * 60 * 60 * 1000;
@@ -45,7 +68,13 @@ export interface CartMutationResult extends GuestCartResult {
   changed: boolean;
 }
 
-export type CartMutationOperation = 'GUEST_PUT' | 'GUEST_DELETE' | 'CUSTOMER_PUT' | 'CUSTOMER_DELETE' | 'GUEST_BATCH_PUT' | 'CUSTOMER_BATCH_PUT';
+export type CartMutationOperation =
+  | 'GUEST_PUT'
+  | 'GUEST_DELETE'
+  | 'CUSTOMER_PUT'
+  | 'CUSTOMER_DELETE'
+  | 'GUEST_BATCH_PUT'
+  | 'CUSTOMER_BATCH_PUT';
 
 export interface CartServiceTestHooks {
   beforeMerge?: () => Promise<void>;
@@ -57,7 +86,9 @@ let cartServiceTestHooks: CartServiceTestHooks = {};
 export function setCartServiceTestHooks(hooks: CartServiceTestHooks): () => void {
   const previous = cartServiceTestHooks;
   cartServiceTestHooks = hooks;
-  return () => { cartServiceTestHooks = previous; };
+  return () => {
+    cartServiceTestHooks = previous;
+  };
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -111,10 +142,14 @@ function deadlineFrom(now: Date): Date {
   return new Date(now.getTime() + config.guestCartInactivityDays * MILLISECONDS_PER_DAY);
 }
 
-function mapAttributes(value: Map<string, string> | Record<string, string> | undefined): Record<string, string> {
+function mapAttributes(
+  value: Map<string, string> | Record<string, string> | undefined,
+): Record<string, string> {
   if (!value) return {};
   const entries = value instanceof Map ? [...value.entries()] : Object.entries(value);
-  return Object.fromEntries(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
 }
 
 function mapAttributeLabels(
@@ -132,7 +167,9 @@ function copyCartItem(item: CartItemRecord): CartItemRecord {
     productNameSnapshot: item.productNameSnapshot,
     productSlugSnapshot: item.productSlugSnapshot,
     variantAttributesSnapshot: new Map(Object.entries(mapAttributes(item.variantAttributesSnapshot))),
-    variantAttributeLabelsSnapshot: new Map(Object.entries(mapAttributeLabels(item.variantAttributeLabelsSnapshot, item.variantAttributesSnapshot))),
+    variantAttributeLabelsSnapshot: new Map(
+      Object.entries(mapAttributeLabels(item.variantAttributeLabelsSnapshot, item.variantAttributesSnapshot)),
+    ),
     priceAtAddVnd: BigInt(item.priceAtAddVnd),
     addedAt: new Date(item.addedAt),
     updatedAt: new Date(item.updatedAt),
@@ -193,11 +230,14 @@ async function resolveGuestMutation(token: string | undefined, now: Date): Promi
   return cart;
 }
 
-async function readCatalogVariant(variantId: string): Promise<{
-  variant: CartVariantRecord;
-  product?: CartProductRecord;
-  categoryVisible: boolean;
-} | undefined> {
+async function readCatalogVariant(variantId: string): Promise<
+  | {
+      variant: CartVariantRecord;
+      product?: CartProductRecord;
+      categoryVisible: boolean;
+    }
+  | undefined
+> {
   const variantDocument = await Variant.findById(variantId).exec();
   if (!variantDocument) return undefined;
   const variant: CartVariantRecord = {
@@ -206,9 +246,10 @@ async function readCatalogVariant(variantId: string): Promise<{
     sku: variantDocument.sku,
     attributes: variantDocument.attributes as Map<string, string> | Record<string, string>,
     attributeLabels: variantDocument.attributeLabels as Map<string, string> | Record<string, string>,
-    priceVnd: typeof variantDocument.priceVnd === 'bigint' && variantDocument.priceVnd >= 0n
-      ? variantDocument.priceVnd
-      : null,
+    priceVnd:
+      typeof variantDocument.priceVnd === 'bigint' && variantDocument.priceVnd >= 0n
+        ? variantDocument.priceVnd
+        : null,
     isActive: variantDocument.isActive,
     isArchived: variantDocument.isArchived === true,
   };
@@ -218,23 +259,36 @@ async function readCatalogVariant(variantId: string): Promise<{
     .exec();
   if (!product) return { variant, categoryVisible: false };
 
-  const categories = await Category.find().select('_id parentId isActive isArchived').lean<CartCategoryRecord[]>().exec();
+  const categories = await Category.find()
+    .select('_id parentId isActive isArchived')
+    .lean<CartCategoryRecord[]>()
+    .exec();
   const byId = new Map(categories.map((category) => [String(category._id), category]));
   let currentId: Types.ObjectId | null = product.categoryId;
   let visible = true;
   const visited = new Set<string>();
   while (currentId) {
     const id = String(currentId);
-    if (visited.has(id)) { visible = false; break; }
+    if (visited.has(id)) {
+      visible = false;
+      break;
+    }
     visited.add(id);
     const category = byId.get(id);
-    if (!category || !category.isActive || category.isArchived === true) { visible = false; break; }
+    if (!category || !category.isActive || category.isArchived === true) {
+      visible = false;
+      break;
+    }
     currentId = category.parentId;
   }
   return { variant, product, categoryVisible: visible };
 }
 
-async function assertCanIncreaseCartLine(variantId: string, quantityInCart: bigint, targetQuantity: bigint): Promise<void> {
+async function assertCanIncreaseCartLine(
+  variantId: string,
+  quantityInCart: bigint,
+  targetQuantity: bigint,
+): Promise<void> {
   const requestedAdditional = targetQuantity - quantityInCart;
   if (requestedAdditional <= 0n) return;
 
@@ -246,7 +300,15 @@ async function assertCanIncreaseCartLine(variantId: string, quantityInCart: bigi
     requestedAdditionalQuantity: requestedAdditional.toString(),
     maximumAdditionalQuantity: null,
   } as const;
-  if (!current || !current.product || !current.categoryVisible || current.product.isArchived === true || current.product.businessStatus !== 'ACTIVE' || current.variant.isArchived || !current.variant.isActive) {
+  if (
+    !current ||
+    !current.product ||
+    !current.categoryVisible ||
+    current.product.isArchived === true ||
+    current.product.businessStatus !== 'ACTIVE' ||
+    current.variant.isArchived ||
+    !current.variant.isActive
+  ) {
     throw cartItemNotSellable('Sản phẩm hoặc biến thể hiện không còn được bán.', unavailableDetails);
   }
   if (current.variant.priceVnd === null) {
@@ -273,7 +335,11 @@ async function assertCanIncreaseCartLine(variantId: string, quantityInCart: bigi
   }
 }
 
-function snapshotLine(item: CartItemRecord, state: CartAvailabilityState, statusMessage: string): CartLineDto {
+function snapshotLine(
+  item: CartItemRecord,
+  state: CartAvailabilityState,
+  statusMessage: string,
+): CartLineDto {
   return {
     variantId: String(item.variantId),
     image: null,
@@ -281,7 +347,10 @@ function snapshotLine(item: CartItemRecord, state: CartAvailabilityState, status
     productName: item.productNameSnapshot,
     productSlug: item.productSlugSnapshot,
     variantAttributes: mapAttributes(item.variantAttributesSnapshot),
-    variantAttributeLabels: mapAttributeLabels(item.variantAttributeLabelsSnapshot, item.variantAttributesSnapshot),
+    variantAttributeLabels: mapAttributeLabels(
+      item.variantAttributeLabelsSnapshot,
+      item.variantAttributesSnapshot,
+    ),
     quantity: item.quantity.toString(),
     unitPriceVnd: null,
     lineTotalVnd: null,
@@ -295,23 +364,27 @@ async function resolveLine(item: CartItemRecord): Promise<CartLineDto> {
   const current = await readCatalogVariant(String(item.variantId));
   if (!current) return snapshotLine(item, 'VARIANT_MISSING', 'Biến thể sản phẩm hiện không còn khả dụng.');
   if (!current.product) return snapshotLine(item, 'VARIANT_MISSING', 'Sản phẩm hiện không còn khả dụng.');
-  if (!current.categoryVisible) return snapshotLine(item, 'CATEGORY_UNAVAILABLE', 'Sản phẩm hiện không khả dụng.');
+  if (!current.categoryVisible)
+    return snapshotLine(item, 'CATEGORY_UNAVAILABLE', 'Sản phẩm hiện không khả dụng.');
   if (current.product.isArchived) return snapshotLine(item, 'PRODUCT_ARCHIVED', 'Sản phẩm đã được lưu trữ.');
   if (current.product.businessStatus !== 'ACTIVE') {
     return snapshotLine(item, 'PRODUCT_DISCONTINUED', 'Sản phẩm đã ngừng kinh doanh.');
   }
   if (current.variant.isArchived) return snapshotLine(item, 'VARIANT_ARCHIVED', 'SKU này đã được lưu trữ.');
-  if (!current.variant.isActive) return snapshotLine(item, 'VARIANT_INACTIVE', 'Biến thể này hiện không khả dụng.');
+  if (!current.variant.isActive)
+    return snapshotLine(item, 'VARIANT_INACTIVE', 'Biến thể này hiện không khả dụng.');
 
   const balanceDocument = await InventoryBalance.findOne({ variantId: current.variant._id })
     .select('onHand reserved openingStatus')
     .exec();
-  const balance: CartBalanceRecord | undefined = balanceDocument ? {
-    variantId: balanceDocument.variantId,
-    onHand: BigInt(balanceDocument.onHand),
-    reserved: BigInt(balanceDocument.reserved),
-    openingStatus: balanceDocument.openingStatus,
-  } : undefined;
+  const balance: CartBalanceRecord | undefined = balanceDocument
+    ? {
+        variantId: balanceDocument.variantId,
+        onHand: BigInt(balanceDocument.onHand),
+        reserved: BigInt(balanceDocument.reserved),
+        openingStatus: balanceDocument.openingStatus,
+      }
+    : undefined;
   let state: CartAvailabilityState = 'AVAILABLE';
   let availableQuantity: string | null = null;
   let statusMessage: string | null = null;
@@ -362,7 +435,13 @@ export async function getCustomerCart(userId: string): Promise<GuestCartResult> 
   let cart = await Cart.findOne({ ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE' }).exec();
   if (!cart) {
     try {
-      cart = await Cart.create({ ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE', items: [], version: 0 });
+      cart = await Cart.create({
+        ownerType: 'CUSTOMER',
+        userId: ownerId,
+        state: 'ACTIVE',
+        items: [],
+        version: 0,
+      });
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
       cart = await Cart.findOne({ ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE' }).exec();
@@ -372,7 +451,12 @@ export async function getCustomerCart(userId: string): Promise<GuestCartResult> 
   return { dto: await cartDto(cart) };
 }
 
-function parseMutationContext(input: CartItemMutation): { cartId: string; version: number; owner: 'GUEST' | 'CUSTOMER'; variantId: string } {
+function parseMutationContext(input: CartItemMutation): {
+  cartId: string;
+  version: number;
+  owner: 'GUEST' | 'CUSTOMER';
+  variantId: string;
+} {
   return {
     owner: parseCartOwner(input.expectedOwner),
     cartId: parseCartId(input.expectedCartId),
@@ -381,13 +465,25 @@ function parseMutationContext(input: CartItemMutation): { cartId: string; versio
   };
 }
 
-function assertContext(cart: CartDocument, expectedOwner: 'GUEST' | 'CUSTOMER', expectedCartId: string): void {
+function assertContext(
+  cart: CartDocument,
+  expectedOwner: 'GUEST' | 'CUSTOMER',
+  expectedCartId: string,
+): void {
   if (expectedOwner !== cart.ownerType || expectedCartId !== String(cart._id)) throw cartContextChanged();
 }
 
 async function createSnapshotItem(variantId: string, quantity: bigint, now: Date): Promise<CartItemRecord> {
   const current = await readCatalogVariant(variantId);
-  if (!current || !current.product || !current.categoryVisible || current.product.isArchived === true || current.product.businessStatus !== 'ACTIVE' || current.variant.isArchived || !current.variant.isActive) {
+  if (
+    !current ||
+    !current.product ||
+    !current.categoryVisible ||
+    current.product.isArchived === true ||
+    current.product.businessStatus !== 'ACTIVE' ||
+    current.variant.isArchived ||
+    !current.variant.isActive
+  ) {
     throw cartNotFound('Sản phẩm hoặc biến thể hiện không còn được bán.');
   }
   if (current.variant.priceVnd === null) throw cartNotFound('Giá biến thể hiện chưa hợp lệ.');
@@ -398,7 +494,9 @@ async function createSnapshotItem(variantId: string, quantity: bigint, now: Date
     productNameSnapshot: current.product.name,
     productSlugSnapshot: current.product.slug,
     variantAttributesSnapshot: new Map(Object.entries(mapAttributes(current.variant.attributes))),
-    variantAttributeLabelsSnapshot: new Map(Object.entries(mapAttributeLabels(current.variant.attributeLabels, current.variant.attributes))),
+    variantAttributeLabelsSnapshot: new Map(
+      Object.entries(mapAttributeLabels(current.variant.attributeLabels, current.variant.attributes)),
+    ),
     priceAtAddVnd: current.variant.priceVnd,
     addedAt: now,
     updatedAt: now,
@@ -427,7 +525,12 @@ async function writeGuestCart(
   ).exec();
   if (result.modifiedCount !== 1) {
     const latest = await Cart.findById(cart._id).exec();
-    if (!latest || latest.state !== 'ACTIVE' || !latest.expiresAt || latest.expiresAt.getTime() <= now.getTime()) {
+    if (
+      !latest ||
+      latest.state !== 'ACTIVE' ||
+      !latest.expiresAt ||
+      latest.expiresAt.getTime() <= now.getTime()
+    ) {
       throw guestCartContextStale();
     }
     throw cartConflict();
@@ -465,7 +568,10 @@ async function writeCustomerCart(
   return updated;
 }
 
-export async function putGuestCartItem(token: string | undefined, input: CartItemMutation): Promise<CartMutationResult> {
+export async function putGuestCartItem(
+  token: string | undefined,
+  input: CartItemMutation,
+): Promise<CartMutationResult> {
   const context = parseMutationContext(input);
   const quantity = parseCartQuantity(input.quantity);
   const now = new Date(Date.now());
@@ -489,22 +595,31 @@ export async function putGuestCartItem(token: string | undefined, input: CartIte
   }
   await cartServiceTestHooks.beforeMutationWrite?.('GUEST_PUT');
   const updated = await writeGuestCart(cart, token!, next, context.version, now);
-  return { dto: await cartDto(updated), cookie: { token: token!, expiresAt: updated.expiresAt! }, changed: true };
+  return {
+    dto: await cartDto(updated),
+    cookie: { token: token!, expiresAt: updated.expiresAt! },
+    changed: true,
+  };
 }
 
-export async function deleteGuestCartItem(token: string | undefined, input: CartItemMutation): Promise<CartMutationResult> {
+export async function deleteGuestCartItem(
+  token: string | undefined,
+  input: CartItemMutation,
+): Promise<CartMutationResult> {
   const context = parseMutationContext(input);
   const now = new Date(Date.now());
   const cart = await resolveGuestMutation(token, now);
   assertContext(cart, context.owner, context.cartId);
   if (cart.version !== context.version) throw cartConflict();
-  const next = cart.items
-    .filter((item) => String(item.variantId) !== context.variantId)
-    .map(copyCartItem);
+  const next = cart.items.filter((item) => String(item.variantId) !== context.variantId).map(copyCartItem);
   if (next.length === cart.items.length) return { dto: await cartDto(cart), changed: false };
   await cartServiceTestHooks.beforeMutationWrite?.('GUEST_DELETE');
   const updated = await writeGuestCart(cart, token!, next, context.version, now);
-  return { dto: await cartDto(updated), cookie: { token: token!, expiresAt: updated.expiresAt! }, changed: true };
+  return {
+    dto: await cartDto(updated),
+    cookie: { token: token!, expiresAt: updated.expiresAt! },
+    changed: true,
+  };
 }
 
 async function resolveCustomerCart(userId: string, cartId: string): Promise<CartDocument> {
@@ -519,7 +634,10 @@ async function resolveCustomerCart(userId: string, cartId: string): Promise<Cart
   return cart;
 }
 
-export async function putCustomerCartItem(userId: string, input: CartItemMutation): Promise<CartMutationResult> {
+export async function putCustomerCartItem(
+  userId: string,
+  input: CartItemMutation,
+): Promise<CartMutationResult> {
   const context = parseMutationContext(input);
   const quantity = parseCartQuantity(input.quantity);
   if (context.owner !== 'CUSTOMER') throw cartContextChanged();
@@ -545,7 +663,10 @@ export async function putCustomerCartItem(userId: string, input: CartItemMutatio
   return { dto: await cartDto(updated), changed: true };
 }
 
-export async function deleteCustomerCartItem(userId: string, input: CartItemMutation): Promise<CartMutationResult> {
+export async function deleteCustomerCartItem(
+  userId: string,
+  input: CartItemMutation,
+): Promise<CartMutationResult> {
   const context = parseMutationContext(input);
   if (context.owner !== 'CUSTOMER') throw cartContextChanged();
   const cart = await resolveCustomerCart(userId, context.cartId);
@@ -557,7 +678,11 @@ export async function deleteCustomerCartItem(userId: string, input: CartItemMuta
   return { dto: await cartDto(updated), changed: true };
 }
 
-function parseBatchContext(input: CartBatchMutation): { owner: 'GUEST' | 'CUSTOMER'; cartId: string; version: number } {
+function parseBatchContext(input: CartBatchMutation): {
+  owner: 'GUEST' | 'CUSTOMER';
+  cartId: string;
+  version: number;
+} {
   return {
     owner: parseCartOwner(input.expectedOwner),
     cartId: parseCartId(input.expectedCartId),
@@ -565,7 +690,11 @@ function parseBatchContext(input: CartBatchMutation): { owner: 'GUEST' | 'CUSTOM
   };
 }
 
-async function applyCartBatchItems(cart: CartDocument, updates: CartBatchItemMutation[], now: Date): Promise<{ items: CartItemRecord[]; changed: boolean }> {
+async function applyCartBatchItems(
+  cart: CartDocument,
+  updates: CartBatchItemMutation[],
+  now: Date,
+): Promise<{ items: CartItemRecord[]; changed: boolean }> {
   const items = cart.items.map(copyCartItem);
   let changed = false;
   for (const update of updates) {
@@ -573,14 +702,18 @@ async function applyCartBatchItems(cart: CartDocument, updates: CartBatchItemMut
     const prior = index >= 0 ? items[index] : undefined;
     if (!prior) throw cartNotFound('Biến thể này không còn trong giỏ hàng.');
     if (prior.quantity === update.quantity) continue;
-    if (update.quantity > prior.quantity) await assertCanIncreaseCartLine(update.variantId, prior.quantity, update.quantity);
+    if (update.quantity > prior.quantity)
+      await assertCanIncreaseCartLine(update.variantId, prior.quantity, update.quantity);
     items[index] = { ...prior, quantity: update.quantity, updatedAt: now };
     changed = true;
   }
   return { items, changed };
 }
 
-export async function putGuestCartItems(token: string | undefined, input: CartBatchMutation): Promise<CartMutationResult> {
+export async function putGuestCartItems(
+  token: string | undefined,
+  input: CartBatchMutation,
+): Promise<CartMutationResult> {
   const context = parseBatchContext(input);
   if (context.owner !== 'GUEST') throw cartContextChanged();
   const now = new Date(Date.now());
@@ -591,10 +724,17 @@ export async function putGuestCartItems(token: string | undefined, input: CartBa
   if (!result.changed) return { dto: await cartDto(cart), changed: false };
   await cartServiceTestHooks.beforeMutationWrite?.('GUEST_BATCH_PUT');
   const updated = await writeGuestCart(cart, token!, result.items, context.version, now);
-  return { dto: await cartDto(updated), cookie: { token: token!, expiresAt: updated.expiresAt! }, changed: true };
+  return {
+    dto: await cartDto(updated),
+    cookie: { token: token!, expiresAt: updated.expiresAt! },
+    changed: true,
+  };
 }
 
-export async function putCustomerCartItems(userId: string, input: CartBatchMutation): Promise<CartMutationResult> {
+export async function putCustomerCartItems(
+  userId: string,
+  input: CartBatchMutation,
+): Promise<CartMutationResult> {
   const context = parseBatchContext(input);
   if (context.owner !== 'CUSTOMER') throw cartContextChanged();
   const cart = await resolveCustomerCart(userId, context.cartId);
@@ -613,93 +753,113 @@ export async function mergeGuestCartIntoCustomer(userId: string, token: string |
   const tokenHash = guestTokenHash(token);
   const now = new Date(Date.now());
 
-  const mergeOnce = () => mongoose.connection.transaction(async (session) => {
-    const user = await User.findById(ownerId)
-      .select('_id role isActive')
-      .session(session)
-      .lean()
-      .exec();
-    if (!user || !user.isActive || user.role !== 'CUSTOMER') return;
+  const mergeOnce = () =>
+    mongoose.connection.transaction(async (session) => {
+      const user = await User.findById(ownerId).select('_id role isActive').session(session).lean().exec();
+      if (!user || !user.isActive || user.role !== 'CUSTOMER') return;
 
-    const guest = await Cart.findOne({ ownerType: 'GUEST', guestTokenHash: tokenHash }).session(session).exec();
-    if (!guest || guest.state !== 'ACTIVE' || !guest.expiresAt) return;
-    if (guest.expiresAt.getTime() <= now.getTime()) {
-      await Cart.updateOne(
-        { _id: guest._id, ownerType: 'GUEST', state: 'ACTIVE', version: guest.version, expiresAt: { $lte: now } },
-        { $set: { state: 'EXPIRED' }, $inc: { version: 1 } },
-        { session },
-      ).exec();
-      return;
-    }
-    if (guest.items.length === 0) return;
-
-    const existingCustomer = await Cart.findOne({ ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE' }).session(session).exec();
-    let customer: CartDocument;
-    if (existingCustomer) {
-      customer = existingCustomer;
-    } else {
-      const [created] = await Cart.create([{
-        ownerType: 'CUSTOMER',
-        userId: ownerId,
-        state: 'ACTIVE',
-        items: [],
-        version: 0,
-      }], { session });
-      if (!created) throw cartUnavailable();
-      customer = created;
-    }
-
-    const mergedItems = customer.items.map(copyCartItem);
-    const indexByVariant = new Map<string, number>(mergedItems.map((item, index): [string, number] => [String(item.variantId), index]));
-    for (const guestItem of guest.items) {
-      const key = String(guestItem.variantId);
-      const existingIndex = indexByVariant.get(key);
-      if (existingIndex === undefined) {
-        indexByVariant.set(key, mergedItems.length);
-        mergedItems.push(copyCartItem(guestItem));
-        continue;
+      const guest = await Cart.findOne({ ownerType: 'GUEST', guestTokenHash: tokenHash })
+        .session(session)
+        .exec();
+      if (!guest || guest.state !== 'ACTIVE' || !guest.expiresAt) return;
+      if (guest.expiresAt.getTime() <= now.getTime()) {
+        await Cart.updateOne(
+          {
+            _id: guest._id,
+            ownerType: 'GUEST',
+            state: 'ACTIVE',
+            version: guest.version,
+            expiresAt: { $lte: now },
+          },
+          { $set: { state: 'EXPIRED' }, $inc: { version: 1 } },
+          { session },
+        ).exec();
+        return;
       }
-      const existing = mergedItems[existingIndex];
-      if (!existing) throw cartConflict();
-      const quantity = existing.quantity + guestItem.quantity;
-      if (quantity > MAX_CART_QUANTITY) {
-        throw cartConflict('CART_QUANTITY_OVERFLOW', 'Tổng số lượng mặt hàng vượt giới hạn được hỗ trợ.');
+      if (guest.items.length === 0) return;
+
+      const existingCustomer = await Cart.findOne({ ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE' })
+        .session(session)
+        .exec();
+      let customer: CartDocument;
+      if (existingCustomer) {
+        customer = existingCustomer;
+      } else {
+        const [created] = await Cart.create(
+          [
+            {
+              ownerType: 'CUSTOMER',
+              userId: ownerId,
+              state: 'ACTIVE',
+              items: [],
+              version: 0,
+            },
+          ],
+          { session },
+        );
+        if (!created) throw cartUnavailable();
+        customer = created;
       }
-      mergedItems[existingIndex] = { ...existing, quantity, updatedAt: now };
-    }
-    if (mergedItems.length > 100) throw cartItemLimit();
 
-    const customerWrite = await Cart.updateOne(
-      { _id: customer._id, ownerType: 'CUSTOMER', userId: ownerId, state: 'ACTIVE', version: customer.version },
-      { $set: { items: mergedItems, version: customer.version + 1, updatedAt: now } },
-      { session, runValidators: true },
-    ).exec();
-    if (customerWrite.modifiedCount !== 1) throw cartConflict();
+      const mergedItems = customer.items.map(copyCartItem);
+      const indexByVariant = new Map<string, number>(
+        mergedItems.map((item, index): [string, number] => [String(item.variantId), index]),
+      );
+      for (const guestItem of guest.items) {
+        const key = String(guestItem.variantId);
+        const existingIndex = indexByVariant.get(key);
+        if (existingIndex === undefined) {
+          indexByVariant.set(key, mergedItems.length);
+          mergedItems.push(copyCartItem(guestItem));
+          continue;
+        }
+        const existing = mergedItems[existingIndex];
+        if (!existing) throw cartConflict();
+        const quantity = existing.quantity + guestItem.quantity;
+        if (quantity > MAX_CART_QUANTITY) {
+          throw cartConflict('CART_QUANTITY_OVERFLOW', 'Tổng số lượng mặt hàng vượt giới hạn được hỗ trợ.');
+        }
+        mergedItems[existingIndex] = { ...existing, quantity, updatedAt: now };
+      }
+      if (mergedItems.length > 100) throw cartItemLimit();
 
-    const tombstoneExpiresAt = new Date(now.getTime() + MERGED_TOMBSTONE_CLEANUP_MS);
-    const guestWrite = await Cart.updateOne(
-      {
-        _id: guest._id,
-        ownerType: 'GUEST',
-        guestTokenHash: tokenHash,
-        state: 'ACTIVE',
-        version: guest.version,
-        expiresAt: { $gt: now },
-      },
-      {
-        $set: {
-          state: 'MERGED',
-          mergedToUserId: ownerId,
-          mergedAt: now,
-          expiresAt: tombstoneExpiresAt,
-          updatedAt: now,
-          version: guest.version + 1,
+      const customerWrite = await Cart.updateOne(
+        {
+          _id: customer._id,
+          ownerType: 'CUSTOMER',
+          userId: ownerId,
+          state: 'ACTIVE',
+          version: customer.version,
         },
-      },
-      { session, runValidators: true },
-    ).exec();
-    if (guestWrite.modifiedCount !== 1) throw cartConflict();
-  });
+        { $set: { items: mergedItems, version: customer.version + 1, updatedAt: now } },
+        { session, runValidators: true },
+      ).exec();
+      if (customerWrite.modifiedCount !== 1) throw cartConflict();
+
+      const tombstoneExpiresAt = new Date(now.getTime() + MERGED_TOMBSTONE_CLEANUP_MS);
+      const guestWrite = await Cart.updateOne(
+        {
+          _id: guest._id,
+          ownerType: 'GUEST',
+          guestTokenHash: tokenHash,
+          state: 'ACTIVE',
+          version: guest.version,
+          expiresAt: { $gt: now },
+        },
+        {
+          $set: {
+            state: 'MERGED',
+            mergedToUserId: ownerId,
+            mergedAt: now,
+            expiresAt: tombstoneExpiresAt,
+            updatedAt: now,
+            version: guest.version + 1,
+          },
+        },
+        { session, runValidators: true },
+      ).exec();
+      if (guestWrite.modifiedCount !== 1) throw cartConflict();
+    });
 
   await cartServiceTestHooks.beforeMerge?.();
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -720,7 +880,8 @@ export function validateMutationBody(value: unknown, variantId: string): CartIte
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw cartInvalid();
   const body = value as Record<string, unknown>;
   const allowedKeys = new Set(['expectedOwner', 'expectedCartId', 'expectedVersion', 'quantity']);
-  if (Object.keys(body).some((key) => !allowedKeys.has(key))) throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
+  if (Object.keys(body).some((key) => !allowedKeys.has(key)))
+    throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
   return {
     expectedOwner: body.expectedOwner,
     expectedCartId: body.expectedCartId,
@@ -734,7 +895,8 @@ export function validateDeleteBody(value: unknown, variantId: string): CartItemM
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw cartInvalid();
   const body = value as Record<string, unknown>;
   const allowedKeys = new Set(['expectedOwner', 'expectedCartId', 'expectedVersion']);
-  if (Object.keys(body).some((key) => !allowedKeys.has(key))) throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
+  if (Object.keys(body).some((key) => !allowedKeys.has(key)))
+    throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
   return {
     expectedOwner: body.expectedOwner,
     expectedCartId: body.expectedCartId,
@@ -747,14 +909,18 @@ export function validateBatchMutationBody(value: unknown): CartBatchMutation {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw cartInvalid();
   const body = value as Record<string, unknown>;
   const allowedKeys = new Set(['expectedOwner', 'expectedCartId', 'expectedVersion', 'items']);
-  if (Object.keys(body).some((key) => !allowedKeys.has(key))) throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
-  if (!Array.isArray(body.items) || body.items.length === 0) throw cartInvalid('Chọn ít nhất một số lượng cần cập nhật.');
+  if (Object.keys(body).some((key) => !allowedKeys.has(key)))
+    throw cartInvalid('Yêu cầu giỏ hàng chứa trường không được hỗ trợ.');
+  if (!Array.isArray(body.items) || body.items.length === 0)
+    throw cartInvalid('Chọn ít nhất một số lượng cần cập nhật.');
   if (body.items.length > 100) throw cartItemLimit();
   const seen = new Set<string>();
   const items = body.items.map((value) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw cartInvalid('Dòng cập nhật không hợp lệ.');
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw cartInvalid('Dòng cập nhật không hợp lệ.');
     const item = value as Record<string, unknown>;
-    if (Object.keys(item).some((key) => key !== 'variantId' && key !== 'quantity')) throw cartInvalid('Dòng cập nhật chứa trường không được hỗ trợ.');
+    if (Object.keys(item).some((key) => key !== 'variantId' && key !== 'quantity'))
+      throw cartInvalid('Dòng cập nhật chứa trường không được hỗ trợ.');
     const variantId = parseCartVariantId(item.variantId);
     if (seen.has(variantId)) throw cartInvalid('Mỗi biến thể chỉ được cập nhật một lần trong một lần lưu.');
     seen.add(variantId);

@@ -20,7 +20,11 @@ const VoucherUsageSchema = new Schema<VoucherUsageDocument>(
     voucherId: { type: Schema.Types.ObjectId, ref: 'Voucher', required: true },
     orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true },
     customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    discountVnd: { type: Schema.Types.BigInt, required: true, validate: (v: unknown) => typeof v === 'bigint' && v >= 0n },
+    discountVnd: {
+      type: Schema.Types.BigInt,
+      required: true,
+      validate: (v: unknown) => typeof v === 'bigint' && v >= 0n,
+    },
     appliedLines: {
       type: [
         new Schema(

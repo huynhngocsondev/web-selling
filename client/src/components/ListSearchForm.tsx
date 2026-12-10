@@ -21,13 +21,30 @@ interface ListSearchFormProps {
   inlineActions?: boolean;
 }
 
-export default function ListSearchForm({ id, label, value, onChange, onSubmit, placeholder, maxLength = 100, className = '', fieldsClassName = '', children, onClear, clearDisabled = false, inlineActions = false }: ListSearchFormProps) {
+export default function ListSearchForm({
+  id,
+  label,
+  value,
+  onChange,
+  onSubmit,
+  placeholder,
+  maxLength = 100,
+  className = '',
+  fieldsClassName = '',
+  children,
+  onClear,
+  clearDisabled = false,
+  inlineActions = false,
+}: ListSearchFormProps) {
   const { t } = useTranslation('common');
   const submitButtonClicked = useRef(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const activeElement = document.activeElement;
-    const submittedFromSearch = activeElement instanceof HTMLInputElement && activeElement.id === id && (activeElement.type === 'search' || activeElement.type === 'text');
+    const submittedFromSearch =
+      activeElement instanceof HTMLInputElement &&
+      activeElement.id === id &&
+      (activeElement.type === 'search' || activeElement.type === 'text');
     const submittedFromButton = submitButtonClicked.current;
     submitButtonClicked.current = false;
     if (!submittedFromSearch && !submittedFromButton) {
@@ -38,9 +55,32 @@ export default function ListSearchForm({ id, label, value, onChange, onSubmit, p
   }
 
   const actions = (
-    <div className={`flex items-end gap-2 ${inlineActions ? '' : 'border-t border-line pt-3 sm:justify-end'}`}>
-      <Button type="submit" variant="outline" className="min-h-11 min-w-0 flex-1 sm:flex-none" onClick={(event) => { if (event.detail > 0 || document.activeElement === event.currentTarget) submitButtonClicked.current = true; }}><Search aria-hidden="true" />{t('actions.searchButton')}</Button>
-      {onClear && <Button type="button" variant="outline" className="min-h-11 min-w-0 flex-1 sm:flex-none" disabled={clearDisabled} onClick={onClear}>{t('actions.clearFilters')}</Button>}
+    <div
+      className={`flex items-end gap-2 ${inlineActions ? '' : 'border-t border-line pt-3 sm:justify-end'}`}
+    >
+      <Button
+        type="submit"
+        variant="outline"
+        className="min-h-11 min-w-0 flex-1 sm:flex-none"
+        onClick={(event) => {
+          if (event.detail > 0 || document.activeElement === event.currentTarget)
+            submitButtonClicked.current = true;
+        }}
+      >
+        <Search aria-hidden="true" />
+        {t('actions.searchButton')}
+      </Button>
+      {onClear && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 min-w-0 flex-1 sm:flex-none"
+          disabled={clearDisabled}
+          onClick={onClear}
+        >
+          {t('actions.clearFilters')}
+        </Button>
+      )}
     </div>
   );
 

@@ -4,14 +4,17 @@ import { normalizeReportChartGroupParam, vietnamReportDefaults } from '../src/re
 
 test('report defaults use current Vietnam month', () => {
   assert.deepEqual(vietnamReportDefaults(Date.UTC(2026, 10, 29, 16, 0, 0)), {
-    from: '2026-11-01', to: '2026-11-29',
+    from: '2026-11-01',
+    to: '2026-11-29',
   });
   // 20:00 UTC on 28/11 is already 29/11 in Asia/Ho_Chi_Minh.
   assert.deepEqual(vietnamReportDefaults(Date.UTC(2026, 10, 28, 20, 0, 0)), {
-    from: '2026-11-01', to: '2026-11-29',
+    from: '2026-11-01',
+    to: '2026-11-29',
   });
   assert.deepEqual(vietnamReportDefaults(Date.UTC(2026, 10, 30, 20, 0, 0)), {
-    from: '2026-12-01', to: '2026-12-01',
+    from: '2026-12-01',
+    to: '2026-12-01',
   });
 });
 

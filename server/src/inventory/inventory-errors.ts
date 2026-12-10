@@ -19,15 +19,21 @@ export function inventoryNotFound(message = 'Không tìm thấy SKU hoặc phi�
   return new InventoryError(404, 'INVENTORY_NOT_FOUND', message);
 }
 
-export function inventoryForbidden(message = 'Bạn không có quyền thực hiện thao tác kho này.'): InventoryError {
+export function inventoryForbidden(
+  message = 'Bạn không có quyền thực hiện thao tác kho này.',
+): InventoryError {
   return new InventoryError(403, 'FORBIDDEN', message);
 }
 
-export function inventoryConflict(message = 'Dữ liệu kho đã thay đổi. Hãy tải lại và kiểm tra trước khi thử lại.'): InventoryError {
+export function inventoryConflict(
+  message = 'Dữ liệu kho đã thay đổi. Hãy tải lại và kiểm tra trước khi thử lại.',
+): InventoryError {
   return new InventoryError(409, 'INVENTORY_CONFLICT', message);
 }
 
-export function inventoryUnavailable(message = 'Chức năng kho hiện chưa sẵn sàng. Vui lòng thử lại sau.'): InventoryError {
+export function inventoryUnavailable(
+  message = 'Chức năng kho hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+): InventoryError {
   return new InventoryError(503, 'INVENTORY_UNAVAILABLE', message);
 }
 
@@ -47,21 +53,26 @@ export function sendInventoryError(response: Response, error: unknown): void {
   if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
     const details = error as Record<string, unknown>;
     const indexName = duplicateKeyName(details);
-    const keyPattern = typeof details.keyPattern === 'object' && details.keyPattern !== null
-      ? Object.keys(details.keyPattern).join(',')
-      : '';
-    const message = indexName.includes('opening') || keyPattern === 'variantId,kind'
-      ? 'SKU này đã có tồn đầu kỳ hoặc phát sinh kho.'
-      : indexName.includes('operationKey') || keyPattern === 'operationKey'
-        ? 'Dòng phiếu này đã được ghi nhận.'
-        : indexName.includes('Code') || /Code_1/.test(indexName)
-          ? 'Mã phiếu đã được sử dụng.'
-          : 'Phiếu kho bị trùng dữ liệu. Hãy kiểm tra lại trước khi thử lại.';
+    const keyPattern =
+      typeof details.keyPattern === 'object' && details.keyPattern !== null
+        ? Object.keys(details.keyPattern).join(',')
+        : '';
+    const message =
+      indexName.includes('opening') || keyPattern === 'variantId,kind'
+        ? 'SKU này đã có tồn đầu kỳ hoặc phát sinh kho.'
+        : indexName.includes('operationKey') || keyPattern === 'operationKey'
+          ? 'Dòng phiếu này đã được ghi nhận.'
+          : indexName.includes('Code') || /Code_1/.test(indexName)
+            ? 'Mã phiếu đã được sử dụng.'
+            : 'Phiếu kho bị trùng dữ liệu. Hãy kiểm tra lại trước khi thử lại.';
     response.status(409).json({ error: { code: 'INVENTORY_CONFLICT', message } });
     return;
   }
 
   response.status(503).json({
-    error: { code: 'INVENTORY_UNAVAILABLE', message: 'Chức năng kho hiện chưa sẵn sàng. Vui lòng thử lại sau.' },
+    error: {
+      code: 'INVENTORY_UNAVAILABLE',
+      message: 'Chức năng kho hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+    },
   });
 }

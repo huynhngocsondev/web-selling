@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Types } from 'mongoose';
-import {
-  CatalogError,
-  parseVnd,
-  requireObjectId,
-  serializeVnd,
-} from '../../src/catalog/errors.js';
+import { CatalogError, parseVnd, requireObjectId, serializeVnd } from '../../src/catalog/errors.js';
 import {
   assertCategoryCanReceiveChild,
   assertCategoryCanReceiveProduct,
@@ -41,11 +36,15 @@ test('category tree accepts roots and leaves but rejects depth three and self cy
   const root = { _id: 'a'.repeat(24), parentId: null, name: 'Root', isActive: true };
   const child = { _id: 'b'.repeat(24), parentId: root._id, name: 'Child', isActive: true };
   validateCategoryTree([root, child]);
-  assert.throws(() => validateCategoryTree([
-    root,
-    child,
-    { _id: 'c'.repeat(24), parentId: child._id, name: 'Grandchild', isActive: true },
-  ]), CatalogError);
+  assert.throws(
+    () =>
+      validateCategoryTree([
+        root,
+        child,
+        { _id: 'c'.repeat(24), parentId: child._id, name: 'Grandchild', isActive: true },
+      ]),
+    CatalogError,
+  );
   assert.throws(() => validateCategoryTree([{ ...root, parentId: root._id }]), CatalogError);
 });
 
@@ -60,10 +59,26 @@ test('category visibility follows ancestors and parent selection returns only ac
 });
 
 test('category guards protect parent-with-products and leaf-only assignment', () => {
-  assert.throws(() => assertCategoryCanReceiveChild({
-    _id: 'a'.repeat(24), parentId: null, name: 'Root', isActive: true, directProductCount: 1,
-  }), CatalogError);
-  assert.throws(() => assertCategoryCanReceiveProduct({
-    _id: 'a'.repeat(24), parentId: null, name: 'Root', isActive: true, childCount: 1,
-  }), CatalogError);
+  assert.throws(
+    () =>
+      assertCategoryCanReceiveChild({
+        _id: 'a'.repeat(24),
+        parentId: null,
+        name: 'Root',
+        isActive: true,
+        directProductCount: 1,
+      }),
+    CatalogError,
+  );
+  assert.throws(
+    () =>
+      assertCategoryCanReceiveProduct({
+        _id: 'a'.repeat(24),
+        parentId: null,
+        name: 'Root',
+        isActive: true,
+        childCount: 1,
+      }),
+    CatalogError,
+  );
 });

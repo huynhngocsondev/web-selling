@@ -12,7 +12,10 @@ const mode = process.argv[2];
 
 async function assertInventoryApiStopped() {
   const port = Number(process.env.PORT);
-  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Set PORT to the isolated inventory API port before cleanup.');
+  assert.ok(
+    Number.isInteger(port) && port > 0 && port <= 65535,
+    'Set PORT to the isolated inventory API port before cleanup.',
+  );
   await new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: '127.0.0.1', port });
     const timeout = setTimeout(() => {
@@ -51,16 +54,27 @@ if (mode === 'cleanup') {
       assert.equal(count, 0, 'Refusing to seed a non-empty inventory test database.');
     }
 
-    assert.equal(await initializeAuthIndexes(), true, 'Auth indexes must initialize before inventory fixtures.');
-    assert.equal(await bootstrapInitialAdmin({
-      email: process.env.AUTH_SMOKE_ADMIN_EMAIL,
-      displayName: 'ADMIN kiểm thử kho',
-      password: process.env.AUTH_SMOKE_ADMIN_PASSWORD,
-    }), 'created');
+    assert.equal(
+      await initializeAuthIndexes(),
+      true,
+      'Auth indexes must initialize before inventory fixtures.',
+    );
+    assert.equal(
+      await bootstrapInitialAdmin({
+        email: process.env.AUTH_SMOKE_ADMIN_EMAIL,
+        displayName: 'ADMIN kiểm thử kho',
+        password: process.env.AUTH_SMOKE_ADMIN_PASSWORD,
+      }),
+      'created',
+    );
 
     const readiness = await initializeCatalogReadiness();
     assert.equal(readiness.indexesReady, true, 'Catalog indexes must initialize before test fixtures.');
-    assert.equal(readiness.transactionsSupported, true, 'Inventory fixtures require a transaction-capable rs0 replica set.');
+    assert.equal(
+      readiness.transactionsSupported,
+      true,
+      'Inventory fixtures require a transaction-capable rs0 replica set.',
+    );
 
     const category = await createCategory({ name: 'Phòng khách kiểm thử' });
     const product = await createProduct({

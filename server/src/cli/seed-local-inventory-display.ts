@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { assertLegacyUnpricedReceiptSeedAllowed } from './legacy-inventory-seed-guard.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { EJSON } from 'bson';
 import dotenv from 'dotenv';
 import mongoose, { Types } from 'mongoose';
@@ -75,7 +75,8 @@ if (
   parsedUri.port !== '27017' ||
   database !== 'furniture_dev' ||
   parsedUri.searchParams.get('replicaSet') !== 'rs0'
-) throw new Error('Refusing to run outside loopback furniture_dev on rs0.');
+)
+  throw new Error('Refusing to run outside loopback furniture_dev on rs0.');
 
 const target = `${database} / loopback:27017 / rs0 / development`;
 const localRoot = process.env.LOCALAPPDATA
@@ -91,7 +92,8 @@ function quantityForOpening(index: number): string {
 
 function positiveLines(variants: VariantRecord[], quantities: Map<string, string>, count: number) {
   const eligible = variants.filter((variant) => BigInt(quantities.get(String(variant._id)) ?? '0') >= 5n);
-  if (eligible.length < count) throw new Error('Not enough positive opening balances to build the requested vouchers.');
+  if (eligible.length < count)
+    throw new Error('Not enough positive opening balances to build the requested vouchers.');
   return eligible.slice(0, count);
 }
 
@@ -103,7 +105,8 @@ async function readManifest(): Promise<SeedManifest | null> {
   try {
     return JSON.parse(await readFile(manifestPath, 'utf8')) as SeedManifest;
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return null;
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')
+      return null;
     throw error;
   }
 }
@@ -113,20 +116,28 @@ async function verifyBaseline(): Promise<{
   balances: BalanceRecord[];
   existingOpeningId: string;
 }> {
-  const [variantRows, balanceRows, receipts, issues, adjustments, movements, reservations, orders] = await Promise.all([
-    Variant.find().select('sku isActive isArchived').lean<VariantRecord[]>().exec(),
-    InventoryBalance.find().select('variantId onHand reserved openingStatus').lean<BalanceRecord[]>().exec(),
-    InventoryReceipt.find().lean().exec(),
-    InventoryIssue.find().lean().exec(),
-    InventoryAdjustment.find().lean().exec(),
-    InventoryMovement.find().lean().exec(),
-    InventoryReservation.countDocuments().exec(),
-    Order.countDocuments().exec(),
-  ]);
-  const variants = variantRows.filter((variant) => variant.isActive && !variant.isArchived).sort((a, b) => a.sku.localeCompare(b.sku));
+  const [variantRows, balanceRows, receipts, issues, adjustments, movements, reservations, orders] =
+    await Promise.all([
+      Variant.find().select('sku isActive isArchived').lean<VariantRecord[]>().exec(),
+      InventoryBalance.find()
+        .select('variantId onHand reserved openingStatus')
+        .lean<BalanceRecord[]>()
+        .exec(),
+      InventoryReceipt.find().lean().exec(),
+      InventoryIssue.find().lean().exec(),
+      InventoryAdjustment.find().lean().exec(),
+      InventoryMovement.find().lean().exec(),
+      InventoryReservation.countDocuments().exec(),
+      Order.countDocuments().exec(),
+    ]);
+  const variants = variantRows
+    .filter((variant) => variant.isActive && !variant.isArchived)
+    .sort((a, b) => a.sku.localeCompare(b.sku));
   const byVariant = new Map(variants.map((variant) => [String(variant._id), variant]));
   if (variants.length !== 30 || variantRows.length !== 30 || balanceRows.length !== 30) {
-    throw new Error(`Expected exactly 30 active variants/balances; got ${variants.length}/${balanceRows.length}.`);
+    throw new Error(
+      `Expected exactly 30 active variants/balances; got ${variants.length}/${balanceRows.length}.`,
+    );
   }
   if (balanceRows.some((balance) => !byVariant.has(String(balance.variantId)))) {
     throw new Error('A balance does not correspond to the active catalog variants.');
@@ -138,11 +149,16 @@ async function verifyBaseline(): Promise<{
     pending.length !== 29 ||
     BigInt(recorded[0]!.onHand) !== 13n ||
     BigInt(recorded[0]!.reserved) !== 0n ||
-    recorded[0]!.variantId.toString() !== String(variants.find((variant) => variant.sku === 'NX-3102657-01')?._id)
-  ) throw new Error('Inventory baseline changed; refusing to overwrite any existing counts.');
+    recorded[0]!.variantId.toString() !==
+      String(variants.find((variant) => variant.sku === 'NX-3102657-01')?._id)
+  )
+    throw new Error('Inventory baseline changed; refusing to overwrite any existing counts.');
 
-  const openings = receipts.filter((receipt) => receipt.kind === 'OPENING_BALANCE' && receipt.status === 'POSTED');
-  const opening = openings[0] as { _id: Types.ObjectId; lines: Array<{ skuSnapshot: string; quantity: bigint }> } | undefined;
+  const openings = receipts.filter(
+    (receipt) => receipt.kind === 'OPENING_BALANCE' && receipt.status === 'POSTED',
+  );
+  const opening = openings[0] as
+    { _id: Types.ObjectId; lines: Array<{ skuSnapshot: string; quantity: bigint }> } | undefined;
   if (
     receipts.length !== 1 ||
     openings.length !== 1 ||
@@ -154,7 +170,10 @@ async function verifyBaseline(): Promise<{
     movements.length !== 1 ||
     reservations !== 0 ||
     orders !== 0
-  ) throw new Error('Existing inventory vouchers/movements or order activity differ from the reviewed baseline.');
+  )
+    throw new Error(
+      'Existing inventory vouchers/movements or order activity differ from the reviewed baseline.',
+    );
   return { variants, balances: balanceRows, existingOpeningId: String(opening._id) };
 }
 
@@ -162,7 +181,10 @@ async function createBackup(): Promise<{ backupDir: string; sha256: string }> {
   const backupRoot = process.env.LOCALAPPDATA
     ? join(process.env.LOCALAPPDATA, 'Webselling', 'Backups')
     : join(homedir(), 'AppData', 'Local', 'Webselling', 'Backups');
-  const backupDir = join(backupRoot, `furniture_dev-inventory-display-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  const backupDir = join(
+    backupRoot,
+    `furniture_dev-inventory-display-${new Date().toISOString().replace(/[:.]/g, '-')}`,
+  );
   await mkdir(backupDir, { recursive: true });
   const db = mongoose.connection.db;
   if (!db) throw new Error('MongoDB connection is unavailable.');
@@ -180,7 +202,9 @@ async function createBackup(): Promise<{ backupDir: string; sha256: string }> {
   const content = EJSON.stringify(payload, { relaxed: false }, 2);
   const sha256 = createHash('sha256').update(content).digest('hex');
   await writeFile(join(backupDir, 'inventory-before.ejson'), content, { flag: 'wx' });
-  await writeFile(join(backupDir, 'inventory-before.sha256'), `${sha256}  inventory-before.ejson\n`, { flag: 'wx' });
+  await writeFile(join(backupDir, 'inventory-before.sha256'), `${sha256}  inventory-before.ejson\n`, {
+    flag: 'wx',
+  });
   return { backupDir, sha256 };
 }
 
@@ -200,11 +224,14 @@ async function createPostables(
   }));
 
   if (!manifest.created.openingId) {
-    const opening = await createOpeningBalance({
-      receivedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
-      note: 'Kiểm kê tồn đầu kỳ',
-      lines: openingPlan,
-    }, admin);
+    const opening = await createOpeningBalance(
+      {
+        receivedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+        note: 'Kiểm kê tồn đầu kỳ',
+        lines: openingPlan,
+      },
+      admin,
+    );
     manifest.created.openingId = opening.id;
     await saveVoucherIds(manifest);
   }
@@ -213,67 +240,126 @@ async function createPostables(
   const eligible = positiveLines(variants, openingQuantities, 15);
   const now = Date.now();
   const receiptPlans = [
-    { key: 'receipt-posted-1', status: 'POSTED', daysAgo: 12, lines: eligible.slice(0, 4).map((variant, i) => ({ variant, quantity: String([2, 1, 3, 2][i]!) })) },
-    { key: 'receipt-posted-2', status: 'POSTED', daysAgo: 5, lines: eligible.slice(4, 8).map((variant, i) => ({ variant, quantity: String([1, 2, 1, 3][i]!) })) },
-    { key: 'receipt-draft', status: 'DRAFT', daysAgo: 0, lines: eligible.slice(8, 10).map((variant) => ({ variant, quantity: '2' })) },
+    {
+      key: 'receipt-posted-1',
+      status: 'POSTED',
+      daysAgo: 12,
+      lines: eligible.slice(0, 4).map((variant, i) => ({ variant, quantity: String([2, 1, 3, 2][i]!) })),
+    },
+    {
+      key: 'receipt-posted-2',
+      status: 'POSTED',
+      daysAgo: 5,
+      lines: eligible.slice(4, 8).map((variant, i) => ({ variant, quantity: String([1, 2, 1, 3][i]!) })),
+    },
+    {
+      key: 'receipt-draft',
+      status: 'DRAFT',
+      daysAgo: 0,
+      lines: eligible.slice(8, 10).map((variant) => ({ variant, quantity: '2' })),
+    },
   ] as const;
   for (const plan of receiptPlans) {
     const ids = plan.status === 'POSTED' ? manifest.created.receipts.posted : manifest.created.receipts.draft;
-    const index = plan.status === 'POSTED'
-      ? plan.key === 'receipt-posted-1' ? 0 : 1
-      : 0;
+    const index = plan.status === 'POSTED' ? (plan.key === 'receipt-posted-1' ? 0 : 1) : 0;
     if (ids[index]) continue;
-    const voucher = await createReceipt({
-      receivedAt: new Date(now - plan.daysAgo * 86_400_000).toISOString(),
-      note: plan.key === 'receipt-draft' ? 'Phiếu nhập bổ sung' : 'Nhập hàng bổ sung',
-      lines: plan.lines.map(({ variant, quantity }) => ({
-        variantId: String(variant._id),
-        quantity,
-        note: 'Bổ sung hàng',
-      })),
-    }, admin);
+    const voucher = await createReceipt(
+      {
+        receivedAt: new Date(now - plan.daysAgo * 86_400_000).toISOString(),
+        note: plan.key === 'receipt-draft' ? 'Phiếu nhập bổ sung' : 'Nhập hàng bổ sung',
+        lines: plan.lines.map(({ variant, quantity }) => ({
+          variantId: String(variant._id),
+          quantity,
+          note: 'Bổ sung hàng',
+        })),
+      },
+      admin,
+    );
     ids[index] = voucher.id;
     await saveVoucherIds(manifest);
     if (plan.status === 'POSTED') await postReceipt(voucher.id, admin);
   }
 
   const issuePlans = [
-    { key: 'issue-posted-1', status: 'POSTED', daysAgo: 9, lines: eligible.slice(0, 3).map((variant) => ({ variant, quantity: '1' })) },
-    { key: 'issue-posted-2', status: 'POSTED', daysAgo: 3, lines: eligible.slice(4, 7).map((variant) => ({ variant, quantity: '1' })) },
-    { key: 'issue-draft', status: 'DRAFT', daysAgo: 0, lines: eligible.slice(10, 12).map((variant) => ({ variant, quantity: '1' })) },
+    {
+      key: 'issue-posted-1',
+      status: 'POSTED',
+      daysAgo: 9,
+      lines: eligible.slice(0, 3).map((variant) => ({ variant, quantity: '1' })),
+    },
+    {
+      key: 'issue-posted-2',
+      status: 'POSTED',
+      daysAgo: 3,
+      lines: eligible.slice(4, 7).map((variant) => ({ variant, quantity: '1' })),
+    },
+    {
+      key: 'issue-draft',
+      status: 'DRAFT',
+      daysAgo: 0,
+      lines: eligible.slice(10, 12).map((variant) => ({ variant, quantity: '1' })),
+    },
   ] as const;
   for (const plan of issuePlans) {
     const ids = plan.status === 'POSTED' ? manifest.created.issues.posted : manifest.created.issues.draft;
     const index = plan.status === 'POSTED' ? (plan.key === 'issue-posted-1' ? 0 : 1) : 0;
     if (ids[index]) continue;
-    const voucher = await createIssue({
-      issuedAt: new Date(now - plan.daysAgo * 86_400_000).toISOString(),
-      note: plan.status === 'DRAFT' ? 'Phiếu xuất nội bộ' : 'Xuất hàng nội bộ',
-      lines: plan.lines.map(({ variant, quantity }) => ({
-        variantId: String(variant._id),
-        quantity,
-        note: 'Xuất hàng theo yêu cầu',
-      })),
-    }, admin);
+    const voucher = await createIssue(
+      {
+        issuedAt: new Date(now - plan.daysAgo * 86_400_000).toISOString(),
+        note: plan.status === 'DRAFT' ? 'Phiếu xuất nội bộ' : 'Xuất hàng nội bộ',
+        lines: plan.lines.map(({ variant, quantity }) => ({
+          variantId: String(variant._id),
+          quantity,
+          note: 'Xuất hàng theo yêu cầu',
+        })),
+      },
+      admin,
+    );
     ids[index] = voucher.id;
     await saveVoucherIds(manifest);
     if (plan.status === 'POSTED') await postIssue(voucher.id, admin);
   }
 
   const adjustmentPlans = [
-    { key: 'adjustment-increase', status: 'POSTED', reason: 'Cập nhật theo kết quả đối chiếu kho', variant: eligible[12]!, quantity: '1', direction: 'INCREASE' },
-    { key: 'adjustment-decrease', status: 'POSTED', reason: 'Chênh lệch sau khi kiểm tra số lượng', variant: eligible[13]!, quantity: '1', direction: 'DECREASE' },
-    { key: 'adjustment-draft', status: 'DRAFT', reason: 'Đối chiếu số lượng tại khu trưng bày', variant: eligible[14]!, quantity: '1', direction: 'INCREASE' },
+    {
+      key: 'adjustment-increase',
+      status: 'POSTED',
+      reason: 'Cập nhật theo kết quả đối chiếu kho',
+      variant: eligible[12]!,
+      quantity: '1',
+      direction: 'INCREASE',
+    },
+    {
+      key: 'adjustment-decrease',
+      status: 'POSTED',
+      reason: 'Chênh lệch sau khi kiểm tra số lượng',
+      variant: eligible[13]!,
+      quantity: '1',
+      direction: 'DECREASE',
+    },
+    {
+      key: 'adjustment-draft',
+      status: 'DRAFT',
+      reason: 'Đối chiếu số lượng tại khu trưng bày',
+      variant: eligible[14]!,
+      quantity: '1',
+      direction: 'INCREASE',
+    },
   ] as const;
   for (const plan of adjustmentPlans) {
-    const ids = plan.status === 'POSTED' ? manifest.created.adjustments.posted : manifest.created.adjustments.draft;
+    const ids =
+      plan.status === 'POSTED' ? manifest.created.adjustments.posted : manifest.created.adjustments.draft;
     const index = plan.status === 'POSTED' ? (plan.key === 'adjustment-increase' ? 0 : 1) : 0;
     if (ids[index]) continue;
-    const voucher = await createAdjustment({
-      kind: 'COUNT_ADJUSTMENT',
-      reason: plan.reason,
-      lines: [{ variantId: String(plan.variant._id), quantity: plan.quantity, direction: plan.direction }],
-    }, admin);
+    const voucher = await createAdjustment(
+      {
+        kind: 'COUNT_ADJUSTMENT',
+        reason: plan.reason,
+        lines: [{ variantId: String(plan.variant._id), quantity: plan.quantity, direction: plan.direction }],
+      },
+      admin,
+    );
     ids[index] = voucher.id;
     await saveVoucherIds(manifest);
     if (plan.status === 'POSTED') await postAdjustment(voucher.id, admin);
@@ -286,19 +372,41 @@ try {
   const db = mongoose.connection.db;
   if (!db) throw new Error('MongoDB connection is unavailable.');
   const hello = await db.admin().command({ hello: 1 });
-  if (hello.setName !== 'rs0' || hello.isWritablePrimary !== true) throw new Error('Expected writable rs0 primary.');
+  if (hello.setName !== 'rs0' || hello.isWritablePrimary !== true)
+    throw new Error('Expected writable rs0 primary.');
   const readiness = await initializeInventoryReadinessForDemoSeed();
-  if (!readiness.indexesReady || !readiness.transactionsSupported) throw new Error('Inventory transaction readiness is unavailable.');
+  if (!readiness.indexesReady || !readiness.transactionsSupported)
+    throw new Error('Inventory transaction readiness is unavailable.');
 
   const existingManifest = await readManifest();
   if (existingManifest) {
-    if (existingManifest.schemaVersion !== 1 || existingManifest.target !== target) throw new Error('Existing local inventory manifest does not match this target.');
+    if (existingManifest.schemaVersion !== 1 || existingManifest.target !== target)
+      throw new Error('Existing local inventory manifest does not match this target.');
     if (!apply) {
-      console.log(JSON.stringify({ target, mode: 'dry-run', state: 'manifest-exists', created: existingManifest.created }, null, 2));
+      console.log(
+        JSON.stringify(
+          { target, mode: 'dry-run', state: 'manifest-exists', created: existingManifest.created },
+          null,
+          2,
+        ),
+      );
     } else if (existingManifest.completedAt) {
-      console.log(JSON.stringify({ target, status: 'already-applied', created: existingManifest.created, backupDir: existingManifest.backupDir }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            target,
+            status: 'already-applied',
+            created: existingManifest.created,
+            backupDir: existingManifest.backupDir,
+          },
+          null,
+          2,
+        ),
+      );
     } else {
-      throw new Error('An incomplete manifest exists. Inspect its IDs and backup before resuming; no automatic duplicate writes were attempted.');
+      throw new Error(
+        'An incomplete manifest exists. Inspect its IDs and backup before resuming; no automatic duplicate writes were attempted.',
+      );
     }
   } else {
     const baseline = await verifyBaseline();
@@ -331,21 +439,31 @@ try {
         startedAt: new Date().toISOString(),
         backupDir: backup.backupDir,
         existingOpeningId: baseline.existingOpeningId,
-        created: { receipts: { posted: [], draft: [] }, issues: { posted: [], draft: [] }, adjustments: { posted: [], draft: [] } },
+        created: {
+          receipts: { posted: [], draft: [] },
+          issues: { posted: [], draft: [] },
+          adjustments: { posted: [], draft: [] },
+        },
       };
       await saveVoucherIds(manifest);
       console.log(JSON.stringify({ backupDir: backup.backupDir, sha256: backup.sha256 }));
       await createPostables(baseline.variants, { id: admin._id, role: 'ADMIN' }, manifest);
       manifest.completedAt = new Date().toISOString();
       await saveVoucherIds(manifest);
-      console.log(JSON.stringify({
-        target,
-        status: 'applied',
-        created: manifest.created,
-        preservedOpeningId: manifest.existingOpeningId,
-        backupDir: backup.backupDir,
-        manifestPath,
-      }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            target,
+            status: 'applied',
+            created: manifest.created,
+            preservedOpeningId: manifest.existingOpeningId,
+            backupDir: backup.backupDir,
+            manifestPath,
+          },
+          null,
+          2,
+        ),
+      );
     }
   }
 } finally {

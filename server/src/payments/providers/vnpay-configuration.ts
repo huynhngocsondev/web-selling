@@ -2,15 +2,29 @@ import { isIP } from 'node:net';
 
 export type VnpaySandboxConfiguration =
   | { status: 'UNAVAILABLE'; missing: string[] }
-  | { status: 'CONFIGURED'; tmnCode: string; hashSecret: string; returnUrl: string; ipnUrl: string; serverIp: string };
+  | {
+      status: 'CONFIGURED';
+      tmnCode: string;
+      hashSecret: string;
+      returnUrl: string;
+      ipnUrl: string;
+      serverIp: string;
+    };
 
 /** Sandbox configuration is backend-only and default-off. Production/live VNPAY is never selected here. */
 export function resolveVnpaySandboxConfiguration(input: {
-  enabled?: string; nodeEnv: string; tmnCode?: string; hashSecret?: string; returnUrl?: string; ipnUrl?: string; serverIp?: string;
+  enabled?: string;
+  nodeEnv: string;
+  tmnCode?: string;
+  hashSecret?: string;
+  returnUrl?: string;
+  ipnUrl?: string;
+  serverIp?: string;
 }): VnpaySandboxConfiguration {
   const missing: string[] = [];
   if (input.enabled !== 'true') missing.push('VNPAY_SANDBOX_DISABLED');
-  if (input.nodeEnv !== 'development' && input.nodeEnv !== 'test') missing.push('VNPAY_ENVIRONMENT_UNSUPPORTED');
+  if (input.nodeEnv !== 'development' && input.nodeEnv !== 'test')
+    missing.push('VNPAY_ENVIRONMENT_UNSUPPORTED');
   const tmnCode = input.tmnCode?.trim() ?? '';
   const hashSecret = input.hashSecret?.trim() ?? '';
   const returnUrl = input.returnUrl?.trim() ?? '';
@@ -22,7 +36,9 @@ export function resolveVnpaySandboxConfiguration(input: {
     try {
       const url = new URL(value);
       return value.length <= 255 && url.protocol === 'https:' && !url.username && !url.password && !url.hash;
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   };
   if (!validUrl(returnUrl)) missing.push('VNPAY_RETURN_URL_INVALID');
   if (!validUrl(ipnUrl)) missing.push('VNPAY_IPN_URL_INVALID');

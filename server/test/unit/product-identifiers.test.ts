@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatProductCode, normalizeProductSlug, productSlugCandidate, slugifyProductName } from '../../src/catalog/product-identifiers.js';
+import {
+  formatProductCode,
+  normalizeProductSlug,
+  productSlugCandidate,
+  slugifyProductName,
+} from '../../src/catalog/product-identifiers.js';
 
 test('product slug suggestion transliterates Vietnamese and normalizes separators', () => {
   assert.equal(slugifyProductName('Tủ gỗ Đà Lạt'), 'tu-go-da-lat');

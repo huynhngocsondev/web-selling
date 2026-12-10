@@ -52,15 +52,43 @@ test('review summary counts approved ratings and rounds the average to one decim
 
 test('review eligibility requires a completed delivered owned line and ignores payment status', () => {
   assert.deepEqual(evaluateReviewEligibility(eligibleInput()), { eligible: true });
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, status: 'SHIPPING' } }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, deliveredAt: null } }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), customerId: new Types.ObjectId() }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, items: [] } }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), existingReviewCount: 1, orderedQuantity: 1 }).eligible, false);
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, status: 'SHIPPING' } })
+      .eligible,
+    false,
+  );
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, deliveredAt: null } })
+      .eligible,
+    false,
+  );
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), customerId: new Types.ObjectId() }).eligible,
+    false,
+  );
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, items: [] } })
+      .eligible,
+    false,
+  );
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), existingReviewCount: 1, orderedQuantity: 1 }).eligible,
+    false,
+  );
   assert.equal(evaluateReviewEligibility({ ...eligibleInput(), hasBlockingReturn: true }).eligible, false);
   assert.equal(evaluateReviewEligibility({ ...eligibleInput(), hasDeduction: true }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, demoOnly: true } }).eligible, false);
-  assert.equal(evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, simulationProviderId: 'LOCAL_SIMULATOR' } }).eligible, false);
+  assert.equal(
+    evaluateReviewEligibility({ ...eligibleInput(), order: { ...eligibleInput().order, demoOnly: true } })
+      .eligible,
+    false,
+  );
+  assert.equal(
+    evaluateReviewEligibility({
+      ...eligibleInput(),
+      order: { ...eligibleInput().order, simulationProviderId: 'LOCAL_SIMULATOR' },
+    }).eligible,
+    false,
+  );
 });
 
 test('review payload parsing rejects untrusted fields, keys, ratings and content', () => {
@@ -74,35 +102,100 @@ test('review payload parsing rejects untrusted fields, keys, ratings and content
   const parsed = parseCreateReviewInput(base);
   assert.equal(parsed.title, 'ĐTốt');
   assert.equal(parsed.orderId, undefined);
-  assert.equal(parseCreateReviewInput({ ...base, orderId: orderId.toHexString() }).requestFingerprint, parsed.requestFingerprint);
-  assert.throws(() => parseCreateReviewInput({ ...base, customerId: customerId.toHexString() }), CatalogError);
+  assert.equal(
+    parseCreateReviewInput({ ...base, orderId: orderId.toHexString() }).requestFingerprint,
+    parsed.requestFingerprint,
+  );
+  assert.throws(
+    () => parseCreateReviewInput({ ...base, customerId: customerId.toHexString() }),
+    CatalogError,
+  );
   assert.throws(() => parseCreateReviewInput({ ...base, idempotencyKey: 'short' }), CatalogError);
   assert.throws(() => parseCreateReviewInput({ ...base, rating: 6 }), CatalogError);
   assert.throws(() => parseCreateReviewInput({ ...base, content: 'quá ngắn' }), CatalogError);
-  assert.throws(() => parseUpdateReviewInput({ rating: 5, title: '', content: base.content, expectedVersion: -1 }), CatalogError);
+  assert.throws(
+    () => parseUpdateReviewInput({ rating: 5, title: '', content: base.content, expectedVersion: -1 }),
+    CatalogError,
+  );
 });
 
 test('moderation parses the client decision contract with strict allowed keys and a matching fingerprint', () => {
   const reviewId = orderId.toHexString();
   const actorId = customerId.toHexString();
-  const approve = parseModerateReviewInput({
-    decision: 'APPROVE', expectedVersion: 0, idempotencyKey: 'moderate-key-001',
-  }, reviewId, actorId);
+  const approve = parseModerateReviewInput(
+    {
+      decision: 'APPROVE',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-001',
+    },
+    reviewId,
+    actorId,
+  );
   assert.equal(approve.status, 'APPROVED');
   assert.equal(approve.rejectionReason, '');
-  const reject = parseModerateReviewInput({
-    decision: 'REJECT', reason: '  Lý do hợp lệ  ', expectedVersion: 0, idempotencyKey: 'moderate-key-001',
-  }, reviewId, actorId);
+  const reject = parseModerateReviewInput(
+    {
+      decision: 'REJECT',
+      reason: '  Lý do hợp lệ  ',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-001',
+    },
+    reviewId,
+    actorId,
+  );
   assert.equal(reject.status, 'REJECTED');
   assert.equal(reject.rejectionReason, 'Lý do hợp lệ');
   assert.notEqual(approve.requestFingerprint, reject.requestFingerprint);
-  assert.throws(() => parseModerateReviewInput({ status: 'APPROVED', expectedVersion: 0, idempotencyKey: 'moderate-key-001' }, reviewId, actorId), CatalogError);
-  assert.throws(() => parseModerateReviewInput({ decision: 'APPROVED', expectedVersion: 0, idempotencyKey: 'moderate-key-001' }, reviewId, actorId), CatalogError);
-  assert.throws(() => parseModerateReviewInput({ decision: 'REJECT', expectedVersion: 0, idempotencyKey: 'moderate-key-001' }, reviewId, actorId), CatalogError);
-  assert.throws(() => parseModerateReviewInput({ decision: 'REJECT', rejectionReason: 'Lý do', expectedVersion: 0, idempotencyKey: 'moderate-key-001' }, reviewId, actorId), CatalogError);
-  assert.equal(parseEligibilityProductId({ productId: productId.toHexString().toUpperCase() }), productId.toHexString());
+  assert.throws(
+    () =>
+      parseModerateReviewInput(
+        { status: 'APPROVED', expectedVersion: 0, idempotencyKey: 'moderate-key-001' },
+        reviewId,
+        actorId,
+      ),
+    CatalogError,
+  );
+  assert.throws(
+    () =>
+      parseModerateReviewInput(
+        { decision: 'APPROVED', expectedVersion: 0, idempotencyKey: 'moderate-key-001' },
+        reviewId,
+        actorId,
+      ),
+    CatalogError,
+  );
+  assert.throws(
+    () =>
+      parseModerateReviewInput(
+        { decision: 'REJECT', expectedVersion: 0, idempotencyKey: 'moderate-key-001' },
+        reviewId,
+        actorId,
+      ),
+    CatalogError,
+  );
+  assert.throws(
+    () =>
+      parseModerateReviewInput(
+        {
+          decision: 'REJECT',
+          rejectionReason: 'Lý do',
+          expectedVersion: 0,
+          idempotencyKey: 'moderate-key-001',
+        },
+        reviewId,
+        actorId,
+      ),
+    CatalogError,
+  );
+  assert.equal(
+    parseEligibilityProductId({ productId: productId.toHexString().toUpperCase() }),
+    productId.toHexString(),
+  );
   assert.throws(() => parseEligibilityProductId({ productId: 'not-an-id' }), CatalogError);
-  assert.throws(() => parseEligibilityProductId({ productId: productId.toHexString(), extra: 'x' }), CatalogError);
+  assert.throws(
+    () => parseEligibilityProductId({ productId: productId.toHexString(), extra: 'x' }),
+    CatalogError,
+  );
 });
 
 test('review list queries allow only supported page sizes and filters', () => {
@@ -126,6 +219,9 @@ test('product enrichment parser enforces limits and unique references', () => {
   assert.deepEqual(parsed.specifications, [{ label: 'Chất liệu', value: 'Gỗ' }]);
   assert.throws(() => parseProductEnrichmentInput({ highlights: ['a'.repeat(161)] }), CatalogError);
   assert.throws(() => parseProductEnrichmentInput({ highlights: ['Trùng', 'Trùng'] }), CatalogError);
-  assert.throws(() => parseProductEnrichmentInput({ specifications: [{ label: '', value: 'x' }] }), CatalogError);
+  assert.throws(
+    () => parseProductEnrichmentInput({ specifications: [{ label: '', value: 'x' }] }),
+    CatalogError,
+  );
   assert.throws(() => parseProductEnrichmentInput({ shortDescription: 'x'.repeat(501) }), CatalogError);
 });

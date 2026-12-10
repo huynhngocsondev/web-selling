@@ -12,24 +12,30 @@ const issueLineSchema = new Schema({
   note: { type: String, trim: true, default: '' },
 });
 
-const inventoryIssueSchema = new Schema({
-  issueCode: { type: String, required: true, trim: true },
-  orderId: { type: Schema.Types.ObjectId, ref: 'Order', default: undefined },
-  status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
-  issuedAt: { type: Date, required: true, default: Date.now },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  postedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-  postedAt: { type: Date, default: null },
-  cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-  cancelledAt: { type: Date, default: null },
-  cancelReason: { type: String, trim: true, default: null },
-  note: { type: String, trim: true, default: '' },
-  lines: { type: [issueLineSchema], required: true, default: [] },
-}, { timestamps: true });
+const inventoryIssueSchema = new Schema(
+  {
+    issueCode: { type: String, required: true, trim: true },
+    orderId: { type: Schema.Types.ObjectId, ref: 'Order', default: undefined },
+    status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
+    issuedAt: { type: Date, required: true, default: Date.now },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    postedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    postedAt: { type: Date, default: null },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, trim: true, default: null },
+    note: { type: String, trim: true, default: '' },
+    lines: { type: [issueLineSchema], required: true, default: [] },
+  },
+  { timestamps: true },
+);
 
 inventoryIssueSchema.index({ issueCode: 1 }, { unique: true, name: 'uniq_inventory_issue_code' });
 inventoryIssueSchema.index({ status: 1, issuedAt: -1 }, { name: 'inventory_issue_status_date' });
-inventoryIssueSchema.index({ createdBy: 1, status: 1, updatedAt: -1 }, { name: 'inventory_issue_owner_status' });
+inventoryIssueSchema.index(
+  { createdBy: 1, status: 1, updatedAt: -1 },
+  { name: 'inventory_issue_owner_status' },
+);
 inventoryIssueSchema.index({ orderId: 1 }, { unique: true, sparse: true, name: 'uniq_order_linked_issue' });
 
 inventoryIssueSchema.pre('validate', function validateIssue() {

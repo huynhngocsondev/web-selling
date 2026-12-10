@@ -36,7 +36,13 @@ const adminItem = {
 };
 
 const adminPage = { items: [adminItem], page: 1, pageSize: 20, totalItems: 1, totalPages: 1 };
-const reviewSummary = { count: 1, average: 5, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 }, helpfulCount: 0, reviewsWithImages: 0 };
+const reviewSummary = {
+  count: 1,
+  average: 5,
+  distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 },
+  helpfulCount: 0,
+  reviewsWithImages: 0,
+};
 const publicReview = {
   id: 'r1',
   rating: 5,
@@ -84,15 +90,28 @@ test('admin review wrappers build the query, send CSRF, and fail closed on bad b
     assert.equal(JSON.parse(String(moderateCall.init?.body)).decision, 'APPROVE');
 
     listBody = { ...adminPage, items: [{ ...adminItem, status: 'DEMO' }] };
-    await assert.rejects(getAdminReviews(), (error: unknown) =>
-      error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
+    await assert.rejects(
+      getAdminReviews(),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
     moderateBody = { ...adminItem, id: 'other' };
-    await assert.rejects(moderateAdminReview('r1', {
-      expectedVersion: 2, decision: 'REJECT', reason: 'không phù hợp', idempotencyKey: 'key-2',
-    }), (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
-    await assert.rejects(moderateAdminReview('', {
-      expectedVersion: 2, decision: 'APPROVE', idempotencyKey: 'key-4',
-    }), (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_INPUT');
+    await assert.rejects(
+      moderateAdminReview('r1', {
+        expectedVersion: 2,
+        decision: 'REJECT',
+        reason: 'không phù hợp',
+        idempotencyKey: 'key-2',
+      }),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
+    await assert.rejects(
+      moderateAdminReview('', {
+        expectedVersion: 2,
+        decision: 'APPROVE',
+        idempotencyKey: 'key-4',
+      }),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_INPUT',
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -118,9 +137,16 @@ test('product detail wrapper accepts enrichment beside the product and fails clo
   };
   const rootEnrichment = {
     relatedProducts: [],
-    bestSellers: [{
-      productId: 'p2', name: 'Bàn', slug: 'ban', startingPriceVnd: null, soldQuantity: '7', imageUrl: null,
-    }],
+    bestSellers: [
+      {
+        productId: 'p2',
+        name: 'Bàn',
+        slug: 'ban',
+        startingPriceVnd: null,
+        soldQuantity: '7',
+        imageUrl: null,
+      },
+    ],
     reviewSummary,
   };
   let body: unknown = { product, ...rootEnrichment };
@@ -132,8 +158,10 @@ test('product detail wrapper accepts enrichment beside the product and fails clo
     assert.equal(detail.bestSellers[0].soldQuantity, '7');
     assert.equal(detail.reviewSummary.average, 5);
     body = { product };
-    await assert.rejects(getCatalogProduct('ghe-go'), (error: unknown) =>
-      error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
+    await assert.rejects(
+      getCatalogProduct('ghe-go'),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -143,7 +171,12 @@ test('customer and public review wrappers validate responses before returning', 
   const originalFetch = globalThis.fetch;
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   let publicBody: unknown = {
-    items: [publicReview], page: 1, pageSize: 5, totalItems: 1, totalPages: 1, summary: reviewSummary,
+    items: [publicReview],
+    page: 1,
+    pageSize: 5,
+    totalItems: 1,
+    totalPages: 1,
+    summary: reviewSummary,
   };
   let createBody: unknown = {
     id: 'r-new',
@@ -177,26 +210,50 @@ test('customer and public review wrappers validate responses before returning', 
     assert.match(calls[0].url, /\/api\/catalog\/products\/ghe-go\/reviews\?rating=5&page=1&limit=5$/);
 
     const created = await createProductReview({
-      orderItemId: 'item-1', rating: 5, title: 'Tốt',
-      content: 'Rất hài lòng với sản phẩm.', idempotencyKey: 'create-1',
+      orderItemId: 'item-1',
+      rating: 5,
+      title: 'Tốt',
+      content: 'Rất hài lòng với sản phẩm.',
+      idempotencyKey: 'create-1',
     });
     assert.equal(created.id, 'r-new');
     const createCall = calls.find((call) => call.url.includes('/api/customer/reviews'));
     assert.ok(createCall);
     assert.equal(new Headers(createCall.init?.headers).get('X-CSRF-Token'), 'c'.repeat(40));
 
-    publicBody = { items: [{ ...publicReview, reviewerLabel: 'Khách khác' }], page: 1, pageSize: 5, totalItems: 1, totalPages: 1, summary: reviewSummary };
-    await assert.rejects(getCatalogProductReviews('ghe-go'), (error: unknown) =>
-      error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
+    publicBody = {
+      items: [{ ...publicReview, reviewerLabel: 'Khách khác' }],
+      page: 1,
+      pageSize: 5,
+      totalItems: 1,
+      totalPages: 1,
+      summary: reviewSummary,
+    };
+    await assert.rejects(
+      getCatalogProductReviews('ghe-go'),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
     createBody = { ...createBody, status: 'UNKNOWN' };
-    await assert.rejects(createProductReview({
-      orderItemId: 'item-1', rating: 5, title: 'Tốt',
-      content: 'Rất hài lòng với sản phẩm.', idempotencyKey: 'create-2',
-    }), (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
-    await assert.rejects(createProductReview({
-      orderItemId: 'item-1', rating: 0, title: 'Tốt',
-      content: 'Rất hài lòng với sản phẩm.', idempotencyKey: 'create-3',
-    }), (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_INPUT');
+    await assert.rejects(
+      createProductReview({
+        orderItemId: 'item-1',
+        rating: 5,
+        title: 'Tốt',
+        content: 'Rất hài lòng với sản phẩm.',
+        idempotencyKey: 'create-2',
+      }),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
+    await assert.rejects(
+      createProductReview({
+        orderItemId: 'item-1',
+        rating: 0,
+        title: 'Tốt',
+        content: 'Rất hài lòng với sản phẩm.',
+        idempotencyKey: 'create-3',
+      }),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_INPUT',
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -227,15 +284,23 @@ test('review wrappers send the confirmed request bodies and read the confirmed e
     const url = String(input);
     calls.push({ url, init });
     if (url.endsWith('/api/auth/csrf')) return json({ csrfToken: 'c'.repeat(40) });
-    if (url.includes('/eligibility')) return json({
-      productId,
-      items: [{
-        orderId: 'order-1', orderItemId: 'item-1', productId,
-        productName: 'Ghế gỗ', sku: '',
-        orderedQuantity: 1, reviewedQuantity: 0, remainingReviews: 1,
-        variantAttributes: { color: 'Nâu' },
-      }],
-    });
+    if (url.includes('/eligibility'))
+      return json({
+        productId,
+        items: [
+          {
+            orderId: 'order-1',
+            orderItemId: 'item-1',
+            productId,
+            productName: 'Ghế gỗ',
+            sku: '',
+            orderedQuantity: 1,
+            reviewedQuantity: 0,
+            remainingReviews: 1,
+            variantAttributes: { color: 'Nâu' },
+          },
+        ],
+      });
     if (url.includes('/api/customer/reviews/r-new')) return json(ownReview);
     if (url.includes('/api/customer/reviews')) return json(ownReview);
     if (url.includes('/api/admin/reviews/r1/review')) return json(adminItem);
@@ -249,29 +314,52 @@ test('review wrappers send the confirmed request bodies and read the confirmed e
     assert.equal(eligibility.items[0].sku, '');
 
     await createProductReview({
-      orderItemId: 'item-1', rating: 4, content: ownReview.content, idempotencyKey: 'create-contract',
+      orderItemId: 'item-1',
+      rating: 4,
+      content: ownReview.content,
+      idempotencyKey: 'create-contract',
     });
-    const createCall = calls.find((call) => call.url === '/api/customer/reviews' && call.init?.method === 'POST');
+    const createCall = calls.find(
+      (call) => call.url === '/api/customer/reviews' && call.init?.method === 'POST',
+    );
     assert.ok(createCall);
-    assert.deepEqual(Object.keys(JSON.parse(String(createCall.init?.body))).sort(),
-      ['content', 'idempotencyKey', 'orderItemId', 'rating']);
+    assert.deepEqual(Object.keys(JSON.parse(String(createCall.init?.body))).sort(), [
+      'content',
+      'idempotencyKey',
+      'orderItemId',
+      'rating',
+    ]);
 
     await updateProductReview('r-new', {
-      expectedVersion: 0, rating: 5, content: 'Rất hài lòng với sản phẩm này.',
+      expectedVersion: 0,
+      rating: 5,
+      content: 'Rất hài lòng với sản phẩm này.',
     });
-    const updateCall = calls.find((call) => call.url === '/api/customer/reviews/r-new' && call.init?.method === 'PATCH');
+    const updateCall = calls.find(
+      (call) => call.url === '/api/customer/reviews/r-new' && call.init?.method === 'PATCH',
+    );
     assert.ok(updateCall);
-    assert.deepEqual(Object.keys(JSON.parse(String(updateCall.init?.body))).sort(),
-      ['content', 'expectedVersion', 'rating']);
+    assert.deepEqual(Object.keys(JSON.parse(String(updateCall.init?.body))).sort(), [
+      'content',
+      'expectedVersion',
+      'rating',
+    ]);
 
     await moderateAdminReview('r1', {
-      expectedVersion: 2, decision: 'REJECT', reason: 'Không phù hợp', idempotencyKey: 'moderate-contract',
+      expectedVersion: 2,
+      decision: 'REJECT',
+      reason: 'Không phù hợp',
+      idempotencyKey: 'moderate-contract',
     });
     const moderateCall = calls.find((call) => call.url === '/api/admin/reviews/r1/review');
     assert.ok(moderateCall);
     assert.equal(moderateCall.init?.method, 'PATCH');
-    assert.deepEqual(Object.keys(JSON.parse(String(moderateCall.init?.body))).sort(),
-      ['decision', 'expectedVersion', 'idempotencyKey', 'reason']);
+    assert.deepEqual(Object.keys(JSON.parse(String(moderateCall.init?.body))).sort(), [
+      'decision',
+      'expectedVersion',
+      'idempotencyKey',
+      'reason',
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

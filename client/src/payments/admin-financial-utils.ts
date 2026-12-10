@@ -13,7 +13,18 @@ export function formatTimestamp(value: string | null | undefined): string {
   return formatDateTime(value) || i18n.t('payment:shared.invalidTime');
 }
 
-function knownLabel(group: 'orderStatus' | 'paymentStatus' | 'refundStatus' | 'method' | 'refundReason' | 'receiptReason' | 'historyReason', code: string, fallback: string): string {
+function knownLabel(
+  group:
+    | 'orderStatus'
+    | 'paymentStatus'
+    | 'refundStatus'
+    | 'method'
+    | 'refundReason'
+    | 'receiptReason'
+    | 'historyReason',
+  code: string,
+  fallback: string,
+): string {
   const key = `payment:shared.${group}.${code}`;
   return i18n.exists(key) ? i18n.t(key as never) : i18n.t(`payment:shared.${fallback}` as never);
 }
@@ -42,7 +53,9 @@ export function paymentStatusTone(status: string): AdminBadgeTone {
 
 export function refundStatusLabel(status: string, demoOnly = false): string {
   const label = knownLabel('refundStatus', status, 'reviewNeeded');
-  return demoOnly && status !== 'PENDING_REVIEW' ? `${label} (${i18n.t('payment:shared.simulatedSuffix')})` : label;
+  return demoOnly && status !== 'PENDING_REVIEW'
+    ? `${label} (${i18n.t('payment:shared.simulatedSuffix')})`
+    : label;
 }
 
 export function refundStatusTone(status: string): AdminBadgeTone {
@@ -59,7 +72,11 @@ export function isLocalSimulator(method?: string | null, providerId?: string | n
   return method === 'LOCAL_SIMULATOR' || providerId === 'LOCAL_SIMULATOR';
 }
 
-export function isDemoFinancialFixture(demoOnly?: boolean, method?: string | null, providerId?: string | null): boolean {
+export function isDemoFinancialFixture(
+  demoOnly?: boolean,
+  method?: string | null,
+  providerId?: string | null,
+): boolean {
   return demoOnly === true || method === 'ADMIN_DEMO_FIXTURE' || providerId === 'ADMIN_DEMO_FIXTURE';
 }
 

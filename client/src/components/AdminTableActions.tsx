@@ -1,4 +1,11 @@
-import { cloneElement, isValidElement, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Ellipsis } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { cn } from '../lib/utils';
@@ -13,7 +20,8 @@ export interface AdminTableMenuAction {
   destructive?: boolean;
 }
 
-const compactControlClass = 'h-11 min-h-11 shrink-0 whitespace-nowrap px-3 text-[0.8125rem] [&_svg]:size-4 md:h-8 md:min-h-8 md:px-2.5';
+const compactControlClass =
+  'h-11 min-h-11 shrink-0 whitespace-nowrap px-3 text-[0.8125rem] [&_svg]:size-4 md:h-8 md:min-h-8 md:px-2.5';
 
 export default function AdminTableActions({
   recordLabel,
@@ -32,21 +40,32 @@ export default function AdminTableActions({
 }) {
   const { t } = useTranslation('common');
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const primaryControl = primary && isValidElement<{ className?: string }>(primary)
-    ? cloneElement(primary, { className: cn(primary.props.className, compactControlClass) })
-    : primary;
+  const primaryControl =
+    primary && isValidElement<{ className?: string }>(primary)
+      ? cloneElement(primary, { className: cn(primary.props.className, compactControlClass) })
+      : primary;
 
   if (!primaryControl && menuActions.length === 0) {
-    return <span className="text-secondary-text" aria-label={t('tableActions.none', { label: recordLabel })}>—</span>;
+    return (
+      <span className="text-secondary-text" aria-label={t('tableActions.none', { label: recordLabel })}>
+        —
+      </span>
+    );
   }
 
   return (
-    <div role="group" aria-label={t('tableActions.group', { label: recordLabel })} className="inline-flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
+    <div
+      role="group"
+      aria-label={t('tableActions.group', { label: recordLabel })}
+      className="inline-flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap"
+    >
       {primaryControl}
       {menuActions.length > 0 && (
-        <DropdownMenu.Root onOpenChange={(open) => {
-          if (open && menuButtonRef.current) onMenuOpen?.(menuButtonRef.current);
-        }}>
+        <DropdownMenu.Root
+          onOpenChange={(open) => {
+            if (open && menuButtonRef.current) onMenuOpen?.(menuButtonRef.current);
+          }}
+        >
           <DropdownMenu.Trigger asChild>
             <Button
               ref={(node) => {
@@ -94,10 +113,13 @@ function FragmentMenuAction({ action }: { action: AdminTableMenuAction }) {
         className={cn(
           'flex min-h-10 cursor-default select-none items-center gap-2 rounded-sm px-3 text-sm outline-none',
           'data-[highlighted]:bg-surface-muted data-[highlighted]:text-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-          action.destructive && 'text-error-dark data-[highlighted]:bg-surface-error data-[highlighted]:text-error-dark',
+          action.destructive &&
+            'text-error-dark data-[highlighted]:bg-surface-error data-[highlighted]:text-error-dark',
         )}
       >
-        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{action.icon}</span>
+        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
+          {action.icon}
+        </span>
         <span>{action.label}</span>
       </DropdownMenu.Item>
     </>

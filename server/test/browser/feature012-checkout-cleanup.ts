@@ -5,10 +5,15 @@ import { clearCheckoutTestMongo, connectCheckoutTestMongo } from '../helpers/che
 const expectedDatabase = 'webselling_auth_checkout_browser_feature012_test';
 const markerEmail = process.argv[2];
 const markerVariant = process.argv[3];
-if (process.env.NODE_ENV !== 'test' || process.env.AUTH_TEST_DATABASE !== expectedDatabase ||
-    process.env.MONGODB_TEST_URI !== `mongodb://127.0.0.1:27017/${expectedDatabase}?replicaSet=rs0` ||
-    typeof markerEmail !== 'string' || !/^checkout-admin-[a-f\d]{16}@example\.test$/.test(markerEmail) ||
-    typeof markerVariant !== 'string' || !/^[a-f\d]{24}$/.test(markerVariant)) {
+if (
+  process.env.NODE_ENV !== 'test' ||
+  process.env.AUTH_TEST_DATABASE !== expectedDatabase ||
+  process.env.MONGODB_TEST_URI !== `mongodb://127.0.0.1:27017/${expectedDatabase}?replicaSet=rs0` ||
+  typeof markerEmail !== 'string' ||
+  !/^checkout-admin-[a-f\d]{16}@example\.test$/.test(markerEmail) ||
+  typeof markerVariant !== 'string' ||
+  !/^[a-f\d]{24}$/.test(markerVariant)
+) {
   throw new Error('Provide exact disposable checkout browser fixture markers and guarded _test URI.');
 }
 await connectCheckoutTestMongo();

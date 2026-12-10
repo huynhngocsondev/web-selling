@@ -20,5 +20,8 @@ const CustomerFirstOrderVoucherBenefitSchema = new Schema<CustomerFirstOrderVouc
 
 CustomerFirstOrderVoucherBenefitSchema.index({ customerId: 1 }, { unique: true });
 
-export const CustomerFirstOrderVoucherBenefit = mongoose.model<CustomerFirstOrderVoucherBenefitDocument>('CustomerFirstOrderVoucherBenefit', CustomerFirstOrderVoucherBenefitSchema);
+export const CustomerFirstOrderVoucherBenefit = mongoose.model<CustomerFirstOrderVoucherBenefitDocument>(
+  'CustomerFirstOrderVoucherBenefit',
+  CustomerFirstOrderVoucherBenefitSchema,
+);
 export default CustomerFirstOrderVoucherBenefit;

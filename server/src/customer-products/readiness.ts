@@ -17,7 +17,11 @@ async function initialize(): Promise<CustomerProductsReadiness> {
     return state;
   }
   try {
-    await Promise.all([WishlistItem.init(), CustomerRecentlyViewed.init(), RecentlyViewedMergeAttempt.init()]);
+    await Promise.all([
+      WishlistItem.init(),
+      CustomerRecentlyViewed.init(),
+      RecentlyViewedMergeAttempt.init(),
+    ]);
   } catch {
     state = { indexesReady: false, transactionsSupported: false };
     return state;
@@ -34,7 +38,9 @@ async function initialize(): Promise<CustomerProductsReadiness> {
 
 export function initializeCustomerProductsReadiness(): Promise<CustomerProductsReadiness> {
   if (initialization) return initialization;
-  initialization = initialize().finally(() => { initialization = undefined; });
+  initialization = initialize().finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 

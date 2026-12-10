@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { getPublicProduct, getPublicProductById, listPublicCategories, listPublicProducts, resolvePublicProductBySlug } from '../catalog/catalog-service.js';
+import {
+  getPublicProduct,
+  getPublicProductById,
+  listPublicCategories,
+  listPublicProducts,
+  resolvePublicProductBySlug,
+} from '../catalog/catalog-service.js';
 import { invalidCatalogInput, sendCatalogError } from '../catalog/errors.js';
 import { readProductImage } from '../catalog/product-image-service.js';
 import { listPublicProductReviews } from '../reviews/review-service.js';
@@ -9,7 +15,10 @@ const catalogRouter = Router();
 catalogRouter.get('/images/:imageId', async (request, response) => {
   try {
     const imageId = request.params.imageId;
-    if (typeof imageId !== 'string') { response.sendStatus(404); return; }
+    if (typeof imageId !== 'string') {
+      response.sendStatus(404);
+      return;
+    }
     const image = await readProductImage(imageId);
     response.setHeader('Content-Type', image.contentType);
     response.setHeader('Content-Length', image.bytes.length);

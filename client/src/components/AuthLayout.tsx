@@ -27,11 +27,14 @@ export default function AuthLayout({ children, notice }: AuthLayoutProps) {
     }
   };
 
-  const defaultNotice = status === 'error' && message
-    ? <ServiceAlert message={message} onRetry={() => void retrySession()} retrying={retrying} />
-    : message && status === 'signed-out'
-      ? <p className="session-notice" role="status">{message}</p>
-      : null;
+  const defaultNotice =
+    status === 'error' && message ? (
+      <ServiceAlert message={message} onRetry={() => void retrySession()} retrying={retrying} />
+    ) : message && status === 'signed-out' ? (
+      <p className="session-notice" role="status">
+        {message}
+      </p>
+    ) : null;
 
   return (
     <main className="page-shell">
@@ -39,7 +42,9 @@ export default function AuthLayout({ children, notice }: AuthLayoutProps) {
         <section className="auth-panel">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <Link className="store-mark" to="/" aria-label={t('layout:storefront.homeAria')}>
-              <span className="store-mark-icon" aria-hidden="true"><Armchair size={21} strokeWidth={1.5} /></span>
+              <span className="store-mark-icon" aria-hidden="true">
+                <Armchair size={21} strokeWidth={1.5} />
+              </span>
               <span>{t('common:appName')}</span>
             </Link>
             <div className="flex items-center gap-1">

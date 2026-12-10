@@ -3,10 +3,13 @@ import test from 'node:test';
 import { compareDisplayedPrices, minimumDisplayedPrice } from '../../src/catalog/catalog-display.js';
 
 test('minimum displayed VND price includes disabled variants and preserves zero', () => {
-  assert.equal(minimumDisplayedPrice([
-    { priceVnd: 11_000_000n, isActive: true },
-    { priceVnd: 0n, isActive: false },
-  ]), 0n);
+  assert.equal(
+    minimumDisplayedPrice([
+      { priceVnd: 11_000_000n, isActive: true },
+      { priceVnd: 0n, isActive: false },
+    ]),
+    0n,
+  );
   assert.equal(minimumDisplayedPrice([]), null);
 });
 

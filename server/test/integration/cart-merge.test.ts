@@ -35,7 +35,12 @@ after(async () => {
   await stopCartApiTest();
 });
 
-async function addItem(client: CartTestClient, cart: { cartId: string; version: number }, variantId: string, quantity: string) {
+async function addItem(
+  client: CartTestClient,
+  cart: { cartId: string; version: number },
+  variantId: string,
+  quantity: string,
+) {
   return client.request(`/api/cart/items/${variantId}`, 'PUT', {
     expectedOwner: cart.cartId && client.identity ? 'CUSTOMER' : 'GUEST',
     expectedCartId: cart.cartId,
@@ -51,25 +56,25 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   assert.equal((await account.login(customerA.email)).response.status, 200);
   let customerCartResponse = await account.getCart();
   assert.equal(customerCartResponse.status, 200);
-  let customerCart = await customerCartResponse.json() as { cartId: string; version: number };
+  let customerCart = (await customerCartResponse.json()) as { cartId: string; version: number };
   const customerLine = await addItem(account, customerCart, duplicateVariant, '3');
   assert.equal(customerLine.status, 200);
-  const customerAfterAdd = await customerLine.json() as { cartId: string; version: number };
+  const customerAfterAdd = (await customerLine.json()) as { cartId: string; version: number };
 
   const guest = new CartTestClient();
   const guestRead = await guest.getCart();
-  const guestCart = await guestRead.json() as { cartId: string; version: number };
+  const guestCart = (await guestRead.json()) as { cartId: string; version: number };
   const rawGuestToken = guest.getCookie(GUEST_COOKIE);
   assert.ok(rawGuestToken);
   const guestDuplicate = await addItem(guest, guestCart, duplicateVariant, '2');
   assert.equal(guestDuplicate.status, 200);
-  const guestAfterDuplicate = await guestDuplicate.json() as { cartId: string; version: number };
+  const guestAfterDuplicate = (await guestDuplicate.json()) as { cartId: string; version: number };
   const guestOnly = await addItem(guest, guestAfterDuplicate, guestOnlyVariant, '4');
   assert.equal(guestOnly.status, 200);
-  const guestAfterUnique = await guestOnly.json() as { cartId: string; version: number };
+  const guestAfterUnique = (await guestOnly.json()) as { cartId: string; version: number };
   const unavailable = await addItem(guest, guestAfterUnique, unavailableVariant, '1');
   assert.equal(unavailable.status, 200);
-  const guestReadyToMerge = await unavailable.json() as { cartId: string; version: number };
+  const guestReadyToMerge = (await unavailable.json()) as { cartId: string; version: number };
   await Variant.updateOne({ _id: unavailableVariant }, { $set: { isActive: false } }).exec();
   await setCartInventory(guestOnlyVariant, { onHand: 1n, reserved: 0n, openingStatus: 'OPENING_RECORDED' });
 
@@ -80,7 +85,7 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
 
   customerCartResponse = await guest.getCart();
   assert.equal(customerCartResponse.status, 200);
-  const merged = await customerCartResponse.json() as {
+  const merged = (await customerCartResponse.json()) as {
     owner: string;
     cartId: string;
     version: number;
@@ -89,15 +94,21 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   assert.equal(merged.owner, 'CUSTOMER');
   assert.equal(merged.cartId, customerAfterAdd.cartId);
   assert.equal(merged.version, customerAfterAdd.version + 1);
-  assert.deepEqual(new Map(merged.items.map((item) => [item.variantId, item.quantity])), new Map([
-    [duplicateVariant, '5'],
-    [guestOnlyVariant, '4'],
-    [unavailableVariant, '1'],
-  ]));
+  assert.deepEqual(
+    new Map(merged.items.map((item) => [item.variantId, item.quantity])),
+    new Map([
+      [duplicateVariant, '5'],
+      [guestOnlyVariant, '4'],
+      [unavailableVariant, '1'],
+    ]),
+  );
   const overStockLine = merged.items.find((item) => item.variantId === guestOnlyVariant);
   assert.equal(overStockLine?.availability.state, 'INSUFFICIENT_STOCK');
   assert.equal(overStockLine?.availability.availableQuantity, '1');
-  assert.equal(merged.items.find((item) => item.variantId === unavailableVariant)?.availability.state, 'VARIANT_INACTIVE');
+  assert.equal(
+    merged.items.find((item) => item.variantId === unavailableVariant)?.availability.state,
+    'VARIANT_INACTIVE',
+  );
 
   const source = await Cart.findById(guestReadyToMerge.cartId).lean().exec();
   assert.equal(source?.state, 'MERGED');
@@ -109,19 +120,25 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   replay.setCookie(GUEST_COOKIE, rawGuestToken);
   assert.equal((await replay.login(customerA.email)).response.status, 200);
   const replayRead = await replay.getCart();
-  const replayedCart = await replayRead.json() as { version: number; items: Array<{ variantId: string; quantity: string }> };
+  const replayedCart = (await replayRead.json()) as {
+    version: number;
+    items: Array<{ variantId: string; quantity: string }>;
+  };
   assert.equal(replayedCart.version, merged.version);
-  assert.deepEqual(new Map(replayedCart.items.map((item) => [item.variantId, item.quantity])), new Map([
-    [duplicateVariant, '5'],
-    [guestOnlyVariant, '4'],
-    [unavailableVariant, '1'],
-  ]));
+  assert.deepEqual(
+    new Map(replayedCart.items.map((item) => [item.variantId, item.quantity])),
+    new Map([
+      [duplicateVariant, '5'],
+      [guestOnlyVariant, '4'],
+      [unavailableVariant, '1'],
+    ]),
+  );
 
   const differentTarget = new CartTestClient();
   differentTarget.setCookie(GUEST_COOKIE, rawGuestToken);
   assert.equal((await differentTarget.login(customerB.email)).response.status, 200);
   const otherAccountRead = await differentTarget.getCart();
-  const otherAccountCart = await otherAccountRead.json() as { cartId: string; items: unknown[] };
+  const otherAccountCart = (await otherAccountRead.json()) as { cartId: string; items: unknown[] };
   assert.notEqual(otherAccountCart.cartId, merged.cartId);
   assert.deepEqual(otherAccountCart.items, []);
 
@@ -130,7 +147,12 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   staleGet.setCookie(GUEST_COOKIE, rawGuestToken);
   const resetResponse = await staleGet.getCart();
   assert.equal(resetResponse.status, 200);
-  const resetCart = await resetResponse.json() as { cartId: string; owner: string; items: unknown[]; guestContext: unknown };
+  const resetCart = (await resetResponse.json()) as {
+    cartId: string;
+    owner: string;
+    items: unknown[];
+    guestContext: unknown;
+  };
   assert.equal(resetCart.owner, 'GUEST');
   assert.notEqual(resetCart.cartId, guestReadyToMerge.cartId);
   assert.deepEqual(resetCart.items, []);
@@ -140,7 +162,10 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   const staleMutation = new CartTestClient();
   staleMutation.setCookie(GUEST_COOKIE, rawGuestToken);
   const oldTokenWrite = await staleMutation.request(`/api/cart/items/${guestOnlyVariant}`, 'PUT', {
-    expectedOwner: 'GUEST', expectedCartId: guestReadyToMerge.cartId, expectedVersion: guestReadyToMerge.version, quantity: '9',
+    expectedOwner: 'GUEST',
+    expectedCartId: guestReadyToMerge.cartId,
+    expectedVersion: guestReadyToMerge.version,
+    quantity: '9',
   });
   assert.equal(oldTokenWrite.status, 410);
 
@@ -148,12 +173,12 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   lateLoginA.setCookie(GUEST_COOKIE, rawGuestToken);
   assert.equal((await lateLoginA.login(customerA.email)).response.status, 200);
   const aAfterOldToken = await lateLoginA.getCart();
-  assert.equal((await aAfterOldToken.json() as { version: number }).version, merged.version);
+  assert.equal(((await aAfterOldToken.json()) as { version: number }).version, merged.version);
   const lateLoginB = new CartTestClient();
   lateLoginB.setCookie(GUEST_COOKIE, rawGuestToken);
   assert.equal((await lateLoginB.login(customerB.email)).response.status, 200);
   const bAfterOldToken = await lateLoginB.getCart();
-  assert.deepEqual((await bAfterOldToken.json() as { items: unknown[] }).items, []);
+  assert.deepEqual(((await bAfterOldToken.json()) as { items: unknown[] }).items, []);
 });
 
 test('failed login retains guest context and int64 overflow aborts both cart writes', async () => {
@@ -163,34 +188,41 @@ test('failed login retains guest context and int64 overflow aborts both cart wri
 
   const failedLoginGuest = new CartTestClient();
   const guestRead = await failedLoginGuest.getCart();
-  const guestCart = await guestRead.json() as { cartId: string; version: number };
+  const guestCart = (await guestRead.json()) as { cartId: string; version: number };
   const token = failedLoginGuest.getCookie(GUEST_COOKIE);
   assert.ok(token);
   const added = await addItem(failedLoginGuest, guestCart, duplicateVariant, '2');
   assert.equal(added.status, 200);
-  const beforeFailedLogin = await added.json() as { cartId: string; version: number; items: Array<{ quantity: string }> };
+  const beforeFailedLogin = (await added.json()) as {
+    cartId: string;
+    version: number;
+    items: Array<{ quantity: string }>;
+  };
   const badLogin = await failedLoginGuest.login(customerA.email, 'incorrect cart test password');
   assert.equal(badLogin.response.status, 401);
   assert.equal(failedLoginGuest.getCookie(GUEST_COOKIE), token);
   const retained = await failedLoginGuest.getCart();
-  assert.equal((await retained.json() as { cartId: string }).cartId, beforeFailedLogin.cartId);
-  assert.equal((await Cart.findById(beforeFailedLogin.cartId).lean().exec())?.version, beforeFailedLogin.version);
+  assert.equal(((await retained.json()) as { cartId: string }).cartId, beforeFailedLogin.cartId);
+  assert.equal(
+    (await Cart.findById(beforeFailedLogin.cartId).lean().exec())?.version,
+    beforeFailedLogin.version,
+  );
 
   const overflowCustomer = await createCartUser('CUSTOMER');
   const customer = new CartTestClient();
   assert.equal((await customer.login(overflowCustomer.email)).response.status, 200);
   const customerRead = await customer.getCart();
-  const emptyCustomerCart = await customerRead.json() as { cartId: string; version: number };
+  const emptyCustomerCart = (await customerRead.json()) as { cartId: string; version: number };
   const customerLine = await addItem(customer, emptyCustomerCart, duplicateVariant, '1');
   assert.equal(customerLine.status, 200);
-  const customerBefore = await customerLine.json() as { cartId: string; version: number };
+  const customerBefore = (await customerLine.json()) as { cartId: string; version: number };
 
   const overflowGuest = new CartTestClient();
   const overflowGuestRead = await overflowGuest.getCart();
-  const overflowGuestCart = await overflowGuestRead.json() as { cartId: string; version: number };
+  const overflowGuestCart = (await overflowGuestRead.json()) as { cartId: string; version: number };
   const maxLine = await addItem(overflowGuest, overflowGuestCart, duplicateVariant, MAX_INT64);
   assert.equal(maxLine.status, 200, JSON.stringify(await maxLine.clone().json()));
-  const overflowBefore = await maxLine.json() as { cartId: string; version: number };
+  const overflowBefore = (await maxLine.json()) as { cartId: string; version: number };
   const rawToken = overflowGuest.getCookie(GUEST_COOKIE);
   assert.ok(rawToken);
 
@@ -205,7 +237,10 @@ test('failed login retains guest context and int64 overflow aborts both cart wri
   assert.equal(customerUnchanged?.version, customerBefore.version);
   assert.equal(BigInt(String(customerUnchanged?.items[0]?.quantity)), 1n);
   assert.equal(overflowGuest.getCookie(GUEST_COOKIE), rawToken);
-  assert.deepEqual(await InventoryBalance.countDocuments({ variantId: { $in: variants } }).exec(), variants.length);
+  assert.deepEqual(
+    await InventoryBalance.countDocuments({ variantId: { $in: variants } }).exec(),
+    variants.length,
+  );
   assert.equal(await InventoryMovement.countDocuments({ variantId: { $in: variants } }).exec(), 0);
   assert.equal(createHash('sha256').update(rawToken).digest('hex').length, 64);
 });

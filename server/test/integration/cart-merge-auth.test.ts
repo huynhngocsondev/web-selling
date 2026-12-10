@@ -35,12 +35,15 @@ after(async () => {
 async function createGuestLine() {
   const client = new CartTestClient();
   const response = await client.getCart();
-  const cart = await response.json() as { cartId: string; version: number };
+  const cart = (await response.json()) as { cartId: string; version: number };
   const added = await client.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'GUEST', expectedCartId: cart.cartId, expectedVersion: cart.version, quantity: '2',
+    expectedOwner: 'GUEST',
+    expectedCartId: cart.cartId,
+    expectedVersion: cart.version,
+    quantity: '2',
   });
   assert.equal(added.status, 200);
-  const updated = await added.json() as { cartId: string; version: number };
+  const updated = (await added.json()) as { cartId: string; version: number };
   const token = client.getCookie(GUEST_COOKIE);
   assert.ok(token);
   return { client, token, cartId: updated.cartId, version: updated.version };
@@ -61,9 +64,12 @@ test('direct account switch does not merge the outstanding guest context into th
 
   const bRead = await authenticated.getCart();
   assert.equal(bRead.status, 200);
-  const bCart = await bRead.json() as { items: unknown[] };
+  const bCart = (await bRead.json()) as { items: unknown[] };
   assert.deepEqual(bCart.items, []);
-  assert.equal(await Cart.countDocuments({ ownerType: 'CUSTOMER', userId: customerB.id, state: 'ACTIVE' }).exec(), 1);
+  assert.equal(
+    await Cart.countDocuments({ ownerType: 'CUSTOMER', userId: customerB.id, state: 'ACTIVE' }).exec(),
+    1,
+  );
 });
 
 test('STAFF and ADMIN successful login clear guest cookie without merging or consuming guest data', async () => {
@@ -84,7 +90,7 @@ test('STAFF and ADMIN successful login clear guest cookie without merging or con
     retainedGuest.setCookie(GUEST_COOKIE, guest.token);
     const read = await retainedGuest.getCart();
     assert.equal(read.status, 200);
-    assert.equal((await read.json() as { items: Array<{ quantity: string }> }).items[0]?.quantity, '2');
+    assert.equal(((await read.json()) as { items: Array<{ quantity: string }> }).items[0]?.quantity, '2');
   }
 });
 

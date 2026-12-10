@@ -13,7 +13,9 @@ export interface CustomerDefaultShippingAddress {
   wardCode: string;
 }
 
-type CustomerDefaultShippingAddressResponse = Omit<CustomerDefaultShippingAddress, 'wardCode'> & { wardCode?: string };
+type CustomerDefaultShippingAddressResponse = Omit<CustomerDefaultShippingAddress, 'wardCode'> & {
+  wardCode?: string;
+};
 
 function readAddressText(value: unknown, field: string, maxLength: number): string {
   if (typeof value !== 'string') {
@@ -33,9 +35,13 @@ export function parseCustomerDefaultShippingAddress(value: unknown): CustomerDef
 
   const input = value as Record<string, unknown>;
   const allowedKeys = ['recipientName', 'phone', 'streetAddress', 'localityId', 'wardCode'];
-  if (Object.keys(input).some((key) => !allowedKeys.includes(key)) ||
-    typeof input.localityId !== 'string' || !Types.ObjectId.isValid(input.localityId) ||
-    typeof input.wardCode !== 'string' || !/^\d{5}$/u.test(input.wardCode)) {
+  if (
+    Object.keys(input).some((key) => !allowedKeys.includes(key)) ||
+    typeof input.localityId !== 'string' ||
+    !Types.ObjectId.isValid(input.localityId) ||
+    typeof input.wardCode !== 'string' ||
+    !/^\d{5}$/u.test(input.wardCode)
+  ) {
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng chọn tỉnh/thành và phường/xã hợp lệ.');
   }
 
@@ -65,7 +71,10 @@ export async function saveCustomerDefaultShippingAddress(
     _id: new Types.ObjectId(address.localityId),
     catalogVersionId: catalogVersion._id,
     level: 'PROVINCE',
-  }).select({ sourceLocalityCode: 1 }).lean().exec();
+  })
+    .select({ sourceLocalityCode: 1 })
+    .lean()
+    .exec();
   if (!locality) {
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng chọn tỉnh/thành đang có trong danh sách.');
   }

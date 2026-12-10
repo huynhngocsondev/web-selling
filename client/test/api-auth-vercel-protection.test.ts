@@ -5,10 +5,11 @@ import { VERCEL_PROTECTION_MESSAGE } from '../src/api-response.ts';
 
 test('auth API reports Vercel Deployment Protection instead of a generic backend error', async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response(
-    '<!doctype html><title>Login – Vercel</title><p>Vercel Authentication</p>',
-    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-  )) as typeof fetch;
+  globalThis.fetch = (async () =>
+    new Response('<!doctype html><title>Login – Vercel</title><p>Vercel Authentication</p>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    })) as typeof fetch;
 
   try {
     await assert.rejects(

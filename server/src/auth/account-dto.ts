@@ -9,10 +9,7 @@ export interface AccountDto {
   createdAt?: string;
 }
 
-export function toAccountDto(
-  user: UserDocument,
-  options: { includeStatus?: boolean } = {},
-): AccountDto {
+export function toAccountDto(user: UserDocument, options: { includeStatus?: boolean } = {}): AccountDto {
   const dto: AccountDto = {
     id: String(user._id),
     email: user.email,

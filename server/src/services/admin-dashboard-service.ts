@@ -51,7 +51,8 @@ function dateOnly(value: Date): string {
 }
 
 function parseDay(value: unknown, label: string): Date {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw inventoryInvalid(`${label} không hợp lệ.`);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    throw inventoryInvalid(`${label} không hợp lệ.`);
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) throw inventoryInvalid(`${label} không hợp lệ.`);
   return date;
@@ -80,7 +81,11 @@ function summarizeOrders(orders: any[]) {
     .reduce((sum, order) => sum + BigInt(order.totalVnd), 0n);
   const productsSold = orders
     .filter((order) => order.status === 'COMPLETED')
-    .reduce((sum, order) => sum + (order.items ?? []).reduce((lineSum: bigint, item: any) => lineSum + BigInt(item.quantity), 0n), 0n);
+    .reduce(
+      (sum, order) =>
+        sum + (order.items ?? []).reduce((lineSum: bigint, item: any) => lineSum + BigInt(item.quantity), 0n),
+      0n,
+    );
   return { totalOrders, revenue, productsSold };
 }
 
@@ -93,14 +98,24 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
   const prevStart = addDays(from, -length);
   const prevEnd = from;
 
-  const currentOrders = await Order.find({ createdAt: { $gte: from, $lt: end } }).lean().exec();
-  const previousOrders = await Order.find({ createdAt: { $gte: prevStart, $lt: prevEnd } }).lean().exec();
+  const currentOrders = await Order.find({ createdAt: { $gte: from, $lt: end } })
+    .lean()
+    .exec();
+  const previousOrders = await Order.find({ createdAt: { $gte: prevStart, $lt: prevEnd } })
+    .lean()
+    .exec();
 
   const current = summarizeOrders(currentOrders);
   const previous = summarizeOrders(previousOrders);
 
-  const newCustomers = await User.countDocuments({ role: 'CUSTOMER', createdAt: { $gte: from, $lt: end } }).exec();
-  const previousCustomers = await User.countDocuments({ role: 'CUSTOMER', createdAt: { $gte: prevStart, $lt: prevEnd } }).exec();
+  const newCustomers = await User.countDocuments({
+    role: 'CUSTOMER',
+    createdAt: { $gte: from, $lt: end },
+  }).exec();
+  const previousCustomers = await User.countDocuments({
+    role: 'CUSTOMER',
+    createdAt: { $gte: prevStart, $lt: prevEnd },
+  }).exec();
 
   const statusColors: Record<string, string> = {
     PENDING_PAYMENT: '#94a3b8',
@@ -112,7 +127,8 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
     EXPIRED: '#64748b',
   };
   const statusCounts = new Map<string, number>();
-  for (const order of currentOrders) statusCounts.set(order.status, (statusCounts.get(order.status) ?? 0) + 1);
+  for (const order of currentOrders)
+    statusCounts.set(order.status, (statusCounts.get(order.status) ?? 0) + 1);
   const orderStatus = [...statusCounts.entries()].map(([label, value]) => ({
     label,
     value,
@@ -146,7 +162,9 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
 
   const recentOrderDocs = await Order.find({}).sort({ createdAt: -1 }).limit(5).lean().exec();
   const customerIds = [...new Set(recentOrderDocs.map((order) => String(order.customerId)))];
-  const customers = await User.find({ _id: { $in: customerIds.map((id) => new Types.ObjectId(id)) } }).lean().exec();
+  const customers = await User.find({ _id: { $in: customerIds.map((id) => new Types.ObjectId(id)) } })
+    .lean()
+    .exec();
   const customerMap = new Map(customers.map((user) => [String(user._id), user.displayName]));
   const recentOrders: AdminDashboardRecentOrder[] = recentOrderDocs.map((order) => ({
     id: order.orderCode,
@@ -180,10 +198,30 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
 
   return {
     kpis: [
-      { label: 'Tổng đơn hàng', value: current.totalOrders.toLocaleString('vi-VN'), change: orderChange.change, positive: orderChange.positive },
-      { label: 'Doanh thu', value: `${current.revenue.toLocaleString('vi-VN')} ₫`, change: revenueChange.change, positive: revenueChange.positive },
-      { label: 'Khách hàng mới', value: newCustomers.toLocaleString('vi-VN'), change: customerChange.change, positive: customerChange.positive },
-      { label: 'Sản phẩm bán ra', value: current.productsSold.toLocaleString('vi-VN'), change: productChange.change, positive: productChange.positive },
+      {
+        label: 'Tổng đơn hàng',
+        value: current.totalOrders.toLocaleString('vi-VN'),
+        change: orderChange.change,
+        positive: orderChange.positive,
+      },
+      {
+        label: 'Doanh thu',
+        value: `${current.revenue.toLocaleString('vi-VN')} ₫`,
+        change: revenueChange.change,
+        positive: revenueChange.positive,
+      },
+      {
+        label: 'Khách hàng mới',
+        value: newCustomers.toLocaleString('vi-VN'),
+        change: customerChange.change,
+        positive: customerChange.positive,
+      },
+      {
+        label: 'Sản phẩm bán ra',
+        value: current.productsSold.toLocaleString('vi-VN'),
+        change: productChange.change,
+        positive: productChange.positive,
+      },
     ],
     revenue,
     orderStatus,

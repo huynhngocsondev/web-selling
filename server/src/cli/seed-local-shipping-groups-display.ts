@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { EJSON } from 'bson';
 import dotenv from 'dotenv';
 import mongoose, { Types } from 'mongoose';
-import ShippingConfigFence from '../models/ShippingConfigFence.js';
 import ShippingGroup from '../models/ShippingGroup.js';
 import ShippingRate from '../models/ShippingRate.js';
 import User from '../models/User.js';
@@ -41,7 +40,8 @@ if (cliFlags.some((arg) => !['--apply', '--dry-run'].includes(arg))) {
 if (apply && process.env.APPLY_LOCAL_SHIPPING_GROUP_DATA !== 'YES') {
   throw new Error('Set APPLY_LOCAL_SHIPPING_GROUP_DATA=YES to confirm local shipping group writes.');
 }
-if (process.env.NODE_ENV !== 'development') throw new Error('This operation is limited to NODE_ENV=development.');
+if (process.env.NODE_ENV !== 'development')
+  throw new Error('This operation is limited to NODE_ENV=development.');
 
 const uri = process.env.MONGODB_URI;
 if (!uri) throw new Error('MONGODB_URI is required.');
@@ -53,7 +53,8 @@ if (
   parsedUri.port !== '27017' ||
   database !== 'furniture_dev' ||
   parsedUri.searchParams.get('replicaSet') !== 'rs0'
-) throw new Error('Refusing to run outside loopback furniture_dev on rs0.');
+)
+  throw new Error('Refusing to run outside loopback furniture_dev on rs0.');
 
 const target = `${database} / loopback:27017 / rs0 / development`;
 const localRoot = process.env.LOCALAPPDATA
@@ -91,7 +92,8 @@ async function readManifest(): Promise<Manifest | null> {
   try {
     return JSON.parse(await readFile(manifestPath, 'utf8')) as Manifest;
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return null;
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')
+      return null;
     throw error;
   }
 }
@@ -104,16 +106,26 @@ async function backup(): Promise<{ directory: string; sha256: string }> {
   const backupRoot = process.env.LOCALAPPDATA
     ? join(process.env.LOCALAPPDATA, 'Webselling', 'Backups')
     : join(homedir(), 'AppData', 'Local', 'Webselling', 'Backups');
-  const directory = join(backupRoot, `furniture_dev-shipping-groups-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  const directory = join(
+    backupRoot,
+    `furniture_dev-shipping-groups-${new Date().toISOString().replace(/[:.]/g, '-')}`,
+  );
   await mkdir(directory, { recursive: true });
   const db = mongoose.connection.db;
   if (!db) throw new Error('MongoDB connection is unavailable.');
-  const collections = Object.fromEntries(await Promise.all([
-    'shippinggroups',
-    'shippingrates',
-    'shippingconfigfences',
-  ].map(async (name) => [name, await db.collection(name).find({}).toArray()])));
-  const contents = EJSON.stringify({ target, capturedAt: new Date().toISOString(), collections }, { relaxed: false }, 2);
+  const collections = Object.fromEntries(
+    await Promise.all(
+      ['shippinggroups', 'shippingrates', 'shippingconfigfences'].map(async (name) => [
+        name,
+        await db.collection(name).find({}).toArray(),
+      ]),
+    ),
+  );
+  const contents = EJSON.stringify(
+    { target, capturedAt: new Date().toISOString(), collections },
+    { relaxed: false },
+    2,
+  );
   const sha256 = createHash('sha256').update(contents).digest('hex');
   await writeFile(join(directory, 'before.ejson'), contents, { flag: 'wx' });
   await writeFile(join(directory, 'before.sha256'), `${sha256}  before.ejson\n`, { flag: 'wx' });
@@ -128,8 +140,16 @@ async function verifyBaseline() {
     Order.countDocuments().exec(),
   ]);
   const assigned = variants.filter((variant) => variant.shippingGroupId != null).length;
-  if (groups !== 0 || rates !== 0 || ![70, 71].includes(variants.length) || assigned !== 0 || orderCount !== 0) {
-    throw new Error(`Shipping baseline changed; refusing writes (groups=${groups}, rates=${rates}, variants=${variants.length}, assigned=${assigned}, orders=${orderCount}).`);
+  if (
+    groups !== 0 ||
+    rates !== 0 ||
+    ![70, 71].includes(variants.length) ||
+    assigned !== 0 ||
+    orderCount !== 0
+  ) {
+    throw new Error(
+      `Shipping baseline changed; refusing writes (groups=${groups}, rates=${rates}, variants=${variants.length}, assigned=${assigned}, orders=${orderCount}).`,
+    );
   }
   return { groups, rates, variants: variants.length, assigned, orders: orderCount };
 }
@@ -139,34 +159,55 @@ try {
   const db = mongoose.connection.db;
   if (!db) throw new Error('MongoDB connection is unavailable.');
   const hello = await db.admin().command({ hello: 1 });
-  if (hello.setName !== 'rs0' || hello.isWritablePrimary !== true) throw new Error('Expected writable rs0 primary.');
+  if (hello.setName !== 'rs0' || hello.isWritablePrimary !== true)
+    throw new Error('Expected writable rs0 primary.');
   const readiness = await initializeOrderReadiness();
   assertOrderTransactionReady(readiness);
 
   const existingManifest = await readManifest();
   if (existingManifest) {
-    if (existingManifest.schemaVersion !== 1 || existingManifest.target !== target) throw new Error('Existing manifest does not match this target.');
+    if (existingManifest.schemaVersion !== 1 || existingManifest.target !== target)
+      throw new Error('Existing manifest does not match this target.');
     if (existingManifest.completedAt) {
-      console.log(JSON.stringify({ target, status: 'already-applied', groupIds: existingManifest.groupIds, backupDir: existingManifest.backupDir }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            target,
+            status: 'already-applied',
+            groupIds: existingManifest.groupIds,
+            backupDir: existingManifest.backupDir,
+          },
+          null,
+          2,
+        ),
+      );
     } else {
-      throw new Error('An incomplete manifest exists. No automatic replay was attempted; inspect manifest and backup first.');
+      throw new Error(
+        'An incomplete manifest exists. No automatic replay was attempted; inspect manifest and backup first.',
+      );
     }
   } else {
     const baseline = await verifyBaseline();
-    console.log(JSON.stringify({
-      target,
-      mode: apply ? 'apply' : 'dry-run',
-      baseline,
-      plannedGroups: plan.map((group) => ({
-        code: group.code,
-        name: group.name,
-        perUnitSurchargeVnd: group.perUnitSurchargeVnd.toString(),
-        active: group.isActive,
-        demoOnly: group.demoOnly,
-      })),
-      variantAssignmentsChanged: 0,
-      shippingRatesChanged: 0,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          target,
+          mode: apply ? 'apply' : 'dry-run',
+          baseline,
+          plannedGroups: plan.map((group) => ({
+            code: group.code,
+            name: group.name,
+            perUnitSurchargeVnd: group.perUnitSurchargeVnd.toString(),
+            active: group.isActive,
+            demoOnly: group.demoOnly,
+          })),
+          variantAssignmentsChanged: 0,
+          shippingRatesChanged: 0,
+        },
+        null,
+        2,
+      ),
+    );
     if (!apply) {
       console.log('Dry run only. No database writes performed.');
     } else {
@@ -187,13 +228,18 @@ try {
       for (const item of plan) {
         const groupId = new Types.ObjectId();
         await mongoose.connection.transaction(async (session) => {
-          await ShippingGroup.create([{
-            _id: groupId,
-            ...item,
-            revision: 0,
-            createdBy: admin._id,
-            updatedBy: admin._id,
-          }], { session });
+          await ShippingGroup.create(
+            [
+              {
+                _id: groupId,
+                ...item,
+                revision: 0,
+                createdBy: admin._id,
+                updatedBy: admin._id,
+              },
+            ],
+            { session },
+          );
           await advanceShippingConfigFence(`shipping-group:${groupId}`, session);
         });
         manifest.groupIds.push(String(groupId));
@@ -202,16 +248,22 @@ try {
 
       manifest.completedAt = new Date().toISOString();
       await saveManifest(manifest);
-      console.log(JSON.stringify({
-        target,
-        status: 'applied',
-        groupsCreated: manifest.groupIds.length,
-        groupIds: manifest.groupIds,
-        variantAssignmentsChanged: 0,
-        shippingRatesChanged: 0,
-        backupDir: backupResult.directory,
-        manifestPath,
-      }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            target,
+            status: 'applied',
+            groupsCreated: manifest.groupIds.length,
+            groupIds: manifest.groupIds,
+            variantAssignmentsChanged: 0,
+            shippingRatesChanged: 0,
+            backupDir: backupResult.directory,
+            manifestPath,
+          },
+          null,
+          2,
+        ),
+      );
     }
   }
 } finally {

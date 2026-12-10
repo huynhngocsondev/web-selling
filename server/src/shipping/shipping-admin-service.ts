@@ -33,7 +33,8 @@ function parseText(value: unknown, field: string, limit: number, optional = fals
 }
 
 function parseMoney(value: unknown, field: string): bigint {
-  if (typeof value !== 'string' || !/^(0|[1-9]\d*)$/.test(value)) throw orderInvalid(`${field} phải là chuỗi VND nguyên không âm.`);
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)$/.test(value))
+    throw orderInvalid(`${field} phải là chuỗi VND nguyên không âm.`);
   const amount = BigInt(value);
   if (amount > MAX_INT64) throw orderInvalid(`${field} vượt giới hạn VND int64.`);
   return amount;
@@ -59,21 +60,24 @@ function groupDto(group: InstanceType<typeof ShippingGroup>) {
 }
 
 export async function listShippingGroups(queryValue?: unknown) {
-  const query = queryValue && typeof queryValue === 'object' && !Array.isArray(queryValue)
-    ? queryValue as Record<string, unknown>
-    : {};
+  const query =
+    queryValue && typeof queryValue === 'object' && !Array.isArray(queryValue)
+      ? (queryValue as Record<string, unknown>)
+      : {};
   if (Object.keys(query).some((key) => !['q', 'isActive', 'page', 'limit'].includes(key))) {
     throw orderInvalid('Bộ lọc nhóm vận chuyển không hợp lệ.');
   }
   const paginated = ['q', 'isActive', 'page', 'limit'].some((key) => query[key] !== undefined);
   const filter: Record<string, unknown> = {};
   if (query.q !== undefined && query.q !== '') {
-    if (typeof query.q !== 'string' || query.q.trim().length > 100) throw orderInvalid('Từ khóa tìm kiếm tối đa 100 ký tự.');
+    if (typeof query.q !== 'string' || query.q.trim().length > 100)
+      throw orderInvalid('Từ khóa tìm kiếm tối đa 100 ký tự.');
     const search = diacriticInsensitiveRegex(query.q.trim());
     filter.$or = [{ code: search }, { name: search }];
   }
   if (query.isActive !== undefined && query.isActive !== '') {
-    if (query.isActive !== 'true' && query.isActive !== 'false') throw orderInvalid('Trạng thái nhóm không hợp lệ.');
+    if (query.isActive !== 'true' && query.isActive !== 'false')
+      throw orderInvalid('Trạng thái nhóm không hợp lệ.');
     filter.isActive = query.isActive === 'true';
   }
 
@@ -84,7 +88,8 @@ export async function listShippingGroups(queryValue?: unknown) {
     if (value === undefined) return fallback;
     if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw orderInvalid(`${label} không hợp lệ.`);
     const parsed = Number(value);
-    if (!Number.isSafeInteger(parsed) || parsed > maximum) throw orderInvalid(`${label} vượt giới hạn cho phép.`);
+    if (!Number.isSafeInteger(parsed) || parsed > maximum)
+      throw orderInvalid(`${label} vượt giới hạn cho phép.`);
     return parsed;
   };
   const requestedPage = readPositive(query.page, 1, 1_000_000, 'Trang');
@@ -92,7 +97,11 @@ export async function listShippingGroups(queryValue?: unknown) {
   if (![10, 20, 50].includes(pageSize)) throw orderInvalid('Số dòng mỗi trang phải là 10, 20 hoặc 50.');
   const totalItems = await ShippingGroup.countDocuments(filter).exec();
   const page = clampPage(requestedPage, totalItems, pageSize);
-  const groups = await ShippingGroup.find(filter).sort({ code: 1, _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).exec();
+  const groups = await ShippingGroup.find(filter)
+    .sort({ code: 1, _id: 1 })
+    .skip((page - 1) * pageSize)
+    .limit(pageSize)
+    .exec();
   return {
     groups: groups.map(groupDto),
     page,
@@ -116,33 +125,46 @@ export async function createShippingGroup(value: unknown, actorId: string) {
 
   let groupId = '';
   await mongoose.connection.transaction(async (session) => {
-    const [group] = await ShippingGroup.create([{
-      code,
-      name,
-      description,
-      perUnitSurchargeVnd,
-      isActive,
-      revision: 0,
-      createdBy: actor,
-      updatedBy: actor,
-    }], { session });
+    const [group] = await ShippingGroup.create(
+      [
+        {
+          code,
+          name,
+          description,
+          perUnitSurchargeVnd,
+          isActive,
+          revision: 0,
+          createdBy: actor,
+          updatedBy: actor,
+        },
+      ],
+      { session },
+    );
     await advanceShippingConfigFence(`shipping-group:${group._id}`, session);
     groupId = String(group._id);
   });
   const created = await ShippingGroup.findById(groupId).exec();
   if (!created) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm vừa tạo.');
   return {
-    id: String(created._id), code: created.code, name: created.name, description: created.description, demoOnly: created.demoOnly ?? false,
-    perUnitSurchargeVnd: String(created.perUnitSurchargeVnd), isActive: created.isActive, revision: created.revision,
+    id: String(created._id),
+    code: created.code,
+    name: created.name,
+    description: created.description,
+    demoOnly: created.demoOnly ?? false,
+    perUnitSurchargeVnd: String(created.perUnitSurchargeVnd),
+    isActive: created.isActive,
+    revision: created.revision,
   };
 }
 
 export async function updateShippingGroup(groupId: string, value: unknown, actorId: string) {
   assertOrderTransactionReady();
-  if (!Types.ObjectId.isValid(groupId) || !value || typeof value !== 'object' || Array.isArray(value)) throw orderInvalid();
+  if (!Types.ObjectId.isValid(groupId) || !value || typeof value !== 'object' || Array.isArray(value))
+    throw orderInvalid();
   const input = value as Record<string, unknown>;
   const expectedRevision = input.expectedRevision;
-  if (!Number.isSafeInteger(expectedRevision) || (expectedRevision as number) < 0) throw orderInvalid('Phiên bản nhóm không hợp lệ.');
+  if (!Number.isSafeInteger(expectedRevision) || (expectedRevision as number) < 0)
+    throw orderInvalid('Phiên bản nhóm không hợp lệ.');
   const mutation: Parameters<typeof updateShippingGroupInTransaction>[0] = {
     groupId,
     expectedRevision: expectedRevision as number,
@@ -150,8 +172,10 @@ export async function updateShippingGroup(groupId: string, value: unknown, actor
   };
   if (input.code !== undefined) mutation.code = parseCode(input.code);
   if (input.name !== undefined) mutation.name = parseText(input.name, 'Tên nhóm', 120)!;
-  if (input.description !== undefined) mutation.description = parseText(input.description, 'Mô tả', 500, true);
-  if (input.perUnitSurchargeVnd !== undefined) mutation.perUnitSurchargeVnd = parseMoney(input.perUnitSurchargeVnd, 'Phụ phí mỗi đơn vị');
+  if (input.description !== undefined)
+    mutation.description = parseText(input.description, 'Mô tả', 500, true);
+  if (input.perUnitSurchargeVnd !== undefined)
+    mutation.perUnitSurchargeVnd = parseMoney(input.perUnitSurchargeVnd, 'Phụ phí mỗi đơn vị');
   if (input.isActive !== undefined) {
     if (typeof input.isActive !== 'boolean') throw orderInvalid('Trạng thái nhóm không hợp lệ.');
     mutation.isActive = input.isActive;
@@ -160,29 +184,53 @@ export async function updateShippingGroup(groupId: string, value: unknown, actor
   const group = await ShippingGroup.findById(groupId).exec();
   if (!group) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải nhóm đã cập nhật.');
   return {
-    id: String(group._id), code: group.code, name: group.name, description: group.description, demoOnly: group.demoOnly ?? false,
-    perUnitSurchargeVnd: String(group.perUnitSurchargeVnd), isActive: group.isActive, revision: group.revision,
+    id: String(group._id),
+    code: group.code,
+    name: group.name,
+    description: group.description,
+    demoOnly: group.demoOnly ?? false,
+    perUnitSurchargeVnd: String(group.perUnitSurchargeVnd),
+    isActive: group.isActive,
+    revision: group.revision,
   };
 }
 
 export async function listShippingLocalities() {
   const catalog = await LocalityCatalogVersion.findOne({ status: 'CURRENT' }).lean().exec();
   if (!catalog) return { available: false, code: 'LOCALITY_CATALOG_UNAVAILABLE', localities: [] };
-  const localities = await AdministrativeLocality.find({ catalogVersionId: catalog._id }).sort({ name: 1 }).lean().exec();
-  const rates = await ShippingRate.find({ localityId: { $in: localities.map((locality) => locality._id) } }).exec();
+  const localities = await AdministrativeLocality.find({ catalogVersionId: catalog._id })
+    .sort({ name: 1 })
+    .lean()
+    .exec();
+  const rates = await ShippingRate.find({
+    localityId: { $in: localities.map((locality) => locality._id) },
+  }).exec();
   const rateByLocality = new Map(rates.map((rate) => [String(rate.localityId), rate]));
   return {
     available: true,
     catalogVersion: {
-      id: String(catalog._id), publisher: catalog.sourcePublisher, version: catalog.sourceVersion,
-      effectiveDate: catalog.effectiveDate, checksumSha256: catalog.checksumSha256,
+      id: String(catalog._id),
+      publisher: catalog.sourcePublisher,
+      version: catalog.sourceVersion,
+      effectiveDate: catalog.effectiveDate,
+      checksumSha256: catalog.checksumSha256,
     },
     localities: localities.map((locality) => {
       const rate = rateByLocality.get(String(locality._id));
       return {
-        id: String(locality._id), sourceLocalityCode: locality.sourceLocalityCode, name: locality.name,
+        id: String(locality._id),
+        sourceLocalityCode: locality.sourceLocalityCode,
+        name: locality.name,
         level: locality.level,
-         rate: rate ? { id: String(rate._id), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision } : null,
+        rate: rate
+          ? {
+              id: String(rate._id),
+              baseFeeVnd: String(rate.baseFeeVnd),
+              isServed: rate.isServed,
+              demoOnly: rate.demoOnly,
+              revision: rate.revision,
+            }
+          : null,
       };
     }),
   };
@@ -192,7 +240,11 @@ export async function createShippingRate(value: unknown, actorId: string) {
   assertOrderTransactionReady();
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw orderInvalid();
   const input = value as Record<string, unknown>;
-  if (typeof input.localityId !== 'string' || !Types.ObjectId.isValid(input.localityId) || typeof input.isServed !== 'boolean') {
+  if (
+    typeof input.localityId !== 'string' ||
+    !Types.ObjectId.isValid(input.localityId) ||
+    typeof input.isServed !== 'boolean'
+  ) {
     throw orderInvalid('Tỉnh/thành và trạng thái phục vụ không hợp lệ.');
   }
   const localityId = input.localityId;
@@ -201,40 +253,84 @@ export async function createShippingRate(value: unknown, actorId: string) {
   const actor = parseActor(actorId);
   let rateId = '';
   await mongoose.connection.transaction(async (session) => {
-    const current = await LocalityCatalogVersion.findOne({ status: 'CURRENT' }).select('_id').session(session).lean().exec();
-    if (!current) throw checkoutUnavailable('LOCALITY_CATALOG_UNAVAILABLE', 'Chưa có danh sách tỉnh/thành đã xác minh.');
+    const current = await LocalityCatalogVersion.findOne({ status: 'CURRENT' })
+      .select('_id')
+      .session(session)
+      .lean()
+      .exec();
+    if (!current)
+      throw checkoutUnavailable('LOCALITY_CATALOG_UNAVAILABLE', 'Chưa có danh sách tỉnh/thành đã xác minh.');
     const locality = await AdministrativeLocality.findOne({
-      _id: new Types.ObjectId(localityId), catalogVersionId: current._id,
-    }).session(session).exec();
-    if (!locality) throw checkoutUnavailable('SHIPPING_CONFIGURATION_UNAVAILABLE', 'Tỉnh/thành không thuộc danh sách hiện hành.');
-    const [rate] = await ShippingRate.create([{
-      localityId: locality._id, baseFeeVnd, isServed, revision: 0,
-      createdBy: actor, updatedBy: actor,
-    }], { session });
+      _id: new Types.ObjectId(localityId),
+      catalogVersionId: current._id,
+    })
+      .session(session)
+      .exec();
+    if (!locality)
+      throw checkoutUnavailable(
+        'SHIPPING_CONFIGURATION_UNAVAILABLE',
+        'Tỉnh/thành không thuộc danh sách hiện hành.',
+      );
+    const [rate] = await ShippingRate.create(
+      [
+        {
+          localityId: locality._id,
+          baseFeeVnd,
+          isServed,
+          revision: 0,
+          createdBy: actor,
+          updatedBy: actor,
+        },
+      ],
+      { session },
+    );
     await advanceShippingConfigFence(`locality-rate:${locality._id}`, session);
     rateId = String(rate._id);
   });
   const rate = await ShippingRate.findById(rateId).exec();
   if (!rate) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải cấu hình phí vừa tạo.');
-  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision };
+  return {
+    id: String(rate._id),
+    localityId: String(rate.localityId),
+    baseFeeVnd: String(rate.baseFeeVnd),
+    isServed: rate.isServed,
+    demoOnly: rate.demoOnly,
+    revision: rate.revision,
+  };
 }
 
 export async function updateShippingRate(rateId: string, value: unknown, actorId: string) {
   assertOrderTransactionReady();
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw orderInvalid();
   const input = value as Record<string, unknown>;
-  if (!Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 0 || typeof input.isServed !== 'boolean') {
+  if (
+    !Number.isSafeInteger(input.expectedRevision) ||
+    (input.expectedRevision as number) < 0 ||
+    typeof input.isServed !== 'boolean'
+  ) {
     throw orderInvalid('Phiên bản hoặc trạng thái phí không hợp lệ.');
   }
   const baseFeeVnd = parseMoney(input.baseFeeVnd, 'Phí nền');
-  await mongoose.connection.transaction((session) => updateShippingRateInTransaction({
-    rateId,
-    expectedRevision: input.expectedRevision as number,
-    baseFeeVnd,
-    isServed: input.isServed as boolean,
-    actorId: parseActor(actorId),
-  }, session));
+  await mongoose.connection.transaction((session) =>
+    updateShippingRateInTransaction(
+      {
+        rateId,
+        expectedRevision: input.expectedRevision as number,
+        baseFeeVnd,
+        isServed: input.isServed as boolean,
+        actorId: parseActor(actorId),
+      },
+      session,
+    ),
+  );
   const rate = await ShippingRate.findById(rateId).exec();
   if (!rate) throw orderConflict('SHIPPING_CONFIGURATION_CHANGED', 'Không thể tải cấu hình phí đã cập nhật.');
-  return { id: String(rate._id), localityId: String(rate.localityId), baseFeeVnd: String(rate.baseFeeVnd), isServed: rate.isServed, demoOnly: rate.demoOnly, revision: rate.revision };
+  return {
+    id: String(rate._id),
+    localityId: String(rate.localityId),
+    baseFeeVnd: String(rate.baseFeeVnd),
+    isServed: rate.isServed,
+    demoOnly: rate.demoOnly,
+    revision: rate.revision,
+  };
 }

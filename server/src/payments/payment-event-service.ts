@@ -32,8 +32,11 @@ export interface IngestVerifiedPaymentEventInput {
 
 export type IngestVerifiedPaymentEventResult = { status: 'CAPTURED'; eventId: string; duplicate: boolean };
 
-export type PaymentEventProcessResult = { status: 'PROCESSED' } | { status: 'RETRY'; retryAt: Date } | { status: 'REJECTED' };
-export type PaymentEventProcessor = (event: InstanceType<typeof PaymentEvent>) => Promise<PaymentEventProcessResult>;
+export type PaymentEventProcessResult =
+  { status: 'PROCESSED' } | { status: 'RETRY'; retryAt: Date } | { status: 'REJECTED' };
+export type PaymentEventProcessor = (
+  event: InstanceType<typeof PaymentEvent>,
+) => Promise<PaymentEventProcessResult>;
 
 export function createReceiptSettlementProcessor(input: {
   configuredAccountScope: string | null;
@@ -46,11 +49,19 @@ export function createReceiptSettlementProcessor(input: {
       return { status: 'RETRY', retryAt: new Date(now.getTime() + 60_000) };
     }
     if (event.provider === 'LOCAL_SIMULATOR') {
-      if (event.providerAccountScope !== 'LOCAL_SIMULATOR' || event.source !== 'LOCAL_SIMULATOR' ||
-          !event.orderId || !event.paymentId || !event.paymentAttemptId) {
-        await PaymentEvent.updateOne({ _id: event._id, claimState: 'UNCLAIMED' }, {
-          $set: { claimState: 'RECONCILIATION', reasonCode: 'SIMULATOR_EVENT_IDENTITY_MISMATCH' },
-        }).exec();
+      if (
+        event.providerAccountScope !== 'LOCAL_SIMULATOR' ||
+        event.source !== 'LOCAL_SIMULATOR' ||
+        !event.orderId ||
+        !event.paymentId ||
+        !event.paymentAttemptId
+      ) {
+        await PaymentEvent.updateOne(
+          { _id: event._id, claimState: 'UNCLAIMED' },
+          {
+            $set: { claimState: 'RECONCILIATION', reasonCode: 'SIMULATOR_EVENT_IDENTITY_MISMATCH' },
+          },
+        ).exec();
         return { status: 'PROCESSED' };
       }
       await settleVerifiedReceipt({
@@ -65,16 +76,22 @@ export function createReceiptSettlementProcessor(input: {
       return { status: 'RETRY', retryAt: new Date(now.getTime() + 60_000) };
     }
     if (!event.orderMemo) {
-      await PaymentEvent.updateOne({ _id: event._id, claimState: 'UNCLAIMED' }, {
-        $set: { claimState: 'RECONCILIATION', reasonCode: 'ORDER_MEMO_MISSING' },
-      }).exec();
+      await PaymentEvent.updateOne(
+        { _id: event._id, claimState: 'UNCLAIMED' },
+        {
+          $set: { claimState: 'RECONCILIATION', reasonCode: 'ORDER_MEMO_MISSING' },
+        },
+      ).exec();
       return { status: 'PROCESSED' };
     }
     const order = await Order.findOne({ orderCode: event.orderMemo }).select('_id').lean().exec();
     if (!order) {
-      await PaymentEvent.updateOne({ _id: event._id, claimState: 'UNCLAIMED' }, {
-        $set: { claimState: 'RECONCILIATION', reasonCode: 'ORDER_REFERENCE_UNMATCHED' },
-      }).exec();
+      await PaymentEvent.updateOne(
+        { _id: event._id, claimState: 'UNCLAIMED' },
+        {
+          $set: { claimState: 'RECONCILIATION', reasonCode: 'ORDER_REFERENCE_UNMATCHED' },
+        },
+      ).exec();
       return { status: 'PROCESSED' };
     }
     await settleVerifiedReceipt({
@@ -106,9 +123,7 @@ export interface FinalizePaymentEventInput {
   lastErrorCode?: string | null;
 }
 
-export type FinalizePaymentEventResult =
-  | { status: 'FINALIZED' }
-  | { status: 'STALE_LEASE' };
+export type FinalizePaymentEventResult = { status: 'FINALIZED' } | { status: 'STALE_LEASE' };
 
 export async function processPaymentEvent(
   input: PaymentEventProcessInput,
@@ -138,7 +153,10 @@ export async function ingestVerifiedPaymentEvent(
   const providerEventId = input.providerEventId?.trim() || null;
   const providerTransactionId = input.providerTransactionId?.trim() || null;
   if (!providerEventId && !providerTransactionId) {
-    throw orderConflict('PAYMENT_EVENT_IDENTITY_UNAVAILABLE', 'Không thể lưu sự kiện tự động khi nguồn không cung cấp định danh ổn định.');
+    throw orderConflict(
+      'PAYMENT_EVENT_IDENTITY_UNAVAILABLE',
+      'Không thể lưu sự kiện tự động khi nguồn không cung cấp định danh ổn định.',
+    );
   }
   for (const id of [input.paymentId, input.orderId, input.paymentAttemptId]) {
     if (id && !Types.ObjectId.isValid(id)) throw orderInvalid('Liên kết sự kiện thanh toán không hợp lệ.');
@@ -147,10 +165,20 @@ export async function ingestVerifiedPaymentEvent(
   const identityFilters: Record<string, unknown>[] = [];
   if (providerEventId) identityFilters.push({ provider, providerAccountScope, providerEventId });
   if (input.eventKind === 'VERIFIED_RECEIPT' && providerTransactionId) {
-    identityFilters.push({ provider, providerAccountScope, providerTransactionId, eventKind: input.eventKind });
+    identityFilters.push({
+      provider,
+      providerAccountScope,
+      providerTransactionId,
+      eventKind: input.eventKind,
+    });
   }
   if (identityFilters.length === 0 && providerTransactionId) {
-    identityFilters.push({ provider, providerAccountScope, providerTransactionId, eventKind: input.eventKind });
+    identityFilters.push({
+      provider,
+      providerAccountScope,
+      providerTransactionId,
+      eventKind: input.eventKind,
+    });
   }
   const duplicate = await findExistingIdentity(identityFilters);
   if (duplicate) return duplicateResult(duplicate, input);
@@ -188,71 +216,106 @@ export async function ingestVerifiedPaymentEvent(
   }
 }
 
-export async function claimPaymentEvent(
-  input: ClaimPaymentEventInput,
-): Promise<ClaimPaymentEventResult> {
-  if (!input.eventId || !input.workerId.trim() || !Number.isFinite(input.now.getTime()) ||
-      !Number.isFinite(input.leaseUntil.getTime()) || input.leaseUntil <= input.now) {
+export async function claimPaymentEvent(input: ClaimPaymentEventInput): Promise<ClaimPaymentEventResult> {
+  if (
+    !input.eventId ||
+    !input.workerId.trim() ||
+    !Number.isFinite(input.now.getTime()) ||
+    !Number.isFinite(input.leaseUntil.getTime()) ||
+    input.leaseUntil <= input.now
+  ) {
     throw orderInvalid('Thông tin lease sự kiện thanh toán không hợp lệ.');
   }
-  const event = await PaymentEvent.findOneAndUpdate({
-    _id: input.eventId,
-    $and: [
-      { $or: [
-        { processingStatus: 'PENDING' },
-        { processingStatus: 'RETRY', nextAttemptAt: { $lte: input.now } },
-        { processingStatus: 'PROCESSING', processingLeaseUntil: { $lte: input.now } },
-      ] },
-      { $or: [{ processingLeaseUntil: null }, { processingLeaseUntil: { $lte: input.now } }] },
-      { $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: input.now } }] },
-    ],
-  }, {
-    $set: { processingStatus: 'PROCESSING', processingLeaseOwner: input.workerId, processingLeaseUntil: input.leaseUntil },
-    $inc: { attemptCount: 1 },
-  }, { returnDocument: 'after', runValidators: true }).exec();
+  const event = await PaymentEvent.findOneAndUpdate(
+    {
+      _id: input.eventId,
+      $and: [
+        {
+          $or: [
+            { processingStatus: 'PENDING' },
+            { processingStatus: 'RETRY', nextAttemptAt: { $lte: input.now } },
+            { processingStatus: 'PROCESSING', processingLeaseUntil: { $lte: input.now } },
+          ],
+        },
+        { $or: [{ processingLeaseUntil: null }, { processingLeaseUntil: { $lte: input.now } }] },
+        { $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: input.now } }] },
+      ],
+    },
+    {
+      $set: {
+        processingStatus: 'PROCESSING',
+        processingLeaseOwner: input.workerId,
+        processingLeaseUntil: input.leaseUntil,
+      },
+      $inc: { attemptCount: 1 },
+    },
+    { returnDocument: 'after', runValidators: true },
+  ).exec();
   return event ? { status: 'CLAIMED', workerId: input.workerId } : { status: 'UNAVAILABLE' };
 }
 
 export async function finalizePaymentEvent(
   input: FinalizePaymentEventInput,
 ): Promise<FinalizePaymentEventResult> {
-  if (!input.eventId || !input.workerId.trim() || !Number.isFinite(input.now.getTime()) ||
-      (input.retryAt !== undefined && !Number.isFinite(input.retryAt.getTime()))) {
+  if (
+    !input.eventId ||
+    !input.workerId.trim() ||
+    !Number.isFinite(input.now.getTime()) ||
+    (input.retryAt !== undefined && !Number.isFinite(input.retryAt.getTime()))
+  ) {
     throw orderInvalid('Thông tin hoàn tất lease sự kiện thanh toán không hợp lệ.');
   }
   const outcome = input.outcome ?? 'PROCESSED';
-  const update = outcome === 'RETRY'
-    ? {
-        $set: {
-          processingStatus: 'RETRY', processingLeaseOwner: null, processingLeaseUntil: null,
-          nextAttemptAt: input.retryAt ?? new Date(input.now.getTime() + 30_000),
-          lastErrorCode: input.lastErrorCode ?? 'PAYMENT_EVENT_RETRY',
-        },
-      }
-    : {
-        $set: {
-          processingStatus: outcome, processedAt: input.now,
-          processingLeaseOwner: null, processingLeaseUntil: null, nextAttemptAt: null,
-          lastErrorCode: input.lastErrorCode ?? null,
-        },
-      };
-  const result = await PaymentEvent.updateOne({
-    _id: input.eventId,
-    processingStatus: 'PROCESSING',
-    processingLeaseOwner: input.workerId,
-    processingLeaseUntil: { $gt: input.now },
-  }, update, { runValidators: true }).exec();
+  const update =
+    outcome === 'RETRY'
+      ? {
+          $set: {
+            processingStatus: 'RETRY',
+            processingLeaseOwner: null,
+            processingLeaseUntil: null,
+            nextAttemptAt: input.retryAt ?? new Date(input.now.getTime() + 30_000),
+            lastErrorCode: input.lastErrorCode ?? 'PAYMENT_EVENT_RETRY',
+          },
+        }
+      : {
+          $set: {
+            processingStatus: outcome,
+            processedAt: input.now,
+            processingLeaseOwner: null,
+            processingLeaseUntil: null,
+            nextAttemptAt: null,
+            lastErrorCode: input.lastErrorCode ?? null,
+          },
+        };
+  const result = await PaymentEvent.updateOne(
+    {
+      _id: input.eventId,
+      processingStatus: 'PROCESSING',
+      processingLeaseOwner: input.workerId,
+      processingLeaseUntil: { $gt: input.now },
+    },
+    update,
+    { runValidators: true },
+  ).exec();
   return result.modifiedCount === 1 ? { status: 'FINALIZED' } : { status: 'STALE_LEASE' };
 }
 
-function assertSameFingerprint(existing: string | null | undefined, incoming: string | null | undefined): void {
+function assertSameFingerprint(
+  existing: string | null | undefined,
+  incoming: string | null | undefined,
+): void {
   if ((existing || incoming) && existing !== incoming) {
     throw orderConflict('PAYMENT_EVENT_ID_REUSED', 'Định danh sự kiện đã được dùng cho nội dung khác.');
   }
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 11000;
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 11000
+  );
 }
 
 interface ExistingPaymentEventIdentity {
@@ -265,9 +328,13 @@ interface ExistingPaymentEventIdentity {
   receivedAt?: Date | null;
 }
 
-async function findExistingIdentity(filters: Record<string, unknown>[]): Promise<ExistingPaymentEventIdentity | null> {
+async function findExistingIdentity(
+  filters: Record<string, unknown>[],
+): Promise<ExistingPaymentEventIdentity | null> {
   for (const filter of filters) {
-    const existing = await PaymentEvent.collection.findOne(filter as never) as ExistingPaymentEventIdentity | null;
+    const existing = (await PaymentEvent.collection.findOne(
+      filter as never,
+    )) as ExistingPaymentEventIdentity | null;
     if (existing) return existing;
   }
   return null;
@@ -278,12 +345,17 @@ function duplicateResult(
   incoming: IngestVerifiedPaymentEventInput,
 ): IngestVerifiedPaymentEventResult {
   assertSameFingerprint(existing.payloadFingerprint, incoming.payloadFingerprint);
-  if (existing.eventKind !== incoming.eventKind ||
-      (existing.providerTransactionId ?? null) !== (incoming.providerTransactionId?.trim() || null) ||
-      comparableAmount(existing.amountVnd) !== comparableAmount(incoming.amountVnd) ||
-      (existing.currency ?? 'VND') !== (incoming.currency ?? 'VND') ||
-      (existing.receivedAt?.getTime() ?? null) !== (incoming.receivedAt?.getTime() ?? null)) {
-    throw orderConflict('PAYMENT_EVENT_ID_REUSED', 'Định danh sự kiện đã được dùng cho dữ liệu thanh toán khác.');
+  if (
+    existing.eventKind !== incoming.eventKind ||
+    (existing.providerTransactionId ?? null) !== (incoming.providerTransactionId?.trim() || null) ||
+    comparableAmount(existing.amountVnd) !== comparableAmount(incoming.amountVnd) ||
+    (existing.currency ?? 'VND') !== (incoming.currency ?? 'VND') ||
+    (existing.receivedAt?.getTime() ?? null) !== (incoming.receivedAt?.getTime() ?? null)
+  ) {
+    throw orderConflict(
+      'PAYMENT_EVENT_ID_REUSED',
+      'Định danh sự kiện đã được dùng cho dữ liệu thanh toán khác.',
+    );
   }
   return { status: 'CAPTURED', eventId: String(existing._id), duplicate: true };
 }

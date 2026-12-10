@@ -94,7 +94,8 @@ export function calculateVoucherDiscount(
   const allocations = new Map<string, bigint>();
   if (voucher.discountType === 'PERCENTAGE') {
     const percent = toBigInt(voucher.discountValue);
-    if (percent === null || percent <= 0n || percent > 100n) throw checkoutInvalid('Mã giảm giá không hợp lệ.');
+    if (percent === null || percent <= 0n || percent > 100n)
+      throw checkoutInvalid('Mã giảm giá không hợp lệ.');
     let total = 0n;
     for (const item of lineSubtotals) {
       const lineDiscount = (item.subtotal * percent) / 100n;
@@ -132,7 +133,11 @@ export function calculateVoucherDiscount(
   return { discountVnd: discount, allocations };
 }
 
-async function checkCustomerEligibility(voucher: InstanceType<typeof Voucher>, customerId: string, session?: mongoose.ClientSession): Promise<void> {
+async function checkCustomerEligibility(
+  voucher: InstanceType<typeof Voucher>,
+  customerId: string,
+  session?: mongoose.ClientSession,
+): Promise<void> {
   if (voucher.customerEligibility === 'ALL') return;
   if (voucher.customerEligibility === 'SPECIFIC_CUSTOMERS') {
     if (!voucher.customerIds.some((id) => String(id) === customerId)) {
@@ -144,12 +149,21 @@ async function checkCustomerEligibility(voucher: InstanceType<typeof Voucher>, c
   if (exists) throw checkoutInvalid('Mã giảm giá chỉ áp dụng cho khách hàng mới.');
 }
 
-async function checkUsageLimits(voucher: InstanceType<typeof Voucher>, customerId: string, session?: mongoose.ClientSession): Promise<void> {
+async function checkUsageLimits(
+  voucher: InstanceType<typeof Voucher>,
+  customerId: string,
+  session?: mongoose.ClientSession,
+): Promise<void> {
   if (voucher.usageLimit !== null && voucher.usedCount >= voucher.usageLimit) {
     throw checkoutInvalid('Mã giảm giá đã hết lượt sử dụng.');
   }
   if (voucher.perCustomerLimit !== null) {
-    const usage = await VoucherCustomerUsage.findOne({ voucherId: voucher._id, customerId: new Types.ObjectId(customerId) }).session(session ?? null).lean();
+    const usage = await VoucherCustomerUsage.findOne({
+      voucherId: voucher._id,
+      customerId: new Types.ObjectId(customerId),
+    })
+      .session(session ?? null)
+      .lean();
     if (usage && usage.count >= voucher.perCustomerLimit) {
       throw checkoutInvalid('Bạn đã dùng hết lượt cho mã giảm giá này.');
     }
@@ -166,10 +180,13 @@ export async function validateAndCalculateVoucher(input: {
   const now = input.now ?? new Date();
   const code = normalizeVoucherCode(input.code);
   if (!code) throw checkoutInvalid('Mã giảm giá không hợp lệ.');
-  const voucher = await Voucher.findOne({ code }).session(input.session ?? null).exec();
+  const voucher = await Voucher.findOne({ code })
+    .session(input.session ?? null)
+    .exec();
   if (!voucher) throw checkoutInvalid('Mã giảm giá không tồn tại.');
   if (voucher.status !== 'ACTIVE') throw checkoutInvalid('Mã giảm giá không còn hiệu lực.');
-  if (now < voucher.startsAt || now > voucher.endsAt) throw checkoutInvalid('Mã giảm giá đã hết hạn hoặc chưa bắt đầu.');
+  if (now < voucher.startsAt || now > voucher.endsAt)
+    throw checkoutInvalid('Mã giảm giá đã hết hạn hoặc chưa bắt đầu.');
 
   await checkCustomerEligibility(voucher, input.customerId, input.session);
   await checkUsageLimits(voucher, input.customerId, input.session);
@@ -207,7 +224,11 @@ export async function consumeVoucherUsage(input: {
   isNewCustomer: boolean;
   session: mongoose.ClientSession;
 }): Promise<void> {
-  if (!Types.ObjectId.isValid(input.voucherId) || !Types.ObjectId.isValid(input.orderId) || !Types.ObjectId.isValid(input.customerId)) {
+  if (
+    !Types.ObjectId.isValid(input.voucherId) ||
+    !Types.ObjectId.isValid(input.orderId) ||
+    !Types.ObjectId.isValid(input.customerId)
+  ) {
     throw checkoutInvalid('Mã giảm giá không hợp lệ.');
   }
   const voucher = await Voucher.findById(input.voucherId).session(input.session).exec();
@@ -226,13 +247,21 @@ export async function consumeVoucherUsage(input: {
 
   // per-customer usage
   if (voucher.perCustomerLimit !== null) {
-    const existing = await VoucherCustomerUsage.findOne({ voucherId: voucher._id, customerId: new Types.ObjectId(input.customerId) }).session(input.session).exec();
+    const existing = await VoucherCustomerUsage.findOne({
+      voucherId: voucher._id,
+      customerId: new Types.ObjectId(input.customerId),
+    })
+      .session(input.session)
+      .exec();
     if (existing && existing.count >= voucher.perCustomerLimit) {
       throw checkoutInvalid('Bạn đã dùng hết lượt cho mã giảm giá này.');
     }
     await VoucherCustomerUsage.updateOne(
       { voucherId: voucher._id, customerId: new Types.ObjectId(input.customerId) },
-      { $inc: { count: 1, version: 1 }, $setOnInsert: { voucherId: voucher._id, customerId: new Types.ObjectId(input.customerId) } },
+      {
+        $inc: { count: 1, version: 1 },
+        $setOnInsert: { voucherId: voucher._id, customerId: new Types.ObjectId(input.customerId) },
+      },
       { upsert: true, session: input.session },
     ).exec();
   }
@@ -252,7 +281,12 @@ export async function consumeVoucherUsage(input: {
         { session: input.session },
       );
     } catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code: number }).code === 11000) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code: number }).code === 11000
+      ) {
         throw checkoutInvalid('Mã giảm giá chỉ áp dụng cho khách hàng mới.');
       }
       throw error;
@@ -279,9 +313,15 @@ export async function consumeVoucherUsage(input: {
   );
 }
 
-export async function createVoucherCode(voucherId: string, code: string, session: mongoose.ClientSession): Promise<void> {
+export async function createVoucherCode(
+  voucherId: string,
+  code: string,
+  session: mongoose.ClientSession,
+): Promise<void> {
   const VoucherCodeRegistry = (await import('../models/VoucherCodeRegistry.js')).default;
-  await VoucherCodeRegistry.create([{ code, voucherId: new Types.ObjectId(voucherId), status: 'CURRENT' }], { session });
+  await VoucherCodeRegistry.create([{ code, voucherId: new Types.ObjectId(voucherId), status: 'CURRENT' }], {
+    session,
+  });
 }
 
 export async function changeVoucherCode(
@@ -292,15 +332,21 @@ export async function changeVoucherCode(
   existingVoucher?: any,
 ): Promise<void> {
   const VoucherCodeRegistry = (await import('../models/VoucherCodeRegistry.js')).default;
-  const voucher = existingVoucher ?? await Voucher.findById(voucherId).session(session).exec();
+  const voucher = existingVoucher ?? (await Voucher.findById(voucherId).session(session).exec());
   if (!voucher) throw checkoutInvalid('Voucher không tồn tại.');
   const normalized = normalizeVoucherCode(newCode);
   if (!normalized) throw checkoutInvalid('Mã voucher không hợp lệ.');
   const existing = await VoucherCodeRegistry.findOne({ code: normalized }).session(session).lean().exec();
   if (existing) throw checkoutInvalid('Mã voucher đã tồn tại.');
   const oldCode = voucher.code;
-  await VoucherCodeRegistry.create([{ code: normalized, voucherId: voucher._id, status: 'CURRENT' }], { session });
-  await VoucherCodeRegistry.updateOne({ code: oldCode, voucherId: voucher._id }, { $set: { status: 'HISTORICAL' } }, { session }).exec();
+  await VoucherCodeRegistry.create([{ code: normalized, voucherId: voucher._id, status: 'CURRENT' }], {
+    session,
+  });
+  await VoucherCodeRegistry.updateOne(
+    { code: oldCode, voucherId: voucher._id },
+    { $set: { status: 'HISTORICAL' } },
+    { session },
+  ).exec();
   voucher.previousCodes = [...voucher.previousCodes, oldCode];
   voucher.code = normalized;
   voucher.version += 1;

@@ -6,10 +6,14 @@ import { listAdminReviews, moderateReview } from '../reviews/review-service.js';
 
 const adminReviewsRouter = Router();
 
-adminReviewsRouter.use((_request, response, next) => {
-  response.setHeader('Cache-Control', 'no-store');
-  next();
-}, requireAuth, requireRole('ADMIN'));
+adminReviewsRouter.use(
+  (_request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  },
+  requireAuth,
+  requireRole('ADMIN'),
+);
 
 adminReviewsRouter.get('/', async (request, response) => {
   try {

@@ -30,11 +30,7 @@ export function areAuthIndexesReady(): boolean {
   return authIndexesReady;
 }
 
-export function requireAuthIndexes(
-  _request: Request,
-  response: Response,
-  next: NextFunction,
-): void {
+export function requireAuthIndexes(_request: Request, response: Response, next: NextFunction): void {
   if (!authIndexesReady) {
     response.status(503).json({
       error: {

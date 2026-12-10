@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  assertOrderTransactionReady,
-  type OrderReadiness,
-} from '../../src/orders/readiness.js';
+import { assertOrderTransactionReady, type OrderReadiness } from '../../src/orders/readiness.js';
 import { OrderError } from '../../src/orders/order-errors.js';
 
 function readiness(overrides: Partial<OrderReadiness> = {}): OrderReadiness {

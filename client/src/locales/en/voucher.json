@@ -1,45 +1,91 @@
 {
   "title": "Discount vouchers",
   "create": "Create voucher",
-  "search": { "label": "Search vouchers", "placeholder": "Search code or name", "submit": "Search", "clear": "Clear filters" },
+  "search": {
+    "label": "Search vouchers",
+    "placeholder": "Search code or name",
+    "submit": "Search",
+    "clear": "Clear filters"
+  },
   "filters": { "status": "Status", "type": "Discount type" },
   "status": { "all": "All statuses", "ACTIVE": "Active", "INACTIVE": "Inactive", "EXPIRED": "Expired" },
-  "type": { "all": "All types", "PERCENTAGE": "Percentage discount", "FIXED_AMOUNT": "Fixed amount discount" },
-  "applicability": { "ALL": "Whole order", "CATEGORY": "Category", "PRODUCT": "Product", "MIXED": "Combined" },
-  "eligibility": { "ALL": "All customers", "NEW_CUSTOMER": "New customers", "SPECIFIC_CUSTOMERS": "Selected customers" },
+  "type": {
+    "all": "All types",
+    "PERCENTAGE": "Percentage discount",
+    "FIXED_AMOUNT": "Fixed amount discount"
+  },
+  "applicability": {
+    "ALL": "Whole order",
+    "CATEGORY": "Category",
+    "PRODUCT": "Product",
+    "MIXED": "Combined"
+  },
+  "eligibility": {
+    "ALL": "All customers",
+    "NEW_CUSTOMER": "New customers",
+    "SPECIFIC_CUSTOMERS": "Selected customers"
+  },
   "dialog": {
-    "createTitle": "Create a voucher", "editTitle": "Edit voucher",
+    "createTitle": "Create a voucher",
+    "editTitle": "Edit voucher",
     "createDescription": "Enter voucher details and save.",
     "editDescription": "Update voucher details. Changes only apply to future orders."
   },
   "fields": {
-    "code": "Voucher code", "name": "Voucher name", "discountType": "Discount type", "discountValue": "Discount value",
+    "code": "Voucher code",
+    "name": "Voucher name",
+    "discountType": "Discount type",
+    "discountValue": "Discount value",
     "discountValueHelp": "Enter 1–100 for a percentage or an amount in VND.",
-    "maxDiscount": "Maximum discount (VND)", "minOrder": "Minimum order (VND)",
-    "applicability": "Applies to", "customerEligibility": "Customer eligibility",
-    "usageLimit": "Total usage limit", "perCustomerLimit": "Per-customer limit",
-    "startsAt": "Start date", "endsAt": "End date", "status": "Status"
+    "maxDiscount": "Maximum discount (VND)",
+    "minOrder": "Minimum order (VND)",
+    "applicability": "Applies to",
+    "customerEligibility": "Customer eligibility",
+    "usageLimit": "Total usage limit",
+    "perCustomerLimit": "Per-customer limit",
+    "startsAt": "Start date",
+    "endsAt": "End date",
+    "status": "Status"
   },
   "placeholders": { "optionalLimit": "Leave blank for no limit" },
   "actions": {
-    "edit": "Edit", "deactivate": "Deactivate", "activate": "Activate",
-    "createSubmit": "Create voucher", "updateSubmit": "Update voucher", "saving": "Saving…",
-    "cancel": "Cancel", "record": "voucher {{code}}"
+    "edit": "Edit",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "createSubmit": "Create voucher",
+    "updateSubmit": "Update voucher",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "record": "voucher {{code}}"
   },
   "toast": {
-    "createSuccessTitle": "Success", "createSuccessMessage": "Voucher created.",
-    "updateSuccessTitle": "Success", "updateSuccessMessage": "Voucher updated.",
-    "statusSuccessTitle": "Success", "statusSuccessMessage": "Voucher status updated.",
-    "statusErrorTitle": "Could not update voucher", "statusErrorFallback": "Try again later."
+    "createSuccessTitle": "Success",
+    "createSuccessMessage": "Voucher created.",
+    "updateSuccessTitle": "Success",
+    "updateSuccessMessage": "Voucher updated.",
+    "statusSuccessTitle": "Success",
+    "statusSuccessMessage": "Voucher status updated.",
+    "statusErrorTitle": "Could not update voucher",
+    "statusErrorFallback": "Try again later."
   },
   "errors": {
-    "loadFallback": "Could not load vouchers.", "saveFallback": "Could not save voucher.",
-    "loadTitle": "Error", "createTitle": "Could not create voucher", "updateTitle": "Could not update voucher"
+    "loadFallback": "Could not load vouchers.",
+    "saveFallback": "Could not save voucher.",
+    "loadTitle": "Error",
+    "createTitle": "Could not create voucher",
+    "updateTitle": "Could not update voucher"
   },
   "table": {
-    "code": "Code", "name": "Name", "type": "Type", "value": "Value",
-    "applicability": "Applies to", "status": "Status", "used": "Used", "actions": "Actions",
-    "loading": "Loading…", "empty": "No vouchers yet."
+    "code": "Code",
+    "name": "Name",
+    "type": "Type",
+    "value": "Value",
+    "applicability": "Applies to",
+    "status": "Status",
+    "used": "Used",
+    "actions": "Actions",
+    "loading": "Loading…",
+    "empty": "No vouchers yet."
   },
   "mobile": { "name": "Name", "value": "Value", "applicability": "Applies to", "used": "Used" },
   "pagination": { "label": "vouchers" }

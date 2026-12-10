@@ -1,14 +1,18 @@
 import { invalidCatalogInput } from './errors.js';
 
 export function slugifyProductName(value: string): string {
-  const slug = value.normalize('NFD')
+  const slug = value
+    .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-  if (!slug) throw invalidCatalogInput('Tên sản phẩm chưa tạo được slug hợp lệ. Hãy nhập slug bằng chữ thường, số và dấu gạch ngang.');
+  if (!slug)
+    throw invalidCatalogInput(
+      'Tên sản phẩm chưa tạo được slug hợp lệ. Hãy nhập slug bằng chữ thường, số và dấu gạch ngang.',
+    );
   return slug.slice(0, 160).replace(/-+$/g, '');
 }
 
@@ -29,6 +33,7 @@ export function productSlugCandidate(baseSlug: string, suffix: number): string {
 }
 
 export function formatProductCode(sequence: number): string {
-  if (!Number.isSafeInteger(sequence) || sequence < 1) throw invalidCatalogInput('Không thể cấp thêm mã sản phẩm.');
+  if (!Number.isSafeInteger(sequence) || sequence < 1)
+    throw invalidCatalogInput('Không thể cấp thêm mã sản phẩm.');
   return `SP${String(sequence).padStart(6, '0')}`;
 }

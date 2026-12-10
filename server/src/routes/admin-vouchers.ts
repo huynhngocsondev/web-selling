@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import { sendCheckoutError } from '../checkout/checkout-errors.js';
-import { listVouchers, createVoucher, updateVoucher, updateVoucherStatus } from '../vouchers/voucher-admin-service.js';
+import {
+  listVouchers,
+  createVoucher,
+  updateVoucher,
+  updateVoucherStatus,
+} from '../vouchers/voucher-admin-service.js';
 
 const adminVouchersRouter = Router();
 adminVouchersRouter.use((_request, response, next) => {

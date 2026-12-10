@@ -11,9 +11,11 @@ const MAX_LIMIT = 100;
 
 function readPositiveQuery(value: unknown, fallback: number, maximum: number, label: string): number {
   if (value === undefined) return fallback;
-  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw new AuthError(400, 'INVALID_INPUT', `${label} không hợp lệ.`);
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))
+    throw new AuthError(400, 'INVALID_INPUT', `${label} không hợp lệ.`);
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed > maximum) throw new AuthError(400, 'INVALID_INPUT', `${label} vượt giới hạn cho phép.`);
+  if (!Number.isSafeInteger(parsed) || parsed > maximum)
+    throw new AuthError(400, 'INVALID_INPUT', `${label} vượt giới hạn cho phép.`);
   return parsed;
 }
 
@@ -85,10 +87,7 @@ export async function listManagedAccounts(filters: {
   return { accounts, page, limit, totalItems, totalPages: Math.ceil(totalItems / limit) };
 }
 
-export async function setManagedAccountStatus(
-  userId: string,
-  value: unknown,
-): Promise<UserDocument> {
+export async function setManagedAccountStatus(userId: string, value: unknown): Promise<UserDocument> {
   if (!mongoose.isValidObjectId(userId)) {
     throw new AuthError(404, 'ACCOUNT_NOT_FOUND', 'Không tìm thấy tài khoản.');
   }
@@ -130,5 +129,9 @@ export async function setManagedAccountStatus(
     if (current.isActive === desiredStatus) return current;
   }
 
-  throw new AuthError(409, 'ACCOUNT_STATUS_CONFLICT', 'Trạng thái tài khoản vừa thay đổi. Tải lại rồi thử lại.');
+  throw new AuthError(
+    409,
+    'ACCOUNT_STATUS_CONFLICT',
+    'Trạng thái tài khoản vừa thay đổi. Tải lại rồi thử lại.',
+  );
 }

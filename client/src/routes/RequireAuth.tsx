@@ -9,7 +9,9 @@ export function AuthRoutePending() {
   const { t } = useTranslation('account');
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-12 sm:px-6 lg:px-8">
-       <p className="text-sm text-secondary-text" role="status" aria-live="polite">{t('routeAuth.checkingSession')}</p>
+      <p className="text-sm text-secondary-text" role="status" aria-live="polite">
+        {t('routeAuth.checkingSession')}
+      </p>
     </div>
   );
 }
@@ -30,7 +32,11 @@ export function AuthRouteUnavailable({ message }: { message: string }) {
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8">
-       <ServiceAlert message={message || t('routeAuth.unavailableFallback')} onRetry={() => void retry()} retrying={retrying} />
+      <ServiceAlert
+        message={message || t('routeAuth.unavailableFallback')}
+        onRetry={() => void retry()}
+        retrying={retrying}
+      />
     </div>
   );
 }

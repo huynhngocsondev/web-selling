@@ -19,12 +19,28 @@ export interface ShippingCapabilityEvidence {
 }
 
 export type PaymentCapabilityResult =
-  | { status: 'READY'; method: PaymentMethod; providerId: string; environment: PaymentEnvironment; scope: 'SANDBOX' | 'TEST_ONLY' | 'LIVE' | 'LOCAL_DEMO'; publicCheckoutReady: boolean }
-  | { status: 'UNAVAILABLE'; method: PaymentMethod; code: 'PAYMENT_CAPABILITY_UNAVAILABLE'; missing: string[] };
+  | {
+      status: 'READY';
+      method: PaymentMethod;
+      providerId: string;
+      environment: PaymentEnvironment;
+      scope: 'SANDBOX' | 'TEST_ONLY' | 'LIVE' | 'LOCAL_DEMO';
+      publicCheckoutReady: boolean;
+    }
+  | {
+      status: 'UNAVAILABLE';
+      method: PaymentMethod;
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE';
+      missing: string[];
+    };
 
 export type PlacementReadinessResult =
   | { status: 'READY'; payment: Extract<PaymentCapabilityResult, { status: 'READY' }> }
-  | { status: 'UNAVAILABLE'; code: 'PAYMENT_CAPABILITY_UNAVAILABLE' | 'SHIPPING_CONFIGURATION_UNAVAILABLE'; missing: string[] };
+  | {
+      status: 'UNAVAILABLE';
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE' | 'SHIPPING_CONFIGURATION_UNAVAILABLE';
+      missing: string[];
+    };
 
 /** Evidence is server-owned; callers must never populate it from a CUSTOMER request body. */
 export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): PaymentCapabilityResult {
@@ -32,7 +48,9 @@ export function resolvePaymentCapability(evidence: PaymentCapabilityEvidence): P
   if (evidence.method === 'LOCAL_SIMULATOR') return resolveLocalSimulatorCapability(false);
   if (evidence.method === 'ADMIN_DEMO_FIXTURE') {
     return {
-      status: 'UNAVAILABLE', method: 'ADMIN_DEMO_FIXTURE', code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+      status: 'UNAVAILABLE',
+      method: 'ADMIN_DEMO_FIXTURE',
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
       missing: ['ADMIN_DEMO_FIXTURE_NOT_FOR_CHECKOUT'],
     };
   }
@@ -82,16 +100,25 @@ export function getUnconfiguredPaymentCapability(method: PaymentMethod): Payment
   });
 }
 
-export function resolveLocalSimulatorCapability(enabled: boolean, mode: 'LOCAL_DEMO' | 'TEST_ONLY' = 'LOCAL_DEMO'): PaymentCapabilityResult {
+export function resolveLocalSimulatorCapability(
+  enabled: boolean,
+  mode: 'LOCAL_DEMO' | 'TEST_ONLY' = 'LOCAL_DEMO',
+): PaymentCapabilityResult {
   if (!enabled) {
     return {
-      status: 'UNAVAILABLE', method: 'LOCAL_SIMULATOR', code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+      status: 'UNAVAILABLE',
+      method: 'LOCAL_SIMULATOR',
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
       missing: ['LOCAL_SIMULATOR_DISABLED'],
     };
   }
   return {
-    status: 'READY', method: 'LOCAL_SIMULATOR', providerId: 'LOCAL_SIMULATOR',
-    environment: 'LOCAL_DEMO', scope: mode, publicCheckoutReady: true,
+    status: 'READY',
+    method: 'LOCAL_SIMULATOR',
+    providerId: 'LOCAL_SIMULATOR',
+    environment: 'LOCAL_DEMO',
+    scope: mode,
+    publicCheckoutReady: true,
   };
 }
 
@@ -101,8 +128,21 @@ export function getLocalSimulatorCapability(): PaymentCapabilityResult {
 }
 
 export function getVnpaySandboxCapability(): PaymentCapabilityResult {
-  if (config.vnpaySandbox.status !== 'CONFIGURED') return { status: 'UNAVAILABLE', method: 'VNPAY', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: config.vnpaySandbox.missing };
-  return { status: 'READY', method: 'VNPAY', providerId: 'VNPAY', environment: 'SANDBOX', scope: 'SANDBOX', publicCheckoutReady: true };
+  if (config.vnpaySandbox.status !== 'CONFIGURED')
+    return {
+      status: 'UNAVAILABLE',
+      method: 'VNPAY',
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+      missing: config.vnpaySandbox.missing,
+    };
+  return {
+    status: 'READY',
+    method: 'VNPAY',
+    providerId: 'VNPAY',
+    environment: 'SANDBOX',
+    scope: 'SANDBOX',
+    publicCheckoutReady: true,
+  };
 }
 
 /** No owner-approved bank receiving account is configured in this repository. */
@@ -119,7 +159,11 @@ export function getPublicPaymentCapabilitySummaries(): Array<{
   const vnpay = getVnpaySandboxCapability();
   return [
     { method: 'COD', available: true, reasonCode: null },
-    { method: 'VNPAY', available: vnpay.status === 'READY', reasonCode: vnpay.status === 'READY' ? null : vnpay.code },
+    {
+      method: 'VNPAY',
+      available: vnpay.status === 'READY',
+      reasonCode: vnpay.status === 'READY' ? null : vnpay.code,
+    },
   ];
 }
 
@@ -138,7 +182,11 @@ export function resolvePlacementReadiness(
     return { status: 'UNAVAILABLE', code: payment.code, missing: payment.missing };
   }
   if (!payment.publicCheckoutReady) {
-    return { status: 'UNAVAILABLE', code: 'PAYMENT_CAPABILITY_UNAVAILABLE', missing: ['TEST_ONLY_CAPABILITY_NOT_PUBLIC'] };
+    return {
+      status: 'UNAVAILABLE',
+      code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+      missing: ['TEST_ONLY_CAPABILITY_NOT_PUBLIC'],
+    };
   }
   return { status: 'READY', payment };
 }

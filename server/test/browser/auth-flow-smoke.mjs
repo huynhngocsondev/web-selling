@@ -30,9 +30,11 @@ socket.addEventListener('message', (event) => {
       code: 'ACCOUNT_UNAVAILABLE',
       message: 'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.',
     };
-    const responseBody = Buffer.from(JSON.stringify({
-      error: { code: payload.code, message: payload.message },
-    })).toString('base64');
+    const responseBody = Buffer.from(
+      JSON.stringify({
+        error: { code: payload.code, message: payload.message },
+      }),
+    ).toString('base64');
     void command('Fetch.fulfillRequest', {
       requestId: message.params.requestId,
       responseCode: payload.status,
@@ -89,7 +91,9 @@ async function waitFor(expression, label) {
     announcements: Array.from(document.querySelectorAll('[role="alert"],[role="status"]')).map(node => node.innerText.trim()),
     rootHasContent: Boolean(document.querySelector('#root')?.children.length),
   })`);
-  throw new Error(`Timed out waiting for ${label}; browser state ${state}; intercepted auth paths ${pausedAuthPaths.join(',') || '(none)'}.`);
+  throw new Error(
+    `Timed out waiting for ${label}; browser state ${state}; intercepted auth paths ${pausedAuthPaths.join(',') || '(none)'}.`,
+  );
 }
 
 async function fill(selector, value) {
@@ -173,9 +177,13 @@ async function assertFootnoteContrast(viewportLabel) {
   })()`);
 
   if (result.contrast < 4.5) {
-    throw new Error(`Auth footnote contrast failed at ${viewportLabel}: ${JSON.stringify(result)}; required at least 4.5:1.`);
+    throw new Error(
+      `Auth footnote contrast failed at ${viewportLabel}: ${JSON.stringify(result)}; required at least 4.5:1.`,
+    );
   }
-  console.log(`Auth footnote contrast ${viewportLabel}: ${result.textColor} on ${result.backgroundColor} = ${result.contrast.toFixed(2)}:1 (${result.fontSize}).`);
+  console.log(
+    `Auth footnote contrast ${viewportLabel}: ${result.textColor} on ${result.backgroundColor} = ${result.contrast.toFixed(2)}:1 (${result.fontSize}).`,
+  );
   return result;
 }
 
@@ -193,38 +201,69 @@ try {
   nextAuthResponse = {
     status: 503,
     code: 'AUTH_CONFIGURATION_REQUIRED',
-    message: 'Backend chưa có hai session secret độc lập. Chạy npm run setup:auth --workspace=server rồi khởi động lại backend.',
+    message:
+      'Backend chưa có hai session secret độc lập. Chạy npm run setup:auth --workspace=server rồi khởi động lại backend.',
   };
   await command('Fetch.enable', {
     patterns: [{ urlPattern: `${apiOrigin}/api/auth/me*`, requestStage: 'Request' }],
   });
   await command('Page.navigate', { url: `${applicationUrl}/login` });
-  await waitFor('Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng"))', 'service configuration alert');
-  const serviceAlert = await evaluate('Array.from(document.querySelectorAll("[role=alert]")).find(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng")).innerText');
-  if (!serviceAlert.includes('setup:auth')) throw new Error('Service alert omitted the actionable configuration cause.');
+  await waitFor(
+    'Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng"))',
+    'service configuration alert',
+  );
+  const serviceAlert = await evaluate(
+    'Array.from(document.querySelectorAll("[role=alert]")).find(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng")).innerText',
+  );
+  if (!serviceAlert.includes('setup:auth'))
+    throw new Error('Service alert omitted the actionable configuration cause.');
   if (process.env.AUTH_SERVICE_ALERT_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_SERVICE_ALERT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
   if (process.env.AUTH_SERVICE_ALERT_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_SERVICE_ALERT_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
   await command('Fetch.disable');
   nextAuthResponse = null;
   await command('Network.clearBrowserCookies');
   await command('Page.reload', { ignoreCache: true });
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email") || Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'auth shell');
-  if (await evaluate('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1") && document.querySelector("section[aria-labelledby=auth-title]").innerText.includes("Chào mừng trở lại"))')) {
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email") || Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))',
+    'auth shell',
+  );
+  if (
+    await evaluate(
+      'Boolean(document.querySelector("section[aria-labelledby=auth-title] h1") && document.querySelector("section[aria-labelledby=auth-title]").innerText.includes("Chào mừng trở lại"))',
+    )
+  ) {
     await clickButton('Đăng xuất');
   }
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")', 'login screen');
-  if (await evaluate('Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng"))')) {
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")',
+    'login screen',
+  );
+  if (
+    await evaluate(
+      'Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Dịch vụ tài khoản hiện chưa sẵn sàng"))',
+    )
+  ) {
     throw new Error('Auth service alert remained after the backend became ready.');
   }
-  await waitFor('Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Tạo tài khoản")', 'registration navigation');
+  await waitFor(
+    'Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Tạo tài khoản")',
+    'registration navigation',
+  );
   await waitFor('document.fonts.check("16px \'Be Vietnam Pro\'")', 'self-hosted Vietnamese font');
-  const loginAppearance = JSON.parse(await evaluate(`JSON.stringify({
+  const loginAppearance = JSON.parse(
+    await evaluate(`JSON.stringify({
     viewport: { width: innerWidth, height: innerHeight },
     document: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight },
     font: getComputedStyle(document.body).fontFamily,
@@ -232,20 +271,32 @@ try {
     submitHeight: Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === 'Đăng nhập').getBoundingClientRect().height,
     inputRadius: getComputedStyle(Array.from(document.querySelectorAll('label')).find(label => label.innerText.trim() === 'Email').control).borderRadius,
     primaryColor: getComputedStyle(Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === 'Đăng nhập')).backgroundColor
-  })`));
-  if (loginAppearance.viewport.width !== 1280 || loginAppearance.document.width > loginAppearance.viewport.width ||
-      !loginAppearance.font.includes('Be Vietnam Pro') || loginAppearance.emailHeight !== 48 || loginAppearance.submitHeight !== 48 ||
-      loginAppearance.inputRadius !== '8px' || loginAppearance.primaryColor !== 'rgb(36, 89, 77)') {
+  })`),
+  );
+  if (
+    loginAppearance.viewport.width !== 1280 ||
+    loginAppearance.document.width > loginAppearance.viewport.width ||
+    !loginAppearance.font.includes('Be Vietnam Pro') ||
+    loginAppearance.emailHeight !== 48 ||
+    loginAppearance.submitHeight !== 48 ||
+    loginAppearance.inputRadius !== '8px' ||
+    loginAppearance.primaryColor !== 'rgb(36, 89, 77)'
+  ) {
     throw new Error(`Desktop login appearance/token geometry failed: ${JSON.stringify(loginAppearance)}`);
   }
   await assertFootnoteContrast('desktop login');
   if (process.env.AUTH_SMOKE_DESKTOP_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_SMOKE_DESKTOP_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
   await fill('Email', 'viewer@example.test');
   await clickButton('Hiện mật khẩu');
-  const revealed = await evaluate('JSON.stringify({ type: Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.type, label: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-label"), pressed: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-pressed") })');
+  const revealed = await evaluate(
+    'JSON.stringify({ type: Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.type, label: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-label"), pressed: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-pressed") })',
+  );
   if (revealed !== JSON.stringify({ type: 'text', label: 'Ẩn mật khẩu', pressed: 'true' })) {
     throw new Error('Password reveal control has no accessible state.');
   }
@@ -253,17 +304,29 @@ try {
   await fill('Email', '');
 
   await clickButton('Tạo tài khoản');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")', 'registration screen');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")',
+    'registration screen',
+  );
   await command('Emulation.setDeviceMetricsOverride', {
     width: 1280,
     height: 560,
     deviceScaleFactor: 1,
     mobile: false,
   });
-  const lowViewport = JSON.parse(await evaluate('JSON.stringify({ width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight, submitBottom: Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Tạo tài khoản").getBoundingClientRect().bottom })'));
-  if (lowViewport.width !== 1280 || lowViewport.documentWidth > lowViewport.width ||
-      (lowViewport.submitBottom > lowViewport.height && lowViewport.documentHeight <= lowViewport.height)) {
-    throw new Error('Short desktop viewport clips the registration action instead of allowing natural scroll.');
+  const lowViewport = JSON.parse(
+    await evaluate(
+      'JSON.stringify({ width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight, submitBottom: Array.from(document.querySelectorAll("button")).find(button => button.innerText.trim() === "Tạo tài khoản").getBoundingClientRect().bottom })',
+    ),
+  );
+  if (
+    lowViewport.width !== 1280 ||
+    lowViewport.documentWidth > lowViewport.width ||
+    (lowViewport.submitBottom > lowViewport.height && lowViewport.documentHeight <= lowViewport.height)
+  ) {
+    throw new Error(
+      'Short desktop viewport clips the registration action instead of allowing natural scroll.',
+    );
   }
   await evaluate('window.scrollTo(0, 0)');
   await command('Emulation.setDeviceMetricsOverride', {
@@ -273,17 +336,25 @@ try {
     mobile: false,
   });
   await clickButton('Hiện mật khẩu');
-  const registrationReveal = await evaluate('JSON.stringify({ type: Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.type, label: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-label"), pressed: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-pressed") })');
+  const registrationReveal = await evaluate(
+    'JSON.stringify({ type: Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.type, label: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-label"), pressed: Array.from(document.querySelectorAll("button")).find(button => button.getAttribute("aria-controls") === Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Mật khẩu").control.id).getAttribute("aria-pressed") })',
+  );
   if (registrationReveal !== JSON.stringify({ type: 'text', label: 'Ẩn mật khẩu', pressed: 'true' })) {
     throw new Error('Registration password reveal control has no accessible state.');
   }
   await clickButton('Ẩn mật khẩu');
   if (process.env.AUTH_REGISTER_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_REGISTER_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
   await submitFormFor('Tên hiển thị');
-  await waitFor('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email")?.control.getAttribute("aria-invalid") === "true"', 'registration field validation');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email")?.control.getAttribute("aria-invalid") === "true"',
+    'registration field validation',
+  );
 
   const unique = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const email = `browser-${unique}@example.test`;
@@ -301,7 +372,11 @@ try {
   });
   await submitFormFor('Email');
   await new Promise((resolve) => setTimeout(resolve, 100));
-  if (!await evaluate('Array.from(Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control.form.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Đang tạo tài khoản"))')) {
+  if (
+    !(await evaluate(
+      'Array.from(Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control.form.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Đang tạo tài khoản"))',
+    ))
+  ) {
     throw new Error('Registration loading state is missing its live-region announcement.');
   }
   await waitFor('document.body.innerText.includes("Tài khoản đã được tạo")', 'registration success');
@@ -313,21 +388,36 @@ try {
   });
 
   await clickButton('Đến trang đăng nhập');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")', 'login screen after registration');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")',
+    'login screen after registration',
+  );
 
   await clickButton('Tạo tài khoản');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")', 'duplicate registration screen');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")',
+    'duplicate registration screen',
+  );
   await fill('Tên hiển thị', 'Khách kiểm thử');
   await fill('Email', email);
   await fill('Mật khẩu', password);
   await fill('Nhập lại mật khẩu', password);
   await submitFormFor('Email');
-  await waitFor('Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email")?.control.getAttribute("aria-invalid") === "true" && document.body.innerText.includes("Email này đã được đăng ký.")', 'duplicate email error');
-  const duplicateMessage = await evaluate('(() => { const input = Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control; return input.getAttribute("aria-describedby").split(" ").map(id => document.getElementById(id)?.innerText.trim()).find(text => text?.startsWith("Email này đã được đăng ký.")); })()');
-  if (duplicateMessage !== 'Email này đã được đăng ký.') throw new Error('Duplicate registration message was not shown.');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email")?.control.getAttribute("aria-invalid") === "true" && document.body.innerText.includes("Email này đã được đăng ký.")',
+    'duplicate email error',
+  );
+  const duplicateMessage = await evaluate(
+    '(() => { const input = Array.from(document.querySelectorAll("label")).find(label => label.innerText.trim() === "Email").control; return input.getAttribute("aria-describedby").split(" ").map(id => document.getElementById(id)?.innerText.trim()).find(text => text?.startsWith("Email này đã được đăng ký.")); })()',
+  );
+  if (duplicateMessage !== 'Email này đã được đăng ký.')
+    throw new Error('Duplicate registration message was not shown.');
 
   await clickButton('Đăng nhập');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")', 'login screen after duplicate check');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")',
+    'login screen after duplicate check',
+  );
   await fill('Email', email);
   await fill('Mật khẩu', 'incorrect-password');
   await command('Network.enable');
@@ -339,13 +429,24 @@ try {
   });
   await submitFormFor('Email');
   await new Promise((resolve) => setTimeout(resolve, 100));
-  const loadingVisible = await evaluate('Array.from(document.querySelectorAll("button")).some(button => button.innerText.includes("Đang đăng nhập"))');
+  const loadingVisible = await evaluate(
+    'Array.from(document.querySelectorAll("button")).some(button => button.innerText.includes("Đang đăng nhập"))',
+  );
   if (!loadingVisible) throw new Error('Login loading state was not announced.');
-  const liveLoadingAnnouncement = await evaluate('Array.from(document.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Đang đăng nhập"))');
-  if (!liveLoadingAnnouncement) throw new Error('Login loading state is missing its live-region announcement.');
-  await waitFor('Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Email hoặc mật khẩu không đúng."))', 'generic credential error');
-  const credentialMessage = await evaluate('Array.from(document.querySelectorAll("[role=alert]")).find(alert => alert.innerText.includes("Email hoặc mật khẩu không đúng.")).querySelector("[data-slot=alert-description]").innerText');
-  if (credentialMessage !== 'Email hoặc mật khẩu không đúng.') throw new Error('Login error disclosed non-generic details.');
+  const liveLoadingAnnouncement = await evaluate(
+    'Array.from(document.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Đang đăng nhập"))',
+  );
+  if (!liveLoadingAnnouncement)
+    throw new Error('Login loading state is missing its live-region announcement.');
+  await waitFor(
+    'Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Email hoặc mật khẩu không đúng."))',
+    'generic credential error',
+  );
+  const credentialMessage = await evaluate(
+    'Array.from(document.querySelectorAll("[role=alert]")).find(alert => alert.innerText.includes("Email hoặc mật khẩu không đúng.")).querySelector("[data-slot=alert-description]").innerText',
+  );
+  if (credentialMessage !== 'Email hoặc mật khẩu không đúng.')
+    throw new Error('Login error disclosed non-generic details.');
 
   await command('Network.emulateNetworkConditions', {
     offline: true,
@@ -355,21 +456,33 @@ try {
   });
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
-  await waitFor('Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Chưa kết nối được"))', 'network error state');
+  await waitFor(
+    'Array.from(document.querySelectorAll("[role=alert]")).some(alert => alert.innerText.includes("Chưa kết nối được"))',
+    'network error state',
+  );
   await command('Network.emulateNetworkConditions', {
     offline: false,
     latency: 0,
     downloadThroughput: -1,
     uploadThroughput: -1,
   });
-  await waitFor('Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng nhập")', 'network request completion');
+  await waitFor(
+    'Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng nhập")',
+    'network request completion',
+  );
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
   await waitFor('location.pathname === "/"', 'CUSTOMER login landing');
   await command('Page.navigate', { url: `${applicationUrl}/account` });
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'login success account route');
+  await waitFor(
+    'Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))',
+    'login success account route',
+  );
   if (process.env.AUTH_ACCOUNT_DESKTOP_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_ACCOUNT_DESKTOP_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
 
@@ -383,18 +496,33 @@ try {
   }
 
   await command('Page.reload', { ignoreCache: true });
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'current account after reload');
-  await waitFor('Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng xuất")', 'logout action after account reload');
+  await waitFor(
+    'Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))',
+    'current account after reload',
+  );
+  await waitFor(
+    'Array.from(document.querySelectorAll("button")).some(button => button.innerText.trim() === "Đăng xuất")',
+    'logout action after account reload',
+  );
   await clickButton('Đăng xuất');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")', 'signed-out screen after logout');
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email")',
+    'signed-out screen after logout',
+  );
   const logoutMessage = await evaluate('document.body.innerText.includes("Bạn đã đăng xuất.")');
   if (!logoutMessage) throw new Error('Logout confirmation was not shown.');
 
   await fill('Email', email);
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
-  await waitFor('location.pathname === "/account"', 'second CUSTOMER login returns to protected account route');
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))', 'second login for expiry UI check');
+  await waitFor(
+    'location.pathname === "/account"',
+    'second CUSTOMER login returns to protected account route',
+  );
+  await waitFor(
+    'Boolean(document.querySelector("section[aria-labelledby=auth-title] h1"))',
+    'second login for expiry UI check',
+  );
   nextAuthResponse = {
     status: 401,
     code: 'ACCOUNT_UNAVAILABLE',
@@ -423,7 +551,8 @@ try {
     'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Email") && !Array.from(document.querySelectorAll("[role=status]")).some(status => status.innerText.includes("Phiên đã hết hạn"))',
     'mobile signed-out auth screen',
   );
-  const mobileCheck = JSON.parse(await evaluate(`JSON.stringify({
+  const mobileCheck = JSON.parse(
+    await evaluate(`JSON.stringify({
     viewport: window.innerWidth,
     document: document.documentElement.scrollWidth,
     documentHeight: document.documentElement.scrollHeight,
@@ -433,26 +562,42 @@ try {
     }),
     formOrder: Number(getComputedStyle(document.querySelector('.auth-panel')).order),
     artOrder: Number(getComputedStyle(document.querySelector('.interior-art')).order),
-  })`));
+  })`),
+  );
   if (
     mobileCheck.viewport !== 360 ||
     mobileCheck.document > mobileCheck.viewport ||
-    mobileCheck.controls.some(control => control.left < 0 || control.right > mobileCheck.viewport || control.bottom > mobileCheck.documentHeight) ||
+    mobileCheck.controls.some(
+      (control) =>
+        control.left < 0 ||
+        control.right > mobileCheck.viewport ||
+        control.bottom > mobileCheck.documentHeight,
+    ) ||
     mobileCheck.formOrder >= mobileCheck.artOrder
   ) {
     throw new Error('Mobile layout check failed.');
   }
   if (process.env.AUTH_SMOKE_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_SMOKE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
 
   await fill('Email', email);
   await fill('Mật khẩu', password);
   await submitFormFor('Email');
-  await waitFor('location.pathname === "/account"', 'mobile CUSTOMER login returns to protected account route');
-  await waitFor('Boolean(document.querySelector("section[aria-labelledby=auth-title] h1")?.innerText.includes("Chào mừng trở lại"))', 'mobile current account');
-  const mobileAccount = JSON.parse(await evaluate(`JSON.stringify({
+  await waitFor(
+    'location.pathname === "/account"',
+    'mobile CUSTOMER login returns to protected account route',
+  );
+  await waitFor(
+    'Boolean(document.querySelector("section[aria-labelledby=auth-title] h1")?.innerText.includes("Chào mừng trở lại"))',
+    'mobile current account',
+  );
+  const mobileAccount = JSON.parse(
+    await evaluate(`JSON.stringify({
     viewport: innerWidth,
     document: document.documentElement.scrollWidth,
     height: document.documentElement.scrollHeight,
@@ -460,20 +605,37 @@ try {
       const rect = element.getBoundingClientRect();
       return { name: element.getAttribute('aria-label') || element.labels?.[0]?.innerText || element.innerText, left: rect.left, right: rect.right, bottom: rect.bottom };
     })
-  })`));
-  if (mobileAccount.viewport !== 360 || mobileAccount.document > mobileAccount.viewport ||
-      mobileAccount.controls.some(control => control.left < 0 || control.right > mobileAccount.viewport || control.bottom > mobileAccount.height)) {
+  })`),
+  );
+  if (
+    mobileAccount.viewport !== 360 ||
+    mobileAccount.document > mobileAccount.viewport ||
+    mobileAccount.controls.some(
+      (control) =>
+        control.left < 0 || control.right > mobileAccount.viewport || control.bottom > mobileAccount.height,
+    )
+  ) {
     throw new Error(`Mobile account control geometry failed: ${JSON.stringify(mobileAccount)}`);
   }
   if (process.env.AUTH_ACCOUNT_MOBILE_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_ACCOUNT_MOBILE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
   await clickButton('Đăng xuất');
-  await waitFor('Array.from(document.querySelectorAll("h1")).some(heading => heading.innerText.trim() === "Chào bạn, mời đăng nhập")', 'mobile signed-out after logout');
+  await waitFor(
+    'Array.from(document.querySelectorAll("h1")).some(heading => heading.innerText.trim() === "Chào bạn, mời đăng nhập")',
+    'mobile signed-out after logout',
+  );
   await clickButton('Tạo tài khoản');
-  await waitFor('Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")', 'mobile registration screen');
-  const mobileRegistration = JSON.parse(await evaluate(`JSON.stringify({
+  await waitFor(
+    'Array.from(document.querySelectorAll("label")).some(label => label.innerText.trim() === "Tên hiển thị")',
+    'mobile registration screen',
+  );
+  const mobileRegistration = JSON.parse(
+    await evaluate(`JSON.stringify({
     viewport: innerWidth,
     document: document.documentElement.scrollWidth,
     height: document.documentElement.scrollHeight,
@@ -484,20 +646,34 @@ try {
     }),
     formOrder: Number(getComputedStyle(document.querySelector('.auth-panel')).order),
     artOrder: Number(getComputedStyle(document.querySelector('.interior-art')).order)
-  })`));
-  if (mobileRegistration.viewport !== 360 || mobileRegistration.document > mobileRegistration.viewport ||
-      !mobileRegistration.font.includes('Be Vietnam Pro') ||
-      mobileRegistration.controls.some(control => control.left < 0 || control.right > mobileRegistration.viewport || control.bottom > mobileRegistration.height) ||
-      mobileRegistration.formOrder >= mobileRegistration.artOrder) {
+  })`),
+  );
+  if (
+    mobileRegistration.viewport !== 360 ||
+    mobileRegistration.document > mobileRegistration.viewport ||
+    !mobileRegistration.font.includes('Be Vietnam Pro') ||
+    mobileRegistration.controls.some(
+      (control) =>
+        control.left < 0 ||
+        control.right > mobileRegistration.viewport ||
+        control.bottom > mobileRegistration.height,
+    ) ||
+    mobileRegistration.formOrder >= mobileRegistration.artOrder
+  ) {
     throw new Error(`Mobile registration layout failed: ${JSON.stringify(mobileRegistration)}`);
   }
   await assertFootnoteContrast('mobile registration');
   if (process.env.AUTH_REGISTER_MOBILE_SCREENSHOT) {
-    const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const screenshot = await command('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: false,
+    });
     await writeFile(process.env.AUTH_REGISTER_MOBILE_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
   }
 
-  console.log(`Browser validation, register/duplicate/login/wrong-password/network/loading/current-account/logout/expired-session guidance, safe CUSTOMER output and desktop/mobile layouts passed (1280px desktop; mobile viewport/document width 360px). Expiry UI response was simulated via Chrome DevTools; backend expiry is covered by MongoDB integration tests.`);
+  console.log(
+    `Browser validation, register/duplicate/login/wrong-password/network/loading/current-account/logout/expired-session guidance, safe CUSTOMER output and desktop/mobile layouts passed (1280px desktop; mobile viewport/document width 360px). Expiry UI response was simulated via Chrome DevTools; backend expiry is covered by MongoDB integration tests.`,
+  );
 } finally {
   socket.close();
 }

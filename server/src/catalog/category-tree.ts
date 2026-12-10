@@ -26,11 +26,15 @@ export function validateCategoryTree(categories: CategoryNode[]): void {
     const parent = byId.get(parentId);
     if (!parent) throw catalogNotFound();
     if (idOf(parent.parentId)) throw invalidCatalogInput('Cây danh mục chỉ được tối đa hai cấp.');
-    if (idOf(parent._id) === idOf(category._id)) throw invalidCatalogInput('Cây danh mục không được tạo vòng lặp.');
+    if (idOf(parent._id) === idOf(category._id))
+      throw invalidCatalogInput('Cây danh mục không được tạo vòng lặp.');
   }
 }
 
-export function isCategoryPathActive(categoryId: Types.ObjectId | string, categories: CategoryNode[]): boolean {
+export function isCategoryPathActive(
+  categoryId: Types.ObjectId | string,
+  categories: CategoryNode[],
+): boolean {
   const byId = new Map(categories.map((category) => [idOf(category._id)!, category]));
   let current = byId.get(String(categoryId));
   let steps = 0;
@@ -44,7 +48,10 @@ export function isCategoryPathActive(categoryId: Types.ObjectId | string, catego
   return false;
 }
 
-export function isCategoryPathArchived(categoryId: Types.ObjectId | string, categories: CategoryNode[]): boolean {
+export function isCategoryPathArchived(
+  categoryId: Types.ObjectId | string,
+  categories: CategoryNode[],
+): boolean {
   const byId = new Map(categories.map((category) => [idOf(category._id)!, category]));
   let current = byId.get(String(categoryId));
   let steps = 0;
@@ -64,16 +71,23 @@ export function eligibleLeafIds(categoryId: Types.ObjectId | string, categories:
   if (!selected || !isCategoryPathActive(selectedId, categories)) return [];
   if (idOf(selected.parentId)) return [selectedId];
   return categories
-    .filter((category) => idOf(category.parentId) === selectedId && isCategoryPathActive(String(category._id), categories))
+    .filter(
+      (category) =>
+        idOf(category.parentId) === selectedId && isCategoryPathActive(String(category._id), categories),
+    )
     .map((category) => String(category._id));
 }
 
-export function assertCategoryCanReceiveProduct(category: CategoryNode | null | undefined): asserts category is CategoryNode {
+export function assertCategoryCanReceiveProduct(
+  category: CategoryNode | null | undefined,
+): asserts category is CategoryNode {
   if (!category) throw catalogNotFound();
   if ((category.childCount ?? 0) > 0) throw invalidCatalogInput('Sản phẩm phải thuộc danh mục lá.');
 }
 
-export function assertCategoryCanReceiveChild(category: CategoryNode | null | undefined): asserts category is CategoryNode {
+export function assertCategoryCanReceiveChild(
+  category: CategoryNode | null | undefined,
+): asserts category is CategoryNode {
   if (!category) throw catalogNotFound();
   if (idOf(category.parentId)) throw invalidCatalogInput('Danh mục chỉ được tối đa hai cấp.');
   if ((category.directProductCount ?? 0) > 0) {
@@ -81,13 +95,18 @@ export function assertCategoryCanReceiveChild(category: CategoryNode | null | un
   }
 }
 
-export function assertNoCategoryCycle(categoryId: string, parentId: string | null, categories: CategoryNode[]): void {
+export function assertNoCategoryCycle(
+  categoryId: string,
+  parentId: string | null,
+  categories: CategoryNode[],
+): void {
   if (parentId === categoryId) throw invalidCatalogInput('Danh mục không thể là cha của chính nó.');
   const byId = new Map(categories.map((category) => [String(category._id), category]));
   let current = parentId ? byId.get(parentId) : undefined;
   let steps = 0;
   while (current && steps < 3) {
-    if (String(current._id) === categoryId) throw invalidCatalogInput('Không thể tạo vòng lặp trong cây danh mục.');
+    if (String(current._id) === categoryId)
+      throw invalidCatalogInput('Không thể tạo vòng lặp trong cây danh mục.');
     current = current.parentId ? byId.get(String(current.parentId)) : undefined;
     steps += 1;
   }

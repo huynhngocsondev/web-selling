@@ -6,7 +6,10 @@ import { ensureCsrfToken, requireCsrf } from '../auth/csrf.js';
 import { requireAuth, requireRole } from '../auth/authorization.js';
 import { sendAuthError } from '../auth/errors.js';
 import { changeOwnPassword } from '../auth/change-password.js';
-import { getCustomerDefaultShippingAddress, saveCustomerDefaultShippingAddress } from '../auth/customer-default-address.js';
+import {
+  getCustomerDefaultShippingAddress,
+  saveCustomerDefaultShippingAddress,
+} from '../auth/customer-default-address.js';
 import { loginRateLimiter, passwordChangeRateLimiter, registerRateLimiter } from '../auth/rate-limit.js';
 import { requireAuthIndexes } from '../auth/readiness.js';
 import { clearSessionCookie, destroySession, establishAuthenticatedSession } from '../auth/session.js';
@@ -69,49 +72,66 @@ authRouter.get('/me', requireAuth, (request, response) => {
   response.status(200).json({ user: toAccountDto(request.authUser!) });
 });
 
-authRouter.post('/change-password', requireAuth, requireCsrf, passwordChangeRateLimiter, async (request, response) => {
-  try {
-    const authUser = request.authUser!;
-    const nextAuthVersion = await changeOwnPassword(authUser, request.body);
-    request.session.authVersion = nextAuthVersion;
-    request.session.save((error) => {
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  requireCsrf,
+  passwordChangeRateLimiter,
+  async (request, response) => {
+    try {
+      const authUser = request.authUser!;
+      const nextAuthVersion = await changeOwnPassword(authUser, request.body);
+      request.session.authVersion = nextAuthVersion;
+      request.session.save((error) => {
+        response.setHeader('Cache-Control', 'no-store');
+        if (error) {
+          clearSessionCookie(response);
+          response.status(503).json({
+            error: {
+              code: 'SESSION_REFRESH_FAILED',
+              message: 'Mật khẩu đã đổi nhưng phiên hiện tại không thể tiếp tục. Vui lòng đăng nhập lại.',
+            },
+          });
+          return;
+        }
+
+        response.status(200).json({ changed: true });
+      });
+    } catch (error) {
+      sendAuthError(response, error);
+    }
+  },
+);
+
+authRouter.get(
+  '/customer/default-shipping-address',
+  requireAuth,
+  requireRole('CUSTOMER'),
+  (request, response) => {
+    try {
       response.setHeader('Cache-Control', 'no-store');
-      if (error) {
-        clearSessionCookie(response);
-        response.status(503).json({
-          error: {
-            code: 'SESSION_REFRESH_FAILED',
-            message: 'Mật khẩu đã đổi nhưng phiên hiện tại không thể tiếp tục. Vui lòng đăng nhập lại.',
-          },
-        });
-        return;
-      }
+      response.status(200).json({ address: getCustomerDefaultShippingAddress(request.authUser!) });
+    } catch (error) {
+      sendAuthError(response, error);
+    }
+  },
+);
 
-      response.status(200).json({ changed: true });
-    });
-  } catch (error) {
-    sendAuthError(response, error);
-  }
-});
-
-authRouter.get('/customer/default-shipping-address', requireAuth, requireRole('CUSTOMER'), (request, response) => {
-  try {
-    response.setHeader('Cache-Control', 'no-store');
-    response.status(200).json({ address: getCustomerDefaultShippingAddress(request.authUser!) });
-  } catch (error) {
-    sendAuthError(response, error);
-  }
-});
-
-authRouter.put('/customer/default-shipping-address', requireAuth, requireRole('CUSTOMER'), requireCsrf, async (request, response) => {
-  try {
-    const address = await saveCustomerDefaultShippingAddress(request.authUser!, request.body);
-    response.setHeader('Cache-Control', 'no-store');
-    response.status(200).json({ address });
-  } catch (error) {
-    sendAuthError(response, error);
-  }
-});
+authRouter.put(
+  '/customer/default-shipping-address',
+  requireAuth,
+  requireRole('CUSTOMER'),
+  requireCsrf,
+  async (request, response) => {
+    try {
+      const address = await saveCustomerDefaultShippingAddress(request.authUser!, request.body);
+      response.setHeader('Cache-Control', 'no-store');
+      response.status(200).json({ address });
+    } catch (error) {
+      sendAuthError(response, error);
+    }
+  },
+);
 
 authRouter.post('/logout', requireCsrf, async (request, response) => {
   try {

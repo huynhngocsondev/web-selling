@@ -3,7 +3,9 @@ import { useLocation, useNavigationType } from 'react-router';
 
 export type ListFilterDraft = Record<string, string>;
 
-export default function useListFilterDraft<T extends ListFilterDraft>(applied: T): [T, Dispatch<SetStateAction<T>>] {
+export default function useListFilterDraft<T extends ListFilterDraft>(
+  applied: T,
+): [T, Dispatch<SetStateAction<T>>] {
   const location = useLocation();
   const navigationType = useNavigationType();
   const appliedKey = JSON.stringify(applied);

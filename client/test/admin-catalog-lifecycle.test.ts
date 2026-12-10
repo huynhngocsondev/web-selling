@@ -24,7 +24,9 @@ test('catalog list filter remains draft until submit applies it and resets page'
 });
 
 test('clearing a submitted query preserves archived tab and page-size context', () => {
-  const cleared = clearCatalogListSearch(new URLSearchParams('view=archived&archiveType=product&q=chair&page=9&limit=20'));
+  const cleared = clearCatalogListSearch(
+    new URLSearchParams('view=archived&archiveType=product&q=chair&page=9&limit=20'),
+  );
   assert.equal(readCatalogArchiveView(cleared), 'archived');
   assert.equal(readCatalogArchiveType(cleared), 'product');
   assert.equal(cleared.has('q'), false);

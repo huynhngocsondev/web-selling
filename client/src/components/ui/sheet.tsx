@@ -14,13 +14,20 @@ function SheetOverlay({ className, ...props }: React.ComponentProps<typeof Sheet
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
-      className={cn('fixed inset-0 z-50 bg-scrim/50 motion-safe:transition-opacity motion-safe:duration-200 motion-reduce:transition-none dark:bg-scrim/75', className)}
+      className={cn(
+        'fixed inset-0 z-50 bg-scrim/50 motion-safe:transition-opacity motion-safe:duration-200 motion-reduce:transition-none dark:bg-scrim/75',
+        className,
+      )}
       {...props}
     />
   );
 }
 
-function SheetContent({ className, overlayClassName, ...props }: React.ComponentProps<typeof SheetPrimitive.Content> & { overlayClassName?: string }) {
+function SheetContent({
+  className,
+  overlayClassName,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Content> & { overlayClassName?: string }) {
   return (
     <SheetPortal>
       <SheetOverlay className={overlayClassName} />
@@ -37,15 +44,46 @@ function SheetContent({ className, overlayClassName, ...props }: React.Component
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-header" className={cn('flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6', className)} {...props} />;
+  return (
+    <div
+      data-slot="sheet-header"
+      className={cn(
+        'flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {
-  return <SheetPrimitive.Title data-slot="sheet-title" className={cn('text-lg font-semibold text-ink', className)} {...props} />;
+  return (
+    <SheetPrimitive.Title
+      data-slot="sheet-title"
+      className={cn('text-lg font-semibold text-ink', className)}
+      {...props}
+    />
+  );
 }
 
 function SheetDescription({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Description>) {
-  return <SheetPrimitive.Description data-slot="sheet-description" className={cn('text-sm leading-6 text-secondary-text', className)} {...props} />;
+  return (
+    <SheetPrimitive.Description
+      data-slot="sheet-description"
+      className={cn('text-sm leading-6 text-secondary-text', className)}
+      {...props}
+    />
+  );
 }
 
-export { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetOverlay, SheetPortal, SheetTitle, SheetTrigger };
+export {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetOverlay,
+  SheetPortal,
+  SheetTitle,
+  SheetTrigger,
+};

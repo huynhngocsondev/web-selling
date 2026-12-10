@@ -24,9 +24,16 @@ import { createCheckoutQuote } from '../../src/checkout/quote-service.js';
 import type { CheckoutQuoteRequest } from '../../src/checkout/checkout-validation.js';
 import { setInternalOrderServiceTestHooks } from '../../src/orders/order-service.js';
 import { createOrderWithPaymentIntent } from '../../src/payments/payment-intent-service.js';
-import { handoffPaymentAttempt, MongoPaymentAttemptStore, retryPaymentAttempt } from '../../src/payments/payment-orchestration-service.js';
+import {
+  handoffPaymentAttempt,
+  MongoPaymentAttemptStore,
+  retryPaymentAttempt,
+} from '../../src/payments/payment-orchestration-service.js';
 import type { PaymentProvider } from '../../src/payments/payment-provider.js';
-import { resolvePaymentCapability, resolvePlacementReadiness } from '../../src/payments/payment-capabilities.js';
+import {
+  resolvePaymentCapability,
+  resolvePlacementReadiness,
+} from '../../src/payments/payment-capabilities.js';
 import { cancelCustomerOrder } from '../../src/orders/order-expiry-service.js';
 
 after(stopCheckoutApiTest);
@@ -39,7 +46,11 @@ before(async () => {
   await startCheckoutApiTest();
   const admin = await createCheckoutUser('ADMIN');
   adminSession = await loginCheckoutUser(admin.email);
-  const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id), baseFeeVnd: 100_000n, groupSurchargeVnd: 5_000n });
+  const shipping = await seedTestOnlyShippingFixture({
+    actorId: String(admin._id),
+    baseFeeVnd: 100_000n,
+    groupSurchargeVnd: 5_000n,
+  });
   localityId = shipping.localityId;
   shippingGroupId = shipping.shippingGroupId;
 });
@@ -49,9 +60,14 @@ async function fixture(label: string) {
   const customerId = String(customer._id);
   const variants = await Promise.all([createCheckoutVariant(), createCheckoutVariant()]);
   for (const variant of variants) {
-    const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
-      shippingGroupId,
-    }, adminSession);
+    const assignment = await checkoutApiRequest(
+      `/api/admin/catalog/variants/${variant.variantId}`,
+      'PATCH',
+      {
+        shippingGroupId,
+      },
+      adminSession,
+    );
     assert.equal(assignment.status, 200);
   }
   const first = await addCheckoutCartLine(customerId, variants[0]!.variantId);
@@ -109,7 +125,11 @@ test('Order, snapshots, HELD reservations, cart CAS and initial Payment/Attempt 
   assert.equal(await InventoryReservation.countDocuments({ orderId: order._id, status: 'HELD' }), 2);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: order._id, kind: 'RESERVATION' }), 2);
   assert.equal((await Cart.findById(testCase.cartId).lean().exec())?.items.length, 0);
-  assert.equal(await PaymentEvent.countDocuments(), 0, 'intent creation must not synthesize a provider event or call a provider.');
+  assert.equal(
+    await PaymentEvent.countDocuments(),
+    0,
+    'intent creation must not synthesize a provider event or call a provider.',
+  );
 
   const replay = await createOrderWithPaymentIntent(
     testCase.customerId,
@@ -130,7 +150,12 @@ test('a later-line failure rolls back Order, Payment, Attempt, reservations, mov
   const before = {
     counts: await counts(),
     cart: await Cart.findById(testCase.cartId).lean().exec(),
-    balances: await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(),
+    balances: await InventoryBalance.find({
+      variantId: { $in: testCase.variants.map((item) => item.variantId) },
+    })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
   };
   const restore = setInternalOrderServiceTestHooks({
     beforeReserveLine: ({ index }) => {
@@ -138,19 +163,28 @@ test('a later-line failure rolls back Order, Payment, Attempt, reservations, mov
     },
   });
   try {
-    await assert.rejects(createOrderWithPaymentIntent(
-      testCase.customerId,
-      testCase.input,
-      testCase.quote.quoteFingerprint,
-      'TEST_ONLY_PAYMENT_INTENT_LINE_ROLLBACK',
-      'BANK_TRANSFER',
-    ), /TEST_ONLY second-line payment intent rollback/);
+    await assert.rejects(
+      createOrderWithPaymentIntent(
+        testCase.customerId,
+        testCase.input,
+        testCase.quote.quoteFingerprint,
+        'TEST_ONLY_PAYMENT_INTENT_LINE_ROLLBACK',
+        'BANK_TRANSFER',
+      ),
+      /TEST_ONLY second-line payment intent rollback/,
+    );
   } finally {
     restore();
   }
   assert.deepEqual(await counts(), before.counts);
   assert.deepEqual(await Cart.findById(testCase.cartId).lean().exec(), before.cart);
-  assert.deepEqual(await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(), before.balances);
+  assert.deepEqual(
+    await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
+    before.balances,
+  );
 });
 
 test('a Payment participant failure rolls back the already-written order and all stock/cart participants', async () => {
@@ -158,68 +192,105 @@ test('a Payment participant failure rolls back the already-written order and all
   const before = {
     counts: await counts(),
     cart: await Cart.findById(testCase.cartId).lean().exec(),
-    balances: await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(),
+    balances: await InventoryBalance.find({
+      variantId: { $in: testCase.variants.map((item) => item.variantId) },
+    })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
   };
   const restore = setInternalOrderServiceTestHooks({
-    afterPaymentSummary: () => { throw new Error('TEST_ONLY initial attempt participant failure'); },
+    afterPaymentSummary: () => {
+      throw new Error('TEST_ONLY initial attempt participant failure');
+    },
   });
   try {
-    await assert.rejects(createOrderWithPaymentIntent(
-      testCase.customerId,
-      testCase.input,
-      testCase.quote.quoteFingerprint,
-      'TEST_ONLY_PAYMENT_INTENT_PARTICIPANT_ROLLBACK',
-      'BANK_TRANSFER',
-    ), /TEST_ONLY initial attempt participant failure/);
+    await assert.rejects(
+      createOrderWithPaymentIntent(
+        testCase.customerId,
+        testCase.input,
+        testCase.quote.quoteFingerprint,
+        'TEST_ONLY_PAYMENT_INTENT_PARTICIPANT_ROLLBACK',
+        'BANK_TRANSFER',
+      ),
+      /TEST_ONLY initial attempt participant failure/,
+    );
   } finally {
     restore();
   }
   assert.deepEqual(await counts(), before.counts);
   assert.deepEqual(await Cart.findById(testCase.cartId).lean().exec(), before.cart);
-  assert.deepEqual(await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(), before.balances);
+  assert.deepEqual(
+    await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
+    before.balances,
+  );
 });
 
 test('payment capability revoked after TEST_ONLY preflight is rechecked inside the order transaction', async () => {
   const testCase = await fixture('capability-recheck');
-  const preflight = resolvePlacementReadiness(resolvePaymentCapability({
-    method: 'VNPAY',
-    providerId: 'VNPAY',
-    providerSelected: true,
-    officialContractVerified: true,
-    configurationVerified: true,
-    environment: 'SANDBOX',
-    testEvidencePassed: true,
-  }), { ready: true });
+  const preflight = resolvePlacementReadiness(
+    resolvePaymentCapability({
+      method: 'VNPAY',
+      providerId: 'VNPAY',
+      providerSelected: true,
+      officialContractVerified: true,
+      configurationVerified: true,
+      environment: 'SANDBOX',
+      testEvidencePassed: true,
+    }),
+    { ready: true },
+  );
   assert.equal(preflight.status, 'READY');
   const before = {
     counts: await counts(),
     cart: await Cart.findById(testCase.cartId).lean().exec(),
-    balances: await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(),
+    balances: await InventoryBalance.find({
+      variantId: { $in: testCase.variants.map((item) => item.variantId) },
+    })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
   };
-  await assert.rejects(createOrderWithPaymentIntent(
-    testCase.customerId,
-    testCase.input,
-    testCase.quote.quoteFingerprint,
-    'TEST_ONLY_PAYMENT_INTENT_CAPABILITY_REVOKED',
-    'VNPAY',
-    {
-      providerId: 'VNPAY',
-      recheckPaymentCapability: async () => ({
-        status: 'UNAVAILABLE',
-        code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
-        missing: ['TEST_ONLY_CAPABILITY_REVOKED'],
-      }),
-    },
-  ), { code: 'PAYMENT_CAPABILITY_UNAVAILABLE' });
+  await assert.rejects(
+    createOrderWithPaymentIntent(
+      testCase.customerId,
+      testCase.input,
+      testCase.quote.quoteFingerprint,
+      'TEST_ONLY_PAYMENT_INTENT_CAPABILITY_REVOKED',
+      'VNPAY',
+      {
+        providerId: 'VNPAY',
+        recheckPaymentCapability: async () => ({
+          status: 'UNAVAILABLE',
+          code: 'PAYMENT_CAPABILITY_UNAVAILABLE',
+          missing: ['TEST_ONLY_CAPABILITY_REVOKED'],
+        }),
+      },
+    ),
+    { code: 'PAYMENT_CAPABILITY_UNAVAILABLE' },
+  );
   assert.deepEqual(await counts(), before.counts);
   assert.deepEqual(await Cart.findById(testCase.cartId).lean().exec(), before.cart);
-  assert.deepEqual(await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } }).sort({ variantId: 1 }).lean().exec(), before.balances);
+  assert.deepEqual(
+    await InventoryBalance.find({ variantId: { $in: testCase.variants.map((item) => item.variantId) } })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
+    before.balances,
+  );
 });
 
 test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pending replay does not call twice', async () => {
   const testCase = await fixture('handoff');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_KEY_001', 'BANK_TRANSFER',
+    testCase.customerId,
+    testCase.input,
+    testCase.quote.quoteFingerprint,
+    'TEST_ONLY_HANDOFF_KEY_001',
+    'BANK_TRANSFER',
   );
   let providerCalls = 0;
   const provider: PaymentProvider = {
@@ -231,11 +302,20 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
       assert.equal(attempt?.status, 'SUBMITTING', 'SUBMITTING must be committed before provider I/O begins.');
       assert.equal(payment?.status, 'PENDING');
       assert.equal((await Order.findById(input.orderId).lean().exec())?.status, 'PENDING_PAYMENT');
-      return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001', redirectUrl: 'https://test-payment.bank.example.test/pay?test=1' };
+      return {
+        status: 'PENDING',
+        providerRequestReference: 'TEST_ONLY_PROVIDER_REQUEST_001',
+        redirectUrl: 'https://test-payment.bank.example.test/pay?test=1',
+      };
     },
   };
   const store = new MongoPaymentAttemptStore();
-  const first = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store });
+  const first = await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store,
+  });
   assert.equal(first.status, 'HANDOFF_CREATED');
   assert.equal(providerCalls, 1);
   const persistedAttempt = await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec();
@@ -245,10 +325,23 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
   assert.equal(persistedPayment?.status, 'PENDING');
   const orderAfterHandoff = await Order.findById(intent.order.id).lean().exec();
   assert.equal(orderAfterHandoff?.status, 'PENDING_PAYMENT');
-  assert.equal(orderAfterHandoff?.version, 1, 'attempt start shares the Order CAS used by customer cancellation.');
-  assert.equal(await PaymentEvent.countDocuments(), 0, 'a provider handoff is not an inbound receipt or settlement.');
+  assert.equal(
+    orderAfterHandoff?.version,
+    1,
+    'attempt start shares the Order CAS used by customer cancellation.',
+  );
+  assert.equal(
+    await PaymentEvent.countDocuments(),
+    0,
+    'a provider handoff is not an inbound receipt or settlement.',
+  );
 
-  const replay = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store });
+  const replay = await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store,
+  });
   assert.equal(replay.status, 'REPLAY');
   assert.equal(providerCalls, 1);
   assert.equal((await Order.findById(intent.order.id).lean().exec())?.version, 1);
@@ -257,51 +350,116 @@ test('Mongo handoff commits SUBMITTING before provider I/O and a persisted pendi
 test('lost provider response and stale SUBMITTING recovery stay UNKNOWN without a second charge', async () => {
   const testCase = await fixture('handoff-unknown');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_UNKNOWN_KEY', 'BANK_TRANSFER',
+    testCase.customerId,
+    testCase.input,
+    testCase.quote.quoteFingerprint,
+    'TEST_ONLY_HANDOFF_UNKNOWN_KEY',
+    'BANK_TRANSFER',
   );
   let providerCalls = 0;
   const provider: PaymentProvider = {
     method: 'BANK_TRANSFER',
-    async submit() { providerCalls += 1; throw new Error('TEST_ONLY response lost'); },
+    async submit() {
+      providerCalls += 1;
+      throw new Error('TEST_ONLY response lost');
+    },
   };
   const store = new MongoPaymentAttemptStore();
-  const first = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store });
+  const first = await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store,
+  });
   assert.equal(first.status, 'UNKNOWN');
-  assert.equal((await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec())?.status, 'UNKNOWN');
-  const replay = await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store });
+  assert.equal(
+    (await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec())?.status,
+    'UNKNOWN',
+  );
+  const replay = await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store,
+  });
   assert.equal(replay.status, 'REPLAY');
   assert.equal(providerCalls, 1);
 
   const secondFixture = await fixture('handoff-restart');
   const secondIntent = await createOrderWithPaymentIntent(
-    secondFixture.customerId, secondFixture.input, secondFixture.quote.quoteFingerprint, 'TEST_ONLY_HANDOFF_RESTART_KEY', 'BANK_TRANSFER',
+    secondFixture.customerId,
+    secondFixture.input,
+    secondFixture.quote.quoteFingerprint,
+    'TEST_ONLY_HANDOFF_RESTART_KEY',
+    'BANK_TRANSFER',
   );
-  await PaymentAttempt.updateOne({ attemptId: secondIntent.attemptId }, { $set: { status: 'SUBMITTING', submittedAt: new Date() }, $inc: { version: 1 } }).exec();
-  await Payment.updateOne({ _id: secondIntent.paymentId }, { $set: { status: 'PENDING' }, $inc: { version: 1 } }).exec();
-  const restarted = await handoffPaymentAttempt({ attemptId: secondIntent.attemptId, now: new Date(), provider, store });
+  await PaymentAttempt.updateOne(
+    { attemptId: secondIntent.attemptId },
+    { $set: { status: 'SUBMITTING', submittedAt: new Date() }, $inc: { version: 1 } },
+  ).exec();
+  await Payment.updateOne(
+    { _id: secondIntent.paymentId },
+    { $set: { status: 'PENDING' }, $inc: { version: 1 } },
+  ).exec();
+  const restarted = await handoffPaymentAttempt({
+    attemptId: secondIntent.attemptId,
+    now: new Date(),
+    provider,
+    store,
+  });
   assert.equal(restarted.status, 'UNKNOWN');
-  assert.equal((await PaymentAttempt.findOne({ attemptId: secondIntent.attemptId }).lean().exec())?.status, 'UNKNOWN');
+  assert.equal(
+    (await PaymentAttempt.findOne({ attemptId: secondIntent.attemptId }).lean().exec())?.status,
+    'UNKNOWN',
+  );
   assert.equal(providerCalls, 1, 'recovery must not resubmit an ambiguous attempt.');
 });
 
 test('same-method retry needs a definitive failure, preserves the order/deadline and replays one attempt', async () => {
   const testCase = await fixture('same-method-retry');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_INITIAL_RETRY_KEY', 'BANK_TRANSFER',
+    testCase.customerId,
+    testCase.input,
+    testCase.quote.quoteFingerprint,
+    'TEST_ONLY_INITIAL_RETRY_KEY',
+    'BANK_TRANSFER',
   );
   const store = new MongoPaymentAttemptStore();
   let providerCalls = 0;
   const failedProvider: PaymentProvider = {
     method: 'BANK_TRANSFER',
-    async submit() { providerCalls += 1; return { status: 'FAILED_CONFIRMED', failureCode: 'TEST_ONLY_DECLINED' }; },
+    async submit() {
+      providerCalls += 1;
+      return { status: 'FAILED_CONFIRMED', failureCode: 'TEST_ONLY_DECLINED' };
+    },
   };
-  assert.equal((await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider: failedProvider, store })).status, 'FAILED_CONFIRMED');
+  assert.equal(
+    (
+      await handoffPaymentAttempt({
+        attemptId: intent.attemptId,
+        now: new Date(),
+        provider: failedProvider,
+        store,
+      })
+    ).status,
+    'FAILED_CONFIRMED',
+  );
   const orderBefore = await Order.findById(intent.order.id).lean().exec();
-  const reservationsBefore = await InventoryReservation.find({ orderId: intent.order.id }).sort({ orderItemId: 1 }).lean().exec();
+  const reservationsBefore = await InventoryReservation.find({ orderId: intent.order.id })
+    .sort({ orderItemId: 1 })
+    .lean()
+    .exec();
   const movementsBefore = await InventoryMovement.countDocuments({ referenceId: intent.order.id });
   const pendingProvider: PaymentProvider = {
     method: 'BANK_TRANSFER',
-    async submit() { providerCalls += 1; return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_RETRY_REQUEST', redirectUrl: 'https://test-payment.bank.example.test/pay?test=retry' }; },
+    async submit() {
+      providerCalls += 1;
+      return {
+        status: 'PENDING',
+        providerRequestReference: 'TEST_ONLY_RETRY_REQUEST',
+        redirectUrl: 'https://test-payment.bank.example.test/pay?test=retry',
+      };
+    },
   };
 
   const retry = await retryPaymentAttempt({
@@ -349,7 +507,10 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
   assert.equal(await Order.countDocuments({ _id: intent.order.id }), 1);
   assert.equal(await PaymentAttempt.countDocuments({ paymentId: intent.paymentId }), 2);
   assert.equal(await InventoryMovement.countDocuments({ referenceId: intent.order.id }), movementsBefore);
-  assert.deepEqual(await InventoryReservation.find({ orderId: intent.order.id }).sort({ orderItemId: 1 }).lean().exec(), reservationsBefore);
+  assert.deepEqual(
+    await InventoryReservation.find({ orderId: intent.order.id }).sort({ orderItemId: 1 }).lean().exec(),
+    reservationsBefore,
+  );
   const orderAfter = await Order.findById(intent.order.id).lean().exec();
   assert.equal(orderAfter?.status, 'PENDING_PAYMENT');
   assert.equal(orderAfter?.paymentDueAt?.getTime(), orderBefore?.paymentDueAt?.getTime());
@@ -359,7 +520,11 @@ test('same-method retry needs a definitive failure, preserves the order/deadline
 test('CUSTOMER cancellation can win after an ambiguous handoff starts and handoff cannot reopen the Order', async () => {
   const testCase = await fixture('cancel-handoff-race');
   const intent = await createOrderWithPaymentIntent(
-    testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_CANCEL_HANDOFF_KEY', 'BANK_TRANSFER',
+    testCase.customerId,
+    testCase.input,
+    testCase.quote.quoteFingerprint,
+    'TEST_ONLY_CANCEL_HANDOFF_KEY',
+    'BANK_TRANSFER',
   );
   let cancelResult: Awaited<ReturnType<typeof cancelCustomerOrder>> | undefined;
   const provider: PaymentProvider = {
@@ -379,19 +544,55 @@ test('CUSTOMER cancellation can win after an ambiguous handoff starts and handof
   assert.equal(cancelResult?.status, 'CANCELLED');
   assert.equal((await Order.findById(intent.order.id).lean().exec())?.status, 'CANCELLED');
   assert.equal((await Payment.findById(intent.paymentId).lean().exec())?.status, 'PENDING');
-  assert.equal((await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec())?.status, 'UNKNOWN');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: intent.order.id, status: 'RELEASED' }), 2);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: intent.order.id, kind: 'RESERVATION_RELEASE' }), 2);
+  assert.equal(
+    (await PaymentAttempt.findOne({ attemptId: intent.attemptId }).lean().exec())?.status,
+    'UNKNOWN',
+  );
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: intent.order.id, status: 'RELEASED' }),
+    2,
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: intent.order.id, kind: 'RESERVATION_RELEASE' }),
+    2,
+  );
 });
 test('late handoff result cannot overwrite a settlement that committed while provider was responding', async () => {
   const testCase = await fixture('settlement-handoff-race');
-  const intent = await createOrderWithPaymentIntent(testCase.customerId, testCase.input, testCase.quote.quoteFingerprint, 'TEST_ONLY_SETTLEMENT_HANDOFF', 'BANK_TRANSFER');
-  const provider: PaymentProvider = { method: 'BANK_TRANSFER', async submit() {
-    await Payment.updateOne({ _id: intent.paymentId }, { $set: { status: 'PAID', verifiedReceivedAmountVnd: BigInt(intent.order.totalVnd) }, $inc: { version: 1 } });
-    await Order.updateOne({ _id: intent.order.id }, { $set: { status: 'CONFIRMED' }, $inc: { version: 1 } });
-    return { status: 'PENDING', providerRequestReference: 'TEST_ONLY_LATE_HANDOFF', redirectUrl: 'https://test-payment.bank.example.test/pay?test=late' };
-  } };
-  await handoffPaymentAttempt({ attemptId: intent.attemptId, now: new Date(), provider, store: new MongoPaymentAttemptStore() });
+  const intent = await createOrderWithPaymentIntent(
+    testCase.customerId,
+    testCase.input,
+    testCase.quote.quoteFingerprint,
+    'TEST_ONLY_SETTLEMENT_HANDOFF',
+    'BANK_TRANSFER',
+  );
+  const provider: PaymentProvider = {
+    method: 'BANK_TRANSFER',
+    async submit() {
+      await Payment.updateOne(
+        { _id: intent.paymentId },
+        {
+          $set: { status: 'PAID', verifiedReceivedAmountVnd: BigInt(intent.order.totalVnd) },
+          $inc: { version: 1 },
+        },
+      );
+      await Order.updateOne(
+        { _id: intent.order.id },
+        { $set: { status: 'CONFIRMED' }, $inc: { version: 1 } },
+      );
+      return {
+        status: 'PENDING',
+        providerRequestReference: 'TEST_ONLY_LATE_HANDOFF',
+        redirectUrl: 'https://test-payment.bank.example.test/pay?test=late',
+      };
+    },
+  };
+  await handoffPaymentAttempt({
+    attemptId: intent.attemptId,
+    now: new Date(),
+    provider,
+    store: new MongoPaymentAttemptStore(),
+  });
   assert.equal((await Order.findById(intent.order.id))?.status, 'CONFIRMED');
   assert.equal((await Payment.findById(intent.paymentId))?.status, 'PAID');
 });

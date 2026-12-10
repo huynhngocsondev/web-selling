@@ -57,11 +57,17 @@ export function createApp(
 
   app.use(sessionMiddleware);
   app.use(express.json({ limit: '32kb' }));
-  app.use('/api', (request, response, next) => {
+  app.use('/api', (_request, _response, next) => {
     const endAuthReadiness = startStage('authReadiness');
     void ensureAuthServicesReady().then(
-      () => { endAuthReadiness?.(); next(); },
-      (error) => { endAuthReadiness?.(); next(error); },
+      () => {
+        endAuthReadiness?.();
+        next();
+      },
+      (error) => {
+        endAuthReadiness?.();
+        next(error);
+      },
     );
   });
   app.use('/api', apiRouter);
@@ -75,55 +81,54 @@ export function createApp(
     });
   });
 
-  app.use(
-    (
-      error: unknown,
-      request: Request,
-      response: Response,
-      _next: NextFunction,
-    ) => {
-      const apiPath = request.path;
-      if (error instanceof CatalogError) {
-        sendCatalogError(response, error);
-        return;
-      }
+  app.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
+    const apiPath = request.path;
+    if (error instanceof CatalogError) {
+      sendCatalogError(response, error);
+      return;
+    }
 
-      if (apiPath.startsWith('/api/auth/')) {
-        const parserError = typeof error === 'object' && error !== null &&
-          'type' in error && error.type === 'entity.parse.failed';
-        response.status(parserError ? 400 : 503).json({
-          error: {
-            code: parserError ? 'INVALID_INPUT' : 'AUTH_UNAVAILABLE',
-            message: parserError
-              ? 'Dữ liệu yêu cầu không hợp lệ.'
-              : 'Dịch vụ tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.',
-          },
-        });
-        return;
-      }
-
-      if (apiPath === '/api/cart' || apiPath.startsWith('/api/cart/')) {
-        const parserError = typeof error === 'object' && error !== null &&
-          'type' in error && error.type === 'entity.parse.failed';
-        response.status(parserError ? 400 : 503).json({
-          error: {
-            code: parserError ? 'CART_INVALID_INPUT' : 'CART_UNAVAILABLE',
-            message: parserError
-              ? 'Thông tin giỏ hàng không hợp lệ.'
-              : 'Giỏ hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.',
-          },
-        });
-        return;
-      }
-
-      response.status(400).json({
+    if (apiPath.startsWith('/api/auth/')) {
+      const parserError =
+        typeof error === 'object' &&
+        error !== null &&
+        'type' in error &&
+        error.type === 'entity.parse.failed';
+      response.status(parserError ? 400 : 503).json({
         error: {
-          code: 'REQUEST_INVALID',
-          message: 'Yêu cầu không hợp lệ hoặc không thể xử lý.',
+          code: parserError ? 'INVALID_INPUT' : 'AUTH_UNAVAILABLE',
+          message: parserError
+            ? 'Dữ liệu yêu cầu không hợp lệ.'
+            : 'Dịch vụ tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.',
         },
       });
-    },
-  );
+      return;
+    }
+
+    if (apiPath === '/api/cart' || apiPath.startsWith('/api/cart/')) {
+      const parserError =
+        typeof error === 'object' &&
+        error !== null &&
+        'type' in error &&
+        error.type === 'entity.parse.failed';
+      response.status(parserError ? 400 : 503).json({
+        error: {
+          code: parserError ? 'CART_INVALID_INPUT' : 'CART_UNAVAILABLE',
+          message: parserError
+            ? 'Thông tin giỏ hàng không hợp lệ.'
+            : 'Giỏ hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+        },
+      });
+      return;
+    }
+
+    response.status(400).json({
+      error: {
+        code: 'REQUEST_INVALID',
+        message: 'Yêu cầu không hợp lệ hoặc không thể xử lý.',
+      },
+    });
+  });
 
   return app;
 }

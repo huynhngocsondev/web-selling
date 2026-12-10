@@ -26,13 +26,15 @@ const legacyProduct = {
   startingPriceVnd: '100000',
   hasPriceRange: false,
   description: 'Mô tả dài',
-  variants: [{
-    id: 'v1',
-    sku: 'SKU-1',
-    attributes: {},
-    priceVnd: '100000',
-    isActive: true,
-  }],
+  variants: [
+    {
+      id: 'v1',
+      sku: 'SKU-1',
+      attributes: {},
+      priceVnd: '100000',
+      isActive: true,
+    },
+  ],
 };
 
 const enrichment = {
@@ -67,7 +69,8 @@ test('admin product wrappers normalize missing enrichment and preserve real valu
     calls.push({ url, init });
     if (url.endsWith('/api/auth/csrf')) return json({ csrfToken: 'c'.repeat(40) });
     if (url.includes('/api/admin/catalog/products/p1')) return json({ product: enriched });
-    if (url === '/api/admin/catalog/products' && init?.method === 'POST') return json({ product: legacyProduct });
+    if (url === '/api/admin/catalog/products' && init?.method === 'POST')
+      return json({ product: legacyProduct });
     if (url === '/api/admin/catalog/products') return json(legacyPage);
     throw new Error(`unexpected URL ${url}`);
   }) as typeof fetch;
@@ -87,13 +90,18 @@ test('admin product wrappers normalize missing enrichment and preserve real valu
 
     const saved = await saveAdminProduct({ name: 'Ghế gỗ' });
     assert.equal(saved.shortDescription, '');
-    const saveCall = calls.find((call) => call.url === '/api/admin/catalog/products' && call.init?.method === 'POST');
+    const saveCall = calls.find(
+      (call) => call.url === '/api/admin/catalog/products' && call.init?.method === 'POST',
+    );
     assert.ok(saveCall);
     assert.equal(new Headers(saveCall.init?.headers).get('X-CSRF-Token'), 'c'.repeat(40));
 
-    globalThis.fetch = (async () => json({ product: { ...enriched, highlights: 'not-an-array' } })) as typeof fetch;
-    await assert.rejects(getAdminCatalogProduct('p1'), (error: unknown) =>
-      error instanceof AuthApiError && error.code === 'INVALID_RESPONSE');
+    globalThis.fetch = (async () =>
+      json({ product: { ...enriched, highlights: 'not-an-array' } })) as typeof fetch;
+    await assert.rejects(
+      getAdminCatalogProduct('p1'),
+      (error: unknown) => error instanceof AuthApiError && error.code === 'INVALID_RESPONSE',
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

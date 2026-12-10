@@ -39,10 +39,14 @@ export function resolveCheckoutMongoTarget(env: NodeJS.ProcessEnv = process.env)
 
   if (!uriValue) throw new CheckoutMongoGuardError('Checkout tests require MONGODB_TEST_URI.');
   if (!databaseName || !checkoutTestDatabasePattern.test(databaseName)) {
-    throw new CheckoutMongoGuardError('AUTH_TEST_DATABASE must be a dedicated webselling_auth_checkout_*_test database.');
+    throw new CheckoutMongoGuardError(
+      'AUTH_TEST_DATABASE must be a dedicated webselling_auth_checkout_*_test database.',
+    );
   }
   if (Buffer.byteLength(databaseName, 'utf8') > 63) {
-    throw new CheckoutMongoGuardError('AUTH_TEST_DATABASE must not exceed MongoDB’s 63-byte database-name limit.');
+    throw new CheckoutMongoGuardError(
+      'AUTH_TEST_DATABASE must not exceed MongoDB’s 63-byte database-name limit.',
+    );
   }
 
   let uri: URL;
@@ -63,7 +67,11 @@ export function resolveCheckoutMongoTarget(env: NodeJS.ProcessEnv = process.env)
     throw new CheckoutMongoGuardError('Checkout test URI database path is invalid.');
   }
 
-  if (uriDatabaseName !== databaseName || !checkoutTestDatabasePattern.test(uriDatabaseName) || Buffer.byteLength(uriDatabaseName, 'utf8') > 63) {
+  if (
+    uriDatabaseName !== databaseName ||
+    !checkoutTestDatabasePattern.test(uriDatabaseName) ||
+    Buffer.byteLength(uriDatabaseName, 'utf8') > 63
+  ) {
     throw new CheckoutMongoGuardError('Checkout test URI must target AUTH_TEST_DATABASE exactly.');
   }
 
@@ -105,7 +113,9 @@ const mongooseConnector: CheckoutMongoConnector = async (uri) => {
   if (mongoose.connection.readyState !== 1) {
     await mongoose.connect(uri);
   } else if (mongoose.connection.name !== expectedDatabaseName) {
-    throw new CheckoutMongoGuardError('Existing MongoDB connection is not the requested checkout _test database.');
+    throw new CheckoutMongoGuardError(
+      'Existing MongoDB connection is not the requested checkout _test database.',
+    );
   }
   return mongoose.connection as Connection;
 };
@@ -131,9 +141,12 @@ export async function withCheckoutTestMongo<T>(
 
 export async function connectCheckoutTestMongo(env: NodeJS.ProcessEnv = process.env): Promise<Connection> {
   let connected: CheckoutMongoConnection | undefined;
-  await withCheckoutTestMongo(async (connection) => {
-    connected = connection;
-  }, { env });
+  await withCheckoutTestMongo(
+    async (connection) => {
+      connected = connection;
+    },
+    { env },
+  );
   if (!connected) throw new CheckoutMongoGuardError('Checkout test MongoDB connection was not established.');
   return connected as Connection;
 }

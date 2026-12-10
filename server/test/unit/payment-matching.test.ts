@@ -67,22 +67,62 @@ test('partial, excess, missing/wrong memo, account, currency, identity or prior 
 });
 
 test('multiple receipts never auto-sum and an ineligible/cancelled order is not auto-settled', () => {
-  const second = receipt({ eventId: 'TEST_ONLY_EVENT_002', providerTransactionId: 'TEST_ONLY_TRANSACTION_002' });
-  assert.deepEqual(evaluateBankReceiptMatch(order(), [receipt(), second], 'TEST_ONLY_RECEIVING_ACCOUNT'), {
-    status: 'RECONCILIATION', reason: 'MULTIPLE_RECEIPTS',
+  const second = receipt({
+    eventId: 'TEST_ONLY_EVENT_002',
+    providerTransactionId: 'TEST_ONLY_TRANSACTION_002',
   });
-  assert.equal(evaluateBankReceiptMatch(order({ status: 'CANCELLED' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
-  assert.equal(evaluateBankReceiptMatch(order({ method: 'VNPAY' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
+  assert.deepEqual(evaluateBankReceiptMatch(order(), [receipt(), second], 'TEST_ONLY_RECEIVING_ACCOUNT'), {
+    status: 'RECONCILIATION',
+    reason: 'MULTIPLE_RECEIPTS',
+  });
+  assert.equal(
+    evaluateBankReceiptMatch(order({ status: 'CANCELLED' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT')
+      .status,
+    'RECONCILIATION',
+  );
+  assert.equal(
+    evaluateBankReceiptMatch(order({ method: 'VNPAY' }), [receipt()], 'TEST_ONLY_RECEIVING_ACCOUNT').status,
+    'RECONCILIATION',
+  );
 });
 
 test('receivedAt and verifiedAt use strict independent cutoff comparisons', () => {
-  assert.equal(evaluateBankReceiptMatch(order(), [receipt({ receivedAt: new Date(paymentDueAt.getTime() - 1) })], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'ELIGIBLE_SINGLE_MATCH');
-  assert.deepEqual(evaluateBankReceiptMatch(order(), [receipt({ receivedAt: paymentDueAt })], 'TEST_ONLY_RECEIVING_ACCOUNT'), {
-    status: 'RECONCILIATION', reason: 'RECEIPT_LATE',
-  });
-  assert.deepEqual(evaluateBankReceiptMatch(order(), [receipt({ verifiedAt: verificationEndsAt })], 'TEST_ONLY_RECEIVING_ACCOUNT'), {
-    status: 'RECONCILIATION', reason: 'VERIFICATION_LATE',
-  });
-  assert.equal(evaluateBankReceiptMatch(order(), [receipt({ receivedAt: null })], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'RECONCILIATION');
-  assert.equal(evaluateBankReceiptMatch(order(), [receipt({ verifiedAt: new Date(now.getTime() - 1) })], 'TEST_ONLY_RECEIVING_ACCOUNT').status, 'ELIGIBLE_SINGLE_MATCH');
+  assert.equal(
+    evaluateBankReceiptMatch(
+      order(),
+      [receipt({ receivedAt: new Date(paymentDueAt.getTime() - 1) })],
+      'TEST_ONLY_RECEIVING_ACCOUNT',
+    ).status,
+    'ELIGIBLE_SINGLE_MATCH',
+  );
+  assert.deepEqual(
+    evaluateBankReceiptMatch(order(), [receipt({ receivedAt: paymentDueAt })], 'TEST_ONLY_RECEIVING_ACCOUNT'),
+    {
+      status: 'RECONCILIATION',
+      reason: 'RECEIPT_LATE',
+    },
+  );
+  assert.deepEqual(
+    evaluateBankReceiptMatch(
+      order(),
+      [receipt({ verifiedAt: verificationEndsAt })],
+      'TEST_ONLY_RECEIVING_ACCOUNT',
+    ),
+    {
+      status: 'RECONCILIATION',
+      reason: 'VERIFICATION_LATE',
+    },
+  );
+  assert.equal(
+    evaluateBankReceiptMatch(order(), [receipt({ receivedAt: null })], 'TEST_ONLY_RECEIVING_ACCOUNT').status,
+    'RECONCILIATION',
+  );
+  assert.equal(
+    evaluateBankReceiptMatch(
+      order(),
+      [receipt({ verifiedAt: new Date(now.getTime() - 1) })],
+      'TEST_ONLY_RECEIVING_ACCOUNT',
+    ).status,
+    'ELIGIBLE_SINGLE_MATCH',
+  );
 });

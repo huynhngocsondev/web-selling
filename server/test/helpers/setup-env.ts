@@ -25,7 +25,9 @@ if (uri.protocol !== 'mongodb:' && uri.protocol !== 'mongodb+srv:') {
 
 const hostname = uri.hostname.replace(/^\[|\]$/g, '');
 if (!explicitTestUri && !['localhost', '127.0.0.1', '::1'].includes(hostname)) {
-  throw new Error('Deriving a test database from MONGODB_URI is permitted only for local MongoDB. Set MONGODB_TEST_URI explicitly for another test server.');
+  throw new Error(
+    'Deriving a test database from MONGODB_URI is permitted only for local MongoDB. Set MONGODB_TEST_URI explicitly for another test server.',
+  );
 }
 
 const configuredDatabase = decodeURIComponent(uri.pathname.replace(/^\//, ''));
@@ -38,9 +40,11 @@ if (requestedTestDatabase && !/^webselling_auth_[a-z0-9_-]+_test$/.test(requeste
   throw new Error('AUTH_TEST_DATABASE must use the isolated webselling_auth_*_test naming pattern.');
 }
 
-const testDatabaseName = requestedTestDatabase || (explicitTestUri
-  ? `${configuredDatabase}_${process.pid}_${randomBytes(4).toString('hex')}_test`
-  : `webselling_auth_${process.pid}_${randomBytes(4).toString('hex')}_test`);
+const testDatabaseName =
+  requestedTestDatabase ||
+  (explicitTestUri
+    ? `${configuredDatabase}_${process.pid}_${randomBytes(4).toString('hex')}_test`
+    : `webselling_auth_${process.pid}_${randomBytes(4).toString('hex')}_test`);
 uri.pathname = `/${testDatabaseName}`;
 
 process.env.NODE_ENV = 'test';

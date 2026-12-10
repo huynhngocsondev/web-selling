@@ -17,19 +17,32 @@
     "receiptReasonMissing": "No reconciliation reason was recorded.",
     "receiptReview": "This receipt is awaiting ADMIN review.",
     "orderStatus": {
-      "PENDING_PAYMENT": "Awaiting payment", "CONFIRMED": "Confirmed", "PROCESSING": "Preparing",
-      "SHIPPING": "Shipping", "COMPLETED": "Completed", "CANCELLED": "Cancelled"
+      "PENDING_PAYMENT": "Awaiting payment",
+      "CONFIRMED": "Confirmed",
+      "PROCESSING": "Preparing",
+      "SHIPPING": "Shipping",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
     },
     "paymentStatus": {
-      "UNPAID": "Unpaid", "PENDING": "Awaiting verification", "PAID": "Confirmed",
-      "FAILED": "Failed", "EXPIRED": "Expired", "CANCELLED": "Cancelled"
+      "UNPAID": "Unpaid",
+      "PENDING": "Awaiting verification",
+      "PAID": "Confirmed",
+      "FAILED": "Failed",
+      "EXPIRED": "Expired",
+      "CANCELLED": "Cancelled"
     },
     "refundStatus": {
-      "PENDING_REVIEW": "Awaiting review", "PARTIALLY_REFUNDED": "Partially refunded", "REFUNDED": "Fully refunded"
+      "PENDING_REVIEW": "Awaiting review",
+      "PARTIALLY_REFUNDED": "Partially refunded",
+      "REFUNDED": "Fully refunded"
     },
     "method": {
-      "BANK_TRANSFER": "Bank transfer", "LOCAL_SIMULATOR": "Simulated payment",
-      "ADMIN_DEMO_FIXTURE": "Simulated payment — sample data", "COD": "Cash on delivery", "VNPAY": "VNPAY Sandbox"
+      "BANK_TRANSFER": "Bank transfer",
+      "LOCAL_SIMULATOR": "Simulated payment",
+      "ADMIN_DEMO_FIXTURE": "Simulated payment — sample data",
+      "COD": "Cash on delivery",
+      "VNPAY": "VNPAY Sandbox"
     },
     "refundReason": {
       "PAYMENT_AFTER_EXPIRY": "Payment received after the deadline",
@@ -91,7 +104,12 @@
     "reload": "Reload",
     "demoTitle": "Simulated data — no real money",
     "demoMessage": "No real money was received or transferred.",
-    "steps": { "review": "Review", "inspection": "Receive and inspect", "obligation": "Confirm obligation", "refund": "Record refund" },
+    "steps": {
+      "review": "Review",
+      "inspection": "Receive and inspect",
+      "obligation": "Confirm obligation",
+      "refund": "Record refund"
+    },
     "infoTitle": "Historical information",
     "obligationId": "Obligation ID",
     "requestId": "Referenced request ID",
@@ -115,14 +133,32 @@
   },
   "simulator": {
     "scenarios": {
-      "SUCCESS": { "label": "Simulate confirmation", "helper": "Record a sample receipt at the attempt time." },
+      "SUCCESS": {
+        "label": "Simulate confirmation",
+        "helper": "Record a sample receipt at the attempt time."
+      },
       "FAILURE": { "label": "Simulate failure", "helper": "Record a definitively failed attempt." },
       "PENDING": { "label": "Leave pending", "helper": "Keep the attempt pending verification." },
-      "TIMEOUT_UNKNOWN": { "label": "Simulate unknown result", "helper": "Do not start another charge attempt; check this attempt instead." },
-      "DELAYED_CALLBACK": { "label": "Send delayed result", "helper": "Send a sample callback with a separate receive time." },
-      "DUPLICATE_CALLBACK": { "label": "Resend callback", "helper": "Check that a repeated event is ignored." },
-      "LATE_RECEIPT": { "label": "Simulate late receipt", "helper": "Check that a receipt at the payment deadline requires reconciliation." },
-      "QUERY": { "label": "Check current attempt", "helper": "Only check the existing attempt; do not create a new one." }
+      "TIMEOUT_UNKNOWN": {
+        "label": "Simulate unknown result",
+        "helper": "Do not start another charge attempt; check this attempt instead."
+      },
+      "DELAYED_CALLBACK": {
+        "label": "Send delayed result",
+        "helper": "Send a sample callback with a separate receive time."
+      },
+      "DUPLICATE_CALLBACK": {
+        "label": "Resend callback",
+        "helper": "Check that a repeated event is ignored."
+      },
+      "LATE_RECEIPT": {
+        "label": "Simulate late receipt",
+        "helper": "Check that a receipt at the payment deadline requires reconciliation."
+      },
+      "QUERY": {
+        "label": "Check current attempt",
+        "helper": "Only check the existing attempt; do not create a new one."
+      }
     },
     "result": {
       "SUCCEEDED_VERIFIED": "The simulated event was processed. Reload the order to see the server-recorded status.",

@@ -7,11 +7,15 @@ export interface CategoryTreeRow {
 
 export function categoryRows(
   categories: CatalogCategory[],
-  expandedRootIds: ReadonlySet<string> = new Set(categories.filter((root) => root.children.length > 0).map((root) => root.id)),
+  expandedRootIds: ReadonlySet<string> = new Set(
+    categories.filter((root) => root.children.length > 0).map((root) => root.id),
+  ),
 ): CategoryTreeRow[] {
   return categories.flatMap((root) => [
     { category: root, level: 0 as const },
-    ...(expandedRootIds.has(root.id) ? root.children.map((child) => ({ category: child, level: 1 as const })) : []),
+    ...(expandedRootIds.has(root.id)
+      ? root.children.map((child) => ({ category: child, level: 1 as const }))
+      : []),
   ]);
 }
 

@@ -42,7 +42,11 @@
     "message": "This period contains too many events. Choose a shorter date range; the system does not return partial reports.",
     "action": "Narrow to one day"
   },
-  "loadError": { "title": "Could not load report", "fallback": "Could not load the report.", "retry": "Try again" },
+  "loadError": {
+    "title": "Could not load report",
+    "fallback": "Could not load the report.",
+    "retry": "Try again"
+  },
   "loading": "Reconciling business events…",
   "summary": {
     "netRevenue": "Total net revenue",

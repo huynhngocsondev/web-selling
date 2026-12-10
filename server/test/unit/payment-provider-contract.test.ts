@@ -4,14 +4,20 @@ import { resolvePaymentCapability } from '../../src/payments/payment-capabilitie
 import { normalizeProviderSubmissionResult } from '../../src/payments/payment-provider.js';
 
 test('TEST_ONLY fake provider responses normalize handoff acceptance without claiming payment', () => {
-  assert.deepEqual(normalizeProviderSubmissionResult({
-    status: 'PENDING',
-    providerRequestReference: 'TEST_ONLY_HANDOFF_REFERENCE',
-  }), { status: 'PENDING', providerRequestReference: 'TEST_ONLY_HANDOFF_REFERENCE' });
-  assert.deepEqual(normalizeProviderSubmissionResult({
-    status: 'FAILED_CONFIRMED',
-    failureCode: 'TEST_ONLY_DECLINED',
-  }), { status: 'FAILED_CONFIRMED', failureCode: 'TEST_ONLY_DECLINED' });
+  assert.deepEqual(
+    normalizeProviderSubmissionResult({
+      status: 'PENDING',
+      providerRequestReference: 'TEST_ONLY_HANDOFF_REFERENCE',
+    }),
+    { status: 'PENDING', providerRequestReference: 'TEST_ONLY_HANDOFF_REFERENCE' },
+  );
+  assert.deepEqual(
+    normalizeProviderSubmissionResult({
+      status: 'FAILED_CONFIRMED',
+      failureCode: 'TEST_ONLY_DECLINED',
+    }),
+    { status: 'FAILED_CONFIRMED', failureCode: 'TEST_ONLY_DECLINED' },
+  );
   assert.equal(normalizeProviderSubmissionResult({ status: 'PAID' }).status, 'UNKNOWN');
   assert.equal(normalizeProviderSubmissionResult({ status: 'PENDING' }).status, 'UNKNOWN');
   assert.equal(normalizeProviderSubmissionResult(null).status, 'UNKNOWN');

@@ -13,5 +13,9 @@ export function reviewConflict(message: string, code = 'PRODUCT_REVIEW_CONFLICT'
 }
 
 export function reviewUnavailable(): CatalogError {
-  return new CatalogError(503, 'PRODUCT_REVIEW_UNAVAILABLE', 'Đánh giá hiện chưa sẵn sàng. Vui lòng thử lại sau.');
+  return new CatalogError(
+    503,
+    'PRODUCT_REVIEW_UNAVAILABLE',
+    'Đánh giá hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+  );
 }

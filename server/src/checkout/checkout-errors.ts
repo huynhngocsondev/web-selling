@@ -26,19 +26,23 @@ export function checkoutUnavailable(code: string, message: string): CheckoutErro
 
 export function sendCheckoutError(response: import('express').Response, error: unknown): void {
   if (error instanceof CheckoutError) {
-    response.status(error.status).json({ error: {
-      code: error.code,
-      message: error.message,
-      ...(error.details === undefined ? {} : { details: error.details }),
-    } });
+    response.status(error.status).json({
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details === undefined ? {} : { details: error.details }),
+      },
+    });
     return;
   }
   if (error instanceof OrderError) {
     response.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;
   }
-  response.status(503).json({ error: {
-    code: 'ORDERING_UNAVAILABLE',
-    message: 'Báo giá hiện chưa sẵn sàng. Vui lòng thử lại sau.',
-  } });
+  response.status(503).json({
+    error: {
+      code: 'ORDERING_UNAVAILABLE',
+      message: 'Báo giá hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+    },
+  });
 }

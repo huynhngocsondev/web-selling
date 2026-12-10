@@ -29,10 +29,14 @@ export async function changeOwnPassword(user: UserDocument, value: unknown): Pro
   const currentUser = await User.findById(user._id).select('+passwordHash +authVersion').exec();
 
   if (!currentUser || !currentUser.isActive || currentUser.authVersion !== user.authVersion) {
-    throw new AuthError(401, 'ACCOUNT_UNAVAILABLE', 'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.');
+    throw new AuthError(
+      401,
+      'ACCOUNT_UNAVAILABLE',
+      'Phiên đã hết hạn hoặc tài khoản không còn hoạt động. Vui lòng đăng nhập lại.',
+    );
   }
 
-  if (!await verifyPassword(currentUser.passwordHash, currentPassword)) {
+  if (!(await verifyPassword(currentUser.passwordHash, currentPassword))) {
     throw new AuthError(401, 'CURRENT_PASSWORD_INVALID', 'Mật khẩu hiện tại không đúng.');
   }
 
@@ -49,10 +53,16 @@ export async function changeOwnPassword(user: UserDocument, value: unknown): Pro
       $inc: { authVersion: 1 },
     },
     { returnDocument: 'after', runValidators: true },
-  ).select('+authVersion').exec();
+  )
+    .select('+authVersion')
+    .exec();
 
   if (!updatedUser) {
-    throw new AuthError(409, 'PASSWORD_CHANGE_CONFLICT', 'Tài khoản vừa thay đổi. Hãy tải lại trang và thử lại.');
+    throw new AuthError(
+      409,
+      'PASSWORD_CHANGE_CONFLICT',
+      'Tài khoản vừa thay đổi. Hãy tải lại trang và thử lại.',
+    );
   }
 
   return updatedUser.authVersion;

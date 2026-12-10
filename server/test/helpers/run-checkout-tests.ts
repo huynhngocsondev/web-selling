@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { resolveCheckoutMongoTarget } from './checkout-mongo.js';
 
 const integrationDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../integration');
-const checkoutTestPattern = /^(?:checkout-.+|orders?-.+|order-payment-.+|order-deadline-compatibility|admin-order-.+|admin-financial-demo-seed|shipping-.+|catalog-variant-shipping-group|payment-boundary|return-evidence)\.test\.ts$/;
+const checkoutTestPattern =
+  /^(?:checkout-.+|orders?-.+|order-payment-.+|order-deadline-compatibility|admin-order-.+|admin-financial-demo-seed|shipping-.+|catalog-variant-shipping-group|payment-boundary|return-evidence)\.test\.ts$/;
 const testFiles = (await readdir(integrationDirectory))
   .filter((file) => checkoutTestPattern.test(file))
   .sort();
@@ -18,11 +19,17 @@ if (testFiles.length === 0) {
 
 const explicitUri = process.env.MONGODB_TEST_URI?.trim();
 if (!explicitUri) {
-  throw new Error('Checkout integration tests require an explicit MONGODB_TEST_URI; no application/dev URI fallback is allowed.');
+  throw new Error(
+    'Checkout integration tests require an explicit MONGODB_TEST_URI; no application/dev URI fallback is allowed.',
+  );
 }
 if (!process.env.AUTH_TEST_DATABASE?.trim()) {
   let baseUri: URL;
-  try { baseUri = new URL(explicitUri); } catch { throw new Error('Checkout test MongoDB URI is invalid.'); }
+  try {
+    baseUri = new URL(explicitUri);
+  } catch {
+    throw new Error('Checkout test MongoDB URI is invalid.');
+  }
   if ((baseUri.protocol !== 'mongodb:' && baseUri.protocol !== 'mongodb+srv:') || !baseUri.hostname) {
     throw new Error('Checkout test MongoDB URI must use mongodb:// or mongodb+srv:// with a host.');
   }
@@ -51,15 +58,22 @@ for (const testFile of testFiles) {
   childEnvironment.AUTH_TEST_DATABASE = databaseName;
   childEnvironment.MONGODB_TEST_URI = uri.toString();
 
-  const result = spawnSync(process.execPath, [
-    '--import', 'tsx',
-    '--import', './test/helpers/setup-checkout-env.ts',
-    '--test', `./test/integration/${testFile}`,
-  ], {
-    cwd: serverDirectory,
-    env: childEnvironment,
-    stdio: 'inherit',
-  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--import',
+      './test/helpers/setup-checkout-env.ts',
+      '--test',
+      `./test/integration/${testFile}`,
+    ],
+    {
+      cwd: serverDirectory,
+      env: childEnvironment,
+      stdio: 'inherit',
+    },
+  );
 
   if (result.error) {
     console.error(`Could not start checkout integration test ${testFile}: ${result.error.message}`);

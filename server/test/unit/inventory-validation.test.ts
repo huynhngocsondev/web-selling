@@ -8,8 +8,14 @@ import {
 
 test('inventory quantity parser preserves int64 values and allows zero only for opening counts', () => {
   assert.equal(parseInventoryQuantity('0', { allowZero: true }), 0n);
-  assert.equal(parseInventoryQuantity('9223372036854775807', { allowZero: true }), 9_223_372_036_854_775_807n);
-  assert.equal(parseInventoryQuantity('9223372036854775807', { allowZero: false }), 9_223_372_036_854_775_807n);
+  assert.equal(
+    parseInventoryQuantity('9223372036854775807', { allowZero: true }),
+    9_223_372_036_854_775_807n,
+  );
+  assert.equal(
+    parseInventoryQuantity('9223372036854775807', { allowZero: false }),
+    9_223_372_036_854_775_807n,
+  );
   assert.throws(() => parseInventoryQuantity('0', { allowZero: false }));
 });
 

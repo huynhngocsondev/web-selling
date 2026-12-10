@@ -68,48 +68,165 @@ export default function CheckoutAddressForm({
   const availableLocalities = localities.filter((locality) => locality.available);
 
   return (
-    <section ref={sectionRef} tabIndex={-1} aria-labelledby="checkout-address-heading" className="border border-line bg-surface p-5 sm:p-6">
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-labelledby="checkout-address-heading"
+      className="border border-line bg-surface p-5 sm:p-6"
+    >
       <div className="flex items-start gap-3">
         <MapPin aria-hidden="true" className="mt-1 size-5 shrink-0 text-forest" />
         <div>
-          <h2 id="checkout-address-heading" className="text-lg font-semibold text-ink">{t('address.title')}</h2>
+          <h2 id="checkout-address-heading" className="text-lg font-semibold text-ink">
+            {t('address.title')}
+          </h2>
           <p className="mt-1 text-sm leading-6 text-secondary-text">{t('address.description')}</p>
         </div>
       </div>
-      {defaultAddressState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">{t('address.loadingDefault')}</p>}
-      {defaultAddressState === 'error' && <FormMessage title={t('address.defaultErrorTitle')} message={defaultAddressError || t('address.defaultErrorFallback')} variant="info" className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryDefaultAddress}>{t('address.reload')}</Button>} />}
-      {defaultAddressNeedsLocality && <FormMessage title={t('address.localityChangedTitle')} message={t('address.localityChanged')} variant="info" className="mt-4" />}
-      {localityState === 'loading' && <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">{t('address.loadingLocalities')}</p>}
-      {localityState === 'unavailable' && <FormMessage title={t('address.localitiesUnavailableTitle')} message={t('address.localitiesUnavailable')} className="mt-4" />}
-      {localityState === 'error' && <FormMessage title={t('address.localitiesErrorTitle')} message={quoteError || t('address.networkFallback')} className="mt-4" action={<Button type="button" variant="outline" onClick={onRetryLocalities}>{t('address.reloadList')}</Button>} />}
-      {localityState === 'ready' && availableLocalities.length === 0 && <FormMessage title={t('address.noLocalityTitle')} message={t('address.noLocality')} className="mt-4" />}
-      <form onSubmit={onSubmit} className="mt-5 grid gap-4 sm:grid-cols-2" aria-busy={quoteStatus === 'loading'}>
+      {defaultAddressState === 'loading' && (
+        <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">
+          {t('address.loadingDefault')}
+        </p>
+      )}
+      {defaultAddressState === 'error' && (
+        <FormMessage
+          title={t('address.defaultErrorTitle')}
+          message={defaultAddressError || t('address.defaultErrorFallback')}
+          variant="info"
+          className="mt-4"
+          action={
+            <Button type="button" variant="outline" onClick={onRetryDefaultAddress}>
+              {t('address.reload')}
+            </Button>
+          }
+        />
+      )}
+      {defaultAddressNeedsLocality && (
+        <FormMessage
+          title={t('address.localityChangedTitle')}
+          message={t('address.localityChanged')}
+          variant="info"
+          className="mt-4"
+        />
+      )}
+      {localityState === 'loading' && (
+        <p role="status" aria-live="polite" className="mt-4 text-sm text-secondary-text">
+          {t('address.loadingLocalities')}
+        </p>
+      )}
+      {localityState === 'unavailable' && (
+        <FormMessage
+          title={t('address.localitiesUnavailableTitle')}
+          message={t('address.localitiesUnavailable')}
+          className="mt-4"
+        />
+      )}
+      {localityState === 'error' && (
+        <FormMessage
+          title={t('address.localitiesErrorTitle')}
+          message={quoteError || t('address.networkFallback')}
+          className="mt-4"
+          action={
+            <Button type="button" variant="outline" onClick={onRetryLocalities}>
+              {t('address.reloadList')}
+            </Button>
+          }
+        />
+      )}
+      {localityState === 'ready' && availableLocalities.length === 0 && (
+        <FormMessage
+          title={t('address.noLocalityTitle')}
+          message={t('address.noLocality')}
+          className="mt-4"
+        />
+      )}
+      <form
+        onSubmit={onSubmit}
+        className="mt-5 grid gap-4 sm:grid-cols-2"
+        aria-busy={quoteStatus === 'loading'}
+      >
         <FormField id="checkout-recipient-name" label={t('address.recipient')}>
-          <Input id="checkout-recipient-name" autoComplete="name" required maxLength={100} value={address.recipientName} onChange={(event) => onAddressChange('recipientName', event.target.value)} />
+          <Input
+            id="checkout-recipient-name"
+            autoComplete="name"
+            required
+            maxLength={100}
+            value={address.recipientName}
+            onChange={(event) => onAddressChange('recipientName', event.target.value)}
+          />
         </FormField>
         <FormField id="checkout-phone" label={t('address.phone')}>
-          <Input id="checkout-phone" type="tel" autoComplete="tel" required maxLength={40} value={address.phone} onChange={(event) => onAddressChange('phone', event.target.value)} />
+          <Input
+            id="checkout-phone"
+            type="tel"
+            autoComplete="tel"
+            required
+            maxLength={40}
+            value={address.phone}
+            onChange={(event) => onAddressChange('phone', event.target.value)}
+          />
         </FormField>
         <FormField id="checkout-street" label={t('address.street')} className="sm:col-span-2">
-          <Input id="checkout-street" autoComplete="street-address" required maxLength={300} value={address.streetAddress} onChange={(event) => onAddressChange('streetAddress', event.target.value)} />
+          <Input
+            id="checkout-street"
+            autoComplete="street-address"
+            required
+            maxLength={300}
+            value={address.streetAddress}
+            onChange={(event) => onAddressChange('streetAddress', event.target.value)}
+          />
         </FormField>
         <FormField id="checkout-locality" label={t('address.locality')}>
-          <Select value={address.localityId} onValueChange={(value) => onAddressChange('localityId', value)} disabled={localityState !== 'ready' || availableLocalities.length === 0}>
-            <SelectTrigger id="checkout-locality" className="w-full" aria-label={t('address.locality')} aria-required="true">
-              <SelectValue placeholder={localityState === 'ready' ? t('address.selectLocality') : t('address.listUnavailable')} />
+          <Select
+            value={address.localityId}
+            onValueChange={(value) => onAddressChange('localityId', value)}
+            disabled={localityState !== 'ready' || availableLocalities.length === 0}
+          >
+            <SelectTrigger
+              id="checkout-locality"
+              className="w-full"
+              aria-label={t('address.locality')}
+              aria-required="true"
+            >
+              <SelectValue
+                placeholder={
+                  localityState === 'ready' ? t('address.selectLocality') : t('address.listUnavailable')
+                }
+              />
             </SelectTrigger>
             <SelectContent>
-              {availableLocalities.map((locality) => <SelectItem key={locality.id} value={locality.id}>{locality.name}</SelectItem>)}
+              {availableLocalities.map((locality) => (
+                <SelectItem key={locality.id} value={locality.id}>
+                  {locality.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </FormField>
         <FormField id="checkout-ward" label={t('address.ward')}>
-          <Select value={address.wardCode} onValueChange={(value) => onAddressChange('wardCode', value)} disabled={wardState !== 'ready' || wards.length === 0}>
-            <SelectTrigger id="checkout-ward" className="w-full" aria-label={t('address.ward')} aria-required="true">
-              <SelectValue placeholder={wardState === 'ready' ? t('address.selectWard') : t('address.selectLocalityFirst')} />
+          <Select
+            value={address.wardCode}
+            onValueChange={(value) => onAddressChange('wardCode', value)}
+            disabled={wardState !== 'ready' || wards.length === 0}
+          >
+            <SelectTrigger
+              id="checkout-ward"
+              className="w-full"
+              aria-label={t('address.ward')}
+              aria-required="true"
+            >
+              <SelectValue
+                placeholder={
+                  wardState === 'ready' ? t('address.selectWard') : t('address.selectLocalityFirst')
+                }
+              />
             </SelectTrigger>
             <SelectContent>
-              {wards.map((ward) => <SelectItem key={ward.code} value={ward.code}>{ward.name}</SelectItem>)}
+              {wards.map((ward) => (
+                <SelectItem key={ward.code} value={ward.code}>
+                  {ward.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </FormField>
@@ -118,10 +235,28 @@ export default function CheckoutAddressForm({
             {address.wardCode ? t('address.wardChanged') : t('address.wardRequired')}
           </p>
         )}
-        {wardState === 'loading' && <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">{t('address.loadingWards')}</p>}
-        {wardState === 'error' && <FormMessage title={t('address.wardsErrorTitle')} message={wardError || t('address.networkFallback')} className="sm:col-span-2" action={<Button type="button" variant="outline" onClick={onRetryWards}>{t('address.reloadList')}</Button>} />}
+        {wardState === 'loading' && (
+          <p role="status" aria-live="polite" className="sm:col-span-2 text-sm text-secondary-text">
+            {t('address.loadingWards')}
+          </p>
+        )}
+        {wardState === 'error' && (
+          <FormMessage
+            title={t('address.wardsErrorTitle')}
+            message={wardError || t('address.networkFallback')}
+            className="sm:col-span-2"
+            action={
+              <Button type="button" variant="outline" onClick={onRetryWards}>
+                {t('address.reloadList')}
+              </Button>
+            }
+          />
+        )}
         {showSaveDefaultAddress && (
-          <label htmlFor="checkout-save-default-address" className="sm:col-span-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
+          <label
+            htmlFor="checkout-save-default-address"
+            className="sm:col-span-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink"
+          >
             <input
               id="checkout-save-default-address"
               type="checkbox"
@@ -133,14 +268,31 @@ export default function CheckoutAddressForm({
           </label>
         )}
         <FormField id="checkout-voucher-code" label={t('address.voucher')} className="sm:col-span-2">
-          <Input id="checkout-voucher-code" maxLength={40} value={voucherCode} onChange={(event) => onVoucherCodeChange(normalizeCheckoutVoucherCode(event.target.value))} placeholder={t('address.voucherPlaceholder')} />
+          <Input
+            id="checkout-voucher-code"
+            maxLength={40}
+            value={voucherCode}
+            onChange={(event) => onVoucherCodeChange(normalizeCheckoutVoucherCode(event.target.value))}
+            placeholder={t('address.voucherPlaceholder')}
+          />
         </FormField>
-        {quoteError && localityState !== 'error' && localityState !== 'unavailable' && <FormMessage title={t('address.quoteErrorTitle')} message={quoteError} className="sm:col-span-2" />}
-        {localityState === 'ready' && availableLocalities.length > 0 && <div className="sm:col-span-2">
-          <Button type="submit" disabled={quoteStatus === 'loading' || !address.localityId || !wards.some((ward) => ward.code === address.wardCode)}>
-            {quoteStatus === 'loading' ? t('address.calculating') : t('address.viewShipping')}
-          </Button>
-        </div>}
+        {quoteError && localityState !== 'error' && localityState !== 'unavailable' && (
+          <FormMessage title={t('address.quoteErrorTitle')} message={quoteError} className="sm:col-span-2" />
+        )}
+        {localityState === 'ready' && availableLocalities.length > 0 && (
+          <div className="sm:col-span-2">
+            <Button
+              type="submit"
+              disabled={
+                quoteStatus === 'loading' ||
+                !address.localityId ||
+                !wards.some((ward) => ward.code === address.wardCode)
+              }
+            >
+              {quoteStatus === 'loading' ? t('address.calculating') : t('address.viewShipping')}
+            </Button>
+          </div>
+        )}
       </form>
     </section>
   );

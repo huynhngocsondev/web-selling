@@ -23,20 +23,44 @@ test.after(stopInventoryApiTest);
 test('inventory list limits control server pages and reject invalid values', async () => {
   const admin = await createInventoryUser('ADMIN');
   const session = await loginInventoryUser(admin.email);
-  for (let index = 0; index < 13; index += 1) await createInventoryVariant({ sku: `PAGING-SKU-${String(index).padStart(2, '0')}` });
-  for (const [page, count] of [[1, 10], [2, 3]] as const) {
-    const response = await inventoryApiRequest(`/api/admin/inventory/balances?q=PAGING-SKU&limit=10&page=${page}`, 'GET', undefined, session);
+  for (let index = 0; index < 13; index += 1)
+    await createInventoryVariant({ sku: `PAGING-SKU-${String(index).padStart(2, '0')}` });
+  for (const [page, count] of [
+    [1, 10],
+    [2, 3],
+  ] as const) {
+    const response = await inventoryApiRequest(
+      `/api/admin/inventory/balances?q=PAGING-SKU&limit=10&page=${page}`,
+      'GET',
+      undefined,
+      session,
+    );
     assert.equal(response.status, 200);
-    const body = await response.json() as { items: unknown[]; page: number; pageSize: number; totalItems: number };
+    const body = (await response.json()) as {
+      items: unknown[];
+      page: number;
+      pageSize: number;
+      totalItems: number;
+    };
     assert.equal(body.items.length, count);
     assert.equal(body.page, page);
     assert.equal(body.pageSize, 10);
     assert.equal(body.totalItems, 13);
   }
   for (const path of ['balances', 'movements', 'receipts', 'issues', 'opening-balances', 'adjustments']) {
-    const invalid = await inventoryApiRequest(`/api/admin/inventory/${path}?limit=999`, 'GET', undefined, session);
+    const invalid = await inventoryApiRequest(
+      `/api/admin/inventory/${path}?limit=999`,
+      'GET',
+      undefined,
+      session,
+    );
     assert.equal(invalid.status, 400, path);
-    const valid = await inventoryApiRequest(`/api/admin/inventory/${path}?limit=20`, 'GET', undefined, session);
+    const valid = await inventoryApiRequest(
+      `/api/admin/inventory/${path}?limit=20`,
+      'GET',
+      undefined,
+      session,
+    );
     assert.equal(valid.status, 200, path);
     assert.equal(((await valid.json()) as { pageSize: number }).pageSize, 20, path);
   }
@@ -59,11 +83,26 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
 
   const guestRead = await inventoryApiRequest('/api/admin/inventory/balances');
   assert.equal(guestRead.status, 401);
-  const customerRead = await inventoryApiRequest('/api/admin/inventory/balances', 'GET', undefined, customerSession);
+  const customerRead = await inventoryApiRequest(
+    '/api/admin/inventory/balances',
+    'GET',
+    undefined,
+    customerSession,
+  );
   assert.equal(customerRead.status, 403);
-  const staffRead = await inventoryApiRequest('/api/staff/inventory/balances', 'GET', undefined, staffSession);
+  const staffRead = await inventoryApiRequest(
+    '/api/staff/inventory/balances',
+    'GET',
+    undefined,
+    staffSession,
+  );
   assert.equal(staffRead.status, 200);
-  const staffOpeningWrite = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', { lines: [] }, staffSession);
+  const staffOpeningWrite = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    { lines: [] },
+    staffSession,
+  );
   assert.equal(staffOpeningWrite.status, 403);
   const pendingResponse = await inventoryApiRequest(
     `/api/admin/inventory/balances?q=${encodeURIComponent(first.sku)}`,
@@ -72,8 +111,14 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     adminSession,
   );
   assert.equal(pendingResponse.status, 200, await pendingResponse.clone().text());
-  const pendingBody = await pendingResponse.json() as {
-    items: Array<{ sku: string; openingStatus: string; onHand: string | null; reserved: string | null; available: string | null }>;
+  const pendingBody = (await pendingResponse.json()) as {
+    items: Array<{
+      sku: string;
+      openingStatus: string;
+      onHand: string | null;
+      reserved: string | null;
+      available: string | null;
+    }>;
   };
   assert.equal(pendingBody.items.length, 1);
   assert.deepEqual(pendingBody.items[0], {
@@ -96,20 +141,32 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     adminSession,
   );
   assert.equal(accentlessSearch.status, 200, await accentlessSearch.clone().text());
-  const accentlessBody = await accentlessSearch.json() as { items: Array<{ sku: string }>; totalItems: number; page: number; pageSize: number };
+  const accentlessBody = (await accentlessSearch.json()) as {
+    items: Array<{ sku: string }>;
+    totalItems: number;
+    page: number;
+    pageSize: number;
+  };
   assert.equal(accentlessBody.totalItems, 1);
   assert.equal(accentlessBody.page, 1, 'An out-of-range page is clamped after filtering.');
   assert.equal(accentlessBody.items[0]?.sku, first.sku);
 
-  const openingDraft = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [
-      { variantId: first.id, quantity: '0', countSource: 'Kiểm kê đợt đầu' },
-      { variantId: second.id, quantity: '4', countSource: 'Kiểm kê đợt đầu' },
-    ],
-    receivedAt: '2026-10-20T10:00:00.000Z',
-  }, adminSession);
+  const openingDraft = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [
+        { variantId: first.id, quantity: '0', countSource: 'Kiểm kê đợt đầu' },
+        { variantId: second.id, quantity: '4', countSource: 'Kiểm kê đợt đầu' },
+      ],
+      receivedAt: '2026-10-20T10:00:00.000Z',
+    },
+    adminSession,
+  );
   assert.equal(openingDraft.status, 201);
-  const openingDraftBody = await openingDraft.json() as { voucher: { id: string; status: string; lines: Array<{ id: string }> } };
+  const openingDraftBody = (await openingDraft.json()) as {
+    voucher: { id: string; status: string; lines: Array<{ id: string }> };
+  };
   assert.equal(openingDraftBody.voucher.status, 'DRAFT');
   const openingPost = await inventoryApiRequest(
     `/api/admin/inventory/opening-balances/${openingDraftBody.voucher.id}/post`,
@@ -119,9 +176,16 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   );
   assert.equal(openingPost.status, 200, await openingPost.text());
 
-  const recordedResponse = await inventoryApiRequest('/api/admin/inventory/balances?openingStatus=OPENING_RECORDED', 'GET', undefined, adminSession);
+  const recordedResponse = await inventoryApiRequest(
+    '/api/admin/inventory/balances?openingStatus=OPENING_RECORDED',
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(recordedResponse.status, 200);
-  const recordedBody = await recordedResponse.json() as { items: Array<{ sku: string; openingStatus: string; onHand: string; reserved: string; available: string }> };
+  const recordedBody = (await recordedResponse.json()) as {
+    items: Array<{ sku: string; openingStatus: string; onHand: string; reserved: string; available: string }>;
+  };
   const bySku = new Map(recordedBody.items.map((item) => [item.sku, item]));
   assert.equal(bySku.get(first.sku)?.onHand, '0');
   assert.equal(bySku.get(first.sku)?.reserved, '0');
@@ -130,14 +194,19 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   assert.equal(bySku.get(second.sku)?.reserved, '0');
   assert.equal(bySku.get(second.sku)?.available, '4');
 
-  const conflictingDraft = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [
-      { variantId: first.id, quantity: '9', countSource: 'Không được ghi đè' },
-      { variantId: third.id, quantity: '3', countSource: 'Kiểm kê đợt đầu' },
-    ],
-  }, adminSession);
+  const conflictingDraft = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [
+        { variantId: first.id, quantity: '9', countSource: 'Không được ghi đè' },
+        { variantId: third.id, quantity: '3', countSource: 'Kiểm kê đợt đầu' },
+      ],
+    },
+    adminSession,
+  );
   assert.equal(conflictingDraft.status, 201);
-  const conflictingBody = await conflictingDraft.json() as { voucher: { id: string } };
+  const conflictingBody = (await conflictingDraft.json()) as { voucher: { id: string } };
   const conflictingPost = await inventoryApiRequest(
     `/api/admin/inventory/opening-balances/${conflictingBody.voucher.id}/post`,
     'POST',
@@ -151,7 +220,9 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     undefined,
     adminSession,
   );
-  const firstAfterConflictBody = await firstAfterConflict.json() as { items: Array<{ onHand: string; reserved: string }> };
+  const firstAfterConflictBody = (await firstAfterConflict.json()) as {
+    items: Array<{ onHand: string; reserved: string }>;
+  };
   assert.equal(firstAfterConflictBody.items[0]?.onHand, '0');
   assert.equal(firstAfterConflictBody.items[0]?.reserved, '0');
   const pendingThird = await inventoryApiRequest(
@@ -160,27 +231,60 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     undefined,
     adminSession,
   );
-  const pendingThirdBody = await pendingThird.json() as { items: Array<{ openingStatus: string; onHand: string | null }> };
+  const pendingThirdBody = (await pendingThird.json()) as {
+    items: Array<{ openingStatus: string; onHand: string | null }>;
+  };
   assert.equal(pendingThirdBody.items[0]?.openingStatus, 'OPENING_PENDING');
   assert.equal(pendingThirdBody.items[0]?.onHand, null);
 
-  const raceDrafts = await Promise.all([2, 7].map(async (quantity) => {
-    const response = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-      lines: [{ variantId: third.id, quantity: String(quantity), countSource: 'Kiểm kê đợt đầu' }],
-    }, adminSession);
-    assert.equal(response.status, 201);
-    return response.json() as Promise<{ voucher: { id: string } }>;
-  }));
-  const racePosts = await Promise.all(raceDrafts.map(({ voucher }) => inventoryApiRequest(
-    `/api/admin/inventory/opening-balances/${voucher.id}/post`, 'POST', {}, adminSession,
-  )));
+  const raceDrafts = await Promise.all(
+    [2, 7].map(async (quantity) => {
+      const response = await inventoryApiRequest(
+        '/api/admin/inventory/opening-balances',
+        'POST',
+        {
+          lines: [{ variantId: third.id, quantity: String(quantity), countSource: 'Kiểm kê đợt đầu' }],
+        },
+        adminSession,
+      );
+      assert.equal(response.status, 201);
+      return response.json() as Promise<{ voucher: { id: string } }>;
+    }),
+  );
+  const racePosts = await Promise.all(
+    raceDrafts.map(({ voucher }) =>
+      inventoryApiRequest(
+        `/api/admin/inventory/opening-balances/${voucher.id}/post`,
+        'POST',
+        {},
+        adminSession,
+      ),
+    ),
+  );
   assert.deepEqual(racePosts.map((response) => response.status).sort(), [200, 409]);
 
-  const movementResponse = await inventoryApiRequest('/api/admin/inventory/movements?kind=OPENING_BALANCE', 'GET', undefined, adminSession);
+  const movementResponse = await inventoryApiRequest(
+    '/api/admin/inventory/movements?kind=OPENING_BALANCE',
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(movementResponse.status, 200);
-  const movementBody = await movementResponse.json() as { items: Array<{ sku: string; kind: string; actor: { id: string }; voucherId: string; voucherLineId: string; createdAt: string }> };
+  const movementBody = (await movementResponse.json()) as {
+    items: Array<{
+      sku: string;
+      kind: string;
+      actor: { id: string };
+      voucherId: string;
+      voucherLineId: string;
+      createdAt: string;
+    }>;
+  };
   const movementTimes = movementBody.items.map((movement) => Date.parse(movement.createdAt));
-  assert.deepEqual(movementTimes, [...movementTimes].sort((left, right) => right - left));
+  assert.deepEqual(
+    movementTimes,
+    [...movementTimes].sort((left, right) => right - left),
+  );
   for (const sku of [first.sku, second.sku, third.sku]) {
     const rows = movementBody.items.filter((item) => item.sku === sku);
     assert.equal(rows.length, 1, `one opening movement is required for ${sku}`);
@@ -190,35 +294,72 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
     assert.ok(rows[0].voucherLineId);
   }
   const today = new Date().toISOString().slice(0, 10);
-  const datedMovements = await inventoryApiRequest(`/api/admin/inventory/movements?kind=OPENING_BALANCE&from=${today}&to=${today}`, 'GET', undefined, adminSession);
+  const datedMovements = await inventoryApiRequest(
+    `/api/admin/inventory/movements?kind=OPENING_BALANCE&from=${today}&to=${today}`,
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(datedMovements.status, 200);
   assert.equal(((await datedMovements.json()) as { totalItems: number }).totalItems, 3);
-  assert.equal((await inventoryApiRequest('/api/admin/inventory/movements?from=2026-11-04&to=2026-11-02', 'GET', undefined, adminSession)).status, 400);
+  assert.equal(
+    (
+      await inventoryApiRequest(
+        '/api/admin/inventory/movements?from=2026-11-04&to=2026-11-02',
+        'GET',
+        undefined,
+        adminSession,
+      )
+    ).status,
+    400,
+  );
   const firstMovement = movementBody.items.find((movement) => movement.sku === first.sku)!;
   assert.equal(firstMovement.voucherId, openingDraftBody.voucher.id);
   assert.ok(openingDraftBody.voucher.lines.some((line) => line.id === firstMovement.voucherLineId));
 
   const editRaceVariant = await createInventoryVariant({ sku: 'INV-OPENING-EDIT-POST-RACE' });
-  const editRaceDraftResponse = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [{ variantId: editRaceVariant.id, quantity: '1', countSource: 'Kiểm kê ban đầu' }],
-  }, adminSession);
-  const editRaceDraft = await editRaceDraftResponse.json() as { voucher: { id: string; version: number } };
+  const editRaceDraftResponse = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [{ variantId: editRaceVariant.id, quantity: '1', countSource: 'Kiểm kê ban đầu' }],
+    },
+    adminSession,
+  );
+  const editRaceDraft = (await editRaceDraftResponse.json()) as { voucher: { id: string; version: number } };
   assert.equal(editRaceDraftResponse.status, 201);
   const editRaceGate = pauseNextInventoryMovement(editRaceVariant.id);
-  const editRacePostPromise = inventoryApiRequest(`/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}/post`, 'POST', {}, adminSession);
+  const editRacePostPromise = inventoryApiRequest(
+    `/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}/post`,
+    'POST',
+    {},
+    adminSession,
+  );
   try {
     await editRaceGate.waitUntilPaused();
-    const editRacePatch = await inventoryApiRequest(`/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}`, 'PATCH', {
-      version: editRaceDraft.voucher.version,
-      lines: [{ variantId: editRaceVariant.id, quantity: '4', countSource: 'Kiểm kê đã chỉnh trước ghi sổ' }],
-    }, adminSession);
+    const editRacePatch = await inventoryApiRequest(
+      `/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}`,
+      'PATCH',
+      {
+        version: editRaceDraft.voucher.version,
+        lines: [
+          { variantId: editRaceVariant.id, quantity: '4', countSource: 'Kiểm kê đã chỉnh trước ghi sổ' },
+        ],
+      },
+      adminSession,
+    );
     assert.equal(editRacePatch.status, 200);
-    const editedRaceBody = await editRacePatch.json() as { voucher: { version: number } };
+    const editedRaceBody = (await editRacePatch.json()) as { voucher: { version: number } };
     assert.ok(editedRaceBody.voucher.version > editRaceDraft.voucher.version);
-    const staleEdit = await inventoryApiRequest(`/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}`, 'PATCH', {
-      version: editRaceDraft.voucher.version,
-      lines: [{ variantId: editRaceVariant.id, quantity: '8', countSource: 'Không được ghi đè' }],
-    }, adminSession);
+    const staleEdit = await inventoryApiRequest(
+      `/api/admin/inventory/opening-balances/${editRaceDraft.voucher.id}`,
+      'PATCH',
+      {
+        version: editRaceDraft.voucher.version,
+        lines: [{ variantId: editRaceVariant.id, quantity: '8', countSource: 'Không được ghi đè' }],
+      },
+      adminSession,
+    );
     assert.equal(staleEdit.status, 409);
   } finally {
     editRaceGate.resume();
@@ -238,17 +379,34 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   assert.equal(editRaceMovement?.deltaOnHand, 4n);
 
   const cancelRaceVariant = await createInventoryVariant({ sku: 'INV-OPENING-CANCEL-POST-RACE' });
-  const cancelRaceDraftResponse = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [{ variantId: cancelRaceVariant.id, quantity: '5', countSource: 'Kiểm kê cancel/post' }],
-  }, adminSession);
-  const cancelRaceDraft = await cancelRaceDraftResponse.json() as { voucher: { id: string; version: number } };
+  const cancelRaceDraftResponse = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [{ variantId: cancelRaceVariant.id, quantity: '5', countSource: 'Kiểm kê cancel/post' }],
+    },
+    adminSession,
+  );
+  const cancelRaceDraft = (await cancelRaceDraftResponse.json()) as {
+    voucher: { id: string; version: number };
+  };
   assert.equal(cancelRaceDraftResponse.status, 201);
   const cancelRaceGate = pauseNextVoucherCancellationSave('opening', cancelRaceDraft.voucher.id);
-  const cancelRacePromise = inventoryApiRequest(`/api/admin/inventory/opening-balances/${cancelRaceDraft.voucher.id}/cancel`, 'POST', { version: cancelRaceDraft.voucher.version }, adminSession);
+  const cancelRacePromise = inventoryApiRequest(
+    `/api/admin/inventory/opening-balances/${cancelRaceDraft.voucher.id}/cancel`,
+    'POST',
+    { version: cancelRaceDraft.voucher.version },
+    adminSession,
+  );
   let cancelRacePost: Response | undefined;
   try {
     await cancelRaceGate.waitUntilPaused();
-    cancelRacePost = await inventoryApiRequest(`/api/admin/inventory/opening-balances/${cancelRaceDraft.voucher.id}/post`, 'POST', {}, adminSession);
+    cancelRacePost = await inventoryApiRequest(
+      `/api/admin/inventory/opening-balances/${cancelRaceDraft.voucher.id}/post`,
+      'POST',
+      {},
+      adminSession,
+    );
   } finally {
     cancelRaceGate.resume();
     cancelRaceGate.restore();
@@ -258,7 +416,9 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   assert.equal(cancelRaceCancel.status, 409);
   const cancelRaceVoucher = await InventoryReceipt.findById(cancelRaceDraft.voucher.id).exec();
   const cancelRaceBalance = await InventoryBalance.findOne({ variantId: cancelRaceVariant.id }).exec();
-  const cancelRaceMovement = await InventoryMovement.findOne({ referenceId: cancelRaceDraft.voucher.id }).exec();
+  const cancelRaceMovement = await InventoryMovement.findOne({
+    referenceId: cancelRaceDraft.voucher.id,
+  }).exec();
   assert.equal(cancelRaceVoucher?.status, 'POSTED');
   assert.equal(cancelRaceVoucher?.lines[0]?.quantity, 5n);
   assert.equal(cancelRaceBalance?.onHand, 5n);
@@ -267,10 +427,15 @@ test('real API reads SKU balances and posts one-time opening counts atomically w
   assert.equal(cancelRaceMovement?.deltaOnHand, 5n);
 
   const inactiveAdminVariant = await createInventoryVariant({ sku: 'INV-OPENING-INACTIVE-ADMIN' });
-  const inactiveAdminDraftResponse = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [{ variantId: inactiveAdminVariant.id, quantity: '3', countSource: 'Kiểm kê actor inactive' }],
-  }, adminSession);
-  const inactiveAdminDraft = await inactiveAdminDraftResponse.json() as { voucher: { id: string } };
+  const inactiveAdminDraftResponse = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [{ variantId: inactiveAdminVariant.id, quantity: '3', countSource: 'Kiểm kê actor inactive' }],
+    },
+    adminSession,
+  );
+  const inactiveAdminDraft = (await inactiveAdminDraftResponse.json()) as { voucher: { id: string } };
   assert.equal(inactiveAdminDraftResponse.status, 201);
   await User.updateOne({ _id: admin._id }, { $set: { isActive: false } }).exec();
   await assert.rejects(

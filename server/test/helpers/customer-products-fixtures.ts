@@ -54,17 +54,22 @@ export async function createCustomerProductsFixture(): Promise<CustomerProductsF
     ['discontinued', activeCategory.id, 'DISCONTINUED'],
     ['hidden', hiddenCategory.id, 'ACTIVE'],
   ] as const) {
-    const result = await catalogApiRequest('/api/admin/catalog/products', 'POST', {
-      name: `${key} product ${suffix}`,
-      productCode: `CP-${key}-${suffix}`,
-      slug: `cp-${key}-${suffix}`,
-      categoryId,
-      businessStatus,
-      description: `Test fixture ${key}`,
-      images: [],
-    }, admin);
+    const result = await catalogApiRequest(
+      '/api/admin/catalog/products',
+      'POST',
+      {
+        name: `${key} product ${suffix}`,
+        productCode: `CP-${key}-${suffix}`,
+        slug: `cp-${key}-${suffix}`,
+        categoryId,
+        businessStatus,
+        description: `Test fixture ${key}`,
+        images: [],
+      },
+      admin,
+    );
     if (!result.ok) throw new Error(`Could not create ${key} customer-products fixture: ${result.status}`);
-    const body = await result.json() as { product: { id: string } };
+    const body = (await result.json()) as { product: { id: string } };
     productIds[key] = body.product.id;
   }
   await Category.updateOne({ _id: hiddenRoot.id }, { $set: { isActive: false } });
@@ -74,8 +79,18 @@ export async function createCustomerProductsFixture(): Promise<CustomerProductsF
     customerIds: [String(firstCustomer._id), String(secondCustomer._id)],
     staff,
     categoryId: activeCategory.id,
-    categoryIds: { activeRoot: activeRoot.id, active: activeCategory.id, hiddenRoot: hiddenRoot.id, hidden: hiddenCategory.id },
-    userIds: [String(adminUser._id), String(firstCustomer._id), String(secondCustomer._id), String(staffUser._id)],
+    categoryIds: {
+      activeRoot: activeRoot.id,
+      active: activeCategory.id,
+      hiddenRoot: hiddenRoot.id,
+      hidden: hiddenCategory.id,
+    },
+    userIds: [
+      String(adminUser._id),
+      String(firstCustomer._id),
+      String(secondCustomer._id),
+      String(staffUser._id),
+    ],
     productIds,
   };
 }
@@ -84,7 +99,9 @@ export async function cleanupCustomerProductsFixture(fixture: CustomerProductsFi
   const customerIds = fixture.customerIds;
   const productIds = Object.values(fixture.productIds).filter(Boolean);
   await Promise.all([
-    WishlistItem.deleteMany({ $or: [{ customerId: { $in: customerIds } }, { productId: { $in: productIds } }] }).exec(),
+    WishlistItem.deleteMany({
+      $or: [{ customerId: { $in: customerIds } }, { productId: { $in: productIds } }],
+    }).exec(),
     CustomerRecentlyViewed.deleteMany({ customerId: { $in: customerIds } }).exec(),
     RecentlyViewedMergeAttempt.deleteMany({ customerId: { $in: customerIds } }).exec(),
     Product.deleteMany({ _id: { $in: productIds } }).exec(),

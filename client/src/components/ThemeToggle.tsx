@@ -3,7 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button } from './ui/button';
 
-export default function ThemeToggle({ compact = false, className }: { compact?: boolean; className?: string }) {
+export default function ThemeToggle({
+  compact = false,
+  className,
+}: {
+  compact?: boolean;
+  className?: string;
+}) {
   const { t } = useTranslation('common');
   const { preference, toggleTheme } = useTheme();
   const dark = preference === 'dark';

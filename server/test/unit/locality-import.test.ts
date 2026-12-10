@@ -62,8 +62,11 @@ test('Decision 19 parser keeps the exact two-digit provincial codes and the full
     name: 'Tỉnh Cà Mau',
     level: 'PROVINCE',
   });
-  assert.equal(entries.some((entry) => entry.sourceLocalityCode === '00004'), false,
-    'Appendix II commune codes must not enter the province/city address catalogue.');
+  assert.equal(
+    entries.some((entry) => entry.sourceLocalityCode === '00004'),
+    false,
+    'Appendix II commune codes must not enter the province/city address catalogue.',
+  );
   assert.equal(new Set(entries.map((entry) => entry.sourceLocalityCode)).size, 34);
 });
 
@@ -75,7 +78,10 @@ test('Decision 19 parser rejects missing, duplicate or malformed provincial rows
   assert.throws(() => parseDecision19ProvinceAppendix(duplicate), /duplicate|unique|trùng/i);
 
   const malformed = officialAppendixFixture.replace('1 01 Thành phố Hà Nội', '1 1 Thành phố Hà Nội');
-  assert.throws(() => parseDecision19ProvinceAppendix(malformed), /34|coverage|code|two digit|format|STT|liên tục/i);
+  assert.throws(
+    () => parseDecision19ProvinceAppendix(malformed),
+    /34|coverage|code|two digit|format|STT|liên tục/i,
+  );
 });
 
 test('official source downloader fails closed on HTTP errors and non-PDF response bodies', async () => {
@@ -84,10 +90,13 @@ test('official source downloader fails closed on HTTP errors and non-PDF respons
     /HTTP 503/,
   );
   await assert.rejects(
-    downloadDecision19ProvinceCataloguePdf(async () => new Response('not a PDF', {
-      status: 200,
-      headers: { 'content-type': 'text/html' },
-    })),
+    downloadDecision19ProvinceCataloguePdf(
+      async () =>
+        new Response('not a PDF', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+    ),
     /does not return PDF|PDF/i,
   );
 });

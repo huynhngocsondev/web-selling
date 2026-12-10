@@ -40,7 +40,9 @@ export function resolveInventoryMongoTarget(env: NodeJS.ProcessEnv = process.env
 
   if (!uriValue) throw new InventoryMongoGuardError('Inventory tests require MONGODB_TEST_URI.');
   if (!databaseName || !inventoryTestDatabasePattern.test(databaseName)) {
-    throw new InventoryMongoGuardError('AUTH_TEST_DATABASE must be a dedicated webselling_auth_inventory_*_test database.');
+    throw new InventoryMongoGuardError(
+      'AUTH_TEST_DATABASE must be a dedicated webselling_auth_inventory_*_test database.',
+    );
   }
 
   let uri: URL;
@@ -51,7 +53,9 @@ export function resolveInventoryMongoTarget(env: NodeJS.ProcessEnv = process.env
   }
 
   if ((uri.protocol !== 'mongodb:' && uri.protocol !== 'mongodb+srv:') || !uri.hostname) {
-    throw new InventoryMongoGuardError('Inventory test URI must use mongodb:// or mongodb+srv:// with a host.');
+    throw new InventoryMongoGuardError(
+      'Inventory test URI must use mongodb:// or mongodb+srv:// with a host.',
+    );
   }
 
   let uriDatabaseName: string;
@@ -73,7 +77,9 @@ export async function assertInventoryMongoConnection(
   target: InventoryMongoTarget,
 ): Promise<void> {
   if (connection.name !== target.databaseName || !inventoryTestDatabasePattern.test(connection.name)) {
-    throw new InventoryMongoGuardError('Connected inventory test database does not match AUTH_TEST_DATABASE.');
+    throw new InventoryMongoGuardError(
+      'Connected inventory test database does not match AUTH_TEST_DATABASE.',
+    );
   }
 
   const database = connection.db;
@@ -118,14 +124,16 @@ export async function withInventoryTestMongo<T>(
   return operation(connection);
 }
 
-export async function connectInventoryTestMongo(
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<Connection> {
+export async function connectInventoryTestMongo(env: NodeJS.ProcessEnv = process.env): Promise<Connection> {
   let connected: InventoryMongoConnection | undefined;
-  await withInventoryTestMongo(async (connection) => {
-    connected = connection;
-  }, { env });
-  if (!connected) throw new InventoryMongoGuardError('Inventory test MongoDB connection was not established.');
+  await withInventoryTestMongo(
+    async (connection) => {
+      connected = connection;
+    },
+    { env },
+  );
+  if (!connected)
+    throw new InventoryMongoGuardError('Inventory test MongoDB connection was not established.');
   return connected as Connection;
 }
 
@@ -133,7 +141,8 @@ export async function dropInventoryTestDatabase(): Promise<void> {
   const target = resolveInventoryMongoTarget();
   const connection = mongoose.connection as Connection;
   await assertInventoryMongoConnection(connection, target);
-  if (!connection.db) throw new InventoryMongoGuardError('Inventory test database connection is unavailable.');
+  if (!connection.db)
+    throw new InventoryMongoGuardError('Inventory test database connection is unavailable.');
   await connection.db.dropDatabase();
 }
 
@@ -142,7 +151,8 @@ export async function clearInventoryTestMongo(): Promise<void> {
   const connection = await mongooseConnector(target.uri);
   try {
     await assertInventoryMongoConnection(connection, target);
-    if (!connection.db) throw new InventoryMongoGuardError('Inventory test database connection is unavailable.');
+    if (!connection.db)
+      throw new InventoryMongoGuardError('Inventory test database connection is unavailable.');
     await dropInventoryTestDatabase();
   } finally {
     await mongoose.disconnect();

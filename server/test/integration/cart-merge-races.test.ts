@@ -34,8 +34,12 @@ function createBarrier(): Barrier {
   let signalEntered!: () => void;
   let signalRelease!: () => void;
   let used = false;
-  const entered = new Promise<void>((resolve) => { signalEntered = resolve; });
-  const released = new Promise<void>((resolve) => { signalRelease = resolve; });
+  const entered = new Promise<void>((resolve) => {
+    signalEntered = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    signalRelease = resolve;
+  });
   return {
     entered,
     release: signalRelease,
@@ -95,7 +99,13 @@ async function prepareRace(owner: OwnerKind, operation: MutationKind) {
   };
 }
 
-function mutationInput(owner: OwnerKind, cartId: string, version: number, operation: MutationKind, targetQuantity = '4') {
+function mutationInput(
+  owner: OwnerKind,
+  cartId: string,
+  version: number,
+  operation: MutationKind,
+  targetQuantity = '4',
+) {
   return {
     expectedOwner: owner,
     expectedCartId: cartId,
@@ -105,7 +115,15 @@ function mutationInput(owner: OwnerKind, cartId: string, version: number, operat
   };
 }
 
-async function runMutation(owner: OwnerKind, customerId: string, token: string, cartId: string, version: number, operation: MutationKind, quantity = '4') {
+async function runMutation(
+  owner: OwnerKind,
+  customerId: string,
+  token: string,
+  cartId: string,
+  version: number,
+  operation: MutationKind,
+  quantity = '4',
+) {
   if (owner === 'GUEST') {
     return operation === 'PUT'
       ? putGuestCartItem(token, mutationInput(owner, cartId, version, operation, quantity))
@@ -147,7 +165,11 @@ test('mutation-first PUT/DELETE for guest and CUSTOMER is incorporated by the la
 
       const merged = await getCustomerCart(state.customer.id);
       const line = merged.dto.items.find((item) => item.variantId === variantId);
-      assert.equal(line?.quantity ?? '', scenario.expected, `${scenario.owner} ${scenario.operation} mutation-first result`);
+      assert.equal(
+        line?.quantity ?? '',
+        scenario.expected,
+        `${scenario.owner} ${scenario.operation} mutation-first result`,
+      );
       const source = await Cart.findById(state.guestCartId).lean().exec();
       if (scenario.owner === 'GUEST' && scenario.operation === 'DELETE') {
         assert.equal(source?.state, 'ACTIVE', 'An empty guest after DELETE is a no-item merge no-op.');
@@ -175,7 +197,9 @@ test('merge-first PUT/DELETE for guest and CUSTOMER rejects stale writes without
     const state = await prepareRace(scenario.owner, scenario.operation);
     const mutationBarrier = createBarrier();
     const operation = `${scenario.owner}_${scenario.operation}` as CartMutationOperation;
-    const restore = setCartServiceTestHooks({ beforeMutationWrite: (kind) => kind === operation ? mutationBarrier.wait() : Promise.resolve() });
+    const restore = setCartServiceTestHooks({
+      beforeMutationWrite: (kind) => (kind === operation ? mutationBarrier.wait() : Promise.resolve()),
+    });
     let mutationPromise: Promise<unknown> | undefined;
     try {
       mutationPromise = runMutation(
@@ -190,14 +214,19 @@ test('merge-first PUT/DELETE for guest and CUSTOMER rejects stale writes without
       await mutationBarrier.entered;
       await mergeGuestCartIntoCustomer(state.customer.id, state.guestToken);
       mutationBarrier.release();
-      await assert.rejects(mutationPromise, (error: unknown) => error instanceof CartError && error.code === scenario.expectedCode);
+      await assert.rejects(
+        mutationPromise,
+        (error: unknown) => error instanceof CartError && error.code === scenario.expectedCode,
+      );
 
       const latest = await getCustomerCart(state.customer.id);
       const line = latest.dto.items.find((item) => item.variantId === variantId);
-      const expected = scenario.owner === 'GUEST'
-        ? scenario.operation === 'DELETE' ? '2' : '2'
-        : '3';
-      assert.equal(line?.quantity ?? '', expected, `${scenario.owner} ${scenario.operation} merge-first state`);
+      const expected = scenario.owner === 'GUEST' ? (scenario.operation === 'DELETE' ? '2' : '2') : '3';
+      assert.equal(
+        line?.quantity ?? '',
+        expected,
+        `${scenario.owner} ${scenario.operation} merge-first state`,
+      );
       const source = await Cart.findById(state.guestCartId).lean().exec();
       assert.equal(source?.state, 'MERGED');
       assert.equal(source?.mergedToUserId?.toString(), state.customer.id);

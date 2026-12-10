@@ -1,10 +1,21 @@
 import { Router, type RequestHandler } from 'express';
 import { requireAuth, requireRole } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
-import { customerProductsUnavailable, sendCustomerProductsError } from '../customer-products/customer-products-errors.js';
-import { clearCustomerRecentlyViewed, getCustomerRecentlyViewed, recordCustomerRecentlyViewed, removeCustomerRecentlyViewed } from '../customer-products/recently-viewed-service.js';
+import {
+  customerProductsUnavailable,
+  sendCustomerProductsError,
+} from '../customer-products/customer-products-errors.js';
+import {
+  clearCustomerRecentlyViewed,
+  getCustomerRecentlyViewed,
+  recordCustomerRecentlyViewed,
+  removeCustomerRecentlyViewed,
+} from '../customer-products/recently-viewed-service.js';
 import { mergeCustomerRecentlyViewed } from '../customer-products/recent-history-merge-service.js';
-import { customerProductsWriteUnavailable, initializeCustomerProductsReadiness } from '../customer-products/readiness.js';
+import {
+  customerProductsWriteUnavailable,
+  initializeCustomerProductsReadiness,
+} from '../customer-products/readiness.js';
 
 const customerRecentlyViewedRouter = Router();
 
@@ -16,7 +27,9 @@ const requireCustomerProductsReady: RequestHandler = async (_request, response, 
       return;
     }
     next();
-  } catch (error) { sendCustomerProductsError(response, error); }
+  } catch (error) {
+    sendCustomerProductsError(response, error);
+  }
 };
 
 customerRecentlyViewedRouter.use(requireAuth, requireRole('CUSTOMER'), requireCustomerProductsReady);
@@ -25,7 +38,9 @@ customerRecentlyViewedRouter.get('/', async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   try {
     response.status(200).json(await getCustomerRecentlyViewed(String(request.authUser!._id)));
-  } catch (error) { sendCustomerProductsError(response, error); }
+  } catch (error) {
+    sendCustomerProductsError(response, error);
+  }
 });
 
 customerRecentlyViewedRouter.post('/view', requireCsrf, async (request, response) => {
@@ -48,7 +63,9 @@ customerRecentlyViewedRouter.delete('/', requireCsrf, async (request, response) 
   try {
     await clearCustomerRecentlyViewed(String(request.authUser!._id));
     response.status(200).json({ cleared: true });
-  } catch (error) { sendCustomerProductsError(response, error); }
+  } catch (error) {
+    sendCustomerProductsError(response, error);
+  }
 });
 
 customerRecentlyViewedRouter.delete('/:productId', requireCsrf, async (request, response) => {
@@ -71,7 +88,9 @@ customerRecentlyViewedRouter.post('/merge', requireCsrf, async (request, respons
   response.setHeader('Cache-Control', 'no-store');
   try {
     response.status(200).json(await mergeCustomerRecentlyViewed(String(request.authUser!._id), request.body));
-  } catch (error) { sendCustomerProductsError(response, error); }
+  } catch (error) {
+    sendCustomerProductsError(response, error);
+  }
 });
 
 export default customerRecentlyViewedRouter;

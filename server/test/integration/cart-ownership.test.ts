@@ -36,19 +36,34 @@ test('CUSTOMER cart persists across sessions, isolates accounts, and rejects sta
   assert.equal((await firstDevice.login(customerA.email)).response.status, 200);
   const firstRead = await firstDevice.getCart();
   assert.equal(firstRead.status, 200);
-  const customerCart = await firstRead.json() as { owner: string; cartId: string; version: number; items: unknown[] };
+  const customerCart = (await firstRead.json()) as {
+    owner: string;
+    cartId: string;
+    version: number;
+    items: unknown[];
+  };
   assert.equal(customerCart.owner, 'CUSTOMER');
   assert.deepEqual(customerCart.items, []);
 
   const added = await firstDevice.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'CUSTOMER', expectedCartId: customerCart.cartId, expectedVersion: customerCart.version, quantity: '3',
+    expectedOwner: 'CUSTOMER',
+    expectedCartId: customerCart.cartId,
+    expectedVersion: customerCart.version,
+    quantity: '3',
   });
   assert.equal(added.status, 200);
-  const addedBody = await added.json() as { cartId: string; version: number; items: Array<{ quantity: string }> };
+  const addedBody = (await added.json()) as {
+    cartId: string;
+    version: number;
+    items: Array<{ quantity: string }>;
+  };
   assert.equal(addedBody.items[0]?.quantity, '3');
 
   const staleSameTarget = await firstDevice.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'CUSTOMER', expectedCartId: customerCart.cartId, expectedVersion: customerCart.version, quantity: '3',
+    expectedOwner: 'CUSTOMER',
+    expectedCartId: customerCart.cartId,
+    expectedVersion: customerCart.version,
+    quantity: '3',
   });
   assert.equal(staleSameTarget.status, 409);
   const currentA = await Cart.findOne({ ownerType: 'CUSTOMER', userId: customerA.id }).lean().exec();
@@ -56,8 +71,11 @@ test('CUSTOMER cart persists across sessions, isolates accounts, and rejects sta
   assert.equal(currentA?.expiresAt, undefined);
 
   const tamperedOwner = await firstDevice.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'CUSTOMER', expectedCartId: customerCart.cartId, expectedVersion: addedBody.version,
-    quantity: '4', userId: customerB.id,
+    expectedOwner: 'CUSTOMER',
+    expectedCartId: customerCart.cartId,
+    expectedVersion: addedBody.version,
+    quantity: '4',
+    userId: customerB.id,
   });
   assert.equal(tamperedOwner.status, 400);
   assert.equal((await Cart.findById(customerCart.cartId).lean().exec())?.version, addedBody.version);
@@ -66,7 +84,7 @@ test('CUSTOMER cart persists across sessions, isolates accounts, and rejects sta
   assert.equal((await secondDevice.login(customerA.email)).response.status, 200);
   const persisted = await secondDevice.getCart();
   assert.equal(persisted.status, 200);
-  const persistedBody = await persisted.json() as { cartId: string; items: Array<{ quantity: string }> };
+  const persistedBody = (await persisted.json()) as { cartId: string; items: Array<{ quantity: string }> };
   assert.equal(persistedBody.cartId, customerCart.cartId);
   assert.equal(persistedBody.items[0]?.quantity, '3');
 
@@ -74,13 +92,16 @@ test('CUSTOMER cart persists across sessions, isolates accounts, and rejects sta
   assert.equal((await accountBClient.login(customerB.email)).response.status, 200);
   const accountBRead = await accountBClient.getCart();
   assert.equal(accountBRead.status, 200);
-  const customerBCart = await accountBRead.json() as { cartId: string; items: unknown[] };
+  const customerBCart = (await accountBRead.json()) as { cartId: string; items: unknown[] };
   assert.notEqual(customerBCart.cartId, customerCart.cartId);
   assert.deepEqual(customerBCart.items, []);
 
   assert.equal((await firstDevice.login(customerB.email)).response.status, 200);
   const switchedMutation = await firstDevice.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'CUSTOMER', expectedCartId: customerCart.cartId, expectedVersion: addedBody.version, quantity: '5',
+    expectedOwner: 'CUSTOMER',
+    expectedCartId: customerCart.cartId,
+    expectedVersion: addedBody.version,
+    quantity: '5',
   });
   assert.equal(switchedMutation.status, 409);
   assert.equal((await Cart.findById(customerCart.cartId).lean().exec())?.version, addedBody.version);
@@ -93,12 +114,15 @@ test('STAFF and ADMIN cannot read or mutate cart DTOs; disabled CUSTOMER session
     assert.equal((await client.login(identity.email)).response.status, 200);
     const get = await client.getCart();
     assert.equal(get.status, 403);
-    assert.equal((await get.json() as { error: { code: string } }).error.code, 'FORBIDDEN');
+    assert.equal(((await get.json()) as { error: { code: string } }).error.code, 'FORBIDDEN');
     const mutation = await client.request(`/api/cart/items/${variantId}`, 'PUT', {
-      expectedOwner: 'GUEST', expectedCartId: '65b000000000000000000099', expectedVersion: 0, quantity: '1',
+      expectedOwner: 'GUEST',
+      expectedCartId: '65b000000000000000000099',
+      expectedVersion: 0,
+      quantity: '1',
     });
     assert.equal(mutation.status, 403);
-    assert.equal((await Cart.countDocuments({ ownerType: 'GUEST' }).exec()), 0);
+    assert.equal(await Cart.countDocuments({ ownerType: 'GUEST' }).exec(), 0);
   }
 
   const disabledClient = new CartTestClient();
@@ -106,6 +130,9 @@ test('STAFF and ADMIN cannot read or mutate cart DTOs; disabled CUSTOMER session
   await User.updateOne({ _id: customerA.id }, { $set: { isActive: false }, $inc: { authVersion: 1 } }).exec();
   const disabledRead = await disabledClient.getCart();
   assert.equal(disabledRead.status, 401);
-  assert.equal((await Cart.countDocuments({ ownerType: 'GUEST' }).exec()), 0,
-    'A stale authenticated account must never be shown an anonymous guest cart.');
+  assert.equal(
+    await Cart.countDocuments({ ownerType: 'GUEST' }).exec(),
+    0,
+    'A stale authenticated account must never be shown an anonymous guest cart.',
+  );
 });

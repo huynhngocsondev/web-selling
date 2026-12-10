@@ -27,9 +27,12 @@ test('a source-cart write failure rolls back an earlier CUSTOMER cart write', as
   const customerClient = new CartTestClient();
   assert.equal((await customerClient.login(customer.email)).response.status, 200);
   const customerRead = await customerClient.getCart();
-  const emptyCustomer = await customerRead.json() as { cartId: string; version: number };
+  const emptyCustomer = (await customerRead.json()) as { cartId: string; version: number };
   const customerAdd = await customerClient.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'CUSTOMER', expectedCartId: emptyCustomer.cartId, expectedVersion: emptyCustomer.version, quantity: '1',
+    expectedOwner: 'CUSTOMER',
+    expectedCartId: emptyCustomer.cartId,
+    expectedVersion: emptyCustomer.version,
+    quantity: '1',
   });
   assert.equal(customerAdd.status, 200);
   const customerBefore = await Cart.findById(emptyCustomer.cartId).lean().exec();
@@ -37,9 +40,12 @@ test('a source-cart write failure rolls back an earlier CUSTOMER cart write', as
 
   const guest = new CartTestClient();
   const guestRead = await guest.getCart();
-  const emptyGuest = await guestRead.json() as { cartId: string; version: number };
+  const emptyGuest = (await guestRead.json()) as { cartId: string; version: number };
   const guestAdd = await guest.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'GUEST', expectedCartId: emptyGuest.cartId, expectedVersion: emptyGuest.version, quantity: '2',
+    expectedOwner: 'GUEST',
+    expectedCartId: emptyGuest.cartId,
+    expectedVersion: emptyGuest.version,
+    quantity: '2',
   });
   assert.equal(guestAdd.status, 200);
   const guestBefore = await Cart.findById(emptyGuest.cartId).lean().exec();
@@ -50,7 +56,11 @@ test('a source-cart write failure rolls back an earlier CUSTOMER cart write', as
   const originalUpdateOne = Cart.updateOne.bind(Cart);
   let failedSourceWrite = false;
   const mutableCart = Cart as unknown as { updateOne: typeof Cart.updateOne };
-  mutableCart.updateOne = ((filter: Record<string, unknown>, update: Record<string, unknown>, options?: unknown) => {
+  mutableCart.updateOne = ((
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>,
+    options?: unknown,
+  ) => {
     const setValues = update.$set as Record<string, unknown> | undefined;
     if (!failedSourceWrite && filter.ownerType === 'GUEST' && setValues?.state === 'MERGED') {
       failedSourceWrite = true;

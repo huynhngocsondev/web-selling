@@ -46,7 +46,11 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       errors.email = t('register.emailInvalid');
     }
-    if (!values.displayName.trim() || values.displayName.trim().length > 100 || /[\u0000-\u001F\u007F]/.test(values.displayName)) {
+    if (
+      !values.displayName.trim() ||
+      values.displayName.trim().length > 100 ||
+      /[\u0000-\u001F\u007F]/.test(values.displayName)
+    ) {
       errors.displayName = t('register.nameInvalid');
     }
     if (!values.password || new TextEncoder().encode(values.password).length > 1024) {
@@ -78,13 +82,16 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
       if (error instanceof AuthApiError && error.code === 'EMAIL_ALREADY_EXISTS') {
         setFieldErrors((current) => ({ ...current, email: t('register.emailExists') }));
       } else if (error instanceof AuthApiError && error.status === 429) {
-        setRateLimitMessage(error.retryAfter
-          ? t('register.rateLimited', { seconds: error.retryAfter })
-          : t('register.rateLimitedNoRetry'));
+        setRateLimitMessage(
+          error.retryAfter
+            ? t('register.rateLimited', { seconds: error.retryAfter })
+            : t('register.rateLimitedNoRetry'),
+        );
       } else {
-        toast.error({ title: t('register.createErrorTitle'), message: error instanceof Error
-          ? error.message
-          : t('register.connectError') });
+        toast.error({
+          title: t('register.createErrorTitle'),
+          message: error instanceof Error ? error.message : t('register.connectError'),
+        });
       }
     } finally {
       setIsSubmitting(false);
@@ -148,7 +155,11 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
         />
       </FormField>
 
-      <FormField id="register-confirmation" label={t('register.confirmation')} error={fieldErrors.confirmation}>
+      <FormField
+        id="register-confirmation"
+        label={t('register.confirmation')}
+        error={fieldErrors.confirmation}
+      >
         <PasswordInput
           id="register-confirmation"
           name="confirmation"
@@ -169,7 +180,13 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
       </Button>
       <p className="mt-0.5 text-center text-sm text-secondary-text">
         {t('register.hasAccount')}{' '}
-        <Button type="button" variant="link" size="authLink" onClick={onNavigateLogin} disabled={isSubmitting}>
+        <Button
+          type="button"
+          variant="link"
+          size="authLink"
+          onClick={onNavigateLogin}
+          disabled={isSubmitting}
+        >
           {t('register.signIn')}
         </Button>
       </p>

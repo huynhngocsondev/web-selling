@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adminSections } from '../src/layouts/admin-navigation.ts';
-import { canAccessPath, createLoginRedirect, createRegisterRedirect, getRoleLanding, getSafeReturnCandidate, sanitizeReturnTo } from '../src/routes/safeReturnTo.ts';
+import {
+  canAccessPath,
+  createLoginRedirect,
+  createRegisterRedirect,
+  getRoleLanding,
+  getSafeReturnCandidate,
+  sanitizeReturnTo,
+} from '../src/routes/safeReturnTo.ts';
 
 test('role landing defaults match the owner-confirmed destinations', () => {
   assert.equal(getRoleLanding('ADMIN'), '/admin');
@@ -24,7 +31,11 @@ test('the personal account route is only available to CUSTOMER and STAFF', () =>
   for (const role of ['CUSTOMER', 'STAFF'] as const) {
     assert.equal(canAccessPath('/account', role), true);
   }
-  assert.equal(canAccessPath('/account', 'ADMIN'), false, 'ADMIN account information belongs in AdminLayout.');
+  assert.equal(
+    canAccessPath('/account', 'ADMIN'),
+    false,
+    'ADMIN account information belongs in AdminLayout.',
+  );
 });
 
 test('Wishlist login return is CUSTOMER-only and Recently Viewed is a CUSTOMER/guest storefront route', () => {
@@ -63,7 +74,11 @@ test('customer order history and detail are safe return routes only for CUSTOMER
 });
 
 test('Staff inventory routes are safe return targets only for STAFF', () => {
-  for (const path of ['/staff/inventory', '/staff/inventory/receipts/receipt-123', '/staff/inventory/issues']) {
+  for (const path of [
+    '/staff/inventory',
+    '/staff/inventory/receipts/receipt-123',
+    '/staff/inventory/issues',
+  ]) {
     assert.equal(getSafeReturnCandidate(path), path);
     assert.equal(canAccessPath(path, 'STAFF'), true);
     assert.equal(sanitizeReturnTo(path, 'STAFF'), path);
@@ -94,7 +109,10 @@ test('Admin routes are only allowed for ADMIN', () => {
 test('local simulator route is a CUSTOMER-only safe return target', () => {
   const path = '/payments/simulator/670000000000000000000001';
   assert.equal(getSafeReturnCandidate(path), path);
-  assert.equal(createLoginRedirect(path), '/login?returnTo=%2Fpayments%2Fsimulator%2F670000000000000000000001');
+  assert.equal(
+    createLoginRedirect(path),
+    '/login?returnTo=%2Fpayments%2Fsimulator%2F670000000000000000000001',
+  );
   assert.equal(sanitizeReturnTo(path, 'CUSTOMER'), path);
   assert.equal(canAccessPath(path, 'CUSTOMER'), true);
   assert.equal(sanitizeReturnTo(path, 'STAFF'), null);
@@ -156,7 +174,10 @@ test('safe return retains query and hash for known permitted internal routes', (
 });
 
 test('ADMIN return targets are restricted to Admin routes, excluding storefront, account and auth', () => {
-  assert.equal(sanitizeReturnTo('/admin/catalog/products?businessStatus=ACTIVE#list', 'ADMIN'), '/admin/catalog/products?businessStatus=ACTIVE#list');
+  assert.equal(
+    sanitizeReturnTo('/admin/catalog/products?businessStatus=ACTIVE#list', 'ADMIN'),
+    '/admin/catalog/products?businessStatus=ACTIVE#list',
+  );
   for (const target of ['/', '/products', '/products/sofa-milano', '/account', '/login', '/register']) {
     assert.equal(sanitizeReturnTo(target, 'ADMIN'), null, `ADMIN must not return to ${target}`);
   }
@@ -200,7 +221,10 @@ test('a protected Admin path can be captured before role is known and validated 
   assert.equal(candidate, '/admin/catalog/products?businessStatus=ACTIVE#list');
   assert.equal(sanitizeReturnTo(candidate, 'ADMIN'), candidate);
   assert.equal(sanitizeReturnTo(candidate, 'CUSTOMER'), null);
-  assert.equal(createLoginRedirect(candidate), '/login?returnTo=%2Fadmin%2Fcatalog%2Fproducts%3FbusinessStatus%3DACTIVE%23list');
+  assert.equal(
+    createLoginRedirect(candidate),
+    '/login?returnTo=%2Fadmin%2Fcatalog%2Fproducts%3FbusinessStatus%3DACTIVE%23list',
+  );
 });
 
 test('login redirect contains only a safe known internal route', () => {
@@ -210,7 +234,10 @@ test('login redirect contains only a safe known internal route', () => {
 
 test('register redirect mirrors login safe return without targeting auth routes', () => {
   assert.equal(createRegisterRedirect('/products'), '/register?returnTo=%2Fproducts');
-  assert.equal(createRegisterRedirect('/products?q=sofa#list'), '/register?returnTo=%2Fproducts%3Fq%3Dsofa%23list');
+  assert.equal(
+    createRegisterRedirect('/products?q=sofa#list'),
+    '/register?returnTo=%2Fproducts%3Fq%3Dsofa%23list',
+  );
   assert.equal(createRegisterRedirect('/login'), '/register');
   assert.equal(createRegisterRedirect('/register'), '/register');
   assert.equal(createRegisterRedirect('https://outside.example/path'), '/register');

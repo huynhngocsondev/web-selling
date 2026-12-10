@@ -30,7 +30,8 @@ function assertCostBalance(balance: CostBalance): void {
   assertQuantity(balance.onHand, true);
   if (balance.costState === 'KNOWN') {
     assertInt64Vnd(balance.onHandCostVnd);
-    if (balance.onHand === 0n && balance.onHandCostVnd !== 0n) throw new RangeError('Kho rỗng không có giá trị tồn.');
+    if (balance.onHand === 0n && balance.onHandCostVnd !== 0n)
+      throw new RangeError('Kho rỗng không có giá trị tồn.');
     if (balance.costSource !== undefined && !isCostSource(balance.costSource)) {
       throw new RangeError('Nguồn giá vốn không hợp lệ.');
     }
@@ -39,17 +40,25 @@ function assertCostBalance(balance: CostBalance): void {
   }
 }
 
-export function allocateIssuedCost(totalCostVnd: bigint, totalQuantity: bigint, allocatedQuantity: bigint): bigint {
+export function allocateIssuedCost(
+  totalCostVnd: bigint,
+  totalQuantity: bigint,
+  allocatedQuantity: bigint,
+): bigint {
   assertInt64Vnd(totalCostVnd);
   assertQuantity(totalQuantity);
   assertQuantity(allocatedQuantity, true);
   if (allocatedQuantity > totalQuantity) throw new RangeError('Không thể phân bổ nhiều hơn lượng gốc.');
   if (allocatedQuantity === totalQuantity) return totalCostVnd;
-  return totalCostVnd * allocatedQuantity / totalQuantity;
+  return (totalCostVnd * allocatedQuantity) / totalQuantity;
 }
 
 /** incomingCostVnd is the whole cost of the received line, not a per-unit price. */
-export function applyPricedReceipt(balance: CostBalance, quantity: bigint, incomingCostVnd: bigint): CostBalance {
+export function applyPricedReceipt(
+  balance: CostBalance,
+  quantity: bigint,
+  incomingCostVnd: bigint,
+): CostBalance {
   assertCostBalance(balance);
   assertQuantity(quantity);
   assertInt64Vnd(incomingCostVnd);
@@ -65,7 +74,11 @@ export function applyPricedReceipt(balance: CostBalance, quantity: bigint, incom
   };
 }
 
-export function applyReturnedGoods(balance: CostBalance, sellableQuantity: bigint, originalCostVnd: bigint | null): CostBalance {
+export function applyReturnedGoods(
+  balance: CostBalance,
+  sellableQuantity: bigint,
+  originalCostVnd: bigint | null,
+): CostBalance {
   assertCostBalance(balance);
   assertQuantity(sellableQuantity);
   assertQuantity(balance.onHand + sellableQuantity);
@@ -80,7 +93,10 @@ export function applyReturnedGoods(balance: CostBalance, sellableQuantity: bigin
   };
 }
 
-export function issueFromCostBalance(balance: CostBalance, quantity: bigint): { next: CostBalance; issuedCostVnd: bigint | null } {
+export function issueFromCostBalance(
+  balance: CostBalance,
+  quantity: bigint,
+): { next: CostBalance; issuedCostVnd: bigint | null } {
   assertCostBalance(balance);
   assertQuantity(quantity);
   if (quantity > balance.onHand) throw new RangeError('Không thể xuất nhiều hơn tồn thực tế.');
@@ -88,17 +104,24 @@ export function issueFromCostBalance(balance: CostBalance, quantity: bigint): { 
   if (balance.costState === 'INCOMPLETE') {
     const carriedCostSource = (balance as { costSource?: unknown }).costSource;
     return {
-      next: onHand === 0n
-        ? { onHand: 0n, costState: 'KNOWN', onHandCostVnd: 0n,
-            ...(isCostSource(carriedCostSource) ? { costSource: carriedCostSource } : {}) }
-        : { onHand, costState: 'INCOMPLETE', onHandCostVnd: null },
+      next:
+        onHand === 0n
+          ? {
+              onHand: 0n,
+              costState: 'KNOWN',
+              onHandCostVnd: 0n,
+              ...(isCostSource(carriedCostSource) ? { costSource: carriedCostSource } : {}),
+            }
+          : { onHand, costState: 'INCOMPLETE', onHandCostVnd: null },
       issuedCostVnd: null,
     };
   }
   const issuedCostVnd = allocateIssuedCost(balance.onHandCostVnd, balance.onHand, quantity);
   return {
     next: {
-      onHand, costState: 'KNOWN', onHandCostVnd: balance.onHandCostVnd - issuedCostVnd,
+      onHand,
+      costState: 'KNOWN',
+      onHandCostVnd: balance.onHandCostVnd - issuedCostVnd,
       ...(balance.costSource ? { costSource: balance.costSource } : {}),
     },
     issuedCostVnd,

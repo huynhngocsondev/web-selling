@@ -2,7 +2,14 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AuthApiError } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 
 export default function CatalogLifecycleDialog({
   open,
@@ -33,9 +40,18 @@ export default function CatalogLifecycleDialog({
 
   function restoreFocus() {
     const namedTrigger = focusReturnLabelRef.current
-      ? Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.getAttribute('aria-label') === focusReturnLabelRef.current && button.isConnected && button.getClientRects().length > 0)
+      ? Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) =>
+            button.getAttribute('aria-label') === focusReturnLabelRef.current &&
+            button.isConnected &&
+            button.getClientRects().length > 0,
+        )
       : undefined;
-    const target = namedTrigger?.isConnected ? namedTrigger : triggerRef.current?.isConnected ? triggerRef.current : null;
+    const target = namedTrigger?.isConnected
+      ? namedTrigger
+      : triggerRef.current?.isConnected
+        ? triggerRef.current
+        : null;
     if (target) {
       target.focus();
       if (document.activeElement === target) return;
@@ -63,18 +79,31 @@ export default function CatalogLifecycleDialog({
       setError('');
       onClose();
     } catch (reason) {
-      setError(reason instanceof AuthApiError || reason instanceof Error ? reason.message : 'Chưa hoàn tất thao tác. Hãy thử lại.');
+      setError(
+        reason instanceof AuthApiError || reason instanceof Error
+          ? reason.message
+          : 'Chưa hoàn tất thao tác. Hãy thử lại.',
+      );
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) close(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+    >
       <DialogContent
         className="w-[min(34rem,calc(100vw-2rem))] gap-5 p-5 sm:p-6"
-        onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
-        onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (pending) event.preventDefault();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           window.setTimeout(restoreFocus, 0);
@@ -86,8 +115,16 @@ export default function CatalogLifecycleDialog({
         </DialogHeader>
         {error && <FormMessage title="Chưa hoàn tất thao tác" message={error} />}
         <DialogFooter className="border-t border-line pt-4">
-          <Button type="button" variant="outline" disabled={pending} onClick={close}>Hủy</Button>
-          <Button type="button" variant="destructive" disabled={pending} aria-busy={pending} onClick={() => void confirm()}>
+          <Button type="button" variant="outline" disabled={pending} onClick={close}>
+            Hủy
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            aria-busy={pending}
+            onClick={() => void confirm()}
+          >
             {pending ? 'Đang lưu…' : confirmLabel}
           </Button>
         </DialogFooter>

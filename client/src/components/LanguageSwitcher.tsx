@@ -7,11 +7,18 @@ import { Button } from './ui/button';
 
 function LanguageFlag({ language }: { language: AppLanguage }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 16" className="h-4 w-6 shrink-0 overflow-hidden rounded-sm shadow-sm">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 16"
+      className="h-4 w-6 shrink-0 overflow-hidden rounded-sm shadow-sm"
+    >
       {language === 'vi' ? (
         <React.Fragment>
           <path fill="#DA251D" d="M0 0h24v16H0z" />
-          <path fill="#FFFF00" d="m12 2.5 1.3 3.9h4.1l-3.3 2.4 1.3 3.9L12 10.3l-3.4 2.4 1.3-3.9-3.3-2.4h4.1z" />
+          <path
+            fill="#FFFF00"
+            d="m12 2.5 1.3 3.9h4.1l-3.3 2.4 1.3 3.9L12 10.3l-3.4 2.4 1.3-3.9-3.3-2.4h4.1z"
+          />
         </React.Fragment>
       ) : (
         <React.Fragment>
@@ -26,7 +33,13 @@ function LanguageFlag({ language }: { language: AppLanguage }) {
   );
 }
 
-export default function LanguageSwitcher({ compact = false, className }: { compact?: boolean; className?: string }) {
+export default function LanguageSwitcher({
+  compact = false,
+  className,
+}: {
+  compact?: boolean;
+  className?: string;
+}) {
   const { i18n, t } = useTranslation('common');
   const current: AppLanguage = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'vi';
   const next: AppLanguage = current === 'vi' ? 'en' : 'vi';

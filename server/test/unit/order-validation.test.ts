@@ -19,17 +19,19 @@ test('008_V1 deadline factory returns immutable 15-minute payment and exact 5-mi
     createOrderDeadlinesV1?: (createdAt: Date) => { paymentDueAt: Date; verificationEndsAt: Date };
   };
   const createdAt = new Date('2026-11-02T12:00:00.000Z');
-  const deadlines = typeof validationWith008.createOrderDeadlinesV1 === 'function'
-    ? validationWith008.createOrderDeadlinesV1(createdAt)
-    : undefined;
+  const deadlines =
+    typeof validationWith008.createOrderDeadlinesV1 === 'function'
+      ? validationWith008.createOrderDeadlinesV1(createdAt)
+      : undefined;
 
   assert.deepEqual(deadlines, {
     paymentDueAt: new Date('2026-11-02T12:15:00.000Z'),
     verificationEndsAt: new Date('2026-11-02T12:20:00.000Z'),
   });
-  const retryDeadlines = typeof validationWith008.createOrderDeadlinesV1 === 'function'
-    ? validationWith008.createOrderDeadlinesV1(createdAt)
-    : undefined;
+  const retryDeadlines =
+    typeof validationWith008.createOrderDeadlinesV1 === 'function'
+      ? validationWith008.createOrderDeadlinesV1(createdAt)
+      : undefined;
   assert.deepEqual(retryDeadlines, deadlines);
 });
 
@@ -98,15 +100,37 @@ test('customer and admin transition matrix rejects unauthorized or expired trans
   const beforeDeadline = new Date('2026-10-28T12:04:59.999Z');
   const deadline = new Date('2026-10-28T12:05:00.000Z');
 
-  assert.doesNotThrow(() => assertOrderTransition({
-    actor: 'CUSTOMER', from: 'PENDING_PAYMENT', to: 'CANCELLED', now: beforeDeadline, paymentExpiresAt: deadline,
-  }));
-  assert.throws(() => assertOrderTransition({
-    actor: 'CUSTOMER', from: 'PENDING_PAYMENT', to: 'CANCELLED', now: deadline, paymentExpiresAt: deadline,
-  }), OrderValidationError);
-  assert.throws(() => assertOrderTransition({
-    actor: 'CUSTOMER', from: 'CONFIRMED', to: 'CANCELLED', now: beforeDeadline, paymentExpiresAt: deadline,
-  }), OrderValidationError);
+  assert.doesNotThrow(() =>
+    assertOrderTransition({
+      actor: 'CUSTOMER',
+      from: 'PENDING_PAYMENT',
+      to: 'CANCELLED',
+      now: beforeDeadline,
+      paymentExpiresAt: deadline,
+    }),
+  );
+  assert.throws(
+    () =>
+      assertOrderTransition({
+        actor: 'CUSTOMER',
+        from: 'PENDING_PAYMENT',
+        to: 'CANCELLED',
+        now: deadline,
+        paymentExpiresAt: deadline,
+      }),
+    OrderValidationError,
+  );
+  assert.throws(
+    () =>
+      assertOrderTransition({
+        actor: 'CUSTOMER',
+        from: 'CONFIRMED',
+        to: 'CANCELLED',
+        now: beforeDeadline,
+        paymentExpiresAt: deadline,
+      }),
+    OrderValidationError,
+  );
 
   for (const [from, to] of [
     ['CONFIRMED', 'PROCESSING'],
@@ -120,6 +144,9 @@ test('customer and admin transition matrix rejects unauthorized or expired trans
     ['PENDING_PAYMENT', 'CANCELLED'],
     ['COMPLETED', 'SHIPPING'],
   ] as const) {
-    assert.throws(() => assertOrderTransition({ actor: 'ADMIN', from, to, now: beforeDeadline }), OrderValidationError);
+    assert.throws(
+      () => assertOrderTransition({ actor: 'ADMIN', from, to, now: beforeDeadline }),
+      OrderValidationError,
+    );
   }
 });

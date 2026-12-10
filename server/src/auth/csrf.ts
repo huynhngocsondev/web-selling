@@ -23,8 +23,8 @@ export function isValidCsrfToken(expected: string | undefined, received: string 
 }
 
 export function requireCsrf(request: Request, response: Response, next: NextFunction): void {
-  const allowedOrigins = (response.locals.allowedClientOrigins as Set<string> | undefined)
-    ?? new Set(config.clientOrigins);
+  const allowedOrigins =
+    (response.locals.allowedClientOrigins as Set<string> | undefined) ?? new Set(config.clientOrigins);
   const origin = request.get('origin');
   if (!origin || !allowedOrigins.has(origin)) {
     response.status(403).json({

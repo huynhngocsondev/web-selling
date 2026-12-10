@@ -9,7 +9,11 @@ import User from '../models/User.js';
 import { invalidCatalogInput, requireObjectId } from '../catalog/errors.js';
 import { attachProductImageAssets, productImageAssetId } from '../catalog/product-image-service.js';
 import { clampPage, diacriticInsensitiveRegex } from '../search-query.js';
-import { evaluateReviewEligibility, type ReviewEligibilityOrder, type ReviewEligibilityReason } from './review-eligibility.js';
+import {
+  evaluateReviewEligibility,
+  type ReviewEligibilityOrder,
+  type ReviewEligibilityReason,
+} from './review-eligibility.js';
 import { reviewConflict, reviewNotFound, reviewUnavailable } from './review-errors.js';
 import { summarizeReviewRatings } from './review-summary.js';
 import {
@@ -94,8 +98,10 @@ async function ensureReviewIndexes(): Promise<void> {
 }
 
 async function requireActiveRole(actorId: string, role: 'CUSTOMER' | 'ADMIN'): Promise<void> {
-  if (!Types.ObjectId.isValid(actorId) ||
-      !await User.exists({ _id: actorId, role, isActive: true }).exec()) {
+  if (
+    !Types.ObjectId.isValid(actorId) ||
+    !(await User.exists({ _id: actorId, role, isActive: true }).exec())
+  ) {
     throw reviewConflict('Tài khoản không có quyền thực hiện thao tác này.', 'PRODUCT_REVIEW_FORBIDDEN');
   }
 }
@@ -134,9 +140,9 @@ async function nextReviewSlot(orderItemId: string, session: ClientSession): Prom
     .session(session)
     .lean<Array<{ reviewSlot?: number }>>()
     .exec();
-  const taken = new Set(existing
-    .map((review) => review.reviewSlot)
-    .filter((slot): slot is number => Number.isSafeInteger(slot)));
+  const taken = new Set(
+    existing.map((review) => review.reviewSlot).filter((slot): slot is number => Number.isSafeInteger(slot)),
+  );
   let slot = 1;
   while (taken.has(slot)) slot += 1;
   return slot;
@@ -166,7 +172,9 @@ async function assertEligible(input: {
     deductionQuery = deductionQuery.session(input.session);
   }
   const [existingReviewCount, hasBlockingReturn, hasDeduction] = await Promise.all([
-    existingQuery.exec(), returnQuery.exec(), deductionQuery.exec(),
+    existingQuery.exec(),
+    returnQuery.exec(),
+    deductionQuery.exec(),
   ]);
   const result = evaluateReviewEligibility({
     order: input.order,
@@ -178,19 +186,21 @@ async function assertEligible(input: {
     hasBlockingReturn: Boolean(hasBlockingReturn),
     hasDeduction: Boolean(hasDeduction),
   });
-  if (!result.eligible) throw reviewConflict(ELIGIBILITY_MESSAGES[result.reason], 'PRODUCT_REVIEW_NOT_ELIGIBLE');
+  if (!result.eligible)
+    throw reviewConflict(ELIGIBILITY_MESSAGES[result.reason], 'PRODUCT_REVIEW_NOT_ELIGIBLE');
 }
 
 async function loadReviewerNames(reviews: ReviewRecord[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   if (!reviews.length) return names;
-  const customerIds = [...new Set(reviews.map((review) => String(review.customerId)))]
-    .filter((id) => Types.ObjectId.isValid(id));
+  const customerIds = [...new Set(reviews.map((review) => String(review.customerId)))].filter((id) =>
+    Types.ObjectId.isValid(id),
+  );
   const users = customerIds.length
     ? await User.find({ _id: { $in: customerIds.map((id) => new Types.ObjectId(id)) } })
-      .select('displayName')
-      .lean<Array<{ _id: Types.ObjectId; displayName: string }>>()
-      .exec()
+        .select('displayName')
+        .lean<Array<{ _id: Types.ObjectId; displayName: string }>>()
+        .exec()
     : [];
   const byCustomer = new Map(users.map((user) => [String(user._id), user.displayName.trim()]));
   for (const review of reviews) {
@@ -222,9 +232,13 @@ async function loadReviewDisplayContext(reviews: ReviewRecord[]): Promise<Map<st
   ]);
   const productNames = new Map(products.map((product) => [String(product._id), product.name]));
   const variantSkus = new Map(variants.map((variant) => [String(variant._id), variant.sku]));
-  const orderLines = new Map(orders.flatMap((order) => order.items
-    .filter((line) => line._id !== undefined)
-    .map((line) => [`${String(order._id)}|${String(line._id)}`, line] as const)));
+  const orderLines = new Map(
+    orders.flatMap((order) =>
+      order.items
+        .filter((line) => line._id !== undefined)
+        .map((line) => [`${String(order._id)}|${String(line._id)}`, line] as const),
+    ),
+  );
   for (const review of reviews) {
     const line = orderLines.get(`${String(review.orderId)}|${String(review.orderItemId)}`);
     context.set(String(review._id), {
@@ -281,7 +295,12 @@ export function publicReviewDto(review: ReviewRecord, reviewerName = 'Khách hà
     images: Array.isArray(review.imageAssetIds)
       ? review.imageAssetIds.map((id) => `/api/catalog/images/${String(id)}`)
       : [],
-    helpfulCount: typeof review.helpfulCount === 'number' && Number.isSafeInteger(review.helpfulCount) && review.helpfulCount >= 0 ? review.helpfulCount : 0,
+    helpfulCount:
+      typeof review.helpfulCount === 'number' &&
+      Number.isSafeInteger(review.helpfulCount) &&
+      review.helpfulCount >= 0
+        ? review.helpfulCount
+        : 0,
   };
 }
 
@@ -317,9 +336,15 @@ function assertOptionalOrderIdMatches(orderId: Types.ObjectId | string, input: {
   }
 }
 
-function assertReviewReplayMatches(existing: ReviewRecord, input: { requestFingerprint: string; orderItemId: string }): void {
-  if (existing.requestFingerprint !== undefined &&
-      (existing.requestFingerprint !== input.requestFingerprint || String(existing.orderItemId) !== input.orderItemId)) {
+function assertReviewReplayMatches(
+  existing: ReviewRecord,
+  input: { requestFingerprint: string; orderItemId: string },
+): void {
+  if (
+    existing.requestFingerprint !== undefined &&
+    (existing.requestFingerprint !== input.requestFingerprint ||
+      String(existing.orderItemId) !== input.orderItemId)
+  ) {
     throw reviewConflict('Mã yêu cầu đánh giá đã dùng cho nội dung khác.');
   }
 }
@@ -347,16 +372,21 @@ export async function createCustomerReview(actorId: string, raw: unknown) {
   if (!order) throw reviewConflict(ELIGIBILITY_MESSAGES.ORDER_NOT_FOUND, 'PRODUCT_REVIEW_NOT_ELIGIBLE');
   assertOptionalOrderIdMatches(order._id, input);
   const variantId = line ? String(line.variantId) : '';
-  const variant = variantId && Types.ObjectId.isValid(variantId)
-    ? await Variant.findById(variantId).select('productId').lean<{ productId: Types.ObjectId } | null>().exec()
-    : null;
-  if (!variant || !await Product.exists({ _id: variant.productId, isArchived: { $ne: true } }).exec()) {
+  const variant =
+    variantId && Types.ObjectId.isValid(variantId)
+      ? await Variant.findById(variantId)
+          .select('productId')
+          .lean<{ productId: Types.ObjectId } | null>()
+          .exec()
+      : null;
+  if (!variant || !(await Product.exists({ _id: variant.productId, isArchived: { $ne: true } }).exec())) {
     throw reviewConflict(ELIGIBILITY_MESSAGES.LINE_NOT_FOUND, 'PRODUCT_REVIEW_NOT_ELIGIBLE');
   }
   const productId = variant.productId;
   const variantAttributes = normalizeReviewVariantAttributes(line?.attributes);
-  const imageIds = [...new Set(input.imageUrls.map(productImageAssetId).filter((id): id is string => id !== null))]
-    .map((id) => new Types.ObjectId(id));
+  const imageIds = [
+    ...new Set(input.imageUrls.map(productImageAssetId).filter((id): id is string => id !== null)),
+  ].map((id) => new Types.ObjectId(id));
   const reviewId = new Types.ObjectId();
   const doc = {
     _id: reviewId,
@@ -388,7 +418,8 @@ export async function createCustomerReview(actorId: string, raw: unknown) {
         return;
       }
       const current = await loadOrderLineByItem(input.orderItemId, session);
-      if (!current.order) throw reviewConflict(ELIGIBILITY_MESSAGES.ORDER_NOT_FOUND, 'PRODUCT_REVIEW_NOT_ELIGIBLE');
+      if (!current.order)
+        throw reviewConflict(ELIGIBILITY_MESSAGES.ORDER_NOT_FOUND, 'PRODUCT_REVIEW_NOT_ELIGIBLE');
       assertOptionalOrderIdMatches(current.order._id, input);
       await assertEligible({
         order: current.order,
@@ -402,7 +433,7 @@ export async function createCustomerReview(actorId: string, raw: unknown) {
       const reviewSlot = await nextReviewSlot(input.orderItemId, session);
       await ProductReview.create([{ ...doc, reviewSlot }], { session });
     });
-    const stored = await replay() ?? await ProductReview.findById(reviewId).lean<ReviewRecord>().exec();
+    const stored = (await replay()) ?? (await ProductReview.findById(reviewId).lean<ReviewRecord>().exec());
     if (!stored) throw reviewUnavailable();
     const [dto] = await customerReviewDtos([stored]);
     return { ...dto!, idempotent: false };
@@ -411,7 +442,10 @@ export async function createCustomerReview(actorId: string, raw: unknown) {
     const stored = await replay();
     if (stored) {
       assertOptionalOrderIdMatches(stored.orderId, input);
-      if (stored.requestFingerprint === input.requestFingerprint && String(stored.orderItemId) === input.orderItemId) {
+      if (
+        stored.requestFingerprint === input.requestFingerprint &&
+        String(stored.orderItemId) === input.orderItemId
+      ) {
         const [dto] = await customerReviewDtos([stored]);
         return { ...dto!, idempotent: true };
       }
@@ -442,18 +476,33 @@ export async function updateCustomerReview(actorId: string, reviewIdValue: unkno
     throw reviewConflict(ELIGIBILITY_MESSAGES.VARIANT_MISMATCH, 'PRODUCT_REVIEW_NOT_ELIGIBLE');
   }
 
-  const imageIds = input.imageUrls === undefined
-    ? undefined
-    : [...new Set(input.imageUrls.map(productImageAssetId).filter((id): id is string => id !== null))]
-        .map((id) => new Types.ObjectId(id));
+  const imageIds =
+    input.imageUrls === undefined
+      ? undefined
+      : [...new Set(input.imageUrls.map(productImageAssetId).filter((id): id is string => id !== null))].map(
+          (id) => new Types.ObjectId(id),
+        );
   await mongoose.connection.transaction(async (session) => {
     if (imageIds !== undefined && imageIds.length > 0) {
       await attachProductImageAssets(input.imageUrls!, session);
     }
     const setImage = imageIds === undefined ? {} : { imageAssetIds: imageIds };
     const result = await ProductReview.updateOne(
-      { _id: reviewId, customerId: new Types.ObjectId(actorId), status: 'PENDING', version: input.expectedVersion },
-      { $set: { rating: input.rating, title: input.title, content: input.content, version: input.expectedVersion + 1, ...setImage } },
+      {
+        _id: reviewId,
+        customerId: new Types.ObjectId(actorId),
+        status: 'PENDING',
+        version: input.expectedVersion,
+      },
+      {
+        $set: {
+          rating: input.rating,
+          title: input.title,
+          content: input.content,
+          version: input.expectedVersion + 1,
+          ...setImage,
+        },
+      },
       { session },
     ).exec();
     if (result.matchedCount !== 1) throw reviewConflict('Đánh giá vừa thay đổi. Tải lại rồi thử lại.');
@@ -490,23 +539,33 @@ export async function listCustomerReviewEligibility(actorId: string, query: Reco
     .exec();
   if (!orders.length) return { productId, items: [] };
 
-  const candidates = orders.flatMap((order) => order.items
-    .filter((line) => line._id !== undefined && line.variantId !== undefined)
-    .map((line) => ({ order, line })));
-  const variantIds = [...new Set(candidates.map(({ line }) => String(line.variantId))
-    .filter((id) => Types.ObjectId.isValid(id)))];
+  const candidates = orders.flatMap((order) =>
+    order.items
+      .filter((line) => line._id !== undefined && line.variantId !== undefined)
+      .map((line) => ({ order, line })),
+  );
+  const variantIds = [
+    ...new Set(
+      candidates.map(({ line }) => String(line.variantId)).filter((id) => Types.ObjectId.isValid(id)),
+    ),
+  ];
   if (!variantIds.length) return { productId, items: [] };
   const variants = await Variant.find({ _id: { $in: variantIds.map((id) => new Types.ObjectId(id)) } })
     .select('productId')
     .lean<Array<{ _id: Types.ObjectId; productId: Types.ObjectId }>>()
     .exec();
-  const variantProductIds = new Map(variants.map((variant) => [String(variant._id), String(variant.productId)]));
+  const variantProductIds = new Map(
+    variants.map((variant) => [String(variant._id), String(variant.productId)]),
+  );
   const productIds = [...new Set([...variantProductIds.values()].filter((id) => Types.ObjectId.isValid(id)))];
   const products = productIds.length
-    ? await Product.find({ _id: { $in: productIds.map((id) => new Types.ObjectId(id)) }, isArchived: { $ne: true } })
-      .select('_id')
-      .lean<Array<{ _id: Types.ObjectId }>>()
-      .exec()
+    ? await Product.find({
+        _id: { $in: productIds.map((id) => new Types.ObjectId(id)) },
+        isArchived: { $ne: true },
+      })
+        .select('_id')
+        .lean<Array<{ _id: Types.ObjectId }>>()
+        .exec()
     : [];
   const activeProductIds = new Set(products.map((product) => String(product._id)));
   const relevant = candidates.filter(({ line }) => {
@@ -536,7 +595,9 @@ export async function listCustomerReviewEligibility(actorId: string, query: Reco
     const key = String(review.orderItemId);
     reviewCountByLine.set(key, (reviewCountByLine.get(key) ?? 0) + 1);
   }
-  const returningLines = new Set(returnRequests.flatMap((request) => request.lines.map((line) => String(line.orderItemId))));
+  const returningLines = new Set(
+    returnRequests.flatMap((request) => request.lines.map((line) => String(line.orderItemId))),
+  );
   const deductedLines = new Set(deductions.map((decision) => String(decision.orderItemId)));
   const items = [];
   for (const { order, line } of relevant) {
@@ -577,8 +638,10 @@ export async function moderateReview(actorId: string, reviewIdValue: unknown, ra
   const existing = await ProductReview.findById(reviewId).lean<ReviewRecord | null>().exec();
   if (!existing) throw reviewNotFound();
   if (existing.moderationIdempotencyKey) {
-    if (existing.moderationIdempotencyKey !== input.idempotencyKey ||
-        existing.moderationFingerprint !== input.requestFingerprint) {
+    if (
+      existing.moderationIdempotencyKey !== input.idempotencyKey ||
+      existing.moderationFingerprint !== input.requestFingerprint
+    ) {
       throw reviewConflict('Mã yêu cầu duyệt đã dùng cho nội dung khác.');
     }
     const [dto] = await adminReviewDtos([existing]);
@@ -587,15 +650,17 @@ export async function moderateReview(actorId: string, reviewIdValue: unknown, ra
 
   const result = await ProductReview.updateOne(
     { _id: reviewId, status: 'PENDING', version: input.expectedVersion },
-    { $set: {
-      status: input.status,
-      rejectionReason: input.rejectionReason,
-      reviewedAt: new Date(),
-      reviewedBy: new Types.ObjectId(actorId),
-      moderationIdempotencyKey: input.idempotencyKey,
-      moderationFingerprint: input.requestFingerprint,
-      version: input.expectedVersion + 1,
-    } },
+    {
+      $set: {
+        status: input.status,
+        rejectionReason: input.rejectionReason,
+        reviewedAt: new Date(),
+        reviewedBy: new Types.ObjectId(actorId),
+        moderationIdempotencyKey: input.idempotencyKey,
+        moderationFingerprint: input.requestFingerprint,
+        version: input.expectedVersion + 1,
+      },
+    },
   ).exec();
   if (result.matchedCount !== 1) throw reviewConflict('Đánh giá vừa thay đổi. Tải lại rồi thử lại.');
   const updated = await ProductReview.findById(reviewId).lean<ReviewRecord>().exec();
@@ -633,12 +698,19 @@ export async function listAdminReviews(query: Record<string, unknown>) {
 
 export async function getPublicProductReviewSummary(productId: Types.ObjectId) {
   const [ratings, helpfulAggregate, imagesCount] = await Promise.all([
-    ProductReview.find({ productId, status: 'APPROVED' }).select('rating helpfulCount').lean<Array<{ rating: number; helpfulCount?: number }>>().exec(),
+    ProductReview.find({ productId, status: 'APPROVED' })
+      .select('rating helpfulCount')
+      .lean<Array<{ rating: number; helpfulCount?: number }>>()
+      .exec(),
     ProductReview.aggregate<{ total: number }>([
       { $match: { productId, status: 'APPROVED' } },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$helpfulCount', 0] } } } },
     ]).exec(),
-    ProductReview.countDocuments({ productId, status: 'APPROVED', imageAssetIds: { $exists: true, $ne: [] } }).exec(),
+    ProductReview.countDocuments({
+      productId,
+      status: 'APPROVED',
+      imageAssetIds: { $exists: true, $ne: [] },
+    }).exec(),
   ]);
   return {
     ...summarizeReviewRatings(ratings.map((review) => review.rating)),
@@ -647,14 +719,20 @@ export async function getPublicProductReviewSummary(productId: Types.ObjectId) {
   };
 }
 
-export async function toggleReviewHelpful(actorId: string, reviewIdValue: unknown): Promise<{ helpful: boolean; helpfulCount: number }> {
+export async function toggleReviewHelpful(
+  actorId: string,
+  reviewIdValue: unknown,
+): Promise<{ helpful: boolean; helpfulCount: number }> {
   await ensureReviewIndexes();
   await requireActiveRole(actorId, 'CUSTOMER');
   const reviewId = requireObjectId(reviewIdValue, 'Đánh giá');
   const existing = await ProductReview.findById(reviewId).lean<ReviewRecord | null>().exec();
   if (!existing || existing.status !== 'APPROVED') throw reviewNotFound();
   if (String(existing.customerId) === actorId) {
-    throw reviewConflict('Không thể đánh dấu hữu ích cho đánh giá của chính bạn.', 'PRODUCT_REVIEW_FORBIDDEN');
+    throw reviewConflict(
+      'Không thể đánh dấu hữu ích cho đánh giá của chính bạn.',
+      'PRODUCT_REVIEW_FORBIDDEN',
+    );
   }
   const marked = Array.isArray(existing.helpfulBy) && existing.helpfulBy.some((id) => String(id) === actorId);
   const actorObjectId = new Types.ObjectId(actorId);
@@ -670,35 +748,56 @@ export async function toggleReviewHelpful(actorId: string, reviewIdValue: unknow
   if (!updated) throw reviewUnavailable();
   return {
     helpful: !marked,
-    helpfulCount: typeof updated.helpfulCount === 'number' && updated.helpfulCount >= 0 ? updated.helpfulCount : 0,
+    helpfulCount:
+      typeof updated.helpfulCount === 'number' && updated.helpfulCount >= 0 ? updated.helpfulCount : 0,
   };
 }
 
-export async function listCustomerHelpfulReviews(actorId: string, query: Record<string, unknown>): Promise<{ reviewIds: string[] }> {
+export async function listCustomerHelpfulReviews(
+  actorId: string,
+  query: Record<string, unknown>,
+): Promise<{ reviewIds: string[] }> {
   await requireActiveRole(actorId, 'CUSTOMER');
   const filter: Record<string, unknown> = { status: 'APPROVED', helpfulBy: new Types.ObjectId(actorId) };
-  if (query.productId !== undefined && typeof query.productId === 'string' && Types.ObjectId.isValid(query.productId)) {
+  if (
+    query.productId !== undefined &&
+    typeof query.productId === 'string' &&
+    Types.ObjectId.isValid(query.productId)
+  ) {
     filter.productId = new Types.ObjectId(query.productId);
   }
-  const reviews = await ProductReview.find(filter).select('_id').lean<Array<{ _id: Types.ObjectId }>>().exec();
+  const reviews = await ProductReview.find(filter)
+    .select('_id')
+    .lean<Array<{ _id: Types.ObjectId }>>()
+    .exec();
   return { reviewIds: reviews.map((review) => String(review._id)) };
 }
 
 export async function listPublicProductReviews(productId: Types.ObjectId, query: Record<string, unknown>) {
   const parsed = parsePublicReviewQuery(query);
   const approved = { productId, status: 'APPROVED' as const };
-  const filtered: Record<string, unknown> = { ...approved, ...(parsed.rating === undefined ? {} : { rating: parsed.rating }) };
+  const filtered: Record<string, unknown> = {
+    ...approved,
+    ...(parsed.rating === undefined ? {} : { rating: parsed.rating }),
+  };
   if (parsed.hasImages === true) filtered.imageAssetIds = { $exists: true, $ne: [] };
   const sort = parsed.sort ?? 'newest';
   const sortSpec: Record<string, 1 | -1> =
-    sort === 'oldest' ? { createdAt: 1, _id: 1 } :
-    sort === 'highest' ? { rating: -1, createdAt: -1, _id: -1 } :
-    sort === 'lowest' ? { rating: 1, createdAt: -1, _id: -1 } :
-    sort === 'helpful' ? { helpfulCount: -1, createdAt: -1, _id: -1 } :
-    { createdAt: -1, _id: -1 };
+    sort === 'oldest'
+      ? { createdAt: 1, _id: 1 }
+      : sort === 'highest'
+        ? { rating: -1, createdAt: -1, _id: -1 }
+        : sort === 'lowest'
+          ? { rating: 1, createdAt: -1, _id: -1 }
+          : sort === 'helpful'
+            ? { helpfulCount: -1, createdAt: -1, _id: -1 }
+            : { createdAt: -1, _id: -1 };
   const [totalItems, ratings, reviews, helpfulAggregate, imagesCount] = await Promise.all([
     ProductReview.countDocuments(filtered).exec(),
-    ProductReview.find(approved).select('rating helpfulCount').lean<Array<{ rating: number; helpfulCount?: number }>>().exec(),
+    ProductReview.find(approved)
+      .select('rating helpfulCount')
+      .lean<Array<{ rating: number; helpfulCount?: number }>>()
+      .exec(),
     ProductReview.find(filtered)
       .sort(sortSpec)
       .skip((parsed.page - 1) * parsed.pageSize)
@@ -709,12 +808,20 @@ export async function listPublicProductReviews(productId: Types.ObjectId, query:
       { $match: { productId, status: 'APPROVED' } },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$helpfulCount', 0] } } } },
     ]).exec(),
-    ProductReview.countDocuments({ productId, status: 'APPROVED', imageAssetIds: { $exists: true, $ne: [] } }).exec(),
+    ProductReview.countDocuments({
+      productId,
+      status: 'APPROVED',
+      imageAssetIds: { $exists: true, $ne: [] },
+    }).exec(),
   ]);
   const summary = summarizeReviewRatings(ratings.map((item) => item.rating));
   const reviewerNames = await loadReviewerNames(reviews);
   return {
-    ...pageResult(reviews.map((review) => publicReviewDto(review, reviewerNames.get(String(review._id)) ?? 'Khách hàng')), totalItems, parsed),
+    ...pageResult(
+      reviews.map((review) => publicReviewDto(review, reviewerNames.get(String(review._id)) ?? 'Khách hàng')),
+      totalItems,
+      parsed,
+    ),
     summary: {
       ...summary,
       helpfulCount: helpfulAggregate[0]?.total ?? 0,

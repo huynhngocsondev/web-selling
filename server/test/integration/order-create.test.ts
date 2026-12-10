@@ -49,9 +49,14 @@ before(async () => {
   variantSnapshots = variants;
   variantIds = variants.map((variant) => variant.variantId);
   for (const variantId of variantIds) {
-    const response = await checkoutApiRequest(`/api/admin/catalog/variants/${variantId}`, 'PATCH', {
-      shippingGroupId: shipping.shippingGroupId,
-    }, adminSession);
+    const response = await checkoutApiRequest(
+      `/api/admin/catalog/variants/${variantId}`,
+      'PATCH',
+      {
+        shippingGroupId: shipping.shippingGroupId,
+      },
+      adminSession,
+    );
     assert.equal(response.status, 200);
     const cart = await addCheckoutCartLine(customerId, variantId);
     customerCartId = cart.cartId;
@@ -73,7 +78,12 @@ function quoteRequest(version = 2): CheckoutQuoteRequest {
 test('internal order service creates whole-cart snapshots and reservations without reducing onHand', async () => {
   const input = quoteRequest();
   const quote = await createCheckoutQuote(customerId, input);
-  const result = await createInternalOrder(customerId, input, quote.quoteFingerprint, 'test-order-create-key-001');
+  const result = await createInternalOrder(
+    customerId,
+    input,
+    quote.quoteFingerprint,
+    'test-order-create-key-001',
+  );
 
   assert.equal(result.status, 'PENDING_PAYMENT');
   assert.equal(result.itemCount, 2);
@@ -83,7 +93,10 @@ test('internal order service creates whole-cart snapshots and reservations witho
   assert.equal(result.paymentExpiresAt, undefined);
   assert.equal(await Order.countDocuments({ _id: result.id }), 1);
   assert.equal(await InventoryReservation.countDocuments({ orderId: result.id, status: 'HELD' }), 2);
-  assert.equal(await InventoryReservation.countDocuments({ orderId: result.id, expiresAt: result.verificationEndsAt }), 2);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: result.id, expiresAt: result.verificationEndsAt }),
+    2,
+  );
   assert.equal(await InventoryMovement.countDocuments({ referenceId: result.id, kind: 'RESERVATION' }), 2);
   const order = await Order.findById(result.id).exec();
   assert.ok(order);
@@ -128,20 +141,23 @@ test('an insufficient later cart line leaves no order, reservation, movement or 
   const movementCountBefore = await InventoryMovement.countDocuments();
   const firstBalanceBefore = await InventoryBalance.findOne({ variantId: variantIds[0] }).lean();
   assert.ok(cartBefore && firstBalanceBefore);
-  await Cart.updateOne({ _id: customerCartId }, {
-    $set: {
-      items: variantIds.map((variantId) => ({
-        variantId,
-        quantity: 2n,
-        skuSnapshot: 'TEST_ONLY-SKU',
-        productNameSnapshot: 'TEST_ONLY item',
-        productSlugSnapshot: 'test-only-item',
-        variantAttributesSnapshot: {},
-        priceAtAddVnd: 1n,
-      })),
+  await Cart.updateOne(
+    { _id: customerCartId },
+    {
+      $set: {
+        items: variantIds.map((variantId) => ({
+          variantId,
+          quantity: 2n,
+          skuSnapshot: 'TEST_ONLY-SKU',
+          productNameSnapshot: 'TEST_ONLY item',
+          productSlugSnapshot: 'test-only-item',
+          variantAttributesSnapshot: {},
+          priceAtAddVnd: 1n,
+        })),
+      },
+      $inc: { version: 1 },
     },
-    $inc: { version: 1 },
-  });
+  );
   await InventoryBalance.updateOne({ variantId: variantIds[1] }, { $set: { onHand: 1n, reserved: 0n } });
   const currentCart = await Cart.findById(customerCartId).lean();
   assert.ok(currentCart);
@@ -155,17 +171,28 @@ test('an insufficient later cart line leaves no order, reservation, movement or 
   assert.equal((await Cart.findById(customerCartId).lean())?.version, currentCart.version);
   assert.equal((await InventoryBalance.findOne({ variantId: variantIds[1] }).lean())?.onHand, 1);
   assert.equal((await InventoryBalance.findOne({ variantId: variantIds[1] }).lean())?.reserved, 0);
-  assert.equal((await InventoryBalance.findOne({ variantId: variantIds[0] }).lean())?.onHand, firstBalanceBefore.onHand);
-  assert.equal((await InventoryBalance.findOne({ variantId: variantIds[0] }).lean())?.reserved, firstBalanceBefore.reserved);
+  assert.equal(
+    (await InventoryBalance.findOne({ variantId: variantIds[0] }).lean())?.onHand,
+    firstBalanceBefore.onHand,
+  );
+  assert.equal(
+    (await InventoryBalance.findOne({ variantId: variantIds[0] }).lean())?.reserved,
+    firstBalanceBefore.reserved,
+  );
 });
 
 test('a transaction failure after the first reservation write rolls back the entire multi-line order', async () => {
   const customer = await createCheckoutUser('CUSTOMER');
   const rollbackVariants = await Promise.all([createCheckoutVariant(), createCheckoutVariant()]);
   for (const variant of rollbackVariants) {
-    const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
-      shippingGroupId,
-    }, adminSession);
+    const assignment = await checkoutApiRequest(
+      `/api/admin/catalog/variants/${variant.variantId}`,
+      'PATCH',
+      {
+        shippingGroupId,
+      },
+      adminSession,
+    );
     assert.equal(assignment.status, 200);
   }
   const cartA = await addCheckoutCartLine(String(customer._id), rollbackVariants[0]!.variantId);
@@ -176,7 +203,11 @@ test('a transaction failure after the first reservation write rolls back the ent
   const orderCountBefore = await Order.countDocuments();
   const reservationsBefore = await InventoryReservation.countDocuments();
   const movementsBefore = await InventoryMovement.countDocuments();
-  const balancesBefore = await InventoryBalance.find({ variantId: { $in: rollbackVariants.map((variant) => variant.variantId) } }).sort({ variantId: 1 }).lean();
+  const balancesBefore = await InventoryBalance.find({
+    variantId: { $in: rollbackVariants.map((variant) => variant.variantId) },
+  })
+    .sort({ variantId: 1 })
+    .lean();
   const input: CheckoutQuoteRequest = {
     expectedCartId: cartA.cartId,
     expectedCartVersion: cartB.version,
@@ -205,16 +236,25 @@ test('a transaction failure after the first reservation write rolls back the ent
   assert.equal(await InventoryMovement.countDocuments(), movementsBefore);
   assert.deepEqual((await Cart.findById(cartA.cartId).lean())?.items, cartBefore.items);
   assert.equal((await Cart.findById(cartA.cartId).lean())?.version, cartBefore.version);
-  const balancesAfter = await InventoryBalance.find({ variantId: { $in: rollbackVariants.map((variant) => variant.variantId) } }).sort({ variantId: 1 }).lean();
+  const balancesAfter = await InventoryBalance.find({
+    variantId: { $in: rollbackVariants.map((variant) => variant.variantId) },
+  })
+    .sort({ variantId: 1 })
+    .lean();
   assert.deepEqual(balancesAfter, balancesBefore);
 });
 
 test('a competing cart mutation wins CAS and order/holds are rolled back while the new cart draft is preserved', async () => {
   const customer = await createCheckoutUser('CUSTOMER');
   const variant = await createCheckoutVariant();
-  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
-    shippingGroupId,
-  }, adminSession);
+  const assignment = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${variant.variantId}`,
+    'PATCH',
+    {
+      shippingGroupId,
+    },
+    adminSession,
+  );
   assert.equal(assignment.status, 200);
   const cart = await addCheckoutCartLine(String(customer._id), variant.variantId);
   const input: CheckoutQuoteRequest = {
@@ -234,10 +274,13 @@ test('a competing cart mutation wins CAS and order/holds are rolled back while t
   const restoreHook = setInternalOrderServiceTestHooks({
     beforeCartClear: async ({ cartId, version }) => {
       if (cartMutationApplied) return;
-      const result = await Cart.updateOne({ _id: cartId, version }, {
-        $set: { 'items.0.quantity': 1n, updatedAt: new Date() },
-        $inc: { version: 1 },
-      });
+      const result = await Cart.updateOne(
+        { _id: cartId, version },
+        {
+          $set: { 'items.0.quantity': 1n, updatedAt: new Date() },
+          $inc: { version: 1 },
+        },
+      );
       assert.equal(result.modifiedCount, 1);
       cartMutationApplied = true;
     },
@@ -245,7 +288,10 @@ test('a competing cart mutation wins CAS and order/holds are rolled back while t
   try {
     await assert.rejects(
       createInternalOrder(String(customer._id), input, quote.quoteFingerprint, 'test-cart-race-key-001'),
-      (error: unknown) => error instanceof Error && 'code' in error && (error.code === 'CART_CHANGED' || error.code === 'ORDER_STATE_CHANGED'),
+      (error: unknown) =>
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'CART_CHANGED' || error.code === 'ORDER_STATE_CHANGED'),
     );
   } finally {
     restoreHook();
@@ -266,9 +312,17 @@ test('a competing cart mutation wins CAS and order/holds are rolled back while t
 test('stale shipping configuration aborts the full order and preserves cart and stock', async () => {
   const customer = await createCheckoutUser('CUSTOMER');
   const variant = await createCheckoutVariant();
-  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', { shippingGroupId }, adminSession);
+  const assignment = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${variant.variantId}`,
+    'PATCH',
+    { shippingGroupId },
+    adminSession,
+  );
   assert.equal(assignment.status, 200);
-  await InventoryBalance.updateOne({ variantId: variant.variantId }, { $set: { onHand: 10n, reserved: 0n, openingStatus: 'OPENING_RECORDED' } });
+  await InventoryBalance.updateOne(
+    { variantId: variant.variantId },
+    { $set: { onHand: 10n, reserved: 0n, openingStatus: 'OPENING_RECORDED' } },
+  );
   const cart = await addCheckoutCartLine(String(customer._id), variant.variantId);
   const input: CheckoutQuoteRequest = { ...quoteRequest(cart.version), expectedCartId: cart.cartId };
   const quote = await createCheckoutQuote(String(customer._id), input);
@@ -282,11 +336,16 @@ test('stale shipping configuration aborts the full order and preserves cart and 
     balance: await InventoryBalance.findOne({ variantId: variant.variantId }).exec(),
   };
   assert.ok(before.balance);
-  const update = await checkoutApiRequest(`/api/admin/shipping/rates/${rate._id}`, 'PATCH', {
-    expectedRevision: rate.revision,
-    baseFeeVnd: '125000',
-    isServed: true,
-  }, adminSession);
+  const update = await checkoutApiRequest(
+    `/api/admin/shipping/rates/${rate._id}`,
+    'PATCH',
+    {
+      expectedRevision: rate.revision,
+      baseFeeVnd: '125000',
+      isServed: true,
+    },
+    adminSession,
+  );
   assert.equal(update.status, 200);
 
   await assert.rejects(
@@ -305,9 +364,17 @@ test('stale shipping configuration aborts the full order and preserves cart and 
 test('OPENING_PENDING at commit aborts every order write and keeps the saved cart', async () => {
   const customer = await createCheckoutUser('CUSTOMER');
   const variant = await createCheckoutVariant();
-  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', { shippingGroupId }, adminSession);
+  const assignment = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${variant.variantId}`,
+    'PATCH',
+    { shippingGroupId },
+    adminSession,
+  );
   assert.equal(assignment.status, 200);
-  await InventoryBalance.updateOne({ variantId: variant.variantId }, { $set: { onHand: 10n, reserved: 0n, openingStatus: 'OPENING_RECORDED' } });
+  await InventoryBalance.updateOne(
+    { variantId: variant.variantId },
+    { $set: { onHand: 10n, reserved: 0n, openingStatus: 'OPENING_RECORDED' } },
+  );
   const cart = await addCheckoutCartLine(String(customer._id), variant.variantId);
   const input: CheckoutQuoteRequest = { ...quoteRequest(cart.version), expectedCartId: cart.cartId };
   const quote = await createCheckoutQuote(String(customer._id), input);
@@ -318,7 +385,10 @@ test('OPENING_PENDING at commit aborts every order write and keeps the saved car
   };
   const balanceBefore = await InventoryBalance.findOne({ variantId: variant.variantId }).exec();
   assert.ok(balanceBefore);
-  await InventoryBalance.updateOne({ variantId: variant.variantId }, { $set: { openingStatus: 'OPENING_PENDING' } });
+  await InventoryBalance.updateOne(
+    { variantId: variant.variantId },
+    { $set: { openingStatus: 'OPENING_PENDING' } },
+  );
 
   await assert.rejects(
     createInternalOrder(String(customer._id), input, quote.quoteFingerprint, 'opening-pending-order-key-001'),

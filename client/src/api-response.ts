@@ -12,11 +12,7 @@ export interface ApiHealthResponse {
 }
 
 export type DatabaseStatus =
-  | 'connected'
-  | 'connecting'
-  | 'not_configured'
-  | 'configuration_invalid'
-  | 'unavailable';
+  'connected' | 'connecting' | 'not_configured' | 'configuration_invalid' | 'unavailable';
 
 export interface DatabaseReadinessResponse {
   service: 'database';
@@ -29,13 +25,9 @@ export interface DatabaseReadinessResponse {
 }
 
 export type ApiResult<T> =
-  | { ok: true; statusCode: number; data: T }
-  | { ok: false; statusCode?: number; data?: T; message: string };
+  { ok: true; statusCode: number; data: T } | { ok: false; statusCode?: number; data?: T; message: string };
 
-export type ApiResponseValidator<T> = (
-  value: unknown,
-  statusCode: number,
-) => value is T;
+export type ApiResponseValidator<T> = (value: unknown, statusCode: number) => value is T;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -80,11 +72,7 @@ export const isDatabaseReadinessResponse: ApiResponseValidator<DatabaseReadiness
   value,
   statusCode,
 ): value is DatabaseReadinessResponse => {
-  if (
-    !isRecord(value) ||
-    value.service !== 'database' ||
-    !isUtcTimestamp(value.checkedAt)
-  ) {
+  if (!isRecord(value) || value.service !== 'database' || !isUtcTimestamp(value.checkedAt)) {
     return false;
   }
 
@@ -121,10 +109,13 @@ export function isVercelProtectedResponse(response: Response): Promise<boolean> 
   if (!(response.headers.get('content-type') ?? '').includes('text/html')) {
     return Promise.resolve(false);
   }
-  return response.clone().text().then(
-    (text) => /Vercel/i.test(text),
-    () => false,
-  );
+  return response
+    .clone()
+    .text()
+    .then(
+      (text) => /Vercel/i.test(text),
+      () => false,
+    );
 }
 
 export async function decodeApiResponse<T>(
@@ -153,9 +144,10 @@ export async function decodeApiResponse<T>(
 
   if (!response.ok) {
     const error = isRecord(data) && isRecord(data.error) ? data.error : undefined;
-    const message = typeof error?.message === 'string'
-      ? error.message
-      : i18n.t('common:api.httpResponse', { status: response.status });
+    const message =
+      typeof error?.message === 'string'
+        ? error.message
+        : i18n.t('common:api.httpResponse', { status: response.status });
 
     return {
       ok: false,

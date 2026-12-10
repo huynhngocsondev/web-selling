@@ -12,16 +12,21 @@ const categoryIds = new Set<string>();
 const productIds = new Set<string>();
 const variantIds = new Set<string>();
 
-export async function createLifecycleFixture(options: {
-  categoryId?: string;
-  parentId?: string;
-  productStatus?: 'ACTIVE' | 'DISCONTINUED';
-  variantActive?: boolean[];
-} = {}) {
+export async function createLifecycleFixture(
+  options: {
+    categoryId?: string;
+    parentId?: string;
+    productStatus?: 'ACTIVE' | 'DISCONTINUED';
+    variantActive?: boolean[];
+  } = {},
+) {
   const suffix = randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase();
   const category = options.categoryId
     ? { id: options.categoryId }
-    : await createCategory({ name: `Lifecycle ${suffix}`, ...(options.parentId ? { parentId: options.parentId } : {}) });
+    : await createCategory({
+        name: `Lifecycle ${suffix}`,
+        ...(options.parentId ? { parentId: options.parentId } : {}),
+      });
   categoryIds.add(category.id);
   const product = await createProduct({
     name: `Lifecycle product ${suffix}`,
@@ -30,12 +35,16 @@ export async function createLifecycleFixture(options: {
     categoryId: category.id,
     businessStatus: options.productStatus ?? 'ACTIVE',
   });
-  const variants = await Promise.all((options.variantActive ?? [true]).map((isActive, index) => createVariant(product.id, {
-    sku: `LIFE-${suffix}-${index + 1}`,
-    priceVnd: String(1_000_000 + index),
-    attributes: { option: `TEST_ONLY-${index + 1}` },
-    isActive,
-  })));
+  const variants = await Promise.all(
+    (options.variantActive ?? [true]).map((isActive, index) =>
+      createVariant(product.id, {
+        sku: `LIFE-${suffix}-${index + 1}`,
+        priceVnd: String(1_000_000 + index),
+        attributes: { option: `TEST_ONLY-${index + 1}` },
+        isActive,
+      }),
+    ),
+  );
   productIds.add(product.id);
   for (const variant of variants) variantIds.add(variant.id);
   return { category, product, variants };
@@ -72,28 +81,45 @@ export async function assertCatalogLifecycleHistory(input: {
   actorId: string;
 }): Promise<void> {
   const events = await CatalogLifecycleEvent.find({ targetType: input.targetType, targetId: input.targetId })
-    .sort({ occurredAt: 1, _id: 1 }).lean().exec();
-  assert.deepEqual(events.map((event) => event.action), input.actions);
+    .sort({ occurredAt: 1, _id: 1 })
+    .lean()
+    .exec();
+  assert.deepEqual(
+    events.map((event) => event.action),
+    input.actions,
+  );
   for (const event of events) {
     assert.equal(String(event.actorId), input.actorId);
     assert.ok(event.occurredAt instanceof Date && Number.isFinite(event.occurredAt.getTime()));
   }
 }
 
-export async function assertOrderPurchaseSnapshot(orderId: string, expected: {
-  items: Array<{ productName: string; sku: string; unitPriceVnd: string; quantity: string; lineTotalVnd: string }>;
-  subtotalVnd: string;
-  totalVnd: string;
-}): Promise<void> {
+export async function assertOrderPurchaseSnapshot(
+  orderId: string,
+  expected: {
+    items: Array<{
+      productName: string;
+      sku: string;
+      unitPriceVnd: string;
+      quantity: string;
+      lineTotalVnd: string;
+    }>;
+    subtotalVnd: string;
+    totalVnd: string;
+  },
+): Promise<void> {
   const order = await Order.findById(orderId).lean().exec();
   assert.ok(order, 'Expected the pre-archive order snapshot to remain present.');
-  assert.deepEqual(order.items.map((item) => ({
-    productName: item.productName,
-    sku: item.sku,
-    unitPriceVnd: String(item.unitPriceVnd),
-    quantity: String(item.quantity),
-    lineTotalVnd: String(item.lineTotalVnd),
-  })), expected.items);
+  assert.deepEqual(
+    order.items.map((item) => ({
+      productName: item.productName,
+      sku: item.sku,
+      unitPriceVnd: String(item.unitPriceVnd),
+      quantity: String(item.quantity),
+      lineTotalVnd: String(item.lineTotalVnd),
+    })),
+    expected.items,
+  );
   assert.equal(String(order.subtotalVnd), expected.subtotalVnd);
   assert.equal(String(order.totalVnd), expected.totalVnd);
 }

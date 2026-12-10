@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  chunkForCarousel,
-  clampCarouselPage,
-  pageSizeForWidth,
-} from '../src/catalog/product-carousel.ts';
+import { chunkForCarousel, clampCarouselPage, pageSizeForWidth } from '../src/catalog/product-carousel.ts';
 
 test('page size follows desktop, tablet and mobile breakpoints', () => {
   assert.equal(pageSizeForWidth(1280), 4);

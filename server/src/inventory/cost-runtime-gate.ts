@@ -26,12 +26,21 @@ export function resolveCostRuntimeMode(input: CostRuntimeInput): CostRuntimeMode
   const loopback = LOOPBACK_HOSTS.has(host) && String(input.port ?? '') === '27017';
   const databaseName = input.databaseName?.trim() ?? '';
 
-  if (input.nodeEnv === 'test' && input.testFlag === 'YES' &&
-      TEST_DATABASE.test(databaseName) && databaseName === input.authTestDatabase?.trim()) {
+  if (
+    input.nodeEnv === 'test' &&
+    input.testFlag === 'YES' &&
+    TEST_DATABASE.test(databaseName) &&
+    databaseName === input.authTestDatabase?.trim()
+  ) {
     return 'TEST_ONLY';
   }
-  if (input.nodeEnv === 'development' && input.devFlag === 'YES' && input.testFlag !== 'YES' &&
-      databaseName === DEVELOPMENT_DATABASE && loopback) {
+  if (
+    input.nodeEnv === 'development' &&
+    input.devFlag === 'YES' &&
+    input.testFlag !== 'YES' &&
+    databaseName === DEVELOPMENT_DATABASE &&
+    loopback
+  ) {
     return 'DEVELOPMENT';
   }
   return 'DISABLED';

@@ -62,9 +62,14 @@ before(async () => {
     updatedBy: admin._id,
   });
   testGroupId = String(group._id);
-  const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variantId}`, 'PATCH', {
-    shippingGroupId: String(group._id),
-  }, adminSession);
+  const assignment = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${variantId}`,
+    'PATCH',
+    {
+      shippingGroupId: String(group._id),
+    },
+    adminSession,
+  );
   assert.equal(assignment.status, 200);
   const version = await LocalityCatalogVersion.create({
     sourceUrl: 'TEST_ONLY',
@@ -118,14 +123,20 @@ const quotePayload = () => ({
 test('guest receives 401 when requesting a quote', async () => {
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload());
   assert.equal(response.status, 401);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'AUTHENTICATION_REQUIRED');
+  assert.equal(
+    ((await response.json()) as { error: { code: string } }).error.code,
+    'AUTHENTICATION_REQUIRED',
+  );
 });
 
 test('without a current catalogue, CUSTOMER quote is unavailable', async () => {
   await LocalityCatalogVersion.deleteOne({ sourcePublisher: 'TEST_ONLY' });
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
   assert.equal(response.status, 503, JSON.stringify(await response.clone().json()));
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'LOCALITY_CATALOG_UNAVAILABLE');
+  assert.equal(
+    ((await response.json()) as { error: { code: string } }).error.code,
+    'LOCALITY_CATALOG_UNAVAILABLE',
+  );
   assert.equal(response.headers.get('cache-control'), 'no-store');
   await LocalityCatalogVersion.create(testCatalogVersion);
 });
@@ -134,7 +145,10 @@ test('without a current catalogue, CUSTOMER locality selector is unavailable', a
   await LocalityCatalogVersion.deleteOne({ sourcePublisher: 'TEST_ONLY' });
   const response = await checkoutApiRequest('/api/checkout/localities', 'GET', undefined, customerSession);
   assert.equal(response.status, 503);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'LOCALITY_CATALOG_UNAVAILABLE');
+  assert.equal(
+    ((await response.json()) as { error: { code: string } }).error.code,
+    'LOCALITY_CATALOG_UNAVAILABLE',
+  );
   await LocalityCatalogVersion.create(testCatalogVersion);
 });
 
@@ -142,33 +156,67 @@ test('ward catalogue is available only to CUSTOMER and rejects unknown provinces
   const guest = await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET');
   assert.equal(guest.status, 401);
 
-  const response = await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, customerSession);
+  const response = await checkoutApiRequest(
+    '/api/checkout/wards?provinceCode=01',
+    'GET',
+    undefined,
+    customerSession,
+  );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  const body = await response.json() as { provinceCode: string; wards: Array<{ code: string; name: string }> };
+  const body = (await response.json()) as {
+    provinceCode: string;
+    wards: Array<{ code: string; name: string }>;
+  };
   assert.equal(body.provinceCode, '01');
   assert.ok(body.wards.some((ward) => ward.code === '00004' && ward.name === 'Phường Ba Đình'));
 
-  const unknownProvince = await checkoutApiRequest('/api/checkout/wards?provinceCode=99', 'GET', undefined, customerSession);
+  const unknownProvince = await checkoutApiRequest(
+    '/api/checkout/wards?provinceCode=99',
+    'GET',
+    undefined,
+    customerSession,
+  );
   assert.equal(unknownProvince.status, 400);
-  const invalidProvince = await checkoutApiRequest('/api/checkout/wards?provinceCode=010', 'GET', undefined, customerSession);
+  const invalidProvince = await checkoutApiRequest(
+    '/api/checkout/wards?provinceCode=010',
+    'GET',
+    undefined,
+    customerSession,
+  );
   assert.equal(invalidProvince.status, 400);
 
-  assert.equal((await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, staffSession)).status, 403);
-  assert.equal((await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, adminSession)).status, 403);
+  assert.equal(
+    (await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, staffSession)).status,
+    403,
+  );
+  assert.equal(
+    (await checkoutApiRequest('/api/checkout/wards?provinceCode=01', 'GET', undefined, adminSession)).status,
+    403,
+  );
 });
 
 test('checkout quote requires a ward that belongs to the selected province', async () => {
-  const missingWard = await checkoutApiRequest('/api/checkout/quote', 'POST', {
-    ...quotePayload(),
-    wardCode: undefined,
-  }, customerSession);
+  const missingWard = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    {
+      ...quotePayload(),
+      wardCode: undefined,
+    },
+    customerSession,
+  );
   assert.equal(missingWard.status, 400);
 
-  const wrongProvinceWard = await checkoutApiRequest('/api/checkout/quote', 'POST', {
-    ...quotePayload(),
-    wardCode: '01273',
-  }, customerSession);
+  const wrongProvinceWard = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    {
+      ...quotePayload(),
+      wardCode: '01273',
+    },
+    customerSession,
+  );
   assert.equal(wrongProvinceWard.status, 400);
 });
 
@@ -176,7 +224,7 @@ test('CUSTOMER quote uses current full cart, price, availability and D-05 fee br
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  const body = await response.json() as {
+  const body = (await response.json()) as {
     cartId: string;
     cartVersion: number;
     lines: Array<Record<string, any>>;
@@ -208,12 +256,17 @@ test('CUSTOMER quote uses current full cart, price, availability and D-05 fee br
 test('stale customer cart version is rejected without modifying the cart or inventory', async () => {
   const beforeCart = await Cart.findById(customerCartId).lean();
   const beforeBalance = await InventoryBalance.findOne({ variantId }).lean();
-  const response = await checkoutApiRequest('/api/checkout/quote', 'POST', {
-    ...quotePayload(),
-    expectedCartVersion: customerCartVersion + 1,
-  }, customerSession);
+  const response = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    {
+      ...quotePayload(),
+      expectedCartVersion: customerCartVersion + 1,
+    },
+    customerSession,
+  );
   assert.equal(response.status, 409);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'CART_CHANGED');
+  assert.equal(((await response.json()) as { error: { code: string } }).error.code, 'CART_CHANGED');
   assert.equal((await Cart.findById(customerCartId).lean())?.version, beforeCart?.version);
   assert.equal((await InventoryBalance.findOne({ variantId }).lean())?.onHand, beforeBalance?.onHand);
   assert.equal((await InventoryBalance.findOne({ variantId }).lean())?.reserved, beforeBalance?.reserved);
@@ -227,29 +280,50 @@ test('insufficient available stock rejects the full-cart quote without changing 
     await InventoryBalance.updateOne({ variantId }, { $set: { onHand: 1n, reserved: 0n } });
     const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
     assert.equal(response.status, 409);
-    assert.equal((await response.json() as { error: { code: string } }).error.code, 'INVENTORY_CHANGED');
+    assert.equal(((await response.json()) as { error: { code: string } }).error.code, 'INVENTORY_CHANGED');
     assert.equal((await Cart.findById(customerCartId).lean())?.version, beforeCart?.version);
     assert.equal((await InventoryBalance.findOne({ variantId }).lean())?.onHand, 1);
     assert.equal((await InventoryBalance.findOne({ variantId }).lean())?.reserved, 0);
   } finally {
-    await InventoryBalance.updateOne({ variantId }, {
-      $set: { onHand: beforeBalance.onHand, reserved: beforeBalance.reserved, openingStatus: beforeBalance.openingStatus },
-    });
+    await InventoryBalance.updateOne(
+      { variantId },
+      {
+        $set: {
+          onHand: beforeBalance.onHand,
+          reserved: beforeBalance.reserved,
+          openingStatus: beforeBalance.openingStatus,
+        },
+      },
+    );
   }
 });
 
 test('quote reads current backend price and fingerprints the changed breakdown', async () => {
-  const firstResponse = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
+  const firstResponse = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    quotePayload(),
+    customerSession,
+  );
   assert.equal(firstResponse.status, 200);
-  const first = await firstResponse.json() as { quoteFingerprint: string; subtotalVnd: string };
+  const first = (await firstResponse.json()) as { quoteFingerprint: string; subtotalVnd: string };
   const originalVariant = await Variant.findById(variantId).exec();
   assert.ok(originalVariant);
   const originalPrice = originalVariant.priceVnd;
   try {
     await Variant.updateOne({ _id: variantId }, { $set: { priceVnd: 13_000_000n } });
-    const secondResponse = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
+    const secondResponse = await checkoutApiRequest(
+      '/api/checkout/quote',
+      'POST',
+      quotePayload(),
+      customerSession,
+    );
     assert.equal(secondResponse.status, 200);
-    const second = await secondResponse.json() as { quoteFingerprint: string; subtotalVnd: string; lines: Array<{ unitPriceVnd: string }> };
+    const second = (await secondResponse.json()) as {
+      quoteFingerprint: string;
+      subtotalVnd: string;
+      lines: Array<{ unitPriceVnd: string }>;
+    };
     assert.equal(second.lines[0]?.unitPriceVnd, '13000000');
     assert.equal(second.subtotalVnd, '26000000');
     assert.notEqual(second.quoteFingerprint, first.quoteFingerprint);
@@ -259,27 +333,51 @@ test('quote reads current backend price and fingerprints the changed breakdown',
 });
 
 test('quote refresh reflects a serialized rate/group revision instead of mixing the old fee breakdown', async () => {
-  const firstResponse = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
+  const firstResponse = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    quotePayload(),
+    customerSession,
+  );
   assert.equal(firstResponse.status, 200);
-  const first = await firstResponse.json() as { quoteFingerprint: string; shippingFeeVnd: string; revisions: { fences: Record<string, number> } };
+  const first = (await firstResponse.json()) as {
+    quoteFingerprint: string;
+    shippingFeeVnd: string;
+    revisions: { fences: Record<string, number> };
+  };
   assert.equal(first.shippingFeeVnd, '110000');
 
-  const rateResponse = await checkoutApiRequest(`/api/admin/shipping/rates/${testRateId}`, 'PATCH', {
-    expectedRevision: 3,
-    baseFeeVnd: '110000',
-    isServed: true,
-  }, adminSession);
+  const rateResponse = await checkoutApiRequest(
+    `/api/admin/shipping/rates/${testRateId}`,
+    'PATCH',
+    {
+      expectedRevision: 3,
+      baseFeeVnd: '110000',
+      isServed: true,
+    },
+    adminSession,
+  );
   assert.equal(rateResponse.status, 200);
-  const groupResponse = await checkoutApiRequest(`/api/admin/shipping/groups/${testGroupId}`, 'PATCH', {
-    expectedRevision: 0,
-    perUnitSurchargeVnd: '6000',
-    isActive: true,
-  }, adminSession);
+  const groupResponse = await checkoutApiRequest(
+    `/api/admin/shipping/groups/${testGroupId}`,
+    'PATCH',
+    {
+      expectedRevision: 0,
+      perUnitSurchargeVnd: '6000',
+      isActive: true,
+    },
+    adminSession,
+  );
   assert.equal(groupResponse.status, 200);
 
-  const refreshedResponse = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
+  const refreshedResponse = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    quotePayload(),
+    customerSession,
+  );
   assert.equal(refreshedResponse.status, 200);
-  const refreshed = await refreshedResponse.json() as {
+  const refreshed = (await refreshedResponse.json()) as {
     quoteFingerprint: string;
     baseFeeVnd: string;
     groupSurchargeVnd: string;
@@ -296,30 +394,35 @@ test('quote refresh reflects a serialized rate/group revision instead of mixing 
 });
 
 test('CUSTOMER cannot submit client-controlled prices, fees, totals, stock, owner or role', async () => {
-  const response = await checkoutApiRequest('/api/checkout/quote', 'POST', {
-    ...quotePayload(),
-    unitPriceVnd: '1',
-    baseFeeVnd: '0',
-    groupSurchargeVnd: '0',
-    totalVnd: '0',
-    onHand: '999999',
-    userId: new mongoose.Types.ObjectId().toString(),
-    role: 'ADMIN',
-  }, customerSession);
+  const response = await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    {
+      ...quotePayload(),
+      unitPriceVnd: '1',
+      baseFeeVnd: '0',
+      groupSurchargeVnd: '0',
+      totalVnd: '0',
+      onHand: '999999',
+      userId: new mongoose.Types.ObjectId().toString(),
+      role: 'ADMIN',
+    },
+    customerSession,
+  );
   assert.equal(response.status, 400);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'CHECKOUT_INVALID_INPUT');
+  assert.equal(((await response.json()) as { error: { code: string } }).error.code, 'CHECKOUT_INVALID_INPUT');
 });
 
 test('STAFF cannot request a customer quote', async () => {
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), staffSession);
   assert.equal(response.status, 403);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'FORBIDDEN');
+  assert.equal(((await response.json()) as { error: { code: string } }).error.code, 'FORBIDDEN');
 });
 
 test('ADMIN cannot request a customer quote through the storefront endpoint', async () => {
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), adminSession);
   assert.equal(response.status, 403);
-  assert.equal((await response.json() as { error: { code: string } }).error.code, 'FORBIDDEN');
+  assert.equal(((await response.json()) as { error: { code: string } }).error.code, 'FORBIDDEN');
 });
 
 test('quote requests do not change cart, inventory, orders, reservations or movement data', async () => {
@@ -335,7 +438,12 @@ test('quote requests do not change cart, inventory, orders, reservations or move
 
   await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload());
   await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), customerSession);
-  await checkoutApiRequest('/api/checkout/quote', 'POST', { ...quotePayload(), totalVnd: '0' }, customerSession);
+  await checkoutApiRequest(
+    '/api/checkout/quote',
+    'POST',
+    { ...quotePayload(), totalVnd: '0' },
+    customerSession,
+  );
   await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), staffSession);
   await checkoutApiRequest('/api/checkout/quote', 'POST', quotePayload(), adminSession);
 
@@ -345,11 +453,14 @@ test('quote requests do not change cart, inventory, orders, reservations or move
   assert.deepEqual(cartAfter?.items, cartBefore?.items);
   assert.equal(balanceAfter?.onHand, balanceBefore?.onHand);
   assert.equal(balanceAfter?.reserved, balanceBefore?.reserved);
-  assert.deepEqual({
-    carts: await Cart.countDocuments(),
-    balances: await InventoryBalance.countDocuments(),
-    orders: await Order.countDocuments(),
-    reservations: await InventoryReservation.countDocuments(),
-    movements: await InventoryMovement.countDocuments(),
-  }, countsBefore);
+  assert.deepEqual(
+    {
+      carts: await Cart.countDocuments(),
+      balances: await InventoryBalance.countDocuments(),
+      orders: await Order.countDocuments(),
+      reservations: await InventoryReservation.countDocuments(),
+      movements: await InventoryMovement.countDocuments(),
+    },
+    countsBefore,
+  );
 });

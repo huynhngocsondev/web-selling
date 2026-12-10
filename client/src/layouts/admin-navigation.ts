@@ -1,4 +1,20 @@
-import { Boxes, ChartNoAxesColumn, CircleDollarSign, ClipboardList, CreditCard, LayoutDashboard, MessageSquare, PackageCheck, PackageMinus, PackageSearch, RefreshCw, Tags, Truck, UsersRound, type LucideIcon } from 'lucide-react';
+import {
+  Boxes,
+  ChartNoAxesColumn,
+  CircleDollarSign,
+  ClipboardList,
+  CreditCard,
+  LayoutDashboard,
+  MessageSquare,
+  PackageCheck,
+  PackageMinus,
+  PackageSearch,
+  RefreshCw,
+  Tags,
+  Truck,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
 
 export interface AdminNavItem {
   to: string;
@@ -9,22 +25,31 @@ export interface AdminNavItem {
 }
 
 export const adminOverview: AdminNavItem = {
-  to: '/admin', labelKey: 'overview', icon: LayoutDashboard, end: true,
+  to: '/admin',
+  labelKey: 'overview',
+  icon: LayoutDashboard,
+  end: true,
   descriptionKey: 'overviewDesc',
 };
 
 export const adminCategories: AdminNavItem = {
-  to: '/admin/catalog/categories', labelKey: 'categories', icon: Tags,
+  to: '/admin/catalog/categories',
+  labelKey: 'categories',
+  icon: Tags,
   descriptionKey: 'categoriesDesc',
 };
 
 export const adminProducts: AdminNavItem = {
-  to: '/admin/catalog/products', labelKey: 'products', icon: PackageSearch,
+  to: '/admin/catalog/products',
+  labelKey: 'products',
+  icon: PackageSearch,
   descriptionKey: 'productsDesc',
 };
 
 export const adminReviews: AdminNavItem = {
-  to: '/admin/reviews', labelKey: 'reviews', icon: MessageSquare,
+  to: '/admin/reviews',
+  labelKey: 'reviews',
+  icon: MessageSquare,
   descriptionKey: 'reviewsDesc',
 };
 
@@ -34,9 +59,19 @@ export const adminSections: AdminNavItem[] = [
   adminReviews,
   { to: '/admin/inventory', labelKey: 'inventory', icon: Boxes, descriptionKey: 'inventoryDesc' },
   { to: '/admin/inventory/returns', labelKey: 'returns', icon: PackageCheck, descriptionKey: 'returnsDesc' },
-  { to: '/admin/inventory/in-transit', labelKey: 'inTransit', icon: PackageMinus, descriptionKey: 'inTransitDesc' },
+  {
+    to: '/admin/inventory/in-transit',
+    labelKey: 'inTransit',
+    icon: PackageMinus,
+    descriptionKey: 'inTransitDesc',
+  },
   { to: '/admin/inventory/costs', labelKey: 'costs', icon: CircleDollarSign, descriptionKey: 'costsDesc' },
-  { to: '/admin/reports/business', labelKey: 'report', icon: ChartNoAxesColumn, descriptionKey: 'reportDesc' },
+  {
+    to: '/admin/reports/business',
+    labelKey: 'report',
+    icon: ChartNoAxesColumn,
+    descriptionKey: 'reportDesc',
+  },
   { to: '/admin/shipping', labelKey: 'shipping', icon: Truck, descriptionKey: 'shippingDesc' },
   { to: '/admin/vouchers', labelKey: 'vouchers', icon: Tags, descriptionKey: 'vouchersDesc' },
   { to: '/admin/orders', labelKey: 'orders', icon: ClipboardList, descriptionKey: 'ordersDesc' },

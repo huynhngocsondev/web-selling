@@ -46,7 +46,7 @@ export default function ProductCarousel<T>({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef(0);
   const [page, setPage] = useState(0);
-  const [width, setWidth] = useState(() => typeof window === 'undefined' ? 1280 : window.innerWidth);
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth));
   const viewportId = `${useId()}-viewport`;
 
   const pageSize = pageSizeForWidth(width);
@@ -82,34 +82,41 @@ export default function ProductCarousel<T>({
     if (nearest !== pageRef.current) setActivePage(nearest);
   }, [pageCount, setActivePage]);
 
-  const goToPage = useCallback((target: number) => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const next = clampCarouselPage(target, pageCount);
-    if (next === pageRef.current) return;
-    setActivePage(next);
-    viewport.scrollTo({
-      left: next * viewport.clientWidth,
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  }, [pageCount, setActivePage]);
+  const goToPage = useCallback(
+    (target: number) => {
+      const viewport = viewportRef.current;
+      if (!viewport) return;
+      const next = clampCarouselPage(target, pageCount);
+      if (next === pageRef.current) return;
+      setActivePage(next);
+      viewport.scrollTo({
+        left: next * viewport.clientWidth,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    },
+    [pageCount, setActivePage],
+  );
 
   return (
     <section aria-labelledby={labelId} className="mt-12 border-t border-line-accent pt-8">
       <div className="min-w-0">
-        <h2 id={labelId} className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
+        <h2 id={labelId} className="text-xl font-semibold tracking-tight text-ink">
+          {title}
+        </h2>
         <p className="mt-1 text-sm text-secondary-text">{description}</p>
       </div>
 
       {pageCount === 0 ? (
-        <div className="mt-5"><CatalogEmpty>{emptyMessage}</CatalogEmpty></div>
+        <div className="mt-5">
+          <CatalogEmpty>{emptyMessage}</CatalogEmpty>
+        </div>
       ) : (
         <div className="group relative mt-5">
           <div
             ref={viewportRef}
             id={viewportId}
             role="region"
-             aria-label={t('detailParts.carouselRegion', { title })}
+            aria-label={t('detailParts.carouselRegion', { title })}
             tabIndex={0}
             onScroll={syncPageFromScroll}
             className="product-carousel-viewport flex snap-x snap-mandatory overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -120,7 +127,9 @@ export default function ProductCarousel<T>({
                   className="grid gap-4"
                   style={{ gridTemplateColumns: `repeat(${pageSize}, minmax(0, 1fr))` }}
                 >
-                  {pageItems.map((item) => <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>)}
+                  {pageItems.map((item) => (
+                    <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
+                  ))}
                 </ul>
               </div>
             ))}
@@ -129,9 +138,9 @@ export default function ProductCarousel<T>({
           {pageCount > 1 && page > 0 && (
             <button
               type="button"
-               aria-label={t('detailParts.carouselPreviousAria', { title })}
+              aria-label={t('detailParts.carouselPreviousAria', { title })}
               aria-controls={viewportId}
-               title={t('detailParts.carouselPrevious')}
+              title={t('detailParts.carouselPrevious')}
               onClick={() => goToPage(pageRef.current - 1)}
               className="absolute left-2 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-all duration-150 hover:bg-black/65 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 lg:opacity-0 lg:pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto lg:focus-within:opacity-100 lg:focus-within:pointer-events-auto"
             >
@@ -142,9 +151,9 @@ export default function ProductCarousel<T>({
           {pageCount > 1 && page < pageCount - 1 && (
             <button
               type="button"
-               aria-label={t('detailParts.carouselNextAria', { title })}
+              aria-label={t('detailParts.carouselNextAria', { title })}
               aria-controls={viewportId}
-               title={t('detailParts.carouselNext')}
+              title={t('detailParts.carouselNext')}
               onClick={() => goToPage(pageRef.current + 1)}
               className="absolute right-2 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition-all duration-150 hover:bg-black/65 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 lg:opacity-0 lg:pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto lg:focus-within:opacity-100 lg:focus-within:pointer-events-auto"
             >
@@ -155,7 +164,7 @@ export default function ProductCarousel<T>({
       )}
       {pageCount > 1 && (
         <p role="status" aria-live="polite" className="sr-only">
-           {t('detailParts.carouselPage', { title, page: page + 1, total: pageCount })}
+          {t('detailParts.carouselPage', { title, page: page + 1, total: pageCount })}
         </p>
       )}
     </section>

@@ -39,19 +39,22 @@ export type ReviewEligibilityReason =
   | 'SALE_DEDUCTED';
 
 export type ReviewEligibilityResult =
-  | { eligible: true }
-  | { eligible: false; reason: ReviewEligibilityReason };
+  { eligible: true } | { eligible: false; reason: ReviewEligibilityReason };
 
 /** Pure gate: payment PAID is deliberately not treated as evidence of a delivered sale. */
 export function evaluateReviewEligibility(input: ReviewEligibilityInput): ReviewEligibilityResult {
   const fail = (reason: ReviewEligibilityReason): ReviewEligibilityResult => ({ eligible: false, reason });
   const order = input.order;
   if (!order) return fail('ORDER_NOT_FOUND');
-  if (order.demoOnly === true || order.simulationProviderId === 'LOCAL_SIMULATOR') return fail('SIMULATED_ORDER');
+  if (order.demoOnly === true || order.simulationProviderId === 'LOCAL_SIMULATOR')
+    return fail('SIMULATED_ORDER');
   if (order.status !== 'COMPLETED') return fail('ORDER_NOT_COMPLETED');
-  if (!(order.deliveredAt instanceof Date) || !Number.isFinite(order.deliveredAt.getTime())) return fail('NOT_DELIVERED');
+  if (!(order.deliveredAt instanceof Date) || !Number.isFinite(order.deliveredAt.getTime()))
+    return fail('NOT_DELIVERED');
   if (String(order.customerId) !== String(input.customerId)) return fail('NOT_ORDER_OWNER');
-  const line = order.items.find((item) => item._id !== undefined && String(item._id) === String(input.orderItemId));
+  const line = order.items.find(
+    (item) => item._id !== undefined && String(item._id) === String(input.orderItemId),
+  );
   if (!line) return fail('LINE_NOT_FOUND');
   if (String(line.variantId) !== String(input.variantId)) return fail('VARIANT_MISMATCH');
   if (!Number.isFinite(input.orderedQuantity) || input.orderedQuantity < 1) return fail('LINE_NOT_FOUND');

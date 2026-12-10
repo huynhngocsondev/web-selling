@@ -20,12 +20,14 @@ function env(overrides: Record<string, string | undefined> = {}): NodeJS.Process
   };
 }
 
-function connection(options: {
-  name?: string;
-  setName?: string;
-  isWritablePrimary?: boolean;
-  dropDatabase?: () => Promise<void>;
-} = {}): CartMongoConnection {
+function connection(
+  options: {
+    name?: string;
+    setName?: string;
+    isWritablePrimary?: boolean;
+    dropDatabase?: () => Promise<void>;
+  } = {},
+): CartMongoConnection {
   return {
     name: options.name ?? databaseName,
     db: {
@@ -43,27 +45,44 @@ function connection(options: {
 test('cart test target requires a test URI and exact cart-specific database name', () => {
   assert.throws(() => resolveCartMongoTarget(env({ MONGODB_TEST_URI: undefined })), CartMongoGuardError);
   assert.throws(() => resolveCartMongoTarget(env({ AUTH_TEST_DATABASE: undefined })), CartMongoGuardError);
-  assert.throws(() => resolveCartMongoTarget(env({ AUTH_TEST_DATABASE: 'webselling_auth_inventory_test' })), CartMongoGuardError);
-  assert.throws(() => resolveCartMongoTarget(env({ AUTH_TEST_DATABASE: 'webselling_auth_cart_other_test' })), /URI must target AUTH_TEST_DATABASE exactly/);
+  assert.throws(
+    () => resolveCartMongoTarget(env({ AUTH_TEST_DATABASE: 'webselling_auth_inventory_test' })),
+    CartMongoGuardError,
+  );
+  assert.throws(
+    () => resolveCartMongoTarget(env({ AUTH_TEST_DATABASE: 'webselling_auth_cart_other_test' })),
+    /URI must target AUTH_TEST_DATABASE exactly/,
+  );
 });
 
 test('cart test target rejects invalid URI and unsafe scheme/host', () => {
   assert.throws(() => resolveCartMongoTarget(env({ MONGODB_TEST_URI: 'not-a-uri' })), CartMongoGuardError);
-  assert.throws(() => resolveCartMongoTarget(env({ MONGODB_TEST_URI: 'http://localhost/test' })), CartMongoGuardError);
-  assert.throws(() => resolveCartMongoTarget(env({ MONGODB_TEST_URI: 'mongodb:///cart_test' })), CartMongoGuardError);
+  assert.throws(
+    () => resolveCartMongoTarget(env({ MONGODB_TEST_URI: 'http://localhost/test' })),
+    CartMongoGuardError,
+  );
+  assert.throws(
+    () => resolveCartMongoTarget(env({ MONGODB_TEST_URI: 'mongodb:///cart_test' })),
+    CartMongoGuardError,
+  );
 });
 
 test('invalid cart test target fails before connector, fixture or cleanup callbacks', async () => {
   let connects = 0;
   let fixtureWrites = 0;
   await assert.rejects(
-    withCartTestMongo(async () => { fixtureWrites += 1; }, {
-      env: env({ AUTH_TEST_DATABASE: 'furniture_dev' }),
-      connect: async () => {
-        connects += 1;
-        return connection();
+    withCartTestMongo(
+      async () => {
+        fixtureWrites += 1;
       },
-    }),
+      {
+        env: env({ AUTH_TEST_DATABASE: 'furniture_dev' }),
+        connect: async () => {
+          connects += 1;
+          return connection();
+        },
+      },
+    ),
     CartMongoGuardError,
   );
   assert.equal(connects, 0);
@@ -72,7 +91,10 @@ test('invalid cart test target fails before connector, fixture or cleanup callba
 
 test('connected database name must equal the validated cart test target', async () => {
   const target = resolveCartMongoTarget(env());
-  await assert.rejects(assertCartMongoConnection(connection({ name: 'furniture_dev' }), target), CartMongoGuardError);
+  await assert.rejects(
+    assertCartMongoConnection(connection({ name: 'furniture_dev' }), target),
+    CartMongoGuardError,
+  );
 });
 
 test('cart integration callback is not invoked for a wrong replica set or non-primary', async (context) => {
@@ -83,10 +105,15 @@ test('cart integration callback is not invoked for a wrong replica set or non-pr
   ]) {
     let callbackInvoked = false;
     await assert.rejects(
-      withCartTestMongo(async () => { callbackInvoked = true; }, {
-        env: env(),
-        connect: async () => badConnection,
-      }),
+      withCartTestMongo(
+        async () => {
+          callbackInvoked = true;
+        },
+        {
+          env: env(),
+          connect: async () => badConnection,
+        },
+      ),
       CartMongoGuardError,
     );
     assert.equal(callbackInvoked, false);
@@ -100,7 +127,9 @@ test('cart integration callback is not invoked for a wrong replica set or non-pr
 test('guarded cleanup never drops a mismatched or non-primary database', async () => {
   const target = resolveCartMongoTarget(env());
   let drops = 0;
-  const drop = async () => { drops += 1; };
+  const drop = async () => {
+    drops += 1;
+  };
 
   await assert.rejects(
     dropCartTestDatabase(connection({ name: 'furniture_dev', dropDatabase: drop }), target),

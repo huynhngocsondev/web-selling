@@ -26,7 +26,7 @@ export async function initializeCatalogReadiness(): Promise<CatalogReadiness> {
     await Category.init();
     await Product.init();
     await Variant.init();
-      await ProductImageAsset.init();
+    await ProductImageAsset.init();
     await CatalogLifecycleEvent.init();
     await CatalogIdentifierSequence.init();
     const hello = await mongoose.connection.db?.admin().command({ hello: 1 });

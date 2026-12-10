@@ -26,7 +26,11 @@ const standardKeyByLabel = new Map<string, string>([
 ]);
 
 function safeSlug(value: string): string {
-  try { return slugifyProductName(value); } catch { return ''; }
+  try {
+    return slugifyProductName(value);
+  } catch {
+    return '';
+  }
 }
 
 function asRecord(value: unknown, field: string): Record<string, unknown> {
@@ -50,10 +54,16 @@ function stableKey(rawKey: string | undefined, normalizedLabel: string): string 
 function labelForLegacyKey(key: string): string {
   const normalized = slugifyProductName(key);
   if (standardLabelByKey[normalized]) return standardLabelByKey[normalized]!;
-  return key.replace(/[-_]+/g, ' ').trim().replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase('vi'));
+  return key
+    .replace(/[-_]+/g, ' ')
+    .trim()
+    .replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase('vi'));
 }
 
-function buildNormalized(rows: Array<{ key?: string; label: string; value: string }>, strict: boolean): NormalizedVariantAttributes {
+function buildNormalized(
+  rows: Array<{ key?: string; label: string; value: string }>,
+  strict: boolean,
+): NormalizedVariantAttributes {
   const attributes: Record<string, string> = {};
   const attributeLabels: Record<string, string> = {};
   const normalizedNames = new Set<string>();
@@ -68,11 +78,13 @@ function buildNormalized(rows: Array<{ key?: string; label: string; value: strin
       if (strict) throw invalidCatalogInput('Nhập cả tên thuộc tính và giá trị, hoặc để trống cả dòng.');
       continue;
     }
-    if (label.length > 100 || value.length > 100) throw invalidCatalogInput('Tên và giá trị thuộc tính tối đa 100 ký tự.');
+    if (label.length > 100 || value.length > 100)
+      throw invalidCatalogInput('Tên và giá trị thuộc tính tối đa 100 ký tự.');
     const normalizedName = slugifyProductName(label);
     if (!normalizedName) throw invalidCatalogInput('Tên thuộc tính phải có chữ hoặc số.');
     const key = stableKey(row.key, normalizedName);
-    if (strict && normalizedNames.has(normalizedName)) throw invalidCatalogInput(`Tên thuộc tính “${label}” bị lặp sau khi chuẩn hóa.`);
+    if (strict && normalizedNames.has(normalizedName))
+      throw invalidCatalogInput(`Tên thuộc tính “${label}” bị lặp sau khi chuẩn hóa.`);
     if (strict && stableKeys.has(key)) throw invalidCatalogInput(`Khóa thuộc tính “${key}” bị lặp.`);
     normalizedNames.add(normalizedName);
     stableKeys.add(key);
@@ -81,8 +93,10 @@ function buildNormalized(rows: Array<{ key?: string; label: string; value: strin
     identityEntries.push([normalizedName, value]);
   }
 
-  identityEntries.sort(([leftName, leftValue], [rightName, rightValue]) =>
-    leftName.localeCompare(rightName, 'vi') || leftValue.localeCompare(rightValue, 'vi'));
+  identityEntries.sort(
+    ([leftName, leftValue], [rightName, rightValue]) =>
+      leftName.localeCompare(rightName, 'vi') || leftValue.localeCompare(rightValue, 'vi'),
+  );
   return { attributes, attributeLabels, identity: JSON.stringify(identityEntries) };
 }
 
@@ -90,11 +104,15 @@ export function normalizeVariantAttributeRows(value: unknown): NormalizedVariant
   if (!Array.isArray(value)) throw invalidCatalogInput('Danh sách thuộc tính không hợp lệ.');
   if (value.length > 20) throw invalidCatalogInput('Biến thể có quá nhiều thuộc tính.');
   const rows = value.map((raw, index) => {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalidCatalogInput(`Dòng thuộc tính ${index + 1} không hợp lệ.`);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      throw invalidCatalogInput(`Dòng thuộc tính ${index + 1} không hợp lệ.`);
     const row = raw as VariantAttributeRowInput;
-    if (row.label !== undefined && typeof row.label !== 'string') throw invalidCatalogInput(`Tên thuộc tính ở dòng ${index + 1} không hợp lệ.`);
-    if (row.value !== undefined && typeof row.value !== 'string') throw invalidCatalogInput(`Giá trị thuộc tính ở dòng ${index + 1} không hợp lệ.`);
-    if (row.key !== undefined && typeof row.key !== 'string') throw invalidCatalogInput(`Khóa thuộc tính ở dòng ${index + 1} không hợp lệ.`);
+    if (row.label !== undefined && typeof row.label !== 'string')
+      throw invalidCatalogInput(`Tên thuộc tính ở dòng ${index + 1} không hợp lệ.`);
+    if (row.value !== undefined && typeof row.value !== 'string')
+      throw invalidCatalogInput(`Giá trị thuộc tính ở dòng ${index + 1} không hợp lệ.`);
+    if (row.key !== undefined && typeof row.key !== 'string')
+      throw invalidCatalogInput(`Khóa thuộc tính ở dòng ${index + 1} không hợp lệ.`);
     return {
       ...(typeof row.key === 'string' && row.key.trim() ? { key: row.key } : {}),
       label: typeof row.label === 'string' ? row.label : '',
@@ -104,14 +122,19 @@ export function normalizeVariantAttributeRows(value: unknown): NormalizedVariant
   return buildNormalized(rows, true);
 }
 
-export function normalizeVariantAttributeMaps(attributesValue: unknown, labelsValue?: unknown): NormalizedVariantAttributes {
+export function normalizeVariantAttributeMaps(
+  attributesValue: unknown,
+  labelsValue?: unknown,
+): NormalizedVariantAttributes {
   const attributes = asRecord(attributesValue ?? {}, 'Thuộc tính biến thể');
   const labels = labelsValue === undefined ? {} : asRecord(labelsValue, 'Nhãn thuộc tính');
-  if (Object.keys(attributes).length > 20 || Object.keys(labels).length > 20) throw invalidCatalogInput('Biến thể có quá nhiều thuộc tính.');
+  if (Object.keys(attributes).length > 20 || Object.keys(labels).length > 20)
+    throw invalidCatalogInput('Biến thể có quá nhiều thuộc tính.');
   const rows = Object.entries(attributes).map(([key, value]) => {
     if (typeof value !== 'string') throw invalidCatalogInput(`Giá trị thuộc tính “${key}” không hợp lệ.`);
     const labelValue = labels[key];
-    if (labelValue !== undefined && typeof labelValue !== 'string') throw invalidCatalogInput(`Nhãn thuộc tính “${key}” không hợp lệ.`);
+    if (labelValue !== undefined && typeof labelValue !== 'string')
+      throw invalidCatalogInput(`Nhãn thuộc tính “${key}” không hợp lệ.`);
     return { key, label: typeof labelValue === 'string' ? labelValue : labelForLegacyKey(key), value };
   });
   for (const [key, label] of Object.entries(labels)) {
@@ -127,11 +150,13 @@ export function normalizeStoredVariantAttributes(
   attributesValue: Map<string, string> | Record<string, string> | undefined,
   labelsValue?: Map<string, string> | Record<string, string>,
 ): NormalizedVariantAttributes {
-  const attributes = attributesValue instanceof Map ? Object.fromEntries(attributesValue) : attributesValue ?? {};
-  const labels = labelsValue instanceof Map ? Object.fromEntries(labelsValue) : labelsValue ?? {};
+  const attributes =
+    attributesValue instanceof Map ? Object.fromEntries(attributesValue) : (attributesValue ?? {});
+  const labels = labelsValue instanceof Map ? Object.fromEntries(labelsValue) : (labelsValue ?? {});
   const rows = Object.entries(attributes).flatMap(([key, value], index) => {
     if (typeof value !== 'string' || !value.trim()) return [];
-    const label = typeof labels[key] === 'string' && labels[key]!.trim() ? labels[key]! : labelForLegacyKey(key);
+    const label =
+      typeof labels[key] === 'string' && labels[key]!.trim() ? labels[key]! : labelForLegacyKey(key);
     const normalizedName = safeSlug(label) || safeSlug(key) || `legacy-attribute-${index + 1}`;
     return [{ key: safeSlug(key) || normalizedName, label, value: value.trim(), normalizedName }];
   });
@@ -144,7 +169,13 @@ export function normalizeStoredVariantAttributes(
     normalizedLabels[key] = row.label;
     identityEntries.push([row.normalizedName, row.value]);
   }
-  identityEntries.sort(([leftName, leftValue], [rightName, rightValue]) =>
-    leftName.localeCompare(rightName, 'vi') || leftValue.localeCompare(rightValue, 'vi'));
-  return { attributes: normalizedAttributes, attributeLabels: normalizedLabels, identity: JSON.stringify(identityEntries) };
+  identityEntries.sort(
+    ([leftName, leftValue], [rightName, rightValue]) =>
+      leftName.localeCompare(rightName, 'vi') || leftValue.localeCompare(rightValue, 'vi'),
+  );
+  return {
+    attributes: normalizedAttributes,
+    attributeLabels: normalizedLabels,
+    identity: JSON.stringify(identityEntries),
+  };
 }

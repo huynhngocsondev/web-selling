@@ -39,7 +39,9 @@ export function resolveCartMongoTarget(env: NodeJS.ProcessEnv = process.env): Ca
 
   if (!uriValue) throw new CartMongoGuardError('Cart tests require MONGODB_TEST_URI.');
   if (!databaseName || !cartTestDatabasePattern.test(databaseName)) {
-    throw new CartMongoGuardError('AUTH_TEST_DATABASE must be a dedicated webselling_auth_cart_*_test database.');
+    throw new CartMongoGuardError(
+      'AUTH_TEST_DATABASE must be a dedicated webselling_auth_cart_*_test database.',
+    );
   }
 
   let uri: URL;
@@ -130,9 +132,12 @@ export async function withCartTestMongo<T>(
 
 export async function connectCartTestMongo(env: NodeJS.ProcessEnv = process.env): Promise<Connection> {
   let connected: CartMongoConnection | undefined;
-  await withCartTestMongo(async (connection) => {
-    connected = connection;
-  }, { env });
+  await withCartTestMongo(
+    async (connection) => {
+      connected = connection;
+    },
+    { env },
+  );
   if (!connected) throw new CartMongoGuardError('Cart test MongoDB connection was not established.');
   return connected as Connection;
 }

@@ -19,5 +19,8 @@ const VoucherCustomerUsageSchema = new Schema<VoucherCustomerUsageDocument>(
 
 VoucherCustomerUsageSchema.index({ voucherId: 1, customerId: 1 }, { unique: true });
 
-export const VoucherCustomerUsage = mongoose.model<VoucherCustomerUsageDocument>('VoucherCustomerUsage', VoucherCustomerUsageSchema);
+export const VoucherCustomerUsage = mongoose.model<VoucherCustomerUsageDocument>(
+  'VoucherCustomerUsage',
+  VoucherCustomerUsageSchema,
+);
 export default VoucherCustomerUsage;

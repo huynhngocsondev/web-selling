@@ -10,7 +10,10 @@ const mode = process.argv[2];
 
 function assertIsolatedTarget() {
   assert.ok(config.mongoUri, 'MONGODB_TEST_URI or local MONGODB_URI is required.');
-  assert.ok(databaseName && TEST_DATABASE_PATTERN.test(databaseName), 'AUTH_TEST_DATABASE must be a dedicated webselling_auth_role_layouts_*_test database.');
+  assert.ok(
+    databaseName && TEST_DATABASE_PATTERN.test(databaseName),
+    'AUTH_TEST_DATABASE must be a dedicated webselling_auth_role_layouts_*_test database.',
+  );
   const uriDatabase = decodeURIComponent(new URL(config.mongoUri).pathname.slice(1));
   assert.equal(uriDatabase, databaseName, 'Resolved MongoDB URI must target AUTH_TEST_DATABASE exactly.');
 }
@@ -23,7 +26,11 @@ if (mode !== 'seed-admin' && mode !== 'cleanup') {
 
 await mongoose.connect(config.mongoUri);
 try {
-  assert.equal(mongoose.connection.name, databaseName, 'Refusing fixture operation outside AUTH_TEST_DATABASE.');
+  assert.equal(
+    mongoose.connection.name,
+    databaseName,
+    'Refusing fixture operation outside AUTH_TEST_DATABASE.',
+  );
   assert.match(mongoose.connection.name, TEST_DATABASE_PATTERN);
 
   if (mode === 'seed-admin') {
@@ -39,7 +46,10 @@ try {
     }
     assert.deepEqual(nonEmptyCollections, [], 'Refusing to seed ADMIN into a non-empty test database.');
     assert.equal(await initializeAuthIndexes(), true, 'Auth indexes must initialize before fixture seeding.');
-    assert.equal(await bootstrapInitialAdmin({ email, displayName: 'ADMIN kiểm thử role layouts', password }), 'created');
+    assert.equal(
+      await bootstrapInitialAdmin({ email, displayName: 'ADMIN kiểm thử role layouts', password }),
+      'created',
+    );
     console.log('Isolated role-layouts ADMIN fixture created.');
   } else {
     await mongoose.connection.dropDatabase();

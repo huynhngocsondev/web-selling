@@ -16,7 +16,7 @@ function replaceValue(contents: string, key: string, value: string): string {
   const lineEnding = contents.includes('\r\n') ? '\r\n' : '\n';
   const lines = contents.split(/\r?\n/);
   const assignment = new RegExp(`^\\s*${key}\\s*=`, 'i');
-  const positions = lines.flatMap((line, index) => assignment.test(line) ? [index] : []);
+  const positions = lines.flatMap((line, index) => (assignment.test(line) ? [index] : []));
 
   if (positions.length > 1) {
     throw new Error(`Found duplicate ${key} entries in server/.env; remove duplicates before setup.`);

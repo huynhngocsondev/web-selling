@@ -26,7 +26,9 @@ export function createVoucherAttemptLimiter(
     skip: (request) => !hasVoucherCode(request),
     keyGenerator: (request) => {
       const customerId = request.authUser?._id;
-      return customerId ? `voucher-customer:${String(customerId)}` : `voucher-ip:${ipKeyGenerator(request.ip ?? 'unknown')}`;
+      return customerId
+        ? `voucher-customer:${String(customerId)}`
+        : `voucher-ip:${ipKeyGenerator(request.ip ?? 'unknown')}`;
     },
     handler: (_request: Request, response: Response) => {
       response.status(429).json({

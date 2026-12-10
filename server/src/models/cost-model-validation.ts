@@ -17,7 +17,8 @@ export function isCostSource(value: unknown): value is CostSource {
 
 /** Importing staged cost models must not implicitly create collections/indexes on dev/prod. */
 export function guardCostModelInitialization(schema: Schema): void {
-  const guardedTest = process.env.NODE_ENV === 'test' &&
+  const guardedTest =
+    process.env.NODE_ENV === 'test' &&
     /^webselling_auth_(?:inventory|checkout)_[a-z0-9_-]+_test$/.test(process.env.AUTH_TEST_DATABASE ?? '');
   schema.set('autoCreate', guardedTest);
   schema.set('autoIndex', guardedTest);

@@ -21,15 +21,18 @@ export function patchListQuery(
   patch: ListQueryPatch,
   pageKey: string | null = 'page',
 ): void {
-  setSearchParams((current) => {
-    const next = new URLSearchParams(current);
-    for (const [key, rawValue] of Object.entries(patch)) {
-      if (rawValue === undefined || rawValue === null || rawValue === '') next.delete(key);
-      else next.set(key, String(rawValue));
-    }
-    if (pageKey && !Object.hasOwn(patch, pageKey)) next.delete(pageKey);
-    return next;
-  }, { replace: true });
+  setSearchParams(
+    (current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, rawValue] of Object.entries(patch)) {
+        if (rawValue === undefined || rawValue === null || rawValue === '') next.delete(key);
+        else next.set(key, String(rawValue));
+      }
+      if (pageKey && !Object.hasOwn(patch, pageKey)) next.delete(pageKey);
+      return next;
+    },
+    { replace: true },
+  );
 }
 
 export function clearListQueryKeys(
@@ -37,9 +40,12 @@ export function clearListQueryKeys(
   keys: string[],
   pageKeys: string[] = ['page'],
 ): void {
-  setSearchParams((current) => {
-    const next = new URLSearchParams(current);
-    for (const key of [...keys, ...pageKeys]) next.delete(key);
-    return next;
-  }, { replace: true });
+  setSearchParams(
+    (current) => {
+      const next = new URLSearchParams(current);
+      for (const key of [...keys, ...pageKeys]) next.delete(key);
+      return next;
+    },
+    { replace: true },
+  );
 }

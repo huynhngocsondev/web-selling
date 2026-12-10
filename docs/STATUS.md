@@ -1,6 +1,18 @@
 
 # Trạng thái và việc tiếp theo
 
+## Nhánh Git cho 017/018 — 10/12/2026
+
+- Hai commit được chuẩn bị trên nhánh `017-018-catalog-cleanup` để push riêng; giữ `origin/main` ở mốc hiện tại. Đồng bộ `Product.colorSamples` của 017 chỉ áp dụng cho database local, chưa có bằng chứng tương đương trên Atlas. Báo cáo HTML đề xuất cũ có ảnh nhúng và backup migration giữ local.
+
+## 018 — Rà soát mã và chuẩn hóa định dạng — 10/12/2026
+
+- Rà **1.128** đường dẫn từ Git index đang có 016/017. Dọn 177 file profile Chrome sinh tự động, 14 import, 7 hàm cục bộ, 3 biến/hằng, 2 khai báo kiểu và một selector CSS mồ côi. Giữ các asset có thể được gọi từ seed/DB và CLI có điểm vào vận hành; không gỡ dependency runtime.
+- Prettier 3.10.2 format **670/711** file source/config; `npm run format:check` đạt. So CSS build: declaration của mọi selector giữ lại giống baseline. Chi tiết phạm vi, danh sách file, thống kê và nghiệm thu tại [018 — Kiểm chứng](../specs/018-project-cleanup/verification.md).
+- Trước/sau: unit client **140/140**, server **256 + 49**, integration **335 đạt / 0 lỗi / 3 skip**, ca ColorSamples riêng **1/1**; build/typecheck/diff-check phần 018 đạt. Chrome đạt trang chủ Sáng/Tối, đăng nhập, tạo/sửa sản phẩm, Color Picker/Card/Quick View/Detail, Wishlist/Cart. Ba smoke cũ vẫn tái hiện; admin-financial và guard cũng dừng ở cả hai mốc. Checkout live qua nhánh CUSTOMER; nhánh Admin chưa xác minh đầy đủ. Giữ mở nghiệm thu browser.
+- Kiểm thử dùng database `_test`; giữ nguyên schema, dữ liệu `furniture_dev`, kết quả migration màu và Git index. Không commit/push/deploy.
+- Nghiệm thu bổ sung: cả **41/41** file không đổi bởi Prettier vốn đã đạt; không có file bỏ sót trong **711** file. Chrome/Express đối chứng cùng fixture `_test`: **Sửa phí** lưu/readback và link **Chi tiết** mở đúng đơn ở cả hai mốc. Smoke tìm nhãn cũ **Mở đơn**; bốn lượt chạy lại nguyên bản còn dừng ở CUSTOMER. Không phát hiện regression ở hai thao tác Admin đã đối chiếu; đóng phạm vi 018, giữ các smoke chưa xanh toàn luồng ở danh sách theo dõi. Unit, 9 ca integration liên quan, build/typecheck/format/diff-check đạt; phần staged 017 khớp hash. Không có thay đổi runtime trong lượt nghiệm thu.
+
 ## 017 — Đồng bộ đúng màu đang hiển thị vào MongoDB local — 10/12/2026
 
 - Chỉ dùng kết quả `resolveSwatch` cũ; không dùng đề xuất đổi tên/ảnh. Dry-run **33 Product/73 SKU**, 43 nhóm: **41 mẫu thêm vào 30 Product**, giữ `#C7C7C7` ADMIN, `đỏ3` không gán và 30 SKU tiếp tục không khai báo màu. SHA kế hoạch `2e9e7bb15a306e6fa9717e13ed6698ba80f97b4b376e41d780eecd5801319cd2`. Trước apply có `mongodump` collection Product và backup field; bản sao kiểm hash tại `%LOCALAPPDATA%\Webselling\Backups\catalog-colors-017-20261210`. Đã diễn tập nguyên kế hoạch trong `_test`: apply 30, replay 0, rollback khớp. Local apply 30, replay 0; không ghi production.

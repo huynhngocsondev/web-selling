@@ -15,11 +15,14 @@ try {
   assert.ok(mongoose.connection.name.startsWith('webselling_auth_'));
   assert.ok(mongoose.connection.name.endsWith('_test'));
   assert.equal(await initializeAuthIndexes(), true);
-  assert.equal(await bootstrapInitialAdmin({
-    email,
-    displayName: 'ADMIN kiểm thử giao diện',
-    password,
-  }), 'created');
+  assert.equal(
+    await bootstrapInitialAdmin({
+      email,
+      displayName: 'ADMIN kiểm thử giao diện',
+      password,
+    }),
+    'created',
+  );
   console.log('Isolated ADMIN fixture created.');
 } finally {
   await mongoose.disconnect();

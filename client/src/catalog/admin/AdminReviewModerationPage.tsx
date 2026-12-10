@@ -16,8 +16,20 @@ import ListSearchForm from '../../components/ListSearchForm';
 import UnderlineTabs, { underlineTabId, underlineTabPanelId } from '../../components/UnderlineTabs';
 import { useToast } from '../../components/ToastProvider';
 import { Button } from '../../components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
-import { ADMIN_PAGE_SIZE_OPTIONS, patchListQuery, readAdminPageSize, readPositivePage } from '../../lib/list-query';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import {
+  ADMIN_PAGE_SIZE_OPTIONS,
+  patchListQuery,
+  readAdminPageSize,
+  readPositivePage,
+} from '../../lib/list-query';
 import useListFilterDraft from '../../lib/useListFilterDraft';
 
 type StatusFilter = '' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -53,7 +65,11 @@ function Rating({ value }: { value: number }) {
   return (
     <span className="inline-flex items-center gap-1" aria-label={`${value} trên 5 sao`}>
       {Array.from({ length: 5 }, (_, index) => (
-        <Star key={index} aria-hidden="true" className={`size-4 ${index < value ? 'fill-warning text-warning' : 'text-line-hover'}`} />
+        <Star
+          key={index}
+          aria-hidden="true"
+          className={`size-4 ${index < value ? 'fill-warning text-warning' : 'text-line-hover'}`}
+        />
       ))}
     </span>
   );
@@ -63,7 +79,8 @@ export default function AdminReviewModerationPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawStatus = searchParams.get('status') ?? '';
-  const status: StatusFilter = rawStatus === 'PENDING' || rawStatus === 'APPROVED' || rawStatus === 'REJECTED' ? rawStatus : '';
+  const status: StatusFilter =
+    rawStatus === 'PENDING' || rawStatus === 'APPROVED' || rawStatus === 'REJECTED' ? rawStatus : '';
   const q = searchParams.get('q') ?? '';
   const page = readPositivePage(searchParams.get('page'));
   const limit = readAdminPageSize(searchParams.get('limit'));
@@ -84,16 +101,23 @@ export default function AdminReviewModerationPage() {
     let current = true;
     setLoading(true);
     setError('');
-    void getAdminReviews({ status, q, page, limit }).then((next) => {
-      if (!current) return;
-      setData(next);
-      if (next.page !== page) patchListQuery(setSearchParams, { page: next.page }, null);
-    }).catch((reason: unknown) => {
-      if (!current) return;
-      setData(null);
-      setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được danh sách đánh giá.');
-    }).finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    void getAdminReviews({ status, q, page, limit })
+      .then((next) => {
+        if (!current) return;
+        setData(next);
+        if (next.page !== page) patchListQuery(setSearchParams, { page: next.page }, null);
+      })
+      .catch((reason: unknown) => {
+        if (!current) return;
+        setData(null);
+        setError(reason instanceof AuthApiError ? reason.message : 'Chưa tải được danh sách đánh giá.');
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
   }, [status, q, page, limit, reload, setSearchParams]);
 
   function openReview(review: AdminReviewItem, trigger: HTMLButtonElement) {
@@ -117,7 +141,8 @@ export default function AdminReviewModerationPage() {
   function selectStatus(nextStatus: StatusFilter) {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
-      if (nextStatus) next.set('status', nextStatus); else next.delete('status');
+      if (nextStatus) next.set('status', nextStatus);
+      else next.delete('status');
       next.delete('page');
       return next;
     });
@@ -133,11 +158,16 @@ export default function AdminReviewModerationPage() {
 
   function clearFilters() {
     setFilterDraft({ q: '' });
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete('q'); next.delete('status'); next.delete('page');
-      return next;
-    }, { replace: true });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('q');
+        next.delete('status');
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   async function submitModeration(event: FormEvent<HTMLFormElement>) {
@@ -158,12 +188,17 @@ export default function AdminReviewModerationPage() {
       });
       toast.success({
         title: decision === 'APPROVE' ? 'Đã duyệt đánh giá' : 'Đã từ chối đánh giá',
-        message: decision === 'APPROVE' ? 'Đánh giá sẽ hiển thị công khai trên sản phẩm.' : 'Đánh giá sẽ không hiển thị công khai.',
+        message:
+          decision === 'APPROVE'
+            ? 'Đánh giá sẽ hiển thị công khai trên sản phẩm.'
+            : 'Đánh giá sẽ không hiển thị công khai.',
       });
       closeDialog();
       setReload((value) => value + 1);
     } catch (reason: unknown) {
-      setModerationError(reason instanceof AuthApiError ? reason.message : 'Chưa lưu được quyết định. Vui lòng thử lại.');
+      setModerationError(
+        reason instanceof AuthApiError ? reason.message : 'Chưa lưu được quyết định. Vui lòng thử lại.',
+      );
     } finally {
       setSaving(false);
     }
@@ -176,11 +211,21 @@ export default function AdminReviewModerationPage() {
     <section aria-labelledby="admin-reviews-heading" className="mx-auto max-w-screen-2xl">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 id="admin-reviews-heading" className="text-3xl font-semibold tracking-tight text-ink">Đánh giá sản phẩm</h1>
-          <p className="mt-2 text-sm leading-6 text-secondary-text">Chỉ đánh giá từ đơn đã giao được phép hiển thị. Mọi nội dung mới đều chờ ADMIN duyệt.</p>
+          <h1 id="admin-reviews-heading" className="text-3xl font-semibold tracking-tight text-ink">
+            Đánh giá sản phẩm
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-secondary-text">
+            Chỉ đánh giá từ đơn đã giao được phép hiển thị. Mọi nội dung mới đều chờ ADMIN duyệt.
+          </p>
         </div>
-        <Button type="button" variant="outline" className="min-h-11" onClick={() => setReload((value) => value + 1)}>
-          <RefreshCw aria-hidden="true" />Tải lại
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          onClick={() => setReload((value) => value + 1)}
+        >
+          <RefreshCw aria-hidden="true" />
+          Tải lại
         </Button>
       </header>
 
@@ -194,7 +239,13 @@ export default function AdminReviewModerationPage() {
             onChange={(value) => selectStatus(value === 'ALL' ? '' : value)}
           />
         </div>
-        <div id={underlineTabPanelId('admin-review-status', status || 'ALL')} role="tabpanel" aria-labelledby={underlineTabId('admin-review-status', status || 'ALL')} className="grid min-w-0 gap-5 p-4 sm:p-6" aria-busy={loading}>
+        <div
+          id={underlineTabPanelId('admin-review-status', status || 'ALL')}
+          role="tabpanel"
+          aria-labelledby={underlineTabId('admin-review-status', status || 'ALL')}
+          className="grid min-w-0 gap-5 p-4 sm:p-6"
+          aria-busy={loading}
+        >
           <ListSearchForm
             id="admin-review-q"
             label="Tìm đánh giá"
@@ -223,12 +274,31 @@ export default function AdminReviewModerationPage() {
             </FormField>
           </ListSearchForm>
 
-          {error && <FormMessage title="Chưa tải được đánh giá" message={error} action={<Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>Thử lại</Button>} />}
+          {error && (
+            <FormMessage
+              title="Chưa tải được đánh giá"
+              message={error}
+              action={
+                <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>
+                  Thử lại
+                </Button>
+              }
+            />
+          )}
 
-          {loading && !data && <p role="status" className="py-8 text-center text-sm text-secondary-text">Đang tải đánh giá…</p>}
+          {loading && !data && (
+            <p role="status" className="py-8 text-center text-sm text-secondary-text">
+              Đang tải đánh giá…
+            </p>
+          )}
 
           {!loading && !error && items.length === 0 && (
-            <p role="status" className="border border-line bg-surface-muted px-4 py-8 text-center text-sm text-secondary-text">Không có đánh giá nào phù hợp bộ lọc hiện tại.</p>
+            <p
+              role="status"
+              className="border border-line bg-surface-muted px-4 py-8 text-center text-sm text-secondary-text"
+            >
+              Không có đánh giá nào phù hợp bộ lọc hiện tại.
+            </p>
           )}
 
           {items.length > 0 && (
@@ -237,11 +307,21 @@ export default function AdminReviewModerationPage() {
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-y border-line text-xs font-medium uppercase tracking-wide text-secondary-text">
-                      <th scope="col" className="px-3 py-3">Sản phẩm</th>
-                      <th scope="col" className="px-3 py-3">Đánh giá</th>
-                      <th scope="col" className="px-3 py-3">Trạng thái</th>
-                      <th scope="col" className="px-3 py-3">Thời điểm</th>
-                      <th scope="col" className="px-3 py-3 text-right">Thao tác</th>
+                      <th scope="col" className="px-3 py-3">
+                        Sản phẩm
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        Đánh giá
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        Trạng thái
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        Thời điểm
+                      </th>
+                      <th scope="col" className="px-3 py-3 text-right">
+                        Thao tác
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -249,23 +329,49 @@ export default function AdminReviewModerationPage() {
                       <tr key={review.id} className="align-top">
                         <td className="min-w-44 px-3 py-4">
                           <p className="m-0 font-medium text-ink">{review.productName}</p>
-                          <p className="mt-1 m-0 text-xs text-secondary-text">{review.sku ?? 'Không có SKU'}</p>
+                          <p className="mt-1 m-0 text-xs text-secondary-text">
+                            {review.sku ?? 'Không có SKU'}
+                          </p>
                         </td>
                         <td className="min-w-64 px-3 py-4">
-                          <div className="flex flex-wrap items-center gap-2"><Rating value={review.rating} /><span className="text-xs text-secondary-text">{review.reviewerName} · Đã mua hàng</span></div>
-                          <p className="m-0 mt-1 font-medium text-ink">{review.title || 'Không có tiêu đề'}</p>
-                          <p className="m-0 mt-1 max-h-24 overflow-y-auto break-words text-secondary-text">{review.content}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Rating value={review.rating} />
+                            <span className="text-xs text-secondary-text">
+                              {review.reviewerName} · Đã mua hàng
+                            </span>
+                          </div>
+                          <p className="m-0 mt-1 font-medium text-ink">
+                            {review.title || 'Không có tiêu đề'}
+                          </p>
+                          <p className="m-0 mt-1 max-h-24 overflow-y-auto break-words text-secondary-text">
+                            {review.content}
+                          </p>
                         </td>
                         <td className="px-3 py-4">
-                          <AdminStatusBadge tone={statusTone(review.status)}>{statusLabels[review.status]}</AdminStatusBadge>
-                          {review.status === 'REJECTED' && review.rejectionReason && <p className="mt-2 max-w-48 break-words text-xs text-secondary-text">{review.rejectionReason}</p>}
+                          <AdminStatusBadge tone={statusTone(review.status)}>
+                            {statusLabels[review.status]}
+                          </AdminStatusBadge>
+                          {review.status === 'REJECTED' && review.rejectionReason && (
+                            <p className="mt-2 max-w-48 break-words text-xs text-secondary-text">
+                              {review.rejectionReason}
+                            </p>
+                          )}
                         </td>
                         <td className="px-3 py-4 text-secondary-text">
                           <p className="m-0">{formatDateTime(review.submittedAt)}</p>
-                          {review.reviewedAt && <p className="mt-1 m-0 text-xs">Duyệt: {formatDateTime(review.reviewedAt)}</p>}
+                          {review.reviewedAt && (
+                            <p className="mt-1 m-0 text-xs">Duyệt: {formatDateTime(review.reviewedAt)}</p>
+                          )}
                         </td>
                         <td className="px-3 py-4 text-right">
-                          <Button type="button" variant="outline" className="min-h-11" onClick={(event) => openReview(review, event.currentTarget)}>Xem &amp; duyệt</Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                            onClick={(event) => openReview(review, event.currentTarget)}
+                          >
+                            Xem &amp; duyệt
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -279,19 +385,50 @@ export default function AdminReviewModerationPage() {
                     <article className="grid gap-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Rating value={review.rating} />
-                        <AdminStatusBadge tone={statusTone(review.status)}>{statusLabels[review.status]}</AdminStatusBadge>
+                        <AdminStatusBadge tone={statusTone(review.status)}>
+                          {statusLabels[review.status]}
+                        </AdminStatusBadge>
                       </div>
                       <p className="m-0 font-medium text-ink">{review.productName}</p>
                       <dl className="m-0 grid gap-2 text-sm">
-                        <div><dt className="text-xs font-medium text-secondary-text">SKU</dt><dd className="m-0 break-words text-ink">{review.sku ?? 'Không có SKU'}</dd></div>
-                        <div><dt className="text-xs font-medium text-secondary-text">Tiêu đề</dt><dd className="m-0 break-words text-ink">{review.title || 'Không có tiêu đề'}</dd></div>
-                        <div><dt className="text-xs font-medium text-secondary-text">Nội dung</dt><dd className="m-0 max-h-28 overflow-y-auto break-words text-ink">{review.content}</dd></div>
-                        <div><dt className="text-xs font-medium text-secondary-text">Người gửi</dt><dd className="m-0 text-ink">{review.reviewerName}</dd></div>
-                        <div><dt className="text-xs font-medium text-secondary-text">Thời điểm gửi</dt><dd className="m-0 text-ink">{formatDateTime(review.submittedAt)}</dd></div>
-                        {review.rejectionReason && <div><dt className="text-xs font-medium text-secondary-text">Lý do từ chối</dt><dd className="m-0 break-words text-ink">{review.rejectionReason}</dd></div>}
+                        <div>
+                          <dt className="text-xs font-medium text-secondary-text">SKU</dt>
+                          <dd className="m-0 break-words text-ink">{review.sku ?? 'Không có SKU'}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-secondary-text">Tiêu đề</dt>
+                          <dd className="m-0 break-words text-ink">{review.title || 'Không có tiêu đề'}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-secondary-text">Nội dung</dt>
+                          <dd className="m-0 max-h-28 overflow-y-auto break-words text-ink">
+                            {review.content}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-secondary-text">Người gửi</dt>
+                          <dd className="m-0 text-ink">{review.reviewerName}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-secondary-text">Thời điểm gửi</dt>
+                          <dd className="m-0 text-ink">{formatDateTime(review.submittedAt)}</dd>
+                        </div>
+                        {review.rejectionReason && (
+                          <div>
+                            <dt className="text-xs font-medium text-secondary-text">Lý do từ chối</dt>
+                            <dd className="m-0 break-words text-ink">{review.rejectionReason}</dd>
+                          </div>
+                        )}
                       </dl>
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outline" className="min-h-11" onClick={(event) => openReview(review, event.currentTarget)}>Xem &amp; duyệt</Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          onClick={(event) => openReview(review, event.currentTarget)}
+                        >
+                          Xem &amp; duyệt
+                        </Button>
                       </div>
                     </article>
                   </li>
@@ -312,26 +449,48 @@ export default function AdminReviewModerationPage() {
         </div>
       </div>
 
-      <Dialog open={activeReview !== null} onOpenChange={(nextOpen) => { if (!nextOpen) closeDialog(); }}>
-        <DialogContent className="w-[min(40rem,calc(100vw-2rem))] max-h-[min(42rem,calc(100vh-2rem))] gap-5 overflow-y-auto p-5 sm:p-6" onCloseAutoFocus={(event) => event.preventDefault()}>
+      <Dialog
+        open={activeReview !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) closeDialog();
+        }}
+      >
+        <DialogContent
+          className="w-[min(40rem,calc(100vw-2rem))] max-h-[min(42rem,calc(100vh-2rem))] gap-5 overflow-y-auto p-5 sm:p-6"
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
           <DialogHeader className="gap-2">
             <DialogTitle>Duyệt đánh giá</DialogTitle>
-            <DialogDescription>Chỉ nội dung đã được duyệt mới hiển thị công khai trên trang sản phẩm.</DialogDescription>
+            <DialogDescription>
+              Chỉ nội dung đã được duyệt mới hiển thị công khai trên trang sản phẩm.
+            </DialogDescription>
           </DialogHeader>
           {activeReview && (
-            <form className="grid gap-4" onSubmit={(event) => void submitModeration(event)} aria-busy={saving}>
+            <form
+              className="grid gap-4"
+              onSubmit={(event) => void submitModeration(event)}
+              aria-busy={saving}
+            >
               <div className="grid gap-2 border-y border-line py-4">
                 <Rating value={activeReview.rating} />
                 <p className="m-0 font-medium text-ink">{activeReview.productName}</p>
-                <p className="m-0 text-sm text-secondary-text">{activeReview.sku ?? 'Không có SKU'} · {activeReview.reviewerName}</p>
+                <p className="m-0 text-sm text-secondary-text">
+                  {activeReview.sku ?? 'Không có SKU'} · {activeReview.reviewerName}
+                </p>
                 {activeReview.title && <p className="m-0 font-medium text-ink">{activeReview.title}</p>}
-                <p className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-secondary-text">{activeReview.content}</p>
-                <p className="m-0 text-xs text-secondary-text">Gửi lúc {formatDateTime(activeReview.submittedAt)} · Phiên bản {activeReview.version}</p>
+                <p className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-secondary-text">
+                  {activeReview.content}
+                </p>
+                <p className="m-0 text-xs text-secondary-text">
+                  Gửi lúc {formatDateTime(activeReview.submittedAt)} · Phiên bản {activeReview.version}
+                </p>
               </div>
               {activeReview.status !== 'PENDING' && (
                 <FormMessage
                   variant="info"
-                  title={activeReview.status === 'APPROVED' ? 'Đánh giá đang hiển thị' : 'Đánh giá đã bị từ chối'}
+                  title={
+                    activeReview.status === 'APPROVED' ? 'Đánh giá đang hiển thị' : 'Đánh giá đã bị từ chối'
+                  }
                   message="Đánh giá này đã được xử lý. Chỉ các đánh giá đang chờ duyệt mới có thể đổi quyết định."
                 />
               )}
@@ -341,7 +500,10 @@ export default function AdminReviewModerationPage() {
                   id="admin-review-decision"
                   value={decision}
                   disabled={saving || !canModerate}
-                  onChange={(event) => { setDecision(event.target.value as Decision); setModerationError(''); }}
+                  onChange={(event) => {
+                    setDecision(event.target.value as Decision);
+                    setModerationError('');
+                  }}
                   className="h-11 w-full rounded-md border border-input bg-surface px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <option value="APPROVE">Duyệt hiển thị</option>
@@ -357,14 +519,23 @@ export default function AdminReviewModerationPage() {
                     required
                     disabled={saving || !canModerate}
                     value={reason}
-                    onChange={(event) => { setReason(event.target.value); setModerationError(''); }}
+                    onChange={(event) => {
+                      setReason(event.target.value);
+                      setModerationError('');
+                    }}
                     className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   />
                 </FormField>
               )}
               <DialogFooter className="border-t border-line pt-4">
-                <Button type="button" variant="outline" disabled={saving} onClick={closeDialog}>Hủy</Button>
-                <Button type="submit" variant={decision === 'REJECT' ? 'destructive' : 'default'} disabled={saving || !canModerate}>
+                <Button type="button" variant="outline" disabled={saving} onClick={closeDialog}>
+                  Hủy
+                </Button>
+                <Button
+                  type="submit"
+                  variant={decision === 'REJECT' ? 'destructive' : 'default'}
+                  disabled={saving || !canModerate}
+                >
                   {saving ? 'Đang lưu…' : decision === 'APPROVE' ? 'Duyệt hiển thị' : 'Từ chối đánh giá'}
                 </Button>
               </DialogFooter>

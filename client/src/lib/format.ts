@@ -8,7 +8,9 @@ export function resolveLocale(language?: FormatLanguage): string {
 }
 
 export function formatNumber(value: number | bigint | string, language?: FormatLanguage): string {
-  return new Intl.NumberFormat(resolveLocale(language)).format(typeof value === 'string' ? BigInt(value) : value);
+  return new Intl.NumberFormat(resolveLocale(language)).format(
+    typeof value === 'string' ? BigInt(value) : value,
+  );
 }
 
 export function formatVnd(value: number | bigint | string, language?: FormatLanguage): string {

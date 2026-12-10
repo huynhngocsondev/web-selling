@@ -1,5 +1,4 @@
 import { config } from './config.js';
-import { connectWithRetry } from './database-retry.js';
 import { startDatabaseConnection } from './database.js';
 import { initializeAuthIndexes } from './auth/readiness.js';
 import { initializeSession } from './auth/session.js';

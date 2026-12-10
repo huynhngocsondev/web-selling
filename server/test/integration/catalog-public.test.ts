@@ -22,14 +22,29 @@ test.after(stopCatalogApiTest);
 test('public catalog visibility is independent from stock and reports status without exposing quantities', async () => {
   const root = await createCategory({ name: 'Sofa' });
   const leaf = await createCategory({ name: 'Sofa vải', parentId: root.id });
-  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } })
+    .png()
+    .toBuffer();
   const image = await uploadProductImage(png, 'image/png');
   const active = await createProduct({
-    name: 'Sofa Milano', productCode: 'SOF-MIL', slug: 'sofa-milano', categoryId: leaf.id,
-    description: 'Sofa kiểm thử', images: [{ url: image.url, altText: 'Sofa vải xám' }],
+    name: 'Sofa Milano',
+    productCode: 'SOF-MIL',
+    slug: 'sofa-milano',
+    categoryId: leaf.id,
+    description: 'Sofa kiểm thử',
+    images: [{ url: image.url, altText: 'Sofa vải xám' }],
   });
-  await createVariant(active.id, { sku: 'SOF-MIL-ACTIVE', attributes: { material: 'Vải' }, priceVnd: '8000000' });
-  await createVariant(active.id, { sku: 'SOF-MIL-INACTIVE', attributes: { material: 'Da' }, priceVnd: '7000000', isActive: false });
+  await createVariant(active.id, {
+    sku: 'SOF-MIL-ACTIVE',
+    attributes: { material: 'Vải' },
+    priceVnd: '8000000',
+  });
+  await createVariant(active.id, {
+    sku: 'SOF-MIL-INACTIVE',
+    attributes: { material: 'Da' },
+    priceVnd: '7000000',
+    isActive: false,
+  });
   const activeVariant = await Variant.findOne({ sku: 'SOF-MIL-ACTIVE' }).lean().exec();
   assert.ok(activeVariant);
   await InventoryBalance.updateOne(
@@ -37,13 +52,20 @@ test('public catalog visibility is independent from stock and reports status wit
     { $set: { openingStatus: 'OPENING_RECORDED', onHand: 0n, reserved: 0n } },
   ).exec();
   const discontinued = await createProduct({
-    name: 'Sofa cũ', productCode: 'SOF-OLD', slug: 'sofa-cu', categoryId: leaf.id, businessStatus: 'DISCONTINUED',
+    name: 'Sofa cũ',
+    productCode: 'SOF-OLD',
+    slug: 'sofa-cu',
+    categoryId: leaf.id,
+    businessStatus: 'DISCONTINUED',
   });
   await createVariant(discontinued.id, { sku: 'SOF-OLD-01', priceVnd: '0' });
 
   for (let index = 1; index <= 12; index += 1) {
     await createProduct({
-      name: `Ghế thử ${index}`, productCode: `TEST-${index}`, slug: `ghe-thu-${index}`, categoryId: leaf.id,
+      name: `Ghế thử ${index}`,
+      productCode: `TEST-${index}`,
+      slug: `ghe-thu-${index}`,
+      categoryId: leaf.id,
     });
   }
 
@@ -58,13 +80,22 @@ test('public catalog visibility is independent from stock and reports status wit
 
   const categoryResponse = await catalogApiRequest('/api/catalog/categories');
   assert.equal(categoryResponse.status, 200);
-  const categoryBody = await categoryResponse.json() as { categories: Array<{ id: string; children: Array<{ id: string }> }> };
+  const categoryBody = (await categoryResponse.json()) as {
+    categories: Array<{ id: string; children: Array<{ id: string }> }>;
+  };
   assert.equal(categoryBody.categories[0]?.id, root.id);
   assert.equal(categoryBody.categories[0]?.children[0]?.id, leaf.id);
 
-  const byParent = await catalogApiRequest(`/api/catalog/products?categoryId=${root.id}&sort=price&direction=asc`);
+  const byParent = await catalogApiRequest(
+    `/api/catalog/products?categoryId=${root.id}&sort=price&direction=asc`,
+  );
   assert.equal(byParent.status, 200);
-  const firstPage = await byParent.json() as { items: Array<Record<string, unknown>>; pageSize: number; totalItems: number; totalPages: number };
+  const firstPage = (await byParent.json()) as {
+    items: Array<Record<string, unknown>>;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
   assert.equal(firstPage.pageSize, 12);
   assert.equal(firstPage.totalItems, 13);
   assert.equal(firstPage.totalPages, 2);
@@ -76,11 +107,11 @@ test('public catalog visibility is independent from stock and reports status wit
   assert.equal(JSON.stringify(firstPage).match(/onHand|reserved|stockQuantity|inventoryBalance/gi), null);
 
   const secondPage = await catalogApiRequest(`/api/catalog/products?categoryId=${leaf.id}&page=2`);
-  const secondPageBody = await secondPage.json() as { items: unknown[] };
+  const secondPageBody = (await secondPage.json()) as { items: unknown[] };
   assert.equal(secondPageBody.items.length, 1);
 
   const bySku = await catalogApiRequest('/api/catalog/products?q=SOF-MIL-INACTIVE');
-  const bySkuBody = await bySku.json() as { items: Array<{ slug: string }> };
+  const bySkuBody = (await bySku.json()) as { items: Array<{ slug: string }> };
   assert.ok(bySkuBody.items.some((item) => item.slug === active.slug));
 
   for (const query of ['status=DISCONTINUED', 'businessStatus=DISCONTINUED', 'variantActive=false']) {
@@ -90,20 +121,37 @@ test('public catalog visibility is independent from stock and reports status wit
 
   const directDiscontinued = await catalogApiRequest(`/api/catalog/products/${discontinued.slug}`);
   assert.equal(directDiscontinued.status, 200);
-  const directBody = await directDiscontinued.json() as { product: { businessStatus: string; availability: string; variants: Array<{ isActive: boolean; availability?: string }> } };
+  const directBody = (await directDiscontinued.json()) as {
+    product: {
+      businessStatus: string;
+      availability: string;
+      variants: Array<{ isActive: boolean; availability?: string }>;
+    };
+  };
   assert.equal(directBody.product.businessStatus, 'DISCONTINUED');
   assert.equal(directBody.product.availability, 'STOCK_NOT_CONFIRMED');
 
   const activeDetail = await catalogApiRequest(`/api/catalog/products/${active.slug}`);
-  const activeDetailBody = await activeDetail.json() as { product: { availability: string; variants: Array<{ sku: string; availability?: string }> } };
+  const activeDetailBody = (await activeDetail.json()) as {
+    product: { availability: string; variants: Array<{ sku: string; availability?: string }> };
+  };
   assert.equal(activeDetailBody.product.availability, 'OUT_OF_STOCK');
-  assert.equal(activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-ACTIVE')?.availability, 'OUT_OF_STOCK');
-  assert.equal(activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-INACTIVE')?.availability, undefined);
-  assert.equal(JSON.stringify(activeDetailBody).match(/onHand|reserved|stockQuantity|inventoryBalance/gi), null);
+  assert.equal(
+    activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-ACTIVE')?.availability,
+    'OUT_OF_STOCK',
+  );
+  assert.equal(
+    activeDetailBody.product.variants.find((variant) => variant.sku === 'SOF-MIL-INACTIVE')?.availability,
+    undefined,
+  );
+  assert.equal(
+    JSON.stringify(activeDetailBody).match(/onHand|reserved|stockQuantity|inventoryBalance/gi),
+    null,
+  );
 
   await Category.updateOne({ _id: root.id }, { $set: { isActive: false } });
   const hiddenCategories = await catalogApiRequest('/api/catalog/categories');
-  assert.equal((await hiddenCategories.json() as { categories: unknown[] }).categories.length, 0);
+  assert.equal(((await hiddenCategories.json()) as { categories: unknown[] }).categories.length, 0);
   assert.equal((await catalogApiRequest(`/api/catalog/products/${active.slug}`)).status, 404);
   assert.equal((await catalogApiRequest(`/api/catalog/products/${discontinued.slug}`)).status, 404);
   const storedChild = await Category.findById(leaf.id);

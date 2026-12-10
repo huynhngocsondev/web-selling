@@ -11,12 +11,24 @@ import {
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>();
-  get length() { return this.values.size; }
-  clear() { this.values.clear(); }
-  getItem(key: string) { return this.values.get(key) ?? null; }
-  key(index: number) { return [...this.values.keys()][index] ?? null; }
-  removeItem(key: string) { this.values.delete(key); }
-  setItem(key: string, value: string) { this.values.set(key, String(value)); }
+  get length() {
+    return this.values.size;
+  }
+  clear() {
+    this.values.clear();
+  }
+  getItem(key: string) {
+    return this.values.get(key) ?? null;
+  }
+  key(index: number) {
+    return [...this.values.keys()][index] ?? null;
+  }
+  removeItem(key: string) {
+    this.values.delete(key);
+  }
+  setItem(key: string, value: string) {
+    this.values.set(key, String(value));
+  }
 }
 
 const now = new Date('2026-11-13T12:00:00.000Z');
@@ -27,9 +39,15 @@ const customerB = productId(200);
 test('guest history deduplicates, orders newest-first and prunes exact expiry boundary', () => {
   const storage = new MemoryStorage();
   assert.equal(recordGuestView(storage, productId(1), new Date(now.getTime() - 30 * 86_400_000), now), true);
-  assert.equal(recordGuestView(storage, productId(2), new Date(now.getTime() - 30 * 86_400_000 - 1), now), true);
+  assert.equal(
+    recordGuestView(storage, productId(2), new Date(now.getTime() - 30 * 86_400_000 - 1), now),
+    true,
+  );
   assert.equal(recordGuestView(storage, productId(1), now, now), true);
-  assert.deepEqual(getActiveGuestHistory(storage, now).map((entry) => entry.productId), [productId(1)]);
+  assert.deepEqual(
+    getActiveGuestHistory(storage, now).map((entry) => entry.productId),
+    [productId(1)],
+  );
 });
 
 test('guest history caps at 20 distinct products and moves revisited items to the front', () => {
@@ -41,7 +59,10 @@ test('guest history caps at 20 distinct products and moves revisited items to th
   const result = getActiveGuestHistory(storage, now);
   assert.equal(result.length, 20);
   assert.equal(result[0]?.productId, productId(1));
-  assert.equal(result.some((item) => item.productId === productId(21)), false);
+  assert.equal(
+    result.some((item) => item.productId === productId(21)),
+    false,
+  );
 });
 
 test('clear and remove affect active guest history but retain account-bound pending snapshots', () => {
@@ -67,13 +88,19 @@ test('new guest views remain separate and account pending snapshots are private'
   assert.ok(snapshotB);
   assert.notEqual(snapshotA?.syncAttemptId, snapshotB?.syncAttemptId);
   assert.deepEqual(getActiveGuestHistory(storage, now), []);
-  assert.deepEqual(getPendingGuestHistorySyncs(storage).map((item) => item.targetCustomerId), [customerA, customerB]);
+  assert.deepEqual(
+    getPendingGuestHistorySyncs(storage).map((item) => item.targetCustomerId),
+    [customerA, customerB],
+  );
 });
 
 test('storage failures are not reported as durable guest-history writes', () => {
   const failingStorage = new Proxy(new MemoryStorage(), {
     get(target, property, receiver) {
-      if (property === 'setItem') return () => { throw new Error('quota'); };
+      if (property === 'setItem')
+        return () => {
+          throw new Error('quota');
+        };
       return Reflect.get(target, property, receiver);
     },
   });

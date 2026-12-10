@@ -71,7 +71,8 @@ export function buildProductSeoPlan(input: ProductSeoInput, siteUrl: string): Pr
   const name = sanitizeSeoText(input.name, 90) || 'Chi tiết sản phẩm';
   const slug = sanitizeSeoText(input.slug, 200);
   const canonical = slug ? `${origin}/products/${encodeURIComponent(slug)}` : `${origin}/products`;
-  const description = sanitizeSeoText(input.shortDescription, 160) ||
+  const description =
+    sanitizeSeoText(input.shortDescription, 160) ||
     sanitizeSeoText(input.description, 160) ||
     `Xem thông tin chi tiết của ${name} tại cửa hàng.`;
   const image = absoluteUrl(input.imageUrl, siteUrl);
@@ -105,9 +106,16 @@ export function buildProductSeoPlan(input: ProductSeoInput, siteUrl: string): Pr
   }
 
   const summary = input.reviewSummary;
-  const realReviewCount = summary && Number.isSafeInteger(summary.count) && summary.count > 0 ? summary.count : 0;
-  const realAverage = summary && typeof summary.average === 'number' && Number.isFinite(summary.average) &&
-    summary.average >= 1 && summary.average <= 5 ? summary.average : null;
+  const realReviewCount =
+    summary && Number.isSafeInteger(summary.count) && summary.count > 0 ? summary.count : 0;
+  const realAverage =
+    summary &&
+    typeof summary.average === 'number' &&
+    Number.isFinite(summary.average) &&
+    summary.average >= 1 &&
+    summary.average <= 5
+      ? summary.average
+      : null;
   if (realReviewCount > 0 && realAverage !== null) {
     product.aggregateRating = {
       '@type': 'AggregateRating',

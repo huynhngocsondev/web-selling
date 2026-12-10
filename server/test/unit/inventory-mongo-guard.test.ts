@@ -23,7 +23,10 @@ function fakeConnection(
     name,
     db: {
       admin: () => ({ command: async () => hello }),
-      dropDatabase: async () => { onDrop(); return undefined; },
+      dropDatabase: async () => {
+        onDrop();
+        return undefined;
+      },
     },
   };
 }
@@ -37,19 +40,24 @@ async function assertRejectedBeforeOperations(input: {
   const calls = { connect: 0, seed: 0, write: 0, drop: 0, cleanup: 0 };
 
   await assert.rejects(
-    withInventoryTestMongo(async (connection) => {
-      calls.seed += 1;
-      calls.write += 1;
-      await connection.db?.dropDatabase();
-      calls.drop += 1;
-      calls.cleanup += 1;
-    }, {
-      env: input.env ?? validEnv(),
-      connect: async () => {
-        calls.connect += 1;
-        return fakeConnection(input.connectionName, input.hello, () => { calls.drop += 1; });
+    withInventoryTestMongo(
+      async (connection) => {
+        calls.seed += 1;
+        calls.write += 1;
+        await connection.db?.dropDatabase();
+        calls.drop += 1;
+        calls.cleanup += 1;
       },
-    }),
+      {
+        env: input.env ?? validEnv(),
+        connect: async () => {
+          calls.connect += 1;
+          return fakeConnection(input.connectionName, input.hello, () => {
+            calls.drop += 1;
+          });
+        },
+      },
+    ),
     InventoryMongoGuardError,
   );
 
@@ -89,16 +97,19 @@ test('inventory guard rejects a non-writable rs0 member before operations', asyn
 
 test('inventory guard permits the exact test database on a writable rs0 primary', async () => {
   const calls = { connect: 0, seed: 0 };
-  await withInventoryTestMongo(async () => {
-    calls.seed += 1;
-    return undefined;
-  }, {
-    env: validEnv(),
-    connect: async () => {
-      calls.connect += 1;
-      return fakeConnection();
+  await withInventoryTestMongo(
+    async () => {
+      calls.seed += 1;
+      return undefined;
     },
-  });
+    {
+      env: validEnv(),
+      connect: async () => {
+        calls.connect += 1;
+        return fakeConnection();
+      },
+    },
+  );
   assert.deepEqual(calls, { connect: 1, seed: 1 });
 });
 

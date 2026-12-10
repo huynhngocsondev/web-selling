@@ -62,7 +62,7 @@ export async function loginCatalogUser(email: string): Promise<CatalogTestSessio
     headers: { Origin: config.clientOrigin },
   });
   assert.equal(csrfResponse.status, 200);
-  const csrfBody = await csrfResponse.json() as { csrfToken: string };
+  const csrfBody = (await csrfResponse.json()) as { csrfToken: string };
   const anonymousCookie = csrfResponse.headers.get('set-cookie')!.split(';')[0];
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
@@ -75,7 +75,7 @@ export async function loginCatalogUser(email: string): Promise<CatalogTestSessio
     body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { csrfToken: string };
+  const body = (await response.json()) as { csrfToken: string };
   return { cookie: response.headers.get('set-cookie')!.split(';')[0], csrfToken: body.csrfToken };
 }
 
@@ -109,7 +109,9 @@ export async function catalogImageUploadRequest(
     method: 'POST',
     headers: {
       Origin: config.clientOrigin,
-      ...(session ? { Cookie: session.cookie, ...(includeCsrf ? { 'X-CSRF-Token': session.csrfToken } : {}) } : {}),
+      ...(session
+        ? { Cookie: session.cookie, ...(includeCsrf ? { 'X-CSRF-Token': session.csrfToken } : {}) }
+        : {}),
     },
     body: form,
   });

@@ -15,18 +15,29 @@ export default function AdminAccountsPage() {
     <section aria-labelledby="admin-accounts-heading" className="mx-auto max-w-screen-2xl">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-           <h1 id="admin-accounts-heading" className="text-3xl font-semibold tracking-tight text-ink">{t('adminPage.title')}</h1>
-           <p className="mt-2 text-sm leading-6 text-secondary-text">{t('adminPage.description')}</p>
+          <h1 id="admin-accounts-heading" className="text-3xl font-semibold tracking-tight text-ink">
+            {t('adminPage.title')}
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-secondary-text">{t('adminPage.description')}</p>
         </div>
-        <AdminStaffForm onCreated={() => {
-          setRefreshKey((value) => value + 1);
-           setStaffCreatedNotice(true);
-           toast.success({ title: t('adminPage.createSuccessTitle'), message: t('adminPage.createSuccessMessage') });
-        }} />
+        <AdminStaffForm
+          onCreated={() => {
+            setRefreshKey((value) => value + 1);
+            setStaffCreatedNotice(true);
+            toast.success({
+              title: t('adminPage.createSuccessTitle'),
+              message: t('adminPage.createSuccessMessage'),
+            });
+          }}
+        />
       </header>
       {staffCreatedNotice && (
         <div className="mt-5">
-           <FormMessage variant="info" title={t('adminPage.noticeTitle')} message={t('adminPage.noticeMessage')} />
+          <FormMessage
+            variant="info"
+            title={t('adminPage.noticeTitle')}
+            message={t('adminPage.noticeMessage')}
+          />
         </div>
       )}
       <div className="mt-7 min-w-0 border border-border bg-surface p-4 sm:p-6">

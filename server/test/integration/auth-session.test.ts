@@ -39,13 +39,17 @@ async function csrfSession(): Promise<{ cookie: string; csrfToken: string }> {
     headers: { Origin: config.clientOrigin },
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { csrfToken: string };
+  const body = (await response.json()) as { csrfToken: string };
   const cookie = response.headers.get('set-cookie');
   assert.ok(cookie);
   return { cookie: cookie.split(';')[0], csrfToken: body.csrfToken };
 }
 
-async function post(path: string, body: unknown, session: { cookie: string; csrfToken: string }): Promise<Response> {
+async function post(
+  path: string,
+  body: unknown,
+  session: { cookie: string; csrfToken: string },
+): Promise<Response> {
   return fetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: {
@@ -65,17 +69,21 @@ async function registerAndLogin(suffix: string): Promise<{
 }> {
   const email = `lifecycle-${suffix}@example.test`;
   const password = 'lifecycle-password-123';
-  const registration = await post('/api/auth/register', {
-    email,
-    displayName: 'Lifecycle User',
-    password,
-  }, await csrfSession());
+  const registration = await post(
+    '/api/auth/register',
+    {
+      email,
+      displayName: 'Lifecycle User',
+      password,
+    },
+    await csrfSession(),
+  );
   assert.equal(registration.status, 201);
 
   const loginInputSession = await csrfSession();
   const login = await post('/api/auth/login', { email, password }, loginInputSession);
   assert.equal(login.status, 200);
-  const body = await login.json() as { user: { id: string }; csrfToken: string };
+  const body = (await login.json()) as { user: { id: string }; csrfToken: string };
   const responseCookie = login.headers.get('set-cookie');
   assert.ok(responseCookie);
   return {
@@ -92,7 +100,7 @@ test('current account is safe, non-rolling, and logout destroys the presenting s
   });
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('cache-control'), 'no-store');
-  const body = await first.json() as { user: Record<string, unknown> };
+  const body = (await first.json()) as { user: Record<string, unknown> };
   assert.equal(body.user.role, 'CUSTOMER');
   assert.equal('passwordHash' in body.user, false);
   assert.equal('authVersion' in body.user, false);
@@ -118,12 +126,16 @@ test('changing password preserves the current session and revokes other sessions
   const currentSession = await registerAndLogin('change-password');
   const oldPassword = 'lifecycle-password-123';
   const newPassword = 'new-lifecycle-password-456';
-  const secondaryLogin = await post('/api/auth/login', {
-    email: 'lifecycle-change-password@example.test',
-    password: oldPassword,
-  }, await csrfSession());
+  const secondaryLogin = await post(
+    '/api/auth/login',
+    {
+      email: 'lifecycle-change-password@example.test',
+      password: oldPassword,
+    },
+    await csrfSession(),
+  );
   assert.equal(secondaryLogin.status, 200);
-  const secondaryBody = await secondaryLogin.json() as { csrfToken: string };
+  const secondaryBody = (await secondaryLogin.json()) as { csrfToken: string };
   const secondaryCookie = secondaryLogin.headers.get('set-cookie');
   assert.ok(secondaryCookie);
   const secondarySession = { cookie: secondaryCookie.split(';')[0], csrfToken: secondaryBody.csrfToken };
@@ -142,24 +154,39 @@ test('changing password preserves the current session and revokes other sessions
   });
   assert.equal(missingCsrf.status, 403);
 
-  const wrongPassword = await post('/api/auth/change-password', {
-    currentPassword: 'incorrect-password',
-    newPassword,
-  }, currentSession);
+  const wrongPassword = await post(
+    '/api/auth/change-password',
+    {
+      currentPassword: 'incorrect-password',
+      newPassword,
+    },
+    currentSession,
+  );
   assert.equal(wrongPassword.status, 401);
-  assert.equal((await wrongPassword.json() as { error: { code: string } }).error.code, 'CURRENT_PASSWORD_INVALID');
+  assert.equal(
+    ((await wrongPassword.json()) as { error: { code: string } }).error.code,
+    'CURRENT_PASSWORD_INVALID',
+  );
 
-  const invalidFields = await post('/api/auth/change-password', {
-    currentPassword: oldPassword,
-    newPassword,
-    role: 'ADMIN',
-  }, currentSession);
+  const invalidFields = await post(
+    '/api/auth/change-password',
+    {
+      currentPassword: oldPassword,
+      newPassword,
+      role: 'ADMIN',
+    },
+    currentSession,
+  );
   assert.equal(invalidFields.status, 400);
 
-  const changed = await post('/api/auth/change-password', {
-    currentPassword: oldPassword,
-    newPassword,
-  }, currentSession);
+  const changed = await post(
+    '/api/auth/change-password',
+    {
+      currentPassword: oldPassword,
+      newPassword,
+    },
+    currentSession,
+  );
   assert.equal(changed.status, 200);
   assert.equal(changed.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await changed.json(), { changed: true });
@@ -175,15 +202,23 @@ test('changing password preserves the current session and revokes other sessions
   });
   assert.equal(revokedSession.status, 401);
 
-  const oldPasswordLogin = await post('/api/auth/login', {
-    email: 'lifecycle-change-password@example.test',
-    password: oldPassword,
-  }, await csrfSession());
+  const oldPasswordLogin = await post(
+    '/api/auth/login',
+    {
+      email: 'lifecycle-change-password@example.test',
+      password: oldPassword,
+    },
+    await csrfSession(),
+  );
   assert.equal(oldPasswordLogin.status, 401);
-  const newPasswordLogin = await post('/api/auth/login', {
-    email: 'lifecycle-change-password@example.test',
-    password: newPassword,
-  }, await csrfSession());
+  const newPasswordLogin = await post(
+    '/api/auth/login',
+    {
+      email: 'lifecycle-change-password@example.test',
+      password: newPassword,
+    },
+    await csrfSession(),
+  );
   assert.equal(newPasswordLogin.status, 200);
 });
 
@@ -273,7 +308,7 @@ test('customers can save and read their own default shipping address; guests and
   assert.equal(reloaded.status, 200);
   assert.deepEqual(await reloaded.json(), { address });
   const account = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: session.cookie } });
-  const accountBody = await account.json() as { user: Record<string, unknown> };
+  const accountBody = (await account.json()) as { user: Record<string, unknown> };
   assert.equal('defaultShippingAddress' in accountBody.user, false);
 
   const guestRead = await fetch(`${baseUrl}${path}`);
@@ -318,14 +353,24 @@ test('absolute eight-hour expiry and authVersion revocation survive reactivation
   user.isActive = false;
   user.authVersion += 1;
   await user.save();
-  assert.equal((await fetch(`${baseUrl}/api/auth/me`, {
-    headers: { Cookie: activeSession.cookie },
-  })).status, 401);
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Cookie: activeSession.cookie },
+      })
+    ).status,
+    401,
+  );
 
   user.isActive = true;
   user.authVersion += 1;
   await user.save();
-  assert.equal((await fetch(`${baseUrl}/api/auth/me`, {
-    headers: { Cookie: activeSession.cookie },
-  })).status, 401);
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Cookie: activeSession.cookie },
+      })
+    ).status,
+    401,
+  );
 });

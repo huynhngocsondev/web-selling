@@ -1,5 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { addCustomerWishlistItem, AuthApiError, getCustomerWishlistStatus, removeCustomerWishlistItem } from '../api';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  addCustomerWishlistItem,
+  AuthApiError,
+  getCustomerWishlistStatus,
+  removeCustomerWishlistItem,
+} from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import i18n from '../i18n';
 
@@ -18,19 +32,27 @@ const WishlistContext = createContext<WishlistContextValue | null>(null);
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const { status: authStatus, user, sessionGeneration, isCurrentCustomerSession } = useAuth();
-  const [saved, setSaved] = useState<{ ownerId: string | null; productIds: Set<string> }>(() => ({ ownerId: null, productIds: new Set() }));
-  const [checked, setChecked] = useState<{ ownerId: string | null; productIds: Set<string> }>(() => ({ ownerId: null, productIds: new Set() }));
+  const [saved, setSaved] = useState<{ ownerId: string | null; productIds: Set<string> }>(() => ({
+    ownerId: null,
+    productIds: new Set(),
+  }));
+  const [checked, setChecked] = useState<{ ownerId: string | null; productIds: Set<string> }>(() => ({
+    ownerId: null,
+    productIds: new Set(),
+  }));
   const [queuedIds, setQueuedIds] = useState<Set<string>>(() => new Set());
   const [status, setStatus] = useState<WishlistContextValue['status']>('idle');
   const [error, setError] = useState('');
   const knownProductIds = useRef(new Set<string>());
   const productReferenceCounts = useRef(new Map<string, number>());
-  const productIds = authStatus === 'signed-in' && user?.role === 'CUSTOMER' && saved.ownerId === user.id
-    ? saved.productIds
-    : new Set<string>();
-  const checkedIds = authStatus === 'signed-in' && user?.role === 'CUSTOMER' && checked.ownerId === user.id
-    ? checked.productIds
-    : new Set<string>();
+  const productIds =
+    authStatus === 'signed-in' && user?.role === 'CUSTOMER' && saved.ownerId === user.id
+      ? saved.productIds
+      : new Set<string>();
+  const checkedIds =
+    authStatus === 'signed-in' && user?.role === 'CUSTOMER' && checked.ownerId === user.id
+      ? checked.productIds
+      : new Set<string>();
   const checkedIdsRef = useRef(checkedIds);
   const queuedIdsRef = useRef(queuedIds);
   checkedIdsRef.current = checkedIds;
@@ -53,17 +75,22 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     setStatus('loading');
   }, [authStatus, user?.id, user?.role]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
-  const ensureProduct = useCallback((productId: string) => {
-    if (authStatus !== 'signed-in' || user?.role !== 'CUSTOMER') return;
-    productReferenceCounts.current.set(productId, (productReferenceCounts.current.get(productId) ?? 0) + 1);
-    knownProductIds.current.add(productId);
-    if (checkedIdsRef.current.has(productId) || queuedIdsRef.current.has(productId)) return;
-    setQueuedIds((current) => new Set(current).add(productId));
-    setStatus('loading');
-    setError('');
-  }, [authStatus, user?.id, user?.role]);
+  const ensureProduct = useCallback(
+    (productId: string) => {
+      if (authStatus !== 'signed-in' || user?.role !== 'CUSTOMER') return;
+      productReferenceCounts.current.set(productId, (productReferenceCounts.current.get(productId) ?? 0) + 1);
+      knownProductIds.current.add(productId);
+      if (checkedIdsRef.current.has(productId) || queuedIdsRef.current.has(productId)) return;
+      setQueuedIds((current) => new Set(current).add(productId));
+      setStatus('loading');
+      setError('');
+    },
+    [authStatus, user?.id, user?.role],
+  );
 
   const releaseProduct = useCallback((productId: string) => {
     const count = productReferenceCounts.current.get(productId) ?? 0;
@@ -98,65 +125,81 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     const customerId = user.id;
     const generation = sessionGeneration;
     const batch = [...queuedIds].slice(0, 50);
-    void getCustomerWishlistStatus(batch).then((result) => {
-      if (cancelled || !isCurrentCustomerSession(generation, customerId)) return;
-      setSaved((current) => {
-        const next = new Set(current.ownerId === customerId ? current.productIds : []);
-        for (const item of result.items) {
-          if (item.saved) next.add(item.productId);
-          else next.delete(item.productId);
-        }
-        return { ownerId: customerId, productIds: next };
+    void getCustomerWishlistStatus(batch)
+      .then((result) => {
+        if (cancelled || !isCurrentCustomerSession(generation, customerId)) return;
+        setSaved((current) => {
+          const next = new Set(current.ownerId === customerId ? current.productIds : []);
+          for (const item of result.items) {
+            if (item.saved) next.add(item.productId);
+            else next.delete(item.productId);
+          }
+          return { ownerId: customerId, productIds: next };
+        });
+        setChecked((current) => {
+          const next = new Set(current.ownerId === customerId ? current.productIds : []);
+          batch.forEach((productId) => next.add(productId));
+          return { ownerId: customerId, productIds: next };
+        });
+        setQueuedIds((current) => {
+          const next = new Set(current);
+          batch.forEach((productId) => next.delete(productId));
+          return next;
+        });
+        setError('');
+        if (queuedIds.size <= batch.length) setStatus('ready');
+      })
+      .catch((reason: unknown) => {
+        if (cancelled || !isCurrentCustomerSession(generation, customerId)) return;
+        setQueuedIds((current) => {
+          const next = new Set(current);
+          batch.forEach((productId) => next.delete(productId));
+          return next;
+        });
+        setStatus('error');
+        setError(
+          reason instanceof AuthApiError ? reason.message : i18n.t('catalog:detailParts.favoriteStateError'),
+        );
       });
-      setChecked((current) => {
-        const next = new Set(current.ownerId === customerId ? current.productIds : []);
-        batch.forEach((productId) => next.add(productId));
-        return { ownerId: customerId, productIds: next };
-      });
-      setQueuedIds((current) => {
-        const next = new Set(current);
-        batch.forEach((productId) => next.delete(productId));
-        return next;
-      });
-      setError('');
-      if (queuedIds.size <= batch.length) setStatus('ready');
-    }).catch((reason: unknown) => {
-      if (cancelled || !isCurrentCustomerSession(generation, customerId)) return;
-      setQueuedIds((current) => {
-        const next = new Set(current);
-        batch.forEach((productId) => next.delete(productId));
-        return next;
-      });
-      setStatus('error');
-       setError(reason instanceof AuthApiError ? reason.message : i18n.t('catalog:detailParts.favoriteStateError'));
-    });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [authStatus, user?.id, user?.role, queuedIds, sessionGeneration, isCurrentCustomerSession]);
 
-  const isChecking = useCallback((productId: string) =>
-    authStatus === 'signed-in' && user?.role === 'CUSTOMER' &&
-    (checked.ownerId !== user.id || !checkedIds.has(productId)) && status !== 'error',
-  [authStatus, user?.id, user?.role, checked.ownerId, checkedIds, status]);
+  const isChecking = useCallback(
+    (productId: string) =>
+      authStatus === 'signed-in' &&
+      user?.role === 'CUSTOMER' &&
+      (checked.ownerId !== user.id || !checkedIds.has(productId)) &&
+      status !== 'error',
+    [authStatus, user?.id, user?.role, checked.ownerId, checkedIds, status],
+  );
 
-  const toggle = useCallback(async (productId: string, isSaved: boolean) => {
-    setError('');
-    if (isSaved) await removeCustomerWishlistItem(productId);
-    else await addCustomerWishlistItem(productId);
-    setSaved((current) => {
-      const next = new Set(current.ownerId === user?.id ? current.productIds : []);
-      if (isSaved) next.delete(productId);
-      else next.add(productId);
-      return { ownerId: user?.id ?? null, productIds: next };
-    });
-    setChecked((current) => {
-      const next = new Set(current.ownerId === user?.id ? current.productIds : []);
-      next.add(productId);
-      return { ownerId: user?.id ?? null, productIds: next };
-    });
-    setStatus('ready');
-  }, [user?.id]);
+  const toggle = useCallback(
+    async (productId: string, isSaved: boolean) => {
+      setError('');
+      if (isSaved) await removeCustomerWishlistItem(productId);
+      else await addCustomerWishlistItem(productId);
+      setSaved((current) => {
+        const next = new Set(current.ownerId === user?.id ? current.productIds : []);
+        if (isSaved) next.delete(productId);
+        else next.add(productId);
+        return { ownerId: user?.id ?? null, productIds: next };
+      });
+      setChecked((current) => {
+        const next = new Set(current.ownerId === user?.id ? current.productIds : []);
+        next.add(productId);
+        return { ownerId: user?.id ?? null, productIds: next };
+      });
+      setStatus('ready');
+    },
+    [user?.id],
+  );
 
-  const value = useMemo(() => ({ productIds, status, error, ensureProduct, releaseProduct, isChecking, toggle, refresh }), [productIds, status, error, ensureProduct, releaseProduct, isChecking, toggle, refresh]);
+  const value = useMemo(
+    () => ({ productIds, status, error, ensureProduct, releaseProduct, isChecking, toggle, refresh }),
+    [productIds, status, error, ensureProduct, releaseProduct, isChecking, toggle, refresh],
+  );
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }
 

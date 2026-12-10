@@ -29,9 +29,15 @@ export default function CartHeaderLink() {
       className="relative min-h-11 min-w-11 gap-2 px-2 text-sm text-secondary-text hover:text-forest sm:min-w-0"
     >
       <ShoppingBag aria-hidden="true" className="size-5" />
-      <span className="hidden sm:inline">{t('drawer.title')}</span>
-      {' '}
-      {count && <span aria-hidden="true" className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold leading-5 text-primary-foreground">{count}</span>}
+      <span className="hidden sm:inline">{t('drawer.title')}</span>{' '}
+      {count && (
+        <span
+          aria-hidden="true"
+          className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold leading-5 text-primary-foreground"
+        >
+          {count}
+        </span>
+      )}
     </Button>
   );
 }

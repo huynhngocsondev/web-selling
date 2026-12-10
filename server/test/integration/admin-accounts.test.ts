@@ -50,7 +50,7 @@ async function login(role: UserRole, email: string): Promise<{ cookie: string; c
     headers: { Origin: config.clientOrigin },
   });
   assert.equal(csrfResponse.status, 200);
-  const csrfBody = await csrfResponse.json() as { csrfToken: string };
+  const csrfBody = (await csrfResponse.json()) as { csrfToken: string };
   const anonymousCookie = csrfResponse.headers.get('set-cookie')!.split(';')[0];
   const loginResponse = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
@@ -63,7 +63,7 @@ async function login(role: UserRole, email: string): Promise<{ cookie: string; c
     body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
   });
   assert.equal(loginResponse.status, 200, `fixture ${role} login failed`);
-  const body = await loginResponse.json() as { csrfToken: string };
+  const body = (await loginResponse.json()) as { csrfToken: string };
   return {
     cookie: loginResponse.headers.get('set-cookie')!.split(';')[0],
     csrfToken: body.csrfToken,
@@ -81,10 +81,12 @@ async function request(
     headers: {
       Origin: config.clientOrigin,
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(session ? {
-        Cookie: session.cookie,
-        'X-CSRF-Token': session.csrfToken,
-      } : {}),
+      ...(session
+        ? {
+            Cookie: session.cookie,
+            'X-CSRF-Token': session.csrfToken,
+          }
+        : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -96,7 +98,9 @@ test('ADMIN alone provisions STAFF and manages CUSTOMER/STAFF active status safe
   const admin = await createFixture('ADMIN', 'fixture-admin@example.test', true);
 
   const anonymousStaff = await request('/api/auth/admin/staff', 'POST', {
-    email: 'anonymous-staff@example.test', displayName: 'Anonymous', password: FIXTURE_PASSWORD,
+    email: 'anonymous-staff@example.test',
+    displayName: 'Anonymous',
+    password: FIXTURE_PASSWORD,
   });
   assert.equal(anonymousStaff.status, 401);
   assert.equal((await request('/api/auth/admin/accounts', 'GET')).status, 401);
@@ -104,22 +108,43 @@ test('ADMIN alone provisions STAFF and manages CUSTOMER/STAFF active status safe
   const customerSession = await login('CUSTOMER', customer.email);
   const staffSession = await login('STAFF', staff.email);
   for (const session of [customerSession, staffSession]) {
-    assert.equal((await request('/api/auth/admin/staff', 'POST', {
-      email: `blocked-${Math.random()}@example.test`, displayName: 'Blocked', password: FIXTURE_PASSWORD,
-    }, session)).status, 403);
+    assert.equal(
+      (
+        await request(
+          '/api/auth/admin/staff',
+          'POST',
+          {
+            email: `blocked-${Math.random()}@example.test`,
+            displayName: 'Blocked',
+            password: FIXTURE_PASSWORD,
+          },
+          session,
+        )
+      ).status,
+      403,
+    );
     assert.equal((await request('/api/auth/admin/accounts', 'GET', undefined, session)).status, 403);
-    assert.equal((await request(`/api/auth/admin/accounts/${customer.id}/status`, 'PATCH', { isActive: false }, session)).status, 403);
+    assert.equal(
+      (await request(`/api/auth/admin/accounts/${customer.id}/status`, 'PATCH', { isActive: false }, session))
+        .status,
+      403,
+    );
   }
 
   const adminSession = await login('ADMIN', admin.email);
-  const createdResponse = await request('/api/auth/admin/staff', 'POST', {
-    email: 'new-staff@example.test',
-    displayName: 'New Staff',
-    password: 'initial-staff-password-123',
-    role: 'ADMIN',
-  }, adminSession);
+  const createdResponse = await request(
+    '/api/auth/admin/staff',
+    'POST',
+    {
+      email: 'new-staff@example.test',
+      displayName: 'New Staff',
+      password: 'initial-staff-password-123',
+      role: 'ADMIN',
+    },
+    adminSession,
+  );
   assert.equal(createdResponse.status, 201);
-  const createdBody = await createdResponse.json() as { user: Record<string, unknown> };
+  const createdBody = (await createdResponse.json()) as { user: Record<string, unknown> };
   assert.equal(createdBody.user.role, 'STAFF');
   assert.equal(createdBody.user.email, 'new-staff@example.test');
   assert.equal('password' in createdBody.user, false);
@@ -127,60 +152,120 @@ test('ADMIN alone provisions STAFF and manages CUSTOMER/STAFF active status safe
   assert.equal('authVersion' in createdBody.user, false);
   assert.equal('isInitialAdmin' in createdBody.user, false);
 
-  const duplicate = await request('/api/auth/admin/staff', 'POST', {
-    email: ' NEW-STAFF@example.test ', displayName: 'Duplicate Staff', password: FIXTURE_PASSWORD,
-  }, adminSession);
+  const duplicate = await request(
+    '/api/auth/admin/staff',
+    'POST',
+    {
+      email: ' NEW-STAFF@example.test ',
+      displayName: 'Duplicate Staff',
+      password: FIXTURE_PASSWORD,
+    },
+    adminSession,
+  );
   assert.equal(duplicate.status, 409);
 
   const allAccounts = await request('/api/auth/admin/accounts', 'GET', undefined, adminSession);
   assert.equal(allAccounts.status, 200);
-  const listBody = await allAccounts.json() as { accounts: Array<Record<string, unknown>> };
+  const listBody = (await allAccounts.json()) as { accounts: Array<Record<string, unknown>> };
   assert.ok(listBody.accounts.length >= 3);
-  assert.equal(listBody.accounts.some((account) => account.role === 'ADMIN'), false);
+  assert.equal(
+    listBody.accounts.some((account) => account.role === 'ADMIN'),
+    false,
+  );
   for (const account of listBody.accounts) {
     assert.equal('passwordHash' in account, false);
     assert.equal('authVersion' in account, false);
     assert.equal('isInitialAdmin' in account, false);
   }
 
-  const staffOnly = await request('/api/auth/admin/accounts?role=STAFF&isActive=true', 'GET', undefined, adminSession);
-  const staffList = await staffOnly.json() as { accounts: Array<{ role: string }> };
+  const staffOnly = await request(
+    '/api/auth/admin/accounts?role=STAFF&isActive=true',
+    'GET',
+    undefined,
+    adminSession,
+  );
+  const staffList = (await staffOnly.json()) as { accounts: Array<{ role: string }> };
   assert.equal(staffList.accounts.length, 2);
   assert.ok(staffList.accounts.every((account) => account.role === 'STAFF'));
 
-  const directSearched = await listManagedAccounts({ q: 'new stáff', role: 'STAFF', isActive: 'true', page: '99', limit: '1' });
+  const directSearched = await listManagedAccounts({
+    q: 'new stáff',
+    role: 'STAFF',
+    isActive: 'true',
+    page: '99',
+    limit: '1',
+  });
   assert.equal(directSearched.totalItems, 1);
   assert.equal(directSearched.accounts[0]?.displayName, 'New Staff');
-  const searchedPage = await request('/api/auth/admin/accounts?q=new+st%C3%A1ff&role=STAFF&isActive=true&page=99&limit=1', 'GET', undefined, adminSession);
+  const searchedPage = await request(
+    '/api/auth/admin/accounts?q=new+st%C3%A1ff&role=STAFF&isActive=true&page=99&limit=1',
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(searchedPage.status, 200, await searchedPage.clone().text());
-  const searchedBody = await searchedPage.json() as { accounts: Array<{ displayName: string; role: string }>; page: number; limit: number; totalItems: number; totalPages: number };
+  const searchedBody = (await searchedPage.json()) as {
+    accounts: Array<{ displayName: string; role: string }>;
+    page: number;
+    limit: number;
+    totalItems: number;
+    totalPages: number;
+  };
   assert.equal(searchedBody.totalItems, 1);
   assert.equal(searchedBody.totalPages, 1);
   assert.equal(searchedBody.page, 1, 'A stale page clamps to the last valid page.');
   assert.equal(searchedBody.limit, 1);
   assert.equal(searchedBody.accounts[0]?.displayName, 'New Staff');
-  assert.equal((await request('/api/auth/admin/accounts?limit=101', 'GET', undefined, adminSession)).status, 400);
+  assert.equal(
+    (await request('/api/auth/admin/accounts?limit=101', 'GET', undefined, adminSession)).status,
+    400,
+  );
 
   const beforeStatus = await User.findById(customer._id).select('+authVersion');
   assert.ok(beforeStatus);
-  const changed = await request(`/api/auth/admin/accounts/${customer.id}/status`, 'PATCH', { isActive: false }, adminSession);
+  const changed = await request(
+    `/api/auth/admin/accounts/${customer.id}/status`,
+    'PATCH',
+    { isActive: false },
+    adminSession,
+  );
   assert.equal(changed.status, 200);
-  const changedBody = await changed.json() as { account: { isActive: boolean } };
+  const changedBody = (await changed.json()) as { account: { isActive: boolean } };
   assert.equal(changedBody.account.isActive, false);
   const afterStatus = await User.findById(customer._id).select('+authVersion');
   assert.ok(afterStatus);
   assert.equal(afterStatus.authVersion, beforeStatus.authVersion + 1);
 
-  assert.equal((await request(`/api/auth/admin/accounts/${customer.id}/status`, 'PATCH', { isActive: false }, adminSession)).status, 200);
+  assert.equal(
+    (
+      await request(
+        `/api/auth/admin/accounts/${customer.id}/status`,
+        'PATCH',
+        { isActive: false },
+        adminSession,
+      )
+    ).status,
+    200,
+  );
   const afterIdempotent = await User.findById(customer._id).select('+authVersion');
   assert.equal(afterIdempotent?.authVersion, afterStatus.authVersion);
 
-  const adminTarget = await request(`/api/auth/admin/accounts/${admin.id}/status`, 'PATCH', { isActive: false }, adminSession);
+  const adminTarget = await request(
+    `/api/auth/admin/accounts/${admin.id}/status`,
+    'PATCH',
+    { isActive: false },
+    adminSession,
+  );
   assert.equal(adminTarget.status, 403);
-  const forgedStatus = await request(`/api/auth/admin/accounts/${customer.id}/status`, 'PATCH', {
-    isActive: true,
-    role: 'ADMIN',
-  }, adminSession);
+  const forgedStatus = await request(
+    `/api/auth/admin/accounts/${customer.id}/status`,
+    'PATCH',
+    {
+      isActive: true,
+      role: 'ADMIN',
+    },
+    adminSession,
+  );
   assert.ok(forgedStatus.status === 200 || forgedStatus.status === 400);
   const targetAfterForgery = await User.findById(customer._id);
   assert.equal(targetAfterForgery?.role, 'CUSTOMER');

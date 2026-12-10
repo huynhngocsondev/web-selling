@@ -8,7 +8,12 @@ function withoutCurrent<T extends { id: string }>(items: readonly T[], currentId
   return items.filter((item) => item.id !== currentId);
 }
 
-function SummaryGrid({ title, description, items, labelId }: {
+function SummaryGrid({
+  title,
+  description,
+  items,
+  labelId,
+}: {
   title: string;
   description: string;
   items: CatalogProductSummary[];
@@ -17,10 +22,14 @@ function SummaryGrid({ title, description, items, labelId }: {
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={labelId} className="mt-12 border-t border-line-accent pt-8">
-      <h2 id={labelId} className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
+      <h2 id={labelId} className="text-xl font-semibold tracking-tight text-ink">
+        {title}
+      </h2>
       <p className="mt-1 text-sm text-secondary-text">{description}</p>
       <ul className="product-card-grid mt-5">
-        {items.map((item) => <ProductCard key={item.id} product={item} />)}
+        {items.map((item) => (
+          <ProductCard key={item.id} product={item} />
+        ))}
       </ul>
     </section>
   );
@@ -36,18 +45,18 @@ export default function ProductRelationsSection({ product }: { product: CatalogP
   return (
     <>
       <SummaryGrid
-         title={t('detailParts.relatedTitle')}
-         description={t('detailParts.relatedDescription')}
+        title={t('detailParts.relatedTitle')}
+        description={t('detailParts.relatedDescription')}
         items={related}
         labelId="related-products-heading"
       />
 
       <ProductCarousel
-         title={t('detailParts.bestSellerTitle')}
-         description={t('detailParts.bestSellerDescription')}
+        title={t('detailParts.bestSellerTitle')}
+        description={t('detailParts.bestSellerDescription')}
         labelId="best-sellers-heading"
         items={bestSellers}
-         emptyMessage={t('detailParts.bestSellerEmpty')}
+        emptyMessage={t('detailParts.bestSellerEmpty')}
         getKey={(item) => item.productId}
         renderItem={(item) => <BestSellerCard item={item} />}
       />

@@ -5,7 +5,8 @@ export type ReportChartGroupBy = 'day' | 'month' | 'year';
  * theo giờ Việt Nam.
  */
 export function vietnamReportDefaults(now: number = Date.now()): {
-  from: string; to: string;
+  from: string;
+  to: string;
 } {
   const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
   return { from: `${today.slice(0, 7)}-01`, to: today };

@@ -40,8 +40,21 @@ export default function QuantityStepper({
 
   const { t } = useTranslation('common');
   return (
-    <div role="group" className="inline-grid w-fit grid-cols-[repeat(3,2.75rem)] items-stretch rounded-lg border border-line-hover bg-surface" aria-label={t('quantity.groupLabel')}>
-      <Button type="button" variant="ghost" size="icon" className="rounded-l-md rounded-r-none border-0 bg-transparent px-0 hover:bg-surface-muted" disabled={disabled || !canDecrement} aria-label={t('quantity.decrease')} title={t('quantity.decrease')} onClick={() => onStep(-1)}>
+    <div
+      role="group"
+      className="inline-grid w-fit grid-cols-[repeat(3,2.75rem)] items-stretch rounded-lg border border-line-hover bg-surface"
+      aria-label={t('quantity.groupLabel')}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="rounded-l-md rounded-r-none border-0 bg-transparent px-0 hover:bg-surface-muted"
+        disabled={disabled || !canDecrement}
+        aria-label={t('quantity.decrease')}
+        title={t('quantity.decrease')}
+        onClick={() => onStep(-1)}
+      >
         <Minus aria-hidden="true" />
       </Button>
       <Input
@@ -64,7 +77,16 @@ export default function QuantityStepper({
           }
         }}
       />
-      <Button type="button" variant="ghost" size="icon" className="rounded-l-none rounded-r-md border-0 bg-transparent px-0 hover:bg-surface-muted" disabled={disabled || !canIncrement} aria-label={t('quantity.increase')} title={t('quantity.increase')} onClick={() => onStep(1)}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="rounded-l-none rounded-r-md border-0 bg-transparent px-0 hover:bg-surface-muted"
+        disabled={disabled || !canIncrement}
+        aria-label={t('quantity.increase')}
+        title={t('quantity.increase')}
+        onClick={() => onStep(1)}
+      >
         <Plus aria-hidden="true" />
       </Button>
     </div>

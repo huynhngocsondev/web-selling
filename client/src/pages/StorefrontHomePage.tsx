@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight } from 'lucide-react';
-import { AuthApiError, getCatalogCategories, getCatalogProducts, type CatalogCategory, type CatalogPage, type CatalogProductSummary } from '../api';
+import {
+  AuthApiError,
+  getCatalogCategories,
+  getCatalogProducts,
+  type CatalogCategory,
+  type CatalogPage,
+  type CatalogProductSummary,
+} from '../api';
 import { CatalogEmpty, CatalogError, CatalogLoading } from '../catalog/CatalogStates';
 import { Button } from '../components/ui/button';
 import ProductCard from '../catalog/ProductCard';
@@ -23,7 +30,9 @@ export default function StorefrontHomePage() {
   const [reload, setReload] = useState(0);
   const [activeSlide, setActiveSlide] = useState(0);
   const [rotationKey, setRotationKey] = useState(0);
-  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -63,13 +72,20 @@ export default function StorefrontHomePage() {
         setProducts(null);
         setError(reason instanceof AuthApiError ? reason.message : t('common:status.loadError'));
       })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [reload]);
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 pb-12 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
-      <section aria-labelledby="storefront-heading" className="relative isolate flex min-h-[32rem] items-end overflow-hidden bg-art-shade text-art-ink sm:min-h-[36rem] lg:min-h-[34rem]">
+      <section
+        aria-labelledby="storefront-heading"
+        className="relative isolate flex min-h-[32rem] items-end overflow-hidden bg-art-shade text-art-ink sm:min-h-[36rem] lg:min-h-[34rem]"
+      >
         <div
           id="storefront-hero-image"
           role="region"
@@ -88,7 +104,10 @@ export default function StorefrontHomePage() {
               className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 motion-reduce:transition-none ${index === activeSlide ? 'opacity-100' : 'opacity-0'}`}
             />
           ))}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-t from-art-shade/95 via-art-shade/60 to-transparent md:bg-linear-to-r md:from-art-shade/95 md:via-art-shade/65 md:to-transparent" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-linear-to-t from-art-shade/95 via-art-shade/60 to-transparent md:bg-linear-to-r md:from-art-shade/95 md:via-art-shade/65 md:to-transparent"
+          />
           <div className="absolute bottom-4 right-4 z-20 flex items-center gap-0.5 sm:bottom-6 sm:right-6">
             {heroSlides.map((slide, index) => (
               <Button
@@ -101,12 +120,10 @@ export default function StorefrontHomePage() {
                 onClick={() => showSlide(index)}
                 className="rounded-full border-transparent bg-transparent text-art-ink hover:border-transparent hover:bg-transparent active:bg-transparent"
               >
-                <span
-                  aria-hidden="true"
-                  data-active={index === activeSlide}
-                  className="hero-slide-indicator"
-                >
-                  {index === activeSlide && !reducedMotion && <span key={rotationKey} className="hero-slide-progress" />}
+                <span aria-hidden="true" data-active={index === activeSlide} className="hero-slide-indicator">
+                  {index === activeSlide && !reducedMotion && (
+                    <span key={rotationKey} className="hero-slide-progress" />
+                  )}
                 </span>
               </Button>
             ))}
@@ -114,13 +131,18 @@ export default function StorefrontHomePage() {
         </div>
         <div className="relative z-10 w-full px-6 pb-20 pt-40 sm:px-10 sm:pb-24 md:max-w-[42rem] md:py-16 lg:px-14">
           <p className="text-sm font-medium text-walnut-light">{t('catalog:home.kicker')}</p>
-          <h1 id="storefront-heading" className="mt-4 max-w-xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl lg:text-[3.5rem]" style={{ textShadow: 'var(--text-shadow-on-art)' }}>
+          <h1
+            id="storefront-heading"
+            className="mt-4 max-w-xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl lg:text-[3.5rem]"
+            style={{ textShadow: 'var(--text-shadow-on-art)' }}
+          >
             {t('catalog:home.title')}
           </h1>
-          <p className="mt-5 max-w-md text-base leading-7 text-art-ink">
-            {t('catalog:home.description')}
-          </p>
-          <Link to="/products" className="mt-8 inline-flex min-h-12 items-center gap-3 rounded-sm border border-art-ink bg-art-ink px-5 text-sm font-semibold text-art-shade transition-colors hover:bg-art-button-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-art-ink motion-reduce:transition-none">
+          <p className="mt-5 max-w-md text-base leading-7 text-art-ink">{t('catalog:home.description')}</p>
+          <Link
+            to="/products"
+            className="mt-8 inline-flex min-h-12 items-center gap-3 rounded-sm border border-art-ink bg-art-ink px-5 text-sm font-semibold text-art-shade transition-colors hover:bg-art-button-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-art-ink motion-reduce:transition-none"
+          >
             {t('catalog:home.explore')}
             <ArrowUpRight aria-hidden="true" className="size-4" />
           </Link>
@@ -129,27 +151,45 @@ export default function StorefrontHomePage() {
 
       {loading ? (
         <section aria-labelledby="storefront-products-heading" className="mt-16">
-          <h2 id="storefront-products-heading" className="text-3xl font-semibold tracking-tight text-ink">{t('catalog:home.productsTitle')}</h2>
+          <h2 id="storefront-products-heading" className="text-3xl font-semibold tracking-tight text-ink">
+            {t('catalog:home.productsTitle')}
+          </h2>
           <CatalogLoading>{t('catalog:home.loading')}</CatalogLoading>
         </section>
       ) : error ? (
-        <div className="mt-10"><CatalogError message={error} onRetry={() => setReload((value) => value + 1)} /></div>
+        <div className="mt-10">
+          <CatalogError message={error} onRetry={() => setReload((value) => value + 1)} />
+        </div>
       ) : (
         <>
           <section aria-labelledby="storefront-products-heading" className="mt-16 sm:mt-20">
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
               <div>
                 <p className="text-sm font-medium text-walnut">{t('catalog:home.productsKicker')}</p>
-                <h2 id="storefront-products-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">{t('catalog:home.productsTitle')}</h2>
+                <h2
+                  id="storefront-products-heading"
+                  className="mt-2 text-3xl font-semibold tracking-tight text-ink"
+                >
+                  {t('catalog:home.productsTitle')}
+                </h2>
               </div>
-              <Link to="/products" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('catalog:home.viewAllProducts')} <ArrowUpRight aria-hidden="true" className="size-4" /></Link>
+              <Link
+                to="/products"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {t('catalog:home.viewAllProducts')} <ArrowUpRight aria-hidden="true" className="size-4" />
+              </Link>
             </div>
 
             {!products?.items.length ? (
-              <div className="mt-5"><CatalogEmpty>{t('catalog:home.emptyProducts')}</CatalogEmpty></div>
+              <div className="mt-5">
+                <CatalogEmpty>{t('catalog:home.emptyProducts')}</CatalogEmpty>
+              </div>
             ) : (
               <ul className="product-card-grid mt-7">
-                {products.items.slice(0, 6).map((product) => <ProductCard key={product.id} product={product} categories={categories} />)}
+                {products.items.slice(0, 6).map((product) => (
+                  <ProductCard key={product.id} product={product} categories={categories} />
+                ))}
               </ul>
             )}
           </section>
@@ -158,20 +198,36 @@ export default function StorefrontHomePage() {
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
               <div>
                 <p className="text-sm font-medium text-walnut">{t('catalog:home.categoriesKicker')}</p>
-                <h2 id="storefront-categories" className="mt-2 text-3xl font-semibold tracking-tight text-ink">{t('catalog:home.categoriesTitle')}</h2>
+                <h2
+                  id="storefront-categories"
+                  className="mt-2 text-3xl font-semibold tracking-tight text-ink"
+                >
+                  {t('catalog:home.categoriesTitle')}
+                </h2>
               </div>
-              <Link to="/products" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('catalog:home.viewAllCategories')} <ArrowUpRight aria-hidden="true" className="size-4" /></Link>
+              <Link
+                to="/products"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {t('catalog:home.viewAllCategories')} <ArrowUpRight aria-hidden="true" className="size-4" />
+              </Link>
             </div>
 
             {!categories.length ? (
-              <div className="mt-5"><CatalogEmpty>{t('catalog:home.emptyCategories')}</CatalogEmpty></div>
+              <div className="mt-5">
+                <CatalogEmpty>{t('catalog:home.emptyCategories')}</CatalogEmpty>
+              </div>
             ) : (
               <ul className="mt-4 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
                 {categories.slice(0, HOME_CATEGORY_LIMIT).map((category) => (
                   <li key={category.id} className="min-w-0 border-b border-line">
                     <h3 className="text-lg font-semibold text-ink">
-                      <Link to={`/products?categoryId=${encodeURIComponent(category.id)}`} className="flex min-h-20 items-center justify-between gap-3 rounded-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                        {category.name}<ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
+                      <Link
+                        to={`/products?categoryId=${encodeURIComponent(category.id)}`}
+                        className="flex min-h-20 items-center justify-between gap-3 rounded-sm text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {category.name}
+                        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
                       </Link>
                     </h3>
                   </li>

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AdminVoucherDto } from '../src/api';
-import { buildVoucherPayload, emptyVoucherDraft, normalizeVoucherCodeInput, voucherDraftFromDto } from '../src/admin/voucher-form';
+import {
+  buildVoucherPayload,
+  emptyVoucherDraft,
+  normalizeVoucherCodeInput,
+  voucherDraftFromDto,
+} from '../src/admin/voucher-form';
 import { normalizeCheckoutVoucherCode } from '../src/checkout/voucher-code';
 
 test('checkout và admin cùng chuẩn hóa mã voucher', () => {

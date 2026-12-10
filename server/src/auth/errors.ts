@@ -22,12 +22,7 @@ export function mapAuthError(error: unknown): SafeAuthError {
     return { status: error.status, code: error.code, message: error.message };
   }
 
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === 11000
-  ) {
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
     return {
       status: 409,
       code: 'EMAIL_ALREADY_EXISTS',
@@ -35,12 +30,7 @@ export function mapAuthError(error: unknown): SafeAuthError {
     };
   }
 
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    error.name === 'ValidationError'
-  ) {
+  if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'ValidationError') {
     return {
       status: 400,
       code: 'INVALID_INPUT',

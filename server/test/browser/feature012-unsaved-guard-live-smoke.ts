@@ -21,7 +21,7 @@ async function reservePort(): Promise<number> {
     server.listen(0, '127.0.0.1', resolve);
   });
   const port = (server.address() as { port: number }).port;
-  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   return port;
 }
 
@@ -31,7 +31,8 @@ const devtoolsPort = await reservePort();
 const appUrl = `http://127.0.0.1:${appPort}`;
 const apiUrl = `http://127.0.0.1:${apiPort}`;
 const devtoolsUrl = `http://127.0.0.1:${devtoolsPort}`;
-const chromeExecutable = process.env.CHROME_EXECUTABLE || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromeExecutable =
+  process.env.CHROME_EXECUTABLE || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const profileDirectory = await mkdtemp(join(tmpdir(), 'webselling-feature012-guard-'));
 
 process.env.CLIENT_ORIGIN = appUrl;
@@ -41,11 +42,18 @@ process.env.FEATURE_012_COST_STOCK_TEST = 'YES';
 
 const helpers = await import('../helpers/inventory-api.js');
 const {
-  createInventoryUser, createInventoryVariant, inventoryApiRequest,
-  loginInventoryUser, startInventoryApiTest, stopInventoryApiTest,
+  createInventoryUser,
+  createInventoryVariant,
+  inventoryApiRequest,
+  loginInventoryUser,
+  startInventoryApiTest,
+  stopInventoryApiTest,
 } = helpers;
-const { connectCatalogChrome } = await import('./catalog-browser-cdp.mjs') as {
-  connectCatalogChrome(applicationUrl: string, exactTargetUrl: string): Promise<{
+const { connectCatalogChrome } = (await import('./catalog-browser-cdp.mjs')) as {
+  connectCatalogChrome(
+    applicationUrl: string,
+    exactTargetUrl: string,
+  ): Promise<{
     command(method: string, params?: Record<string, unknown>): Promise<any>;
     evaluate(expression: string): Promise<any>;
     waitFor(expression: string, label: string): Promise<void>;
@@ -82,8 +90,14 @@ async function stopOwnedChild(child: ChildProcess | undefined): Promise<void> {
   ]);
 }
 
-async function clickRealControl(selector: string, label: string, text?: string, rowSku?: string): Promise<void> {
-  const point = JSON.parse(await browser!.evaluate(`JSON.stringify((() => {
+async function clickRealControl(
+  selector: string,
+  label: string,
+  text?: string,
+  rowSku?: string,
+): Promise<void> {
+  const point = JSON.parse(
+    await browser!.evaluate(`JSON.stringify((() => {
     const scope = ${rowSku ? `Array.from(document.querySelectorAll('li')).find((item) => item.innerText.includes(${JSON.stringify(rowSku)}))` : 'document'};
     const candidates = Array.from(scope.querySelectorAll(${JSON.stringify(selector)}));
     const element = candidates.find((item) => !item.disabled && (!${JSON.stringify(text ?? null)} || item.innerText.trim() === ${JSON.stringify(text)}));
@@ -91,17 +105,33 @@ async function clickRealControl(selector: string, label: string, text?: string, 
     element.scrollIntoView({ block: 'center' });
     const rect = element.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  })())`)) as { x: number; y: number } | null;
+  })())`),
+  ) as { x: number; y: number } | null;
   assert.ok(point, `A real mouse target is required for ${label}.`);
   await browser!.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
-  await browser!.command('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
-  await browser!.command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+  await browser!.command('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: point.x,
+    y: point.y,
+    button: 'left',
+    clickCount: 1,
+  });
+  await browser!.command('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: point.x,
+    y: point.y,
+    button: 'left',
+    clickCount: 1,
+  });
 }
 
 async function typeRealInput(selector: string, text: string, label: string): Promise<void> {
   await browser!.evaluate(`document.querySelector(${JSON.stringify(selector)})?.focus()`);
   await browser!.command('Input.insertText', { text });
-  await browser!.waitFor(`document.querySelector(${JSON.stringify(selector)})?.value === ${JSON.stringify(text)}`, label);
+  await browser!.waitFor(
+    `document.querySelector(${JSON.stringify(selector)})?.value === ${JSON.stringify(text)}`,
+    label,
+  );
 }
 
 async function waitForDialog(index: number, label: string) {
@@ -117,8 +147,11 @@ async function setSessionCookie(cookie: string): Promise<void> {
   assert.ok(separator > 0, 'Test auth session must have a cookie pair.');
   await browser!.command('Network.deleteCookies', { name: 'auth.sid', url: apiUrl });
   await browser!.command('Network.setCookie', {
-    name: cookie.slice(0, separator), value: cookie.slice(separator + 1),
-    url: apiUrl, httpOnly: true, sameSite: 'Lax',
+    name: cookie.slice(0, separator),
+    value: cookie.slice(separator + 1),
+    url: apiUrl,
+    httpOnly: true,
+    sameSite: 'Lax',
   });
 }
 
@@ -136,12 +169,27 @@ try {
   const admin = await createInventoryUser('ADMIN');
   const session = await loginInventoryUser(admin.email);
   const draftVariant = await createInventoryVariant({ sku: 'GUARD-FEATURE012-DRAFT', priceVnd: '1000000' });
-  const opening = await inventoryApiRequest('/api/admin/inventory/opening-balances', 'POST', {
-    lines: [{ variantId: draftVariant.id, quantity: '4', countSource: 'Kiểm thử guard _test' }],
-  }, session);
+  const opening = await inventoryApiRequest(
+    '/api/admin/inventory/opening-balances',
+    'POST',
+    {
+      lines: [{ variantId: draftVariant.id, quantity: '4', countSource: 'Kiểm thử guard _test' }],
+    },
+    session,
+  );
   assert.equal(opening.status, 201);
-  const openingBody = await opening.json() as { voucher: { id: string } };
-  assert.equal((await inventoryApiRequest(`/api/admin/inventory/opening-balances/${openingBody.voucher.id}/post`, 'POST', {}, session)).status, 200);
+  const openingBody = (await opening.json()) as { voucher: { id: string } };
+  assert.equal(
+    (
+      await inventoryApiRequest(
+        `/api/admin/inventory/opening-balances/${openingBody.voucher.id}/post`,
+        'POST',
+        {},
+        session,
+      )
+    ).status,
+    200,
+  );
 
   // A KNOWN/ESTIMATED zero-stock balance: ESTIMATED provenance must survive exhaustion.
   const zeroVariant = await createInventoryVariant({ sku: 'GUARD-FEATURE012-ZERO', priceVnd: '1000000' });
@@ -154,28 +202,64 @@ try {
   );
   await InventoryCostBalance.updateOne(
     { variantId: zeroVariant.id },
-    { $setOnInsert: {
-      variantId: zeroVariant.id, onHandQuantitySnapshot: 0n, costState: 'KNOWN',
-      onHandCostVnd: 0n, costSource: 'ESTIMATED', version: 1,
-    } },
+    {
+      $setOnInsert: {
+        variantId: zeroVariant.id,
+        onHandQuantitySnapshot: 0n,
+        costState: 'KNOWN',
+        onHandCostVnd: 0n,
+        costSource: 'ESTIMATED',
+        version: 1,
+      },
+    },
     { upsert: true },
   );
 
-  vite = spawn(process.execPath, [resolve(repoRoot, 'node_modules/vite/bin/vite.js'),
-    '--host', '127.0.0.1', '--port', String(appPort), '--strictPort'], {
-    cwd: resolve(repoRoot, 'client'), env: { ...process.env, VITE_API_BASE_URL: apiUrl }, stdio: 'ignore',
-  });
+  vite = spawn(
+    process.execPath,
+    [
+      resolve(repoRoot, 'node_modules/vite/bin/vite.js'),
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(appPort),
+      '--strictPort',
+    ],
+    {
+      cwd: resolve(repoRoot, 'client'),
+      env: { ...process.env, VITE_API_BASE_URL: apiUrl },
+      stdio: 'ignore',
+    },
+  );
   await waitFor(async () => {
-    try { return (await fetch(`${appUrl}/`)).status === 200; } catch { return false; }
+    try {
+      return (await fetch(`${appUrl}/`)).status === 200;
+    } catch {
+      return false;
+    }
   }, 'isolated Vite client');
 
-  chrome = spawn(chromeExecutable, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    `--remote-debugging-address=127.0.0.1`, `--remote-debugging-port=${devtoolsPort}`,
-    '--remote-allow-origins=*', `--user-data-dir=${profileDirectory}`, 'about:blank',
-  ], { stdio: 'ignore' });
+  chrome = spawn(
+    chromeExecutable,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      `--remote-debugging-address=127.0.0.1`,
+      `--remote-debugging-port=${devtoolsPort}`,
+      '--remote-allow-origins=*',
+      `--user-data-dir=${profileDirectory}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
   await waitFor(async () => {
-    try { return (await fetch(`${devtoolsUrl}/json/version`)).status === 200; } catch { return false; }
+    try {
+      return (await fetch(`${devtoolsUrl}/json/version`)).status === 200;
+    } catch {
+      return false;
+    }
   }, 'isolated Chrome DevTools');
 
   const target = `${appUrl}/admin/inventory/costs`;
@@ -185,7 +269,9 @@ try {
   browser.on('Page.javascriptDialogOpening', (event) => {
     dialogs.push({ type: event.type, message: event.message });
   });
-  browser.on('Page.loadEventFired', () => { loadCount += 1; });
+  browser.on('Page.loadEventFired', () => {
+    loadCount += 1;
+  });
   await Promise.all([
     browser.command('Page.enable'),
     browser.command('Runtime.enable'),
@@ -195,24 +281,53 @@ try {
   await browser.navigate(target);
   await browser.waitFor('document.body.innerText.includes("Giá vốn tồn kho")', 'ADMIN cost page');
   await browser.waitFor('document.body.innerText.includes("GUARD-FEATURE012-ZERO")', 'zero-stock variant');
-  const zeroRow = JSON.parse(await browser.evaluate(`JSON.stringify((() => {
+  const zeroRow = JSON.parse(
+    await browser.evaluate(`JSON.stringify((() => {
     const row = Array.from(document.querySelectorAll('li')).find((item) => item.innerText.includes('GUARD-FEATURE012-ZERO'));
     return { text: row?.innerText ?? '', hasDeclare: Boolean(row?.querySelector('button')) };
-  })())`)) as { text: string; hasDeclare: boolean };
+  })())`),
+  ) as { text: string; hasDeclare: boolean };
   assert.match(zeroRow.text, /Tồn: 0/);
   assert.match(zeroRow.text, /Nguồn giá: Ước tính/);
-  assert.equal(zeroRow.hasDeclare, false, 'A KNOWN/ESTIMATED balance must not expose the grounded declaration form.');
+  assert.equal(
+    zeroRow.hasDeclare,
+    false,
+    'A KNOWN/ESTIMATED balance must not expose the grounded declaration form.',
+  );
 
-  const illegal = await inventoryApiRequest('/api/admin/inventory/cost-valuations', 'POST', {
-    variantId: zeroVariant.id, expectedOnHand: '1', expectedReserved: '0', expectedVersion: 1,
-    totalCostVnd: '99000', reason: 'Không được đổi nguồn giá', sourceNote: 'probe',
-    costSource: 'GROUNDED', confirmIncludesPricedReceipts: true,
-    idempotencyKey: `illegal-source-${Date.now()}`,
-  }, session);
-  assert.ok([400, 409].includes(illegal.status), `Illegal provenance change must be rejected: ${illegal.status}`);
-  const afterIllegal = await inventoryApiRequest(`/api/admin/inventory/cost-balances?q=GUARD-FEATURE012-ZERO`, 'GET', undefined, session);
+  const illegal = await inventoryApiRequest(
+    '/api/admin/inventory/cost-valuations',
+    'POST',
+    {
+      variantId: zeroVariant.id,
+      expectedOnHand: '1',
+      expectedReserved: '0',
+      expectedVersion: 1,
+      totalCostVnd: '99000',
+      reason: 'Không được đổi nguồn giá',
+      sourceNote: 'probe',
+      costSource: 'GROUNDED',
+      confirmIncludesPricedReceipts: true,
+      idempotencyKey: `illegal-source-${Date.now()}`,
+    },
+    session,
+  );
+  assert.ok(
+    [400, 409].includes(illegal.status),
+    `Illegal provenance change must be rejected: ${illegal.status}`,
+  );
+  const afterIllegal = await inventoryApiRequest(
+    `/api/admin/inventory/cost-balances?q=GUARD-FEATURE012-ZERO`,
+    'GET',
+    undefined,
+    session,
+  );
   assert.equal(afterIllegal.status, 200);
-  const zeroAfter = (await afterIllegal.json() as { items: Array<{ costState: string; costSource: string; onHandCostVnd: string }> }).items[0];
+  const zeroAfter = (
+    (await afterIllegal.json()) as {
+      items: Array<{ costState: string; costSource: string; onHandCostVnd: string }>;
+    }
+  ).items[0];
   assert.deepEqual(
     { state: zeroAfter.costState, source: zeroAfter.costSource, cost: zeroAfter.onHandCostVnd },
     { state: 'KNOWN', source: 'ESTIMATED', cost: '0' },
@@ -224,13 +339,24 @@ try {
   await clickRealControl('button', 'Khai báo giá vốn', 'Khai báo giá vốn', 'GUARD-FEATURE012-DRAFT');
   await browser.waitFor('Boolean(document.getElementById("cost-total"))', 'declaration form');
   await typeRealInput('#cost-total', '400000', 'real amount draft');
-  assert.equal(await browser.evaluate(`document.body.innerText.includes("Rời trang khi còn thay đổi?")`), false);
+  assert.equal(
+    await browser.evaluate(`document.body.innerText.includes("Rời trang khi còn thay đổi?")`),
+    false,
+  );
 
   // Internal navigation guard stays on the form before native reload is exercised.
-  await browser.evaluate(`Array.from(document.querySelectorAll('a')).find((item) => item.innerText.trim() === 'Báo cáo kinh doanh')?.click()`);
-  await browser.waitFor('document.body.innerText.includes("Rời trang khi còn thay đổi?")', 'internal navigation dialog');
+  await browser.evaluate(
+    `Array.from(document.querySelectorAll('a')).find((item) => item.innerText.trim() === 'Báo cáo kinh doanh')?.click()`,
+  );
+  await browser.waitFor(
+    'document.body.innerText.includes("Rời trang khi còn thay đổi?")',
+    'internal navigation dialog',
+  );
   await browser.clickText('button', 'Quay lại');
-  await browser.waitFor(`location.pathname === '/admin/inventory/costs' && document.getElementById('cost-total')?.value === '400000'`, 'stay keeps the draft');
+  await browser.waitFor(
+    `location.pathname === '/admin/inventory/costs' && document.getElementById('cost-total')?.value === '400000'`,
+    'stay keeps the draft',
+  );
 
   await browser.setField('Lý do khai báo', 'Đối chiếu phiếu nhập');
   await browser.setField('Nguồn chứng từ', 'Chứng từ kho');
@@ -239,18 +365,37 @@ try {
     if (!checkbox) throw new Error('Confirmation checkbox missing');
     if (!checkbox.checked) checkbox.click();
   })()`);
-  const submitState = JSON.parse(await browser.evaluate(`JSON.stringify({
+  const submitState = JSON.parse(
+    await browser.evaluate(`JSON.stringify({
     total: document.getElementById('cost-total')?.value,
     reason: document.getElementById('cost-reason')?.value,
     source: document.getElementById('cost-source')?.value,
     confirmed: document.querySelector('input[type="checkbox"]')?.checked,
-  })`)) as Record<string, unknown>;
-  assert.deepEqual(submitState, {
-    total: '400000', reason: 'Đối chiếu phiếu nhập', source: 'Chứng từ kho', confirmed: true,
-  }, 'Submit must be enabled only after a complete confirmed draft.');
-  const buttons = JSON.parse(await browser.evaluate(`JSON.stringify(Array.from(document.querySelectorAll('button[type="submit"]')).map((item) => ({ text: item.innerText.trim(), disabled: item.disabled })))`)) as Array<{ text: string; disabled: boolean }>;
-  assert.ok(buttons.some((item) => !item.disabled && item.text === 'Ghi nhận giá vốn'), `Submit state: ${JSON.stringify(buttons)}`);
-  await browser.waitFor(`Array.from(document.querySelectorAll('button[type="submit"]')).some((item) => !item.disabled && item.innerText.trim() === 'Ghi nhận giá vốn')`, 'submit enabled after confirmation');
+  })`),
+  ) as Record<string, unknown>;
+  assert.deepEqual(
+    submitState,
+    {
+      total: '400000',
+      reason: 'Đối chiếu phiếu nhập',
+      source: 'Chứng từ kho',
+      confirmed: true,
+    },
+    'Submit must be enabled only after a complete confirmed draft.',
+  );
+  const buttons = JSON.parse(
+    await browser.evaluate(
+      `JSON.stringify(Array.from(document.querySelectorAll('button[type="submit"]')).map((item) => ({ text: item.innerText.trim(), disabled: item.disabled })))`,
+    ),
+  ) as Array<{ text: string; disabled: boolean }>;
+  assert.ok(
+    buttons.some((item) => !item.disabled && item.text === 'Ghi nhận giá vốn'),
+    `Submit state: ${JSON.stringify(buttons)}`,
+  );
+  await browser.waitFor(
+    `Array.from(document.querySelectorAll('button[type="submit"]')).some((item) => !item.disabled && item.innerText.trim() === 'Ghi nhận giá vốn')`,
+    'submit enabled after confirmation',
+  );
 
   // Native beforeunload: Cancel preserves the draft, Leave discards it.
   await clickRealControl('#cost-total', 'fresh user activation before reload');
@@ -259,7 +404,10 @@ try {
   const cancelDialog = await waitForDialog(cancelIndex, 'cancel reload');
   assert.equal(cancelDialog.type, 'beforeunload', 'Chrome must expose the native beforeunload dialog.');
   await browser.command('Page.handleJavaScriptDialog', { accept: false });
-  await browser.waitFor(`location.pathname === '/admin/inventory/costs' && document.getElementById('cost-total')?.value === '400000'`, 'Cancel keeps route and draft');
+  await browser.waitFor(
+    `location.pathname === '/admin/inventory/costs' && document.getElementById('cost-total')?.value === '400000'`,
+    'Cancel keeps route and draft',
+  );
 
   const acceptIndex = dialogs.length + 1;
   const loadsBeforeAccept = loadCount;
@@ -268,7 +416,10 @@ try {
   assert.equal(acceptDialog.type, 'beforeunload');
   await browser.command('Page.handleJavaScriptDialog', { accept: true });
   await waitFor(() => Promise.resolve(loadCount > loadsBeforeAccept), 'accepted reload load event');
-  await browser.waitFor(`location.pathname === '/admin/inventory/costs' && !document.getElementById('cost-total')`, 'Leave discards the draft');
+  await browser.waitFor(
+    `location.pathname === '/admin/inventory/costs' && !document.getElementById('cost-total')`,
+    'Leave discards the draft',
+  );
 
   const cleanDialogCount = dialogs.length;
   const loadsBeforeClean = loadCount;
@@ -287,47 +438,77 @@ try {
     if (!checkbox) throw new Error('Confirmation checkbox missing');
     if (!checkbox.checked) checkbox.click();
   })()`);
-  await browser.waitFor(`Array.from(document.querySelectorAll('button[type="submit"]')).some((item) => !item.disabled && item.innerText.trim() === 'Ghi nhận giá vốn')`, 'submit ready');
+  await browser.waitFor(
+    `Array.from(document.querySelectorAll('button[type="submit"]')).some((item) => !item.disabled && item.innerText.trim() === 'Ghi nhận giá vốn')`,
+    'submit ready',
+  );
   await clickRealControl('button[type="submit"]', 'submit declaration', 'Ghi nhận giá vốn');
-  await browser.waitFor('document.body.innerText.includes("Đã khai báo giá vốn toàn bộ tồn")', 'successful declaration');
+  await browser.waitFor(
+    'document.body.innerText.includes("Đã khai báo giá vốn toàn bộ tồn")',
+    'successful declaration',
+  );
   await browser.waitFor('!document.getElementById("cost-total")', 'form closed after submit');
   const afterSubmitDialogCount = dialogs.length;
   const loadsAfterSubmit = loadCount;
   await browser.command('Page.reload');
   await waitFor(() => Promise.resolve(loadCount > loadsAfterSubmit), 'reload after successful submit');
-  assert.equal(dialogs.length, afterSubmitDialogCount, 'Successful submit must reset dirty state; no false beforeunload.');
-  await browser.waitFor('document.body.innerText.includes("Đã khai báo giá vốn toàn bộ tồn") === false || document.body.innerText.includes("Giá vốn tồn kho")', 'post-submit reload stable');
+  assert.equal(
+    dialogs.length,
+    afterSubmitDialogCount,
+    'Successful submit must reset dirty state; no false beforeunload.',
+  );
+  await browser.waitFor(
+    'document.body.innerText.includes("Đã khai báo giá vốn toàn bộ tồn") === false || document.body.innerText.includes("Giá vốn tồn kho")',
+    'post-submit reload stable',
+  );
 
   // Full clean journey across the report route: direct query load, Back to cost,
   // Forward restores the report query. No dirty draft may open a guard dialog.
   const beforeJourney = dialogs.length;
   await browser.navigate(`${appUrl}/admin/reports/business?from=2026-11-01&to=2026-11-28&page=2`);
-  await browser.waitFor('location.pathname === "/admin/reports/business" && document.body.innerText.includes("Báo cáo kinh doanh")', 'report route with query');
+  await browser.waitFor(
+    'location.pathname === "/admin/reports/business" && document.body.innerText.includes("Báo cáo kinh doanh")',
+    'report route with query',
+  );
   await browser.evaluate('history.back()');
   await browser.waitFor('location.pathname === "/admin/inventory/costs"', 'Back to cost page');
   await browser.evaluate('history.forward()');
   await browser.waitFor('location.pathname === "/admin/reports/business"', 'Forward to report route');
-  const restoredReportUrl = await browser.evaluate('location.href') as string;
+  const restoredReportUrl = (await browser.evaluate('location.href')) as string;
   assert.ok(
     restoredReportUrl.includes('from=2026-11-01') &&
-    !restoredReportUrl.includes('scope=') &&
-    restoredReportUrl.includes('missingPage=1'),
+      !restoredReportUrl.includes('scope=') &&
+      restoredReportUrl.includes('missingPage=1'),
     `Forward must restore and clamp the report query, got ${restoredReportUrl}`,
   );
-  assert.equal(dialogs.length, beforeJourney, 'Clean Back/Forward across the report journey must not open a guard dialog.');
+  assert.equal(
+    dialogs.length,
+    beforeJourney,
+    'Clean Back/Forward across the report journey must not open a guard dialog.',
+  );
 
-  console.log(JSON.stringify({
-    ok: true,
-    database: process.env.AUTH_TEST_DATABASE,
-    appUrl, apiUrl, devtoolsUrl,
-    nativeDialogs: dialogs,
-    zeroStockEstimatedLabel: zeroRow.text.includes('Nguồn giá: Ước tính'),
-    illegalSourceStatus: illegal.status,
-    cancelKeepsDraft: true, leaveDiscardsDraft: true, cleanReloadNoDialog: true,
-    submitResetsDirty: true,
-    reportBackForwardRestoresClampedQuery: true,
-    restoredReportUrl,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        database: process.env.AUTH_TEST_DATABASE,
+        appUrl,
+        apiUrl,
+        devtoolsUrl,
+        nativeDialogs: dialogs,
+        zeroStockEstimatedLabel: zeroRow.text.includes('Nguồn giá: Ước tính'),
+        illegalSourceStatus: illegal.status,
+        cancelKeepsDraft: true,
+        leaveDiscardsDraft: true,
+        cleanReloadNoDialog: true,
+        submitResetsDirty: true,
+        reportBackForwardRestoresClampedQuery: true,
+        restoredReportUrl,
+      },
+      null,
+      2,
+    ),
+  );
 } finally {
   browser?.close();
   await stopOwnedChild(chrome);

@@ -19,9 +19,10 @@ test('008_V1 keeps its persisted payment and verification deadlines unchanged on
     createOrderDeadlinesV1?: (createdAt: Date) => { paymentDueAt: Date; verificationEndsAt: Date };
   };
   const createdAt = new Date('2026-11-02T12:00:00.000Z');
-  const deadlines = typeof validationWith008.createOrderDeadlinesV1 === 'function'
-    ? validationWith008.createOrderDeadlinesV1(createdAt)
-    : undefined;
+  const deadlines =
+    typeof validationWith008.createOrderDeadlinesV1 === 'function'
+      ? validationWith008.createOrderDeadlinesV1(createdAt)
+      : undefined;
   assert.deepEqual(deadlines, {
     paymentDueAt: new Date('2026-11-02T12:15:00.000Z'),
     verificationEndsAt: new Date('2026-11-02T12:20:00.000Z'),

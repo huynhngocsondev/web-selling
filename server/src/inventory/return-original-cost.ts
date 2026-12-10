@@ -12,28 +12,41 @@ export function allocateReceivedOriginalCost(input: {
   sellableQty: bigint;
 }): { receivedCostVnd: bigint | null; sellableCostVnd: bigint | null; damagedCostVnd: bigint | null } {
   const { issueQuantity, issuedCostVnd, priorPhysicalReceivedQty, receivedQty, sellableQty } = input;
-  if (priorPhysicalReceivedQty < 0n || receivedQty <= 0n || sellableQty < 0n ||
-      sellableQty > receivedQty || priorPhysicalReceivedQty + receivedQty > issueQuantity) {
+  if (
+    priorPhysicalReceivedQty < 0n ||
+    receivedQty <= 0n ||
+    sellableQty < 0n ||
+    sellableQty > receivedQty ||
+    priorPhysicalReceivedQty + receivedQty > issueQuantity
+  ) {
     throw inventoryConflict('Hàng thực nhận vượt lượng đã xuất khi phân bổ giá vốn.');
   }
   if (issuedCostVnd === null) return { receivedCostVnd: null, sellableCostVnd: null, damagedCostVnd: null };
   const before = allocateIssuedCost(issuedCostVnd, issueQuantity, priorPhysicalReceivedQty);
-  const sellableCostVnd = allocateIssuedCost(issuedCostVnd, issueQuantity, priorPhysicalReceivedQty + sellableQty) - before;
-  const receivedCostVnd = allocateIssuedCost(issuedCostVnd, issueQuantity, priorPhysicalReceivedQty + receivedQty) - before;
+  const sellableCostVnd =
+    allocateIssuedCost(issuedCostVnd, issueQuantity, priorPhysicalReceivedQty + sellableQty) - before;
+  const receivedCostVnd =
+    allocateIssuedCost(issuedCostVnd, issueQuantity, priorPhysicalReceivedQty + receivedQty) - before;
   return { receivedCostVnd, sellableCostVnd, damagedCostVnd: receivedCostVnd - sellableCostVnd };
 }
 
 /** Cumulative allocation from the immutable issue snapshot; a missing legacy snapshot stays unknown. */
-export async function originalReceivedReturnCost(input: {
-  orderId: Types.ObjectId;
-  orderItemId: Types.ObjectId;
-  priorPhysicalReceivedQty: bigint;
-  receivedQty: bigint;
-  sellableQty: bigint;
-}, session: ClientSession): Promise<ReturnType<typeof allocateReceivedOriginalCost>> {
+export async function originalReceivedReturnCost(
+  input: {
+    orderId: Types.ObjectId;
+    orderItemId: Types.ObjectId;
+    priorPhysicalReceivedQty: bigint;
+    receivedQty: bigint;
+    sellableQty: bigint;
+  },
+  session: ClientSession,
+): Promise<ReturnType<typeof allocateReceivedOriginalCost>> {
   const issued = await IssuedLineCostSnapshot.findOne({
-    orderId: input.orderId, orderItemId: input.orderItemId,
-  }).session(session).exec();
+    orderId: input.orderId,
+    orderItemId: input.orderItemId,
+  })
+    .session(session)
+    .exec();
   if (!issued) return { receivedCostVnd: null, sellableCostVnd: null, damagedCostVnd: null };
   const issuedCostVnd = issued.costState === 'KNOWN' ? issued.allocatedCostVnd : null;
   if (issued.costState === 'KNOWN' && issuedCostVnd == null) {

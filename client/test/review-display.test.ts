@@ -14,12 +14,20 @@ import {
 
 test('no average or distribution bars are produced without approved reviews', () => {
   const empty = buildReviewSummaryView({
-    count: 0, average: null, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    count: 0,
+    average: null,
+    distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
   });
   assert.equal(empty.averageLabel, null);
   assert.equal(empty.count, 0);
-  assert.deepEqual(empty.distribution.map((row) => row.percent), [0, 0, 0, 0, 0]);
-  assert.deepEqual(empty.distribution.map((row) => row.rating), [5, 4, 3, 2, 1]);
+  assert.deepEqual(
+    empty.distribution.map((row) => row.percent),
+    [0, 0, 0, 0, 0],
+  );
+  assert.deepEqual(
+    empty.distribution.map((row) => row.rating),
+    [5, 4, 3, 2, 1],
+  );
   assert.equal(formatReviewAverage(null, 0), null);
   assert.equal(formatReviewAverage(5, 0), null);
   assert.equal(formatReviewAverage(null, 3), null);
@@ -27,7 +35,9 @@ test('no average or distribution bars are produced without approved reviews', ()
 
 test('summary view formats a real average and safe distribution percentages', () => {
   const view = buildReviewSummaryView({
-    count: 4, average: 4.25, distribution: { 1: 0, 2: 0, 3: 1, 4: 2, 5: 1 },
+    count: 4,
+    average: 4.25,
+    distribution: { 1: 0, 2: 0, 3: 1, 4: 2, 5: 1 },
   });
   assert.equal(view.averageLabel, '4.3 / 5');
   const byRating = new Map(view.distribution.map((row) => [row.rating, row]));
@@ -38,9 +48,19 @@ test('summary view formats a real average and safe distribution percentages', ()
 });
 
 test('rating filter is local to the loaded page and never invents items', () => {
-  const items = [{ id: 'a', rating: 5 }, { id: 'b', rating: 3 }, { id: 'c', rating: 5 }];
-  assert.deepEqual(filterReviewsByRating(items, 'ALL').map((item) => item.id), ['a', 'b', 'c']);
-  assert.deepEqual(filterReviewsByRating(items, 5).map((item) => item.id), ['a', 'c']);
+  const items = [
+    { id: 'a', rating: 5 },
+    { id: 'b', rating: 3 },
+    { id: 'c', rating: 5 },
+  ];
+  assert.deepEqual(
+    filterReviewsByRating(items, 'ALL').map((item) => item.id),
+    ['a', 'b', 'c'],
+  );
+  assert.deepEqual(
+    filterReviewsByRating(items, 5).map((item) => item.id),
+    ['a', 'c'],
+  );
   assert.deepEqual(filterReviewsByRating(items, 1), []);
 });
 

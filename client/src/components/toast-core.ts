@@ -34,9 +34,7 @@ export const TOAST_EXIT_MS = 400;
 export const TOAST_MAX_VISIBLE = 5;
 
 export function normalizeToastInput(titleOrInput: string | ToastInput, message?: string): ToastInput {
-  return typeof titleOrInput === 'string'
-    ? { title: titleOrInput, message: message ?? '' }
-    : titleOrInput;
+  return typeof titleOrInput === 'string' ? { title: titleOrInput, message: message ?? '' } : titleOrInput;
 }
 
 /** Toast mới đứng đầu; phần vượt giới hạn vào hàng đợi, vẫn giữ thứ tự mới nhất trước. */
@@ -60,8 +58,8 @@ export function dequeueToast(state: ToastState, id: string): ToastState {
 
 export function markToastExiting(state: ToastState, id: string): ToastState {
   return {
-    visible: state.visible.map((item) => item.id === id ? { ...item, phase: 'exit' } : item),
-    queued: state.queued.map((item) => item.id === id ? { ...item, phase: 'exit' } : item),
+    visible: state.visible.map((item) => (item.id === id ? { ...item, phase: 'exit' } : item)),
+    queued: state.queued.map((item) => (item.id === id ? { ...item, phase: 'exit' } : item)),
   };
 }
 

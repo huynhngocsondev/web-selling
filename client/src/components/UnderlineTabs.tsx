@@ -41,7 +41,12 @@ export default function UnderlineTabs<Value extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 flex-nowrap items-end gap-6 overflow-x-auto overflow-y-hidden border-b border-border">
+    <div
+      role="tablist"
+      aria-label={label}
+      aria-orientation="horizontal"
+      className="flex min-w-0 flex-nowrap items-end gap-6 overflow-x-auto overflow-y-hidden border-b border-border"
+    >
       {options.map((option, index) => {
         const selected = option.value === value;
         return (

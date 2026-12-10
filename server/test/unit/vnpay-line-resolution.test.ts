@@ -6,8 +6,15 @@ const ITEM_A = 'a'.repeat(24);
 const ITEM_B = 'b'.repeat(24);
 
 function line(orderItemId = ITEM_A, orderedQty = 3n, deliveredQty = 2n, failedQty = 1n, storeFault = false) {
-  return { orderItemId, orderedQty, deliveredQty, failedQty, storeFault,
-    unitPaidVnd: 100_000n, evidenceReference: 'TEST_ONLY-MINUTE' };
+  return {
+    orderItemId,
+    orderedQty,
+    deliveredQty,
+    failedQty,
+    storeFault,
+    unitPaidVnd: 100_000n,
+    evidenceReference: 'TEST_ONLY-MINUTE',
+  };
 }
 
 test('partial delivery counts sale and COGS only on delivered quantity', () => {
@@ -35,15 +42,19 @@ test('partial store fault refunds the entire shipping fee with an evidenced reas
 });
 
 test('partial non-store fault must have an explicit reason to refund shipping', () => {
-  assert.throws(() => resolveVnpayDeliveryLines({
-    shippingFeeVnd: 30_000n,
-    lines: [line()],
-    shippingRefundVnd: 15_000n,
-  }), (error: unknown) => {
-    assert.ok(error && typeof error === 'object' && 'code' in error);
-    assert.equal((error as { code: string }).code, 'VNPAY_SHIPPING_REASON_REQUIRED');
-    return true;
-  });
+  assert.throws(
+    () =>
+      resolveVnpayDeliveryLines({
+        shippingFeeVnd: 30_000n,
+        lines: [line()],
+        shippingRefundVnd: 15_000n,
+      }),
+    (error: unknown) => {
+      assert.ok(error && typeof error === 'object' && 'code' in error);
+      assert.equal((error as { code: string }).code, 'VNPAY_SHIPPING_REASON_REQUIRED');
+      return true;
+    },
+  );
 });
 
 test('all lines failed cancels the order and refunds goods plus the entire shipping fee', () => {
@@ -62,7 +73,11 @@ test('all lines failed cancels the order and refunds goods plus the entire shipp
 test('minute lines must reconcile exactly to ordered quantities and carry evidence', () => {
   const invalid = [
     () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 2n)] }),
-    () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [line(ITEM_A, 3n, 2n, 1n), line(ITEM_A, 1n, 0n, 1n)] }),
+    () =>
+      resolveVnpayDeliveryLines({
+        shippingFeeVnd: 0n,
+        lines: [line(ITEM_A, 3n, 2n, 1n), line(ITEM_A, 1n, 0n, 1n)],
+      }),
     () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), evidenceReference: '' }] }),
     () => resolveVnpayDeliveryLines({ shippingFeeVnd: 0n, lines: [{ ...line(), unitPaidVnd: -1n }] }),
   ];

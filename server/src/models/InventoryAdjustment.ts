@@ -12,23 +12,29 @@ const adjustmentLineSchema = new Schema({
   physicalGoodsConfirmed: { type: Boolean, default: false },
 });
 
-const inventoryAdjustmentSchema = new Schema({
-  adjustmentCode: { type: String, required: true, trim: true },
-  kind: { type: String, enum: ['COUNT_ADJUSTMENT', 'REVERSAL'], required: true },
-  status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
-  reason: { type: String, required: true, trim: true, minlength: 1, maxlength: 1000 },
-  sourceVoucherId: { type: Schema.Types.ObjectId, default: null },
-  sourceLineId: { type: Schema.Types.ObjectId, default: null },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  postedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-  postedAt: { type: Date, default: null },
-  cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-  cancelledAt: { type: Date, default: null },
-  cancelReason: { type: String, trim: true, default: null },
-  lines: { type: [adjustmentLineSchema], required: true, default: [] },
-}, { timestamps: true });
+const inventoryAdjustmentSchema = new Schema(
+  {
+    adjustmentCode: { type: String, required: true, trim: true },
+    kind: { type: String, enum: ['COUNT_ADJUSTMENT', 'REVERSAL'], required: true },
+    status: { type: String, enum: ['DRAFT', 'POSTED', 'CANCELLED'], required: true, default: 'DRAFT' },
+    reason: { type: String, required: true, trim: true, minlength: 1, maxlength: 1000 },
+    sourceVoucherId: { type: Schema.Types.ObjectId, default: null },
+    sourceLineId: { type: Schema.Types.ObjectId, default: null },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    postedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    postedAt: { type: Date, default: null },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, trim: true, default: null },
+    lines: { type: [adjustmentLineSchema], required: true, default: [] },
+  },
+  { timestamps: true },
+);
 
-inventoryAdjustmentSchema.index({ adjustmentCode: 1 }, { unique: true, name: 'uniq_inventory_adjustment_code' });
+inventoryAdjustmentSchema.index(
+  { adjustmentCode: 1 },
+  { unique: true, name: 'uniq_inventory_adjustment_code' },
+);
 inventoryAdjustmentSchema.index({ status: 1, updatedAt: -1 }, { name: 'inventory_adjustment_status_date' });
 inventoryAdjustmentSchema.index(
   { sourceVoucherId: 1, sourceLineId: 1 },

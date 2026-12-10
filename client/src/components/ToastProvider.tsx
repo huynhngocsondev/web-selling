@@ -59,32 +59,47 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     holdTimers.current.delete(id);
   }, []);
 
-  const removeNow = useCallback((id: string) => {
-    clearHoldTimer(id);
-    const exit = exitTimers.current.get(id);
-    if (exit !== undefined) window.clearTimeout(exit);
-    exitTimers.current.delete(id);
-    startedAt.current.delete(id);
-    durations.current.delete(id);
-    remaining.current.delete(id);
-    locks.current.delete(id);
-    setState((current) => dequeueToast(current, id));
-  }, [clearHoldTimer]);
+  const removeNow = useCallback(
+    (id: string) => {
+      clearHoldTimer(id);
+      const exit = exitTimers.current.get(id);
+      if (exit !== undefined) window.clearTimeout(exit);
+      exitTimers.current.delete(id);
+      startedAt.current.delete(id);
+      durations.current.delete(id);
+      remaining.current.delete(id);
+      locks.current.delete(id);
+      setState((current) => dequeueToast(current, id));
+    },
+    [clearHoldTimer],
+  );
 
-  const dismiss = useCallback((id: string) => {
-    clearHoldTimer(id);
-    if (exitTimers.current.has(id)) return;
-    setState((current) => markToastExiting(current, id));
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TOAST_EXIT_MS;
-    exitTimers.current.set(id, window.setTimeout(() => removeNow(id), delay));
-  }, [clearHoldTimer, removeNow]);
+  const dismiss = useCallback(
+    (id: string) => {
+      clearHoldTimer(id);
+      if (exitTimers.current.has(id)) return;
+      setState((current) => markToastExiting(current, id));
+      const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TOAST_EXIT_MS;
+      exitTimers.current.set(
+        id,
+        window.setTimeout(() => removeNow(id), delay),
+      );
+    },
+    [clearHoldTimer, removeNow],
+  );
 
-  const scheduleHold = useCallback((id: string, duration: number) => {
-    clearHoldTimer(id);
-    durations.current.set(id, duration);
-    startedAt.current.set(id, Date.now());
-    holdTimers.current.set(id, window.setTimeout(() => dismiss(id), duration));
-  }, [clearHoldTimer, dismiss]);
+  const scheduleHold = useCallback(
+    (id: string, duration: number) => {
+      clearHoldTimer(id);
+      durations.current.set(id, duration);
+      startedAt.current.set(id, Date.now());
+      holdTimers.current.set(
+        id,
+        window.setTimeout(() => dismiss(id), duration),
+      );
+    },
+    [clearHoldTimer, dismiss],
+  );
 
   // Một toast chỉ bắt đầu đếm khi nó thực sự nằm trong viewport.
   // Toast nằm trong hàng đợi chưa có timer, nên không thể bị timer cũ đóng nhầm.
@@ -100,31 +115,37 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     });
   }, [state.visible, clearHoldTimer, scheduleHold]);
 
-  const holdStart = useCallback((id: string, lock: ToastInteraction) => {
-    const current = locks.current.get(id) ?? new Set<ToastInteraction>();
-    const wasEmpty = current.size === 0;
-    current.add(lock);
-    locks.current.set(id, current);
-    if (!wasEmpty) return;
-    const start = startedAt.current.get(id);
-    if (start !== undefined) {
-      remaining.current.set(id, remainingMs(start, durations.current.get(id) ?? TOAST_DURATION_MS.info));
-    }
-    clearHoldTimer(id);
-  }, [clearHoldTimer]);
+  const holdStart = useCallback(
+    (id: string, lock: ToastInteraction) => {
+      const current = locks.current.get(id) ?? new Set<ToastInteraction>();
+      const wasEmpty = current.size === 0;
+      current.add(lock);
+      locks.current.set(id, current);
+      if (!wasEmpty) return;
+      const start = startedAt.current.get(id);
+      if (start !== undefined) {
+        remaining.current.set(id, remainingMs(start, durations.current.get(id) ?? TOAST_DURATION_MS.info));
+      }
+      clearHoldTimer(id);
+    },
+    [clearHoldTimer],
+  );
 
-  const holdEnd = useCallback((id: string, lock: ToastInteraction) => {
-    const current = locks.current.get(id);
-    if (!current) return;
-    current.delete(lock);
-    if (current.size > 0) return;
-    locks.current.delete(id);
-    const duration = remaining.current.get(id);
-    if (duration === undefined) return;
-    remaining.current.delete(id);
-    if (duration > 0) scheduleHold(id, duration);
-    else dismiss(id);
-  }, [scheduleHold, dismiss]);
+  const holdEnd = useCallback(
+    (id: string, lock: ToastInteraction) => {
+      const current = locks.current.get(id);
+      if (!current) return;
+      current.delete(lock);
+      if (current.size > 0) return;
+      locks.current.delete(id);
+      const duration = remaining.current.get(id);
+      if (duration === undefined) return;
+      remaining.current.delete(id);
+      if (duration > 0) scheduleHold(id, duration);
+      else dismiss(id);
+    },
+    [scheduleHold, dismiss],
+  );
 
   const show = useCallback((options: ToastOptions) => {
     const item: ToastItemData = {
@@ -136,10 +157,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setState((current) => enqueueToast(current, item));
   }, []);
 
-  useEffect(() => () => {
-    holdTimers.current.forEach((timer) => window.clearTimeout(timer));
-    exitTimers.current.forEach((timer) => window.clearTimeout(timer));
-  }, []);
+  useEffect(
+    () => () => {
+      holdTimers.current.forEach((timer) => window.clearTimeout(timer));
+      exitTimers.current.forEach((timer) => window.clearTimeout(timer));
+    },
+    [],
+  );
 
   const api = useMemo<ToastApi>(() => {
     const makeCaller = (variant: ToastVariant): ToastCall => {
@@ -160,12 +184,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <ToastViewport
-        toasts={state.visible}
-        onDismiss={dismiss}
-        onHoldStart={holdStart}
-        onHoldEnd={holdEnd}
-      />
+      <ToastViewport toasts={state.visible} onDismiss={dismiss} onHoldStart={holdStart} onHoldEnd={holdEnd} />
     </ToastContext.Provider>
   );
 }

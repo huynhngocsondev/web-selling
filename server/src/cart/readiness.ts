@@ -34,7 +34,9 @@ async function initialize(): Promise<CartReadiness> {
 
 export function initializeCartReadiness(): Promise<CartReadiness> {
   if (initialization) return initialization;
-  initialization = initialize().finally(() => { initialization = undefined; });
+  initialization = initialize().finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 

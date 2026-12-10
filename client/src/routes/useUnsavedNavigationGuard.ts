@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
-type PendingNavigation =
-  | { kind: 'link'; to: string }
-  | { kind: 'history'; delta: number };
+type PendingNavigation = { kind: 'link'; to: string } | { kind: 'history'; delta: number };
 
 interface HistoryGuardRegistration {
   currentIndex: number | null;
   currentUrl: string;
-  onBlocked: (pending: Extract<PendingNavigation, { kind: 'history' }>, activeElement: HTMLElement | null) => void;
+  onBlocked: (
+    pending: Extract<PendingNavigation, { kind: 'history' }>,
+    activeElement: HTMLElement | null,
+  ) => void;
 }
 
 const historyGuards = new Map<symbol, HistoryGuardRegistration>();
@@ -40,18 +41,20 @@ function interceptPopState(event: PopStateEvent) {
   if (!owner) return;
 
   const targetState = event.state as { idx?: unknown } | null;
-  const targetIndex = typeof targetState?.idx === 'number'
-    ? targetState.idx
-    : owner.currentIndex === null ? null : owner.currentIndex - 1;
+  const targetIndex =
+    typeof targetState?.idx === 'number'
+      ? targetState.idx
+      : owner.currentIndex === null
+        ? null
+        : owner.currentIndex - 1;
   if (owner.currentIndex === null || targetIndex === null) return;
   const delta = targetIndex - owner.currentIndex;
   if (delta === 0) return;
 
   event.stopImmediatePropagation();
   const activeElement = document.activeElement;
-  const visibleFocus = activeElement instanceof HTMLElement && activeElement.getClientRects().length > 0
-    ? activeElement
-    : null;
+  const visibleFocus =
+    activeElement instanceof HTMLElement && activeElement.getClientRects().length > 0 ? activeElement : null;
   historyRestoration = {
     index: owner.currentIndex,
     url: owner.currentUrl,
@@ -91,7 +94,15 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
     });
 
     const onInternalLink = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
       const target = event.target instanceof Element ? event.target : null;
       const link = target?.closest<HTMLAnchorElement>('a[href]');
       if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
@@ -102,7 +113,10 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
       event.preventDefault();
       event.stopImmediatePropagation();
       triggerRef.current = link;
-      setPendingNavigation({ kind: 'link', to: `${destination.pathname}${destination.search}${destination.hash}` });
+      setPendingNavigation({
+        kind: 'link',
+        to: `${destination.pathname}${destination.search}${destination.hash}`,
+      });
     };
 
     document.addEventListener('click', onInternalLink, true);
@@ -114,7 +128,9 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
 
   function proceedHistory(delta: number) {
     proceedingThroughHistory = true;
-    const resetProceeding = () => { proceedingThroughHistory = false; };
+    const resetProceeding = () => {
+      proceedingThroughHistory = false;
+    };
     window.addEventListener('popstate', resetProceeding, { capture: true, once: true });
     window.history.go(delta);
     window.setTimeout(resetProceeding, 2000);
@@ -122,7 +138,9 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
 
   function followNavigation(requestedNavigation: PendingNavigation) {
     confirmedNavigation = true;
-    window.setTimeout(() => { confirmedNavigation = false; }, 2000);
+    window.setTimeout(() => {
+      confirmedNavigation = false;
+    }, 2000);
     if (requestedNavigation.kind === 'link') navigate(requestedNavigation.to);
     else proceedHistory(requestedNavigation.delta);
   }

@@ -31,11 +31,15 @@ export function orderNotFound(): OrderError {
   return new OrderError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng.');
 }
 
-export function orderUnavailable(message = 'Chức năng đơn hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.'): OrderError {
+export function orderUnavailable(
+  message = 'Chức năng đơn hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+): OrderError {
   return new OrderError(503, 'ORDERING_UNAVAILABLE', message);
 }
 
-export function transactionUnavailable(message = 'MongoDB chưa sẵn sàng cho giao dịch đơn hàng.'): OrderError {
+export function transactionUnavailable(
+  message = 'MongoDB chưa sẵn sàng cho giao dịch đơn hàng.',
+): OrderError {
   return new OrderError(503, 'TRANSACTION_UNAVAILABLE', message);
 }
 
@@ -45,7 +49,10 @@ export function sendOrderError(response: Response, error: unknown): void {
     return;
   }
   response.status(503).json({
-    error: { code: 'ORDERING_UNAVAILABLE', message: 'Dịch vụ đơn hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.' },
+    error: {
+      code: 'ORDERING_UNAVAILABLE',
+      message: 'Dịch vụ đơn hàng hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+    },
   });
 }
 import type { Response } from 'express';

@@ -5,11 +5,6 @@ export interface CommuneWardOption {
   name: string;
 }
 
-interface ProvinceWardList {
-  provinceCode: string;
-  wards: CommuneWardOption[];
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -24,16 +19,26 @@ function loadWardCatalog(): Map<string, readonly CommuneWardOption[]> {
   const wardCodes = new Set<string>();
   let wardCount = 0;
   for (const entry of parsed) {
-    if (!isRecord(entry) || typeof entry.provinceCode !== 'string' ||
-      !/^\d{2}$/u.test(entry.provinceCode) || !Array.isArray(entry.wards) ||
-      provinces.has(entry.provinceCode)) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.provinceCode !== 'string' ||
+      !/^\d{2}$/u.test(entry.provinceCode) ||
+      !Array.isArray(entry.wards) ||
+      provinces.has(entry.provinceCode)
+    ) {
       throw new Error('The pinned commune/ward catalogue contains an invalid province entry.');
     }
 
     const wards: CommuneWardOption[] = [];
     for (const ward of entry.wards) {
-      if (!isRecord(ward) || typeof ward.code !== 'string' || !/^\d{5}$/u.test(ward.code) ||
-        typeof ward.name !== 'string' || ward.name.trim() === '' || wardCodes.has(ward.code)) {
+      if (
+        !isRecord(ward) ||
+        typeof ward.code !== 'string' ||
+        !/^\d{5}$/u.test(ward.code) ||
+        typeof ward.name !== 'string' ||
+        ward.name.trim() === '' ||
+        wardCodes.has(ward.code)
+      ) {
         throw new Error('The pinned commune/ward catalogue contains an invalid or duplicate ward.');
       }
       wardCodes.add(ward.code);

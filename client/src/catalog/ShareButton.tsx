@@ -12,15 +12,15 @@ export default function ShareButton({ productName }: { productName: string }) {
     try {
       if (navigator.share) {
         await navigator.share({ title: productName, url });
-         toast.success(t('detailParts.shareOpenedTitle'), t('detailParts.shareOpened', { name: productName }));
+        toast.success(t('detailParts.shareOpenedTitle'), t('detailParts.shareOpened', { name: productName }));
         return;
       }
-       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(url);
-       toast.success(t('detailParts.shareCopiedTitle'), t('detailParts.shareCopied', { name: productName }));
+      toast.success(t('detailParts.shareCopiedTitle'), t('detailParts.shareCopied', { name: productName }));
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === 'AbortError') return;
-       toast.error(t('detailParts.shareErrorTitle'), t('detailParts.shareError'));
+      toast.error(t('detailParts.shareErrorTitle'), t('detailParts.shareError'));
     }
   }
 
@@ -29,8 +29,8 @@ export default function ShareButton({ productName }: { productName: string }) {
       type="button"
       variant="outline"
       size="icon"
-       aria-label={t('detailParts.shareAria', { name: productName })}
-       title={t('detailParts.shareTitle')}
+      aria-label={t('detailParts.shareAria', { name: productName })}
+      title={t('detailParts.shareTitle')}
       onClick={() => void share()}
     >
       <Share2 aria-hidden="true" className="size-5" />

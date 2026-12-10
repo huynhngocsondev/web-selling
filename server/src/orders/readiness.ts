@@ -45,7 +45,12 @@ let initialization: Promise<OrderReadiness> | undefined;
 async function initialize(): Promise<OrderReadiness> {
   const database = mongoose.connection.db;
   if (mongoose.connection.readyState !== 1 || !database) {
-    state = { indexesReady: false, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
+    state = {
+      indexesReady: false,
+      transactionsSupported: false,
+      replicaSetName: undefined,
+      isWritablePrimary: false,
+    };
     return state;
   }
 
@@ -76,9 +81,19 @@ async function initialize(): Promise<OrderReadiness> {
       VoucherUsage.init(),
       CustomerFirstOrderVoucherBenefit.init(),
     ]);
-    state = { indexesReady: true, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
+    state = {
+      indexesReady: true,
+      transactionsSupported: false,
+      replicaSetName: undefined,
+      isWritablePrimary: false,
+    };
   } catch {
-    state = { indexesReady: false, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
+    state = {
+      indexesReady: false,
+      transactionsSupported: false,
+      replicaSetName: undefined,
+      isWritablePrimary: false,
+    };
     return state;
   }
 
@@ -93,14 +108,21 @@ async function initialize(): Promise<OrderReadiness> {
       isWritablePrimary,
     };
   } catch {
-    state = { indexesReady: true, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
+    state = {
+      indexesReady: true,
+      transactionsSupported: false,
+      replicaSetName: undefined,
+      isWritablePrimary: false,
+    };
   }
   return state;
 }
 
 export function initializeOrderReadiness(): Promise<OrderReadiness> {
   if (initialization) return initialization;
-  initialization = initialize().finally(() => { initialization = undefined; });
+  initialization = initialize().finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 
@@ -112,21 +134,31 @@ export function assertOrderTransactionReady(readiness: OrderReadiness = state): 
   if (!readiness.indexesReady) {
     throw orderUnavailable('Chỉ mục đơn hàng chưa sẵn sàng.');
   }
-  if (!readiness.transactionsSupported || readiness.replicaSetName !== requiredReplicaSetName || readiness.isWritablePrimary !== true) {
+  if (
+    !readiness.transactionsSupported ||
+    readiness.replicaSetName !== requiredReplicaSetName ||
+    readiness.isWritablePrimary !== true
+  ) {
     throw transactionUnavailable();
   }
 }
 
 export function orderWriteUnavailable(requiresTransaction = true): boolean {
   if (!state.indexesReady) return true;
-  return requiresTransaction && (
-    !state.transactionsSupported ||
-    state.replicaSetName !== requiredReplicaSetName ||
-    state.isWritablePrimary !== true
+  return (
+    requiresTransaction &&
+    (!state.transactionsSupported ||
+      state.replicaSetName !== requiredReplicaSetName ||
+      state.isWritablePrimary !== true)
   );
 }
 
 export function resetOrderReadinessForTests(): void {
-  state = { indexesReady: false, transactionsSupported: false, replicaSetName: undefined, isWritablePrimary: false };
+  state = {
+    indexesReady: false,
+    transactionsSupported: false,
+    replicaSetName: undefined,
+    isWritablePrimary: false,
+  };
   initialization = undefined;
 }

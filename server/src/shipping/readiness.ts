@@ -32,7 +32,9 @@ async function initialize(): Promise<ShippingReadiness> {
   }
 
   try {
-    state.localityCatalogAvailable = Boolean(await LocalityCatalogVersion.exists({ status: 'CURRENT' }).exec());
+    state.localityCatalogAvailable = Boolean(
+      await LocalityCatalogVersion.exists({ status: 'CURRENT' }).exec(),
+    );
   } catch {
     state.localityCatalogAvailable = false;
   }
@@ -41,7 +43,9 @@ async function initialize(): Promise<ShippingReadiness> {
 
 export function initializeShippingReadiness(): Promise<ShippingReadiness> {
   if (initialization) return initialization;
-  initialization = initialize().finally(() => { initialization = undefined; });
+  initialization = initialize().finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 

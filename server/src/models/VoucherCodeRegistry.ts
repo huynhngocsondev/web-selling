@@ -19,5 +19,8 @@ const VoucherCodeRegistrySchema = new Schema<VoucherCodeRegistryDocument>(
 VoucherCodeRegistrySchema.index({ code: 1 }, { unique: true });
 VoucherCodeRegistrySchema.index({ voucherId: 1, status: 1 });
 
-export const VoucherCodeRegistry = mongoose.model<VoucherCodeRegistryDocument>('VoucherCodeRegistry', VoucherCodeRegistrySchema);
+export const VoucherCodeRegistry = mongoose.model<VoucherCodeRegistryDocument>(
+  'VoucherCodeRegistry',
+  VoucherCodeRegistrySchema,
+);
 export default VoucherCodeRegistry;

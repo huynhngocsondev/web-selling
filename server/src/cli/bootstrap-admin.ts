@@ -53,12 +53,12 @@ async function main(): Promise<void> {
     throw new Error('Bootstrap ADMIN cần terminal tương tác để nhập mật khẩu ẩn.');
   }
 
-  if (!await startDatabaseConnection()) {
+  if (!(await startDatabaseConnection())) {
     throw new Error('Không kết nối được MongoDB; chưa thể bootstrap ADMIN.');
   }
 
   try {
-    if (!await initializeAuthIndexes()) {
+    if (!(await initializeAuthIndexes())) {
       throw new Error('Chưa khởi tạo được index tài khoản; chưa thể bootstrap ADMIN.');
     }
     if (await hasInitialAdmin()) {
@@ -77,9 +77,7 @@ async function main(): Promise<void> {
     }
     const password = await promptForHiddenPassword();
     const result = await bootstrapInitialAdmin({ email, displayName, password });
-    console.log(result === 'created'
-      ? 'Đã tạo ADMIN đầu tiên.'
-      : 'Bootstrap ADMIN đã được sử dụng.');
+    console.log(result === 'created' ? 'Đã tạo ADMIN đầu tiên.' : 'Bootstrap ADMIN đã được sử dụng.');
   } finally {
     await closeDatabaseConnection();
   }

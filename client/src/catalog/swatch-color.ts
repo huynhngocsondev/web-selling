@@ -1,9 +1,6 @@
 import type { CatalogImage } from '../api';
 
-type Swatch =
-  | { kind: 'solid'; color: string }
-  | { kind: 'image'; image: CatalogImage }
-  | { kind: 'empty' };
+type Swatch = { kind: 'solid'; color: string } | { kind: 'image'; image: CatalogImage } | { kind: 'empty' };
 
 export function isConfiguredColorHex(value: string | undefined): value is string {
   return value !== undefined && /^#[\da-f]{6}$/i.test(value);

@@ -39,12 +39,18 @@ before(async () => {
   process.env.REFUND_EVIDENCE_UPLOAD_DIR = uploadDir;
   await startCheckoutApiTest();
   const [administrator, employee, buyer, stranger] = await Promise.all([
-    createCheckoutUser('ADMIN'), createCheckoutUser('STAFF'), createCheckoutUser('CUSTOMER'), createCheckoutUser('CUSTOMER'),
+    createCheckoutUser('ADMIN'),
+    createCheckoutUser('STAFF'),
+    createCheckoutUser('CUSTOMER'),
+    createCheckoutUser('CUSTOMER'),
   ]);
   adminId = String(administrator._id);
   customerId = String(buyer._id);
   [admin, staff, customer, other] = await Promise.all([
-    loginCheckoutUser(administrator.email), loginCheckoutUser(employee.email), loginCheckoutUser(buyer.email), loginCheckoutUser(stranger.email),
+    loginCheckoutUser(administrator.email),
+    loginCheckoutUser(employee.email),
+    loginCheckoutUser(buyer.email),
+    loginCheckoutUser(stranger.email),
   ]);
   const shipping = await seedTestOnlyShippingFixture({ actorId: adminId });
   const createdAt = new Date();
@@ -54,8 +60,22 @@ before(async () => {
     idempotencyKey: `refund-evidence-${new mongoose.Types.ObjectId()}`,
     status: 'CANCELLED',
     reservationStatus: 'RELEASED',
-    items: [{ variantId: String(new mongoose.Types.ObjectId()), sku: 'TEST-REFUND-EVIDENCE', productName: 'TEST_ONLY', unitPriceVnd: 100n, quantity: 1n }],
-    shippingAddress: { recipientName: 'TEST_ONLY', phone: '0000000000', streetAddress: 'TEST_ONLY', localityId: shipping.localityId, catalogVersionId: shipping.catalogVersionId },
+    items: [
+      {
+        variantId: String(new mongoose.Types.ObjectId()),
+        sku: 'TEST-REFUND-EVIDENCE',
+        productName: 'TEST_ONLY',
+        unitPriceVnd: 100n,
+        quantity: 1n,
+      },
+    ],
+    shippingAddress: {
+      recipientName: 'TEST_ONLY',
+      phone: '0000000000',
+      streetAddress: 'TEST_ONLY',
+      localityId: shipping.localityId,
+      catalogVersionId: shipping.catalogVersionId,
+    },
     subtotalVnd: 100n,
     baseFeeVnd: 0n,
     groupSurchargeVnd: 0n,
@@ -106,21 +126,37 @@ async function upload(path: string, session: CheckoutTestSession, image: Buffer,
 }
 
 test('ADMIN upload is private, attached atomically to refund ledger, and CUSTOMER owner alone can read committed evidence', async () => {
-  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fafafa' } }).png().toBuffer();
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fafafa' } })
+    .png()
+    .toBuffer();
   const path = `/api/admin/refunds/${refundCaseId}/evidence`;
   assert.equal((await upload(path, staff, png)).status, 403);
   assert.equal((await upload(path, { ...admin, csrfToken: '' }, png)).status, 403);
   const uploaded = await upload(path, admin, png);
   assert.equal(uploaded.status, 201, await uploaded.clone().text());
-  const body = await uploaded.json() as { evidence: Array<{ id: string; contentType: string }> };
+  const body = (await uploaded.json()) as { evidence: Array<{ id: string; contentType: string }> };
   assert.equal(body.evidence.length, 1);
   evidenceId = body.evidence[0]!.id;
   assert.equal(body.evidence[0]!.contentType, 'image/png');
   assert.ok(await RefundEvidence.exists({ _id: evidenceId, imageBytes: { $type: 'binData' } }));
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, customer)).status, 404, 'staged evidence is not public to its order customer');
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, other)).status, 404);
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, staff)).status, 403);
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, admin)).status, 200, 'uploader ADMIN can preview staged evidence');
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, customer)).status,
+    404,
+    'staged evidence is not public to its order customer',
+  );
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, other)).status,
+    404,
+  );
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, staff)).status,
+    403,
+  );
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, admin)).status,
+    200,
+    'uploader ADMIN can preview staged evidence',
+  );
 
   const refundPayload = {
     amountVnd: '100',
@@ -131,26 +167,55 @@ test('ADMIN upload is private, attached atomically to refund ledger, and CUSTOME
     idempotencyKey: 'TEST-REFUND-CASH-EVIDENCE',
     expectedVersion: 0,
   };
-  const result = await checkoutApiRequest(`/api/admin/refunds/${refundCaseId}/events`, 'POST', refundPayload, admin);
+  const result = await checkoutApiRequest(
+    `/api/admin/refunds/${refundCaseId}/events`,
+    'POST',
+    refundPayload,
+    admin,
+  );
   assert.equal(result.status, 200, await result.clone().text());
-  const resultBody = await result.json() as { refundCase: { cashVoucherCode: string } };
+  const resultBody = (await result.json()) as { refundCase: { cashVoucherCode: string } };
   assert.match(resultBody.refundCase.cashVoucherCode, /^PH-\d{8}-[A-F0-9]{12}$/);
-  const replay = await checkoutApiRequest(`/api/admin/refunds/${refundCaseId}/events`, 'POST', refundPayload, admin);
+  const replay = await checkoutApiRequest(
+    `/api/admin/refunds/${refundCaseId}/events`,
+    'POST',
+    refundPayload,
+    admin,
+  );
   assert.equal(replay.status, 200, await replay.clone().text());
-  const replayBody = await replay.json() as { refundCase: { cashVoucherCode: string } };
-  assert.equal(replayBody.refundCase.cashVoucherCode, resultBody.refundCase.cashVoucherCode, 'cash voucher stays stable on replay');
-  assert.equal(await PaymentEvent.countDocuments({ refundCaseId, eventKind: 'REFUND_TRANSFER_CONFIRMED' }), 1);
+  const replayBody = (await replay.json()) as { refundCase: { cashVoucherCode: string } };
+  assert.equal(
+    replayBody.refundCase.cashVoucherCode,
+    resultBody.refundCase.cashVoucherCode,
+    'cash voucher stays stable on replay',
+  );
+  assert.equal(
+    await PaymentEvent.countDocuments({ refundCaseId, eventKind: 'REFUND_TRANSFER_CONFIRMED' }),
+    1,
+  );
   const savedEvent = await RefundEvidence.findById(evidenceId).lean().exec();
-  assert.equal(String(savedEvent?.paymentEventId), String((await RefundCase.findById(refundCaseId).lean().exec())?.eventIds[0]));
+  assert.equal(
+    String(savedEvent?.paymentEventId),
+    String((await RefundCase.findById(refundCaseId).lean().exec())?.eventIds[0]),
+  );
 
-  const downloaded = await fetch(`${getCheckoutApiTestBaseUrl()}/api/refund-evidence/${evidenceId}?download=1`, {
-    headers: { Cookie: customer.cookie },
-  });
+  const downloaded = await fetch(
+    `${getCheckoutApiTestBaseUrl()}/api/refund-evidence/${evidenceId}?download=1`,
+    {
+      headers: { Cookie: customer.cookie },
+    },
+  );
   assert.equal(downloaded.status, 200);
   assert.match(downloaded.headers.get('content-disposition') ?? '', /^attachment;/);
   assert.equal(downloaded.headers.get('cache-control'), 'private, no-store');
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, other)).status, 404);
-  assert.equal((await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, staff)).status, 403);
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, other)).status,
+    404,
+  );
+  assert.equal(
+    (await checkoutApiRequest(`/api/refund-evidence/${evidenceId}`, 'GET', undefined, staff)).status,
+    403,
+  );
   assert.equal(String((await RefundCase.findById(refundCaseId).lean().exec())?.amountRefundedVnd), '100');
   assert.equal(await Order.countDocuments({ _id: orderId }), 1);
 });
@@ -164,9 +229,17 @@ test('invalid refund image format and expired unattached evidence are rejected/c
 
   const staleKey = 'e'.repeat(64);
   const stale = await RefundEvidence.create({
-    customerId, orderId, targetKind: 'CASE', targetId: refundCaseId, uploadedBy: adminId,
-    storageKey: staleKey, storageState: 'READY', contentType: 'image/png', sizeBytes: 1,
-    createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000), updatedAt: new Date(),
+    customerId,
+    orderId,
+    targetKind: 'CASE',
+    targetId: refundCaseId,
+    uploadedBy: adminId,
+    storageKey: staleKey,
+    storageState: 'READY',
+    contentType: 'image/png',
+    sizeBytes: 1,
+    createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    updatedAt: new Date(),
   });
   const { writeFile, stat } = await import('node:fs/promises');
   await writeFile(join(uploadDir, staleKey), Buffer.from([0]));

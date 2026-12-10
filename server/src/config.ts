@@ -2,15 +2,15 @@ import dotenv from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLocalPaymentSimulatorConfiguration } from './payments/local-payment-simulator-configuration.js';
-import { resolveVnpaySandboxConfiguration, type VnpaySandboxConfiguration } from './payments/providers/vnpay-configuration.js';
+import {
+  resolveVnpaySandboxConfiguration,
+  type VnpaySandboxConfiguration,
+} from './payments/providers/vnpay-configuration.js';
 
 const workspaceDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: resolve(workspaceDirectory, '.env') });
 
-export type InitialDatabaseState =
-  | 'not_configured'
-  | 'configuration_invalid'
-  | 'connecting';
+export type InitialDatabaseState = 'not_configured' | 'configuration_invalid' | 'connecting';
 
 export interface AppConfig {
   port: number;
@@ -49,7 +49,11 @@ export function readGuestCartInactivityDays(rawValue: string | undefined): numbe
 
   const days = Number(value);
   const milliseconds = days * MILLISECONDS_PER_DAY;
-  if (!Number.isSafeInteger(days) || !Number.isSafeInteger(milliseconds) || milliseconds > MAX_DATE_MILLISECONDS) {
+  if (
+    !Number.isSafeInteger(days) ||
+    !Number.isSafeInteger(milliseconds) ||
+    milliseconds > MAX_DATE_MILLISECONDS
+  ) {
     throw new Error('GUEST_CART_INACTIVITY_DAYS exceeds the supported date range.');
   }
   return days;
@@ -78,17 +82,11 @@ function readClientOrigin(rawOrigin: string | undefined): string {
 
   try {
     const parsed = new URL(origin);
-    if (
-      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-      parsed.origin !== origin
-    ) {
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.origin !== origin) {
       throw new Error('CLIENT_ORIGIN must contain only an HTTP(S) origin.');
     }
     const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
-    if (
-      parsed.protocol === 'http:' &&
-      !['localhost', '127.0.0.1', '::1'].includes(hostname)
-    ) {
+    if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1', '::1'].includes(hostname)) {
       throw new Error('CLIENT_ORIGIN may use HTTP only for localhost development.');
     }
   } catch {
@@ -196,7 +194,9 @@ const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
 const sessionCookieSecure = clientOrigins.cookieSecure;
 const guestCartInactivityDays = readGuestCartInactivityDays(process.env.GUEST_CART_INACTIVITY_DAYS);
-const performanceInstrumentationEnabled = readPerformanceInstrumentationEnabled(process.env.PERFORMANCE_INSTRUMENTATION_ENABLED);
+const performanceInstrumentationEnabled = readPerformanceInstrumentationEnabled(
+  process.env.PERFORMANCE_INSTRUMENTATION_ENABLED,
+);
 
 export const config: AppConfig = {
   port: readPort(process.env.PORT),
@@ -208,22 +208,26 @@ export const config: AppConfig = {
   sessionCookieSecure,
   sessionCookieName: sessionCookieSecure ? '__Host-auth.sid' : 'auth.sid',
   sessionConfigurationReady: Boolean(
-    sessionSecret &&
-    sessionStoreEncryptionKey &&
-    sessionSecret !== sessionStoreEncryptionKey,
+    sessionSecret && sessionStoreEncryptionKey && sessionSecret !== sessionStoreEncryptionKey,
   ),
   guestCartInactivityDays,
   performanceInstrumentationEnabled,
   localPaymentSimulatorEnabled: localPaymentSimulator.enabled,
   localPaymentSimulatorMode: localPaymentSimulator.mode,
   vnpaySandbox: resolveVnpaySandboxConfiguration({
-    enabled: process.env.VNPAY_SANDBOX_ENABLED, nodeEnv,
-    tmnCode: process.env.VNPAY_TMN_CODE, hashSecret: process.env.VNPAY_HASH_SECRET,
-    returnUrl: process.env.VNPAY_RETURN_URL, ipnUrl: process.env.VNPAY_IPN_URL, serverIp: process.env.VNPAY_SERVER_IP,
+    enabled: process.env.VNPAY_SANDBOX_ENABLED,
+    nodeEnv,
+    tmnCode: process.env.VNPAY_TMN_CODE,
+    hashSecret: process.env.VNPAY_HASH_SECRET,
+    returnUrl: process.env.VNPAY_RETURN_URL,
+    ipnUrl: process.env.VNPAY_IPN_URL,
+    serverIp: process.env.VNPAY_SERVER_IP,
   }),
   // Persisted historical VNPAY refund responses are re-verified with the same credentials.
   vnpayLegacyVerification: {
-    tmnCode: /^[A-Za-z0-9]{8}$/.test(process.env.VNPAY_TMN_CODE?.trim() ?? '') ? process.env.VNPAY_TMN_CODE!.trim() : null,
+    tmnCode: /^[A-Za-z0-9]{8}$/.test(process.env.VNPAY_TMN_CODE?.trim() ?? '')
+      ? process.env.VNPAY_TMN_CODE!.trim()
+      : null,
     hashSecret: process.env.VNPAY_HASH_SECRET?.trim() || null,
   },
   ...databaseConfig,

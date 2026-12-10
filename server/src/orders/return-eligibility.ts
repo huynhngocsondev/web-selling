@@ -4,8 +4,12 @@ const RETURN_WINDOW_MS = 168 * 60 * 60 * 1_000;
 export function isWithinReturnWindow(deliveredAt: Date, submittedAt: Date): boolean {
   const delivered = deliveredAt.getTime();
   const submitted = submittedAt.getTime();
-  return Number.isFinite(delivered) && Number.isFinite(submitted) &&
-    submitted >= delivered && submitted <= delivered + RETURN_WINDOW_MS;
+  return (
+    Number.isFinite(delivered) &&
+    Number.isFinite(submitted) &&
+    submitted >= delivered &&
+    submitted <= delivered + RETURN_WINDOW_MS
+  );
 }
 
 export interface ReturnQuantityLine {
@@ -16,7 +20,14 @@ export interface ReturnQuantityLine {
   requestedQty: bigint;
 }
 
-export type ReturnEligibilityReason = 'ELIGIBLE' | 'ORDER_NOT_COMPLETED' | 'DELIVERY_TIME_MISSING' | 'OUTSIDE_WINDOW' | 'PAYMENT_NOT_PAID' | 'ACTIVE_REQUEST' | 'QUANTITY_EXHAUSTED';
+export type ReturnEligibilityReason =
+  | 'ELIGIBLE'
+  | 'ORDER_NOT_COMPLETED'
+  | 'DELIVERY_TIME_MISSING'
+  | 'OUTSIDE_WINDOW'
+  | 'PAYMENT_NOT_PAID'
+  | 'ACTIVE_REQUEST'
+  | 'QUANTITY_EXHAUSTED';
 
 export interface ReturnEligibilityInput {
   orderStatus: string;
@@ -28,7 +39,17 @@ export interface ReturnEligibilityInput {
 }
 
 /** Backend read model used by CUSTOMER to show only quantities that can still be requested. */
-export function getReturnEligibility(input: ReturnEligibilityInput): { eligible: boolean; reason: ReturnEligibilityReason; lines: Array<{ orderItemId: string; deliveredQty: string; acceptedQty: string; activeQty: string; availableQty: string }> } {
+export function getReturnEligibility(input: ReturnEligibilityInput): {
+  eligible: boolean;
+  reason: ReturnEligibilityReason;
+  lines: Array<{
+    orderItemId: string;
+    deliveredQty: string;
+    acceptedQty: string;
+    activeQty: string;
+    availableQty: string;
+  }>;
+} {
   let reason: ReturnEligibilityReason = 'ELIGIBLE';
   if (input.orderStatus !== 'COMPLETED') reason = 'ORDER_NOT_COMPLETED';
   else if (!input.deliveredAt) reason = 'DELIVERY_TIME_MISSING';
@@ -36,12 +57,20 @@ export function getReturnEligibility(input: ReturnEligibilityInput): { eligible:
   else if (!input.paymentPaid) reason = 'PAYMENT_NOT_PAID';
   else if (input.activeRequest) reason = 'ACTIVE_REQUEST';
   const lines = input.lines.map((line) => {
-    const deliveredQty = BigInt(String(line.deliveredQty)); const acceptedQty = BigInt(String(line.acceptedQty)); const activeQty = BigInt(String(line.activeQty));
+    const deliveredQty = BigInt(String(line.deliveredQty));
+    const acceptedQty = BigInt(String(line.acceptedQty));
+    const activeQty = BigInt(String(line.activeQty));
     const available = deliveredQty - acceptedQty - activeQty;
-    return { orderItemId: line.orderItemId, deliveredQty: deliveredQty.toString(), acceptedQty: acceptedQty.toString(),
-      activeQty: activeQty.toString(), availableQty: (available > 0n ? available : 0n).toString() };
+    return {
+      orderItemId: line.orderItemId,
+      deliveredQty: deliveredQty.toString(),
+      acceptedQty: acceptedQty.toString(),
+      activeQty: activeQty.toString(),
+      availableQty: (available > 0n ? available : 0n).toString(),
+    };
   });
-  if (reason === 'ELIGIBLE' && lines.every((line) => line.availableQty === '0')) reason = 'QUANTITY_EXHAUSTED';
+  if (reason === 'ELIGIBLE' && lines.every((line) => line.availableQty === '0'))
+    reason = 'QUANTITY_EXHAUSTED';
   return { eligible: reason === 'ELIGIBLE', reason, lines };
 }
 
@@ -54,10 +83,17 @@ export function validateReturnQuantities(lines: readonly ReturnQuantityLine[]): 
       throw new Error('Dòng hàng không hợp lệ hoặc bị lặp.');
     }
     seen.add(line.orderItemId.toLowerCase());
-    if (typeof line.deliveredQty !== 'bigint' || typeof line.acceptedQty !== 'bigint' ||
-        typeof line.activeQty !== 'bigint' || typeof line.requestedQty !== 'bigint' ||
-        line.deliveredQty <= 0n || line.acceptedQty < 0n || line.activeQty < 0n || line.requestedQty <= 0n ||
-        line.acceptedQty + line.activeQty + line.requestedQty > line.deliveredQty) {
+    if (
+      typeof line.deliveredQty !== 'bigint' ||
+      typeof line.acceptedQty !== 'bigint' ||
+      typeof line.activeQty !== 'bigint' ||
+      typeof line.requestedQty !== 'bigint' ||
+      line.deliveredQty <= 0n ||
+      line.acceptedQty < 0n ||
+      line.activeQty < 0n ||
+      line.requestedQty <= 0n ||
+      line.acceptedQty + line.activeQty + line.requestedQty > line.deliveredQty
+    ) {
       throw new Error('Số lượng trả vượt số lượng còn đủ điều kiện.');
     }
   }

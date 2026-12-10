@@ -21,7 +21,11 @@ const TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 
 export function getBrowserGuestHistoryStorage(): Storage | null {
   if (typeof window === 'undefined') return null;
-  try { return window.localStorage; } catch { return null; }
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function canReadGuestHistoryStorage(storage: Storage): boolean {
@@ -55,11 +59,17 @@ function normalizedEntries(value: unknown, now: Date): GuestHistoryEntry[] {
     const productId = item.productId.toLowerCase();
     const prior = newestByProduct.get(productId);
     if (!prior || boundedTimestamp > prior.lastViewedAt) {
-      newestByProduct.set(productId, { lastViewedAt: boundedTimestamp, firstIndex: prior?.firstIndex ?? index });
+      newestByProduct.set(productId, {
+        lastViewedAt: boundedTimestamp,
+        firstIndex: prior?.firstIndex ?? index,
+      });
     }
   });
   return [...newestByProduct.entries()]
-    .sort((left, right) => right[1].lastViewedAt - left[1].lastViewedAt || left[1].firstIndex - right[1].firstIndex)
+    .sort(
+      (left, right) =>
+        right[1].lastViewedAt - left[1].lastViewedAt || left[1].firstIndex - right[1].firstIndex,
+    )
     .slice(0, MAX_ITEMS)
     .map(([productId, item]) => ({ productId, lastViewedAt: new Date(item.lastViewedAt).toISOString() }));
 }
@@ -71,25 +81,40 @@ function readState(storage: Storage, now = new Date()): GuestHistoryState {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { activeEntries: [], pendingSyncs: [] };
     const state = parsed as Record<string, unknown>;
-    const pendingSyncs = Array.isArray(state.pendingSyncs) ? state.pendingSyncs.flatMap((value) => {
-      if (!value || typeof value !== 'object') return [];
-      const snapshot = value as Record<string, unknown>;
-      if (typeof snapshot.syncAttemptId !== 'string' || snapshot.syncAttemptId.length < 16 ||
-          !validCustomerId(snapshot.targetCustomerId) || typeof snapshot.createdAt !== 'string' ||
-          !Number.isFinite(Date.parse(snapshot.createdAt)) || !Array.isArray(snapshot.entries)) return [];
-      const entries = snapshot.entries.flatMap((entry) => {
-        if (!entry || typeof entry !== 'object') return [];
-        const item = entry as Record<string, unknown>;
-        if (!validId(item.productId) || typeof item.lastViewedAt !== 'string' || !Number.isFinite(Date.parse(item.lastViewedAt))) return [];
-        return [{ productId: item.productId.toLowerCase(), lastViewedAt: item.lastViewedAt }];
-      });
-      return [{
-        syncAttemptId: snapshot.syncAttemptId,
-        targetCustomerId: snapshot.targetCustomerId,
-        entries,
-        createdAt: snapshot.createdAt,
-      }];
-    }) : [];
+    const pendingSyncs = Array.isArray(state.pendingSyncs)
+      ? state.pendingSyncs.flatMap((value) => {
+          if (!value || typeof value !== 'object') return [];
+          const snapshot = value as Record<string, unknown>;
+          if (
+            typeof snapshot.syncAttemptId !== 'string' ||
+            snapshot.syncAttemptId.length < 16 ||
+            !validCustomerId(snapshot.targetCustomerId) ||
+            typeof snapshot.createdAt !== 'string' ||
+            !Number.isFinite(Date.parse(snapshot.createdAt)) ||
+            !Array.isArray(snapshot.entries)
+          )
+            return [];
+          const entries = snapshot.entries.flatMap((entry) => {
+            if (!entry || typeof entry !== 'object') return [];
+            const item = entry as Record<string, unknown>;
+            if (
+              !validId(item.productId) ||
+              typeof item.lastViewedAt !== 'string' ||
+              !Number.isFinite(Date.parse(item.lastViewedAt))
+            )
+              return [];
+            return [{ productId: item.productId.toLowerCase(), lastViewedAt: item.lastViewedAt }];
+          });
+          return [
+            {
+              syncAttemptId: snapshot.syncAttemptId,
+              targetCustomerId: snapshot.targetCustomerId,
+              entries,
+              createdAt: snapshot.createdAt,
+            },
+          ];
+        })
+      : [];
     return { activeEntries: normalizedEntries(state.activeEntries, now), pendingSyncs };
   } catch {
     return { activeEntries: [], pendingSyncs: [] };
@@ -106,30 +131,53 @@ function writeState(storage: Storage, state: GuestHistoryState): boolean {
 }
 
 function createAttemptId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+  );
 }
 
 export function getActiveGuestHistory(storage: Storage, now = new Date()): GuestHistoryEntry[] {
-  try { return readState(storage, now).activeEntries; } catch { return []; }
+  try {
+    return readState(storage, now).activeEntries;
+  } catch {
+    return [];
+  }
 }
 
 export function getPendingGuestHistorySyncs(storage: Storage): PendingGuestHistorySync[] {
-  try { return readState(storage).pendingSyncs.map((snapshot) => ({ ...snapshot, entries: snapshot.entries.map((entry) => ({ ...entry })) })); }
-  catch { return []; }
+  try {
+    return readState(storage).pendingSyncs.map((snapshot) => ({
+      ...snapshot,
+      entries: snapshot.entries.map((entry) => ({ ...entry })),
+    }));
+  } catch {
+    return [];
+  }
 }
 
-export function getPendingGuestHistoryForCustomer(storage: Storage, customerId: string): PendingGuestHistorySync | null {
-  return getPendingGuestHistorySyncs(storage).find((snapshot) => snapshot.targetCustomerId === customerId) ?? null;
+export function getPendingGuestHistoryForCustomer(
+  storage: Storage,
+  customerId: string,
+): PendingGuestHistorySync | null {
+  return (
+    getPendingGuestHistorySyncs(storage).find((snapshot) => snapshot.targetCustomerId === customerId) ?? null
+  );
 }
 
-export function recordGuestView(storage: Storage, productId: string, viewedAt = new Date(), now = new Date()): boolean {
+export function recordGuestView(
+  storage: Storage,
+  productId: string,
+  viewedAt = new Date(),
+  now = new Date(),
+): boolean {
   if (!validId(productId) || !Number.isFinite(viewedAt.getTime())) return false;
   try {
     const state = readState(storage, now);
-    state.activeEntries = normalizedEntries([
-      { productId, lastViewedAt: viewedAt.toISOString() },
-      ...state.activeEntries,
-    ], now);
+    state.activeEntries = normalizedEntries(
+      [{ productId, lastViewedAt: viewedAt.toISOString() }, ...state.activeEntries],
+      now,
+    );
     return writeState(storage, state);
   } catch {
     return false;
@@ -182,12 +230,18 @@ export function beginGuestHistorySync(
   }
 }
 
-export function acknowledgeGuestHistorySync(storage: Storage, syncAttemptId: string, targetCustomerId: string): boolean {
+export function acknowledgeGuestHistorySync(
+  storage: Storage,
+  syncAttemptId: string,
+  targetCustomerId: string,
+): boolean {
   try {
     const state = readState(storage);
     const before = state.pendingSyncs.length;
-    state.pendingSyncs = state.pendingSyncs.filter((snapshot) =>
-      snapshot.syncAttemptId !== syncAttemptId || snapshot.targetCustomerId !== targetCustomerId);
+    state.pendingSyncs = state.pendingSyncs.filter(
+      (snapshot) =>
+        snapshot.syncAttemptId !== syncAttemptId || snapshot.targetCustomerId !== targetCustomerId,
+    );
     if (state.pendingSyncs.length === before) return false;
     return writeState(storage, state);
   } catch {

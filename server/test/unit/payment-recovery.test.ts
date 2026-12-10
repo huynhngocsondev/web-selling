@@ -9,13 +9,22 @@ import {
 } from '../../src/payments/payment-recovery-worker.js';
 
 test('an unclaimed recovery lease is available to a worker', () => {
-  assert.equal(canClaimPaymentLease({ owner: null, expiresAt: null }, new Date('2026-11-02T12:00:00.000Z')), true);
+  assert.equal(
+    canClaimPaymentLease({ owner: null, expiresAt: null }, new Date('2026-11-02T12:00:00.000Z')),
+    true,
+  );
 });
 
 test('an expired recovery lease is reclaimable but an active foreign lease is not', () => {
   const now = new Date('2026-11-02T12:00:00.000Z');
-  assert.equal(canClaimPaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() - 1) }, now), true);
-  assert.equal(canClaimPaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, now), false);
+  assert.equal(
+    canClaimPaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() - 1) }, now),
+    true,
+  );
+  assert.equal(
+    canClaimPaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, now),
+    false,
+  );
 });
 
 test('recovery retry is bounded by the supplied attempt limit', () => {
@@ -26,9 +35,18 @@ test('recovery retry is bounded by the supplied attempt limit', () => {
 
 test('only the current unexpired lease owner can finalize a claimed event', () => {
   const now = new Date('2026-11-02T12:00:00.000Z');
-  assert.equal(canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, 'worker-a', now), true);
-  assert.equal(canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, 'worker-b', now), false);
-  assert.equal(canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() - 1) }, 'worker-a', now), false);
+  assert.equal(
+    canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, 'worker-a', now),
+    true,
+  );
+  assert.equal(
+    canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() + 1) }, 'worker-b', now),
+    false,
+  );
+  assert.equal(
+    canFinalizePaymentLease({ owner: 'worker-a', expiresAt: new Date(now.getTime() - 1) }, 'worker-a', now),
+    false,
+  );
 });
 
 test('only due UNKNOWN attempts are scheduled for recovery after restart', () => {
@@ -39,13 +57,18 @@ test('only due UNKNOWN attempts are scheduled for recovery after restart', () =>
 });
 
 test('payment recovery worker has an idempotent start, interval retry and drain-on-stop lifecycle', async () => {
-  assert.equal(typeof paymentRecoveryWorker.startPaymentRecoveryWorker, 'function',
-    'startup/shutdown lifecycle must exist in addition to the batch function');
+  assert.equal(
+    typeof paymentRecoveryWorker.startPaymentRecoveryWorker,
+    'function',
+    'startup/shutdown lifecycle must exist in addition to the batch function',
+  );
   if (typeof paymentRecoveryWorker.startPaymentRecoveryWorker !== 'function') return;
 
   let calls = 0;
   let releaseFirstBatch: (() => void) | undefined;
-  const firstBatch = new Promise<void>((resolve) => { releaseFirstBatch = resolve; });
+  const firstBatch = new Promise<void>((resolve) => {
+    releaseFirstBatch = resolve;
+  });
   const errors: string[] = [];
   const stop = paymentRecoveryWorker.startPaymentRecoveryWorker({
     workerId: 'TEST_ONLY_LIFECYCLE_WORKER',
@@ -63,12 +86,17 @@ test('payment recovery worker has an idempotent start, interval retry and drain-
     workerId: 'TEST_ONLY_DUPLICATE_WORKER',
     intervalMs: 1_000,
     processor: async () => ({ status: 'RETRY', retryAt: new Date() }),
-    runBatch: async () => { calls += 100; return { claimed: 0, processed: 0, retrying: 0, rejected: 0, lostLease: 0 }; },
+    runBatch: async () => {
+      calls += 100;
+      return { claimed: 0, processed: 0, retrying: 0, rejected: 0, lostLease: 0 };
+    },
   });
   assert.equal(paymentRecoveryWorker.isPaymentRecoveryWorkerRunning(), true);
   assert.equal(calls, 1, 'the initial batch starts immediately and duplicate startup is idempotent');
   let stopped = false;
-  const stopping = stop().then(() => { stopped = true; });
+  const stopping = stop().then(() => {
+    stopped = true;
+  });
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(stopped, false, 'shutdown waits for the in-flight recovery batch');
   releaseFirstBatch?.();
@@ -80,8 +108,11 @@ test('payment recovery worker has an idempotent start, interval retry and drain-
 });
 
 test('payment recovery worker retries after a transient batch failure', async () => {
-  assert.equal(typeof paymentRecoveryWorker.startPaymentRecoveryWorker, 'function',
-    'startup/shutdown lifecycle must exist in addition to the batch function');
+  assert.equal(
+    typeof paymentRecoveryWorker.startPaymentRecoveryWorker,
+    'function',
+    'startup/shutdown lifecycle must exist in addition to the batch function',
+  );
   if (typeof paymentRecoveryWorker.startPaymentRecoveryWorker !== 'function') return;
   let calls = 0;
   const errors: string[] = [];

@@ -32,10 +32,18 @@ export async function startInventoryApiTest(): Promise<void> {
   const database = mongoose.connection.db;
   assert.ok(database, 'Guarded inventory test database must be connected.');
   for (const collection of await database.listCollections().toArray()) {
-    assert.equal(await database.collection(collection.name).countDocuments(), 0, 'Refusing to seed a non-empty inventory _test database.');
+    assert.equal(
+      await database.collection(collection.name).countDocuments(),
+      0,
+      'Refusing to seed a non-empty inventory _test database.',
+    );
   }
 
-  assert.equal(await initializeAuthIndexes(), true, 'Auth indexes must initialize before inventory API tests.');
+  assert.equal(
+    await initializeAuthIndexes(),
+    true,
+    'Auth indexes must initialize before inventory API tests.',
+  );
   assert.equal(await initializeSession(), true, 'Session store must initialize before inventory API tests.');
   const catalog = await initializeCatalogReadiness();
   assert.equal(catalog.indexesReady, true);
@@ -47,7 +55,11 @@ export async function startInventoryApiTest(): Promise<void> {
   server = createServer((await import('../../src/app.js')).createApp(config.clientOrigin));
   await new Promise<void>((resolve, reject) => {
     server!.once('error', reject);
-    server!.listen(process.env.FEATURE_012_BROWSER_TEST_PORT ? Number(process.env.FEATURE_012_BROWSER_TEST_PORT) : 0, '127.0.0.1', resolve);
+    server!.listen(
+      process.env.FEATURE_012_BROWSER_TEST_PORT ? Number(process.env.FEATURE_012_BROWSER_TEST_PORT) : 0,
+      '127.0.0.1',
+      resolve,
+    );
   });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -72,7 +84,11 @@ export async function createInventoryUser(role: UserRole) {
   });
 }
 
-export async function createInventoryVariant(input: { sku: string; priceVnd?: string; productCode?: string }) {
+export async function createInventoryVariant(input: {
+  sku: string;
+  priceVnd?: string;
+  productCode?: string;
+}) {
   const category = await createCategory({ name: `Danh mục ${input.sku}` });
   const product = await createProduct({
     name: `Sản phẩm ${input.sku}`,
@@ -92,7 +108,7 @@ export async function loginInventoryUser(email: string): Promise<InventoryTestSe
     headers: { Origin: config.clientOrigin },
   });
   assert.equal(csrfResponse.status, 200);
-  const csrfBody = await csrfResponse.json() as { csrfToken: string };
+  const csrfBody = (await csrfResponse.json()) as { csrfToken: string };
   const anonymousCookie = csrfResponse.headers.get('set-cookie')!.split(';')[0];
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
@@ -105,7 +121,7 @@ export async function loginInventoryUser(email: string): Promise<InventoryTestSe
     body: JSON.stringify({ email, password: fixturePassword }),
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { csrfToken: string };
+  const body = (await response.json()) as { csrfToken: string };
   return { cookie: response.headers.get('set-cookie')!.split(';')[0], csrfToken: body.csrfToken };
 }
 
@@ -136,8 +152,12 @@ function createRaceGate(): { pause(): Promise<void>; gate: Omit<CoordinatedRaceG
   let notifyPaused!: () => void;
   let resume!: () => void;
   let paused = false;
-  const pausedPromise = new Promise<void>((resolve) => { notifyPaused = resolve; });
-  const resumedPromise = new Promise<void>((resolve) => { resume = resolve; });
+  const pausedPromise = new Promise<void>((resolve) => {
+    notifyPaused = resolve;
+  });
+  const resumedPromise = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
 
   return {
     async pause() {
@@ -148,13 +168,17 @@ function createRaceGate(): { pause(): Promise<void>; gate: Omit<CoordinatedRaceG
       await resumedPromise;
     },
     gate: {
-      waitUntilPaused: () => Promise.race([
-        pausedPromise,
-        new Promise<never>((_resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error('Timed out waiting for a coordinated inventory race gate.')), 10_000);
-          timeout.unref();
-        }),
-      ]),
+      waitUntilPaused: () =>
+        Promise.race([
+          pausedPromise,
+          new Promise<never>((_resolve, reject) => {
+            const timeout = setTimeout(
+              () => reject(new Error('Timed out waiting for a coordinated inventory race gate.')),
+              10_000,
+            );
+            timeout.unref();
+          }),
+        ]),
       resume: () => resume(),
     },
   };
@@ -162,7 +186,13 @@ function createRaceGate(): { pause(): Promise<void>; gate: Omit<CoordinatedRaceG
 
 function hasVariant(value: unknown, variantId: string): boolean {
   const values = Array.isArray(value) ? value : [value];
-  return values.some((item) => typeof item === 'object' && item !== null && 'variantId' in item && String(item.variantId) === variantId);
+  return values.some(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      'variantId' in item &&
+      String(item.variantId) === variantId,
+  );
 }
 
 export function pauseNextInventoryMovement(variantId: string): CoordinatedRaceGate {
@@ -177,7 +207,12 @@ export function pauseNextInventoryMovement(variantId: string): CoordinatedRaceGa
     }
     return original.apply(this, args);
   };
-  return { ...gate, restore: () => { model.create = original; } };
+  return {
+    ...gate,
+    restore: () => {
+      model.create = original;
+    },
+  };
 }
 
 export function pauseNextVoucherCancellationSave(
@@ -185,9 +220,12 @@ export function pauseNextVoucherCancellationSave(
   voucherId: string,
 ): CoordinatedRaceGate {
   const { pause, gate } = createRaceGate();
-  const model = modelName === 'receipt' || modelName === 'opening'
-    ? InventoryReceipt
-    : modelName === 'issue' ? InventoryIssue : InventoryAdjustment;
+  const model =
+    modelName === 'receipt' || modelName === 'opening'
+      ? InventoryReceipt
+      : modelName === 'issue'
+        ? InventoryIssue
+        : InventoryAdjustment;
   const prototype = (model as unknown as { prototype: { save: (...args: any[]) => any } }).prototype;
   const original = prototype.save;
   let claimed = false;
@@ -198,5 +236,10 @@ export function pauseNextVoucherCancellationSave(
     }
     return original.apply(this, args);
   };
-  return { ...gate, restore: () => { prototype.save = original; } };
+  return {
+    ...gate,
+    restore: () => {
+      prototype.save = original;
+    },
+  };
 }

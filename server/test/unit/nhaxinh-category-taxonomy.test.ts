@@ -5,12 +5,19 @@ import test from 'node:test';
 
 type Taxonomy = {
   categories: Array<{ name: string; children: string[] }>;
-  currentProductAssignment: Record<string, { child?: string; defaultChild?: string; overrides?: Record<string, string> }>;
+  currentProductAssignment: Record<
+    string,
+    { child?: string; defaultChild?: string; overrides?: Record<string, string> }
+  >;
 };
 type SourceManifest = { items: Array<{ category: string; slug: string }> };
 
-const taxonomy = JSON.parse(await readFile(resolve(process.cwd(), '../docs/catalog-refresh-2026-11/category-taxonomy.json'), 'utf8')) as Taxonomy;
-const source = JSON.parse(await readFile(resolve(process.cwd(), '../docs/catalog-refresh-2026-11/products.json'), 'utf8')) as SourceManifest;
+const taxonomy = JSON.parse(
+  await readFile(resolve(process.cwd(), '../docs/catalog-refresh-2026-11/category-taxonomy.json'), 'utf8'),
+) as Taxonomy;
+const source = JSON.parse(
+  await readFile(resolve(process.cwd(), '../docs/catalog-refresh-2026-11/products.json'), 'utf8'),
+) as SourceManifest;
 
 function resolveChild(category: string, slug: string): { root: string; child: string } {
   const assignment = taxonomy.currentProductAssignment[category];
@@ -24,7 +31,10 @@ function resolveChild(category: string, slug: string): { root: string; child: st
 
 test('owner taxonomy contains the complete two-level category tree', () => {
   assert.equal(taxonomy.categories.length, 11);
-  assert.equal(taxonomy.categories.reduce((count, group) => count + group.children.length, 0), 56);
+  assert.equal(
+    taxonomy.categories.reduce((count, group) => count + group.children.length, 0),
+    56,
+  );
   const roots = taxonomy.categories.map((group) => group.name);
   const children = taxonomy.categories.flatMap((group) => group.children);
   assert.equal(new Set(roots).size, roots.length);
@@ -39,14 +49,17 @@ test('all imported products have a specific leaf assignment under the owner taxo
     const { root, child } = resolveChild(item.category, item.slug);
     counts.set(`${root} > ${child}`, (counts.get(`${root} > ${child}`) ?? 0) + 1);
   }
-  assert.deepEqual([...counts].sort(([left], [right]) => left.localeCompare(right)), [
-    ['BÀN > Bàn ăn', 4],
-    ['BÀN > Bàn nước', 3],
-    ['GHẾ > Armchair', 5],
-    ['GHẾ > Ghế ăn', 3],
-    ['GIƯỜNG & NỆM > Giường', 3],
-    ['SOFA > Sofa băng', 8],
-    ['SOFA > Sofa góc', 1],
-    ['TỦ & KỆ > Tủ tivi', 3],
-  ].sort(([left], [right]) => String(left).localeCompare(String(right))));
+  assert.deepEqual(
+    [...counts].sort(([left], [right]) => left.localeCompare(right)),
+    [
+      ['BÀN > Bàn ăn', 4],
+      ['BÀN > Bàn nước', 3],
+      ['GHẾ > Armchair', 5],
+      ['GHẾ > Ghế ăn', 3],
+      ['GIƯỜNG & NỆM > Giường', 3],
+      ['SOFA > Sofa băng', 8],
+      ['SOFA > Sofa góc', 1],
+      ['TỦ & KỆ > Tủ tivi', 3],
+    ].sort(([left], [right]) => String(left).localeCompare(String(right))),
+  );
 });

@@ -4,8 +4,11 @@ import { clearInventoryTestMongo } from '../helpers/inventory-mongo.js';
 
 // Manual cleanup of this browser fixture only. No application database is eligible.
 const markerEmail = process.argv[2];
-if (process.env.NODE_ENV !== 'test' || typeof markerEmail !== 'string' ||
-    !/^inventory-admin-[a-f\d]{16}@example\.test$/.test(markerEmail)) {
+if (
+  process.env.NODE_ENV !== 'test' ||
+  typeof markerEmail !== 'string' ||
+  !/^inventory-admin-[a-f\d]{16}@example\.test$/.test(markerEmail)
+) {
   throw new Error('Provide the exact disposable browser fixture ADMIN email.');
 }
 const base = 'mongodb://127.0.0.1:27017/admin?replicaSet=rs0';
@@ -17,7 +20,8 @@ try {
   const hello = await db.admin().command({ hello: 1 });
   assert.equal(hello.setName, 'rs0');
   assert.equal(hello.isWritablePrimary, true);
-  const names = (await db.admin().listDatabases()).databases.map((entry) => entry.name)
+  const names = (await db.admin().listDatabases()).databases
+    .map((entry) => entry.name)
     .filter((name) => /^webselling_auth_inventory_[a-z0-9_-]+_test$/.test(name));
   for (const name of names) {
     const target = mongoose.connection.getClient().db(name);

@@ -3,16 +3,7 @@ import User, { type UserDocument } from '../models/User.js';
 import { AuthError } from './errors.js';
 import { hashPassword, MAX_PASSWORD_BYTES, verifyPassword } from './password.js';
 
-const INVALID_CREDENTIALS = new AuthError(
-  401,
-  'INVALID_CREDENTIALS',
-  'Email hoặc mật khẩu không đúng.',
-);
-
-interface Credentials {
-  email: string;
-  password: string;
-}
+const INVALID_CREDENTIALS = new AuthError(401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.');
 
 let dummyPasswordHash: Promise<string> | undefined;
 
@@ -34,10 +25,7 @@ export function canonicalEmail(value: unknown): string {
   }
 
   const email = value.trim().toLowerCase();
-  if (
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng nhập email hợp lệ.');
   }
   return email;
@@ -60,11 +48,7 @@ export function displayNameValue(value: unknown): string {
   }
 
   const displayName = value.trim();
-  if (
-    displayName.length < 1 ||
-    displayName.length > 100 ||
-    /[\u0000-\u001F\u007F]/.test(displayName)
-  ) {
+  if (displayName.length < 1 || displayName.length > 100 || /[\u0000-\u001F\u007F]/.test(displayName)) {
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng nhập tên hiển thị hợp lệ.');
   }
   return displayName;

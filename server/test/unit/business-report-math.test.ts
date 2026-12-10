@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  summarizeBusinessEvents, summarizeReportPayments, vietnamDayBounds,
+  summarizeBusinessEvents,
+  summarizeReportPayments,
+  vietnamDayBounds,
 } from '../../src/reports/business-report-math.js';
 
 test('TC-25/30: all revenue stays visible while only known-cost subgroup has gross profit', () => {
@@ -39,7 +41,13 @@ test('TC-24/25: decision deductions, compensation and unallocated amounts stay s
     { kind: 'COGS', orderId: 'o1', orderItemId: 'a', amountVnd: 400n, costState: 'KNOWN' },
     { kind: 'SALES_DEDUCTION', orderId: 'o1', orderItemId: 'a', amountVnd: 200n, costState: 'KNOWN' },
     { kind: 'DEDUCTION_COMPENSATION', orderId: 'o1', orderItemId: 'a', amountVnd: -50n, costState: 'KNOWN' },
-    { kind: 'SALES_DEDUCTION', orderId: 'o1', orderItemId: null, amountVnd: 40n, costState: 'NOT_APPLICABLE' },
+    {
+      kind: 'SALES_DEDUCTION',
+      orderId: 'o1',
+      orderItemId: null,
+      amountVnd: 40n,
+      costState: 'NOT_APPLICABLE',
+    },
   ]);
   assert.equal(result.allDeductionsVnd, '190');
   assert.equal(result.unattributedDeductionVnd, '40');

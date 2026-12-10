@@ -1,0 +1,17 @@
+# Match Prettier's LF output for maintained source and configuration.
+/client/**/*.ts text eol=lf
+/client/**/*.tsx text eol=lf
+/client/**/*.js text eol=lf
+/client/**/*.jsx text eol=lf
+/client/**/*.css text eol=lf
+/client/**/*.json text eol=lf
+/client/index.html text eol=lf
+/server/**/*.ts text eol=lf
+/server/**/*.mts text eol=lf
+/server/**/*.js text eol=lf
+/server/**/*.mjs text eol=lf
+/server/**/*.json text eol=lf
+/package.json text eol=lf
+/opencode.json text eol=lf
+/vercel.json text eol=lf
+/.prettierrc.json text eol=lf

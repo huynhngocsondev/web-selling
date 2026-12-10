@@ -42,17 +42,30 @@ adminPaymentsRouter.post('/:paymentId/reconciliations', requireCsrf, async (requ
     const input = parseAdminReconciliationRequest(request.body);
     const payment = await Payment.findById(paymentId).lean().exec();
     if (!payment) throw orderNotFound();
-    if (payment.method !== 'BANK_TRANSFER') throw orderConflict('PAYMENT_NOT_RECONCILABLE', 'Chỉ receipt chuyển khoản được đối soát theo luồng này.');
+    if (payment.method !== 'BANK_TRANSFER')
+      throw orderConflict(
+        'PAYMENT_NOT_RECONCILABLE',
+        'Chỉ receipt chuyển khoản được đối soát theo luồng này.',
+      );
 
     const selectedReceipts = await PaymentEvent.find({
       _id: { $in: input.receiptEventIds },
       eventKind: 'VERIFIED_RECEIPT',
-    }).select('receivingAccountScope').lean().exec();
+    })
+      .select('receivingAccountScope')
+      .lean()
+      .exec();
     if (selectedReceipts.length !== input.receiptEventIds.length) {
       throw orderConflict('RECEIPT_NOT_AVAILABLE', 'Một receipt không còn khả dụng để đối soát.');
     }
-    const accountScopes = new Set(selectedReceipts.map((receipt) => receipt.receivingAccountScope?.trim()).filter(Boolean));
-    if (accountScopes.size !== 1) throw orderConflict('RECEIPT_ACCOUNT_MISMATCH', 'Các receipt cần được đối soát thuộc nhiều tài khoản nhận tiền.');
+    const accountScopes = new Set(
+      selectedReceipts.map((receipt) => receipt.receivingAccountScope?.trim()).filter(Boolean),
+    );
+    if (accountScopes.size !== 1)
+      throw orderConflict(
+        'RECEIPT_ACCOUNT_MISMATCH',
+        'Các receipt cần được đối soát thuộc nhiều tài khoản nhận tiền.',
+      );
     const configuredAccountScope = [...accountScopes][0]!;
 
     const result = await reconcilePaymentReceipts({
@@ -71,9 +84,14 @@ adminPaymentsRouter.post('/:paymentId/reconciliations', requireCsrf, async (requ
 
 adminPaymentsRouter.post('/:paymentId/vnpay-exception-refunds', requireCsrf, async (request, response) => {
   try {
-    const paymentId = request.params.paymentId; if (typeof paymentId !== 'string') throw orderNotFound();
-    response.status(200).json(await createVnpayExceptionRefund(String(request.authUser!._id), paymentId, request.body));
-  } catch (error) { sendCheckoutError(response, error); }
+    const paymentId = request.params.paymentId;
+    if (typeof paymentId !== 'string') throw orderNotFound();
+    response
+      .status(200)
+      .json(await createVnpayExceptionRefund(String(request.authUser!._id), paymentId, request.body));
+  } catch (error) {
+    sendCheckoutError(response, error);
+  }
 });
 
 export default adminPaymentsRouter;

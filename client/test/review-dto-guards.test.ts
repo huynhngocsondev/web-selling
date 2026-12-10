@@ -11,7 +11,13 @@ import {
   isReviewEligibility,
 } from '../src/api.ts';
 
-const summary = { count: 2, average: 4.5, distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 }, helpfulCount: 1, reviewsWithImages: 0 };
+const summary = {
+  count: 2,
+  average: 4.5,
+  distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 },
+  helpfulCount: 1,
+  reviewsWithImages: 0,
+};
 
 const product = {
   id: 'p1',
@@ -24,14 +30,16 @@ const product = {
   startingPriceVnd: '100000',
   hasPriceRange: false,
   description: 'Mô tả dài',
-  variants: [{
-    id: 'v1',
-    sku: 'SKU-1',
-    attributes: {},
-    priceVnd: '100000',
-    isActive: true,
-    availability: 'AVAILABLE',
-  }],
+  variants: [
+    {
+      id: 'v1',
+      sku: 'SKU-1',
+      attributes: {},
+      priceVnd: '100000',
+      isActive: true,
+      availability: 'AVAILABLE',
+    },
+  ],
 };
 
 function detail() {
@@ -41,14 +49,16 @@ function detail() {
     highlights: ['Gỗ tự nhiên'],
     specifications: [{ label: 'Chất liệu', value: 'Gỗ sồi' }],
     relatedProducts: [],
-    bestSellers: [{
-      productId: 'p2',
-      name: 'Bàn ăn',
-      slug: 'ban-an',
-      startingPriceVnd: '200000',
-      soldQuantity: 7,
-      imageUrl: null,
-    }],
+    bestSellers: [
+      {
+        productId: 'p2',
+        name: 'Bàn ăn',
+        slug: 'ban-an',
+        startingPriceVnd: '200000',
+        soldQuantity: 7,
+        imageUrl: null,
+      },
+    ],
     reviewSummary: summary,
   };
 }
@@ -68,13 +78,30 @@ const review = {
 
 test('product review summary requires a real average only when reviews exist', () => {
   assert.equal(isProductReviewSummary(summary), true);
-  assert.equal(isProductReviewSummary({ count: 0, average: null, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, helpfulCount: 0, reviewsWithImages: 0 }), true);
+  assert.equal(
+    isProductReviewSummary({
+      count: 0,
+      average: null,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      helpfulCount: 0,
+      reviewsWithImages: 0,
+    }),
+    true,
+  );
   assert.equal(isProductReviewSummary({ ...summary, count: 3 }), false);
   assert.equal(isProductReviewSummary({ ...summary, average: null }), false);
-  assert.equal(isProductReviewSummary({
-    count: 1, average: 5, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-  }), false);
-  assert.equal(isProductReviewSummary({ ...summary, distribution: { ...summary.distribution, 6: 0 } }), false);
+  assert.equal(
+    isProductReviewSummary({
+      count: 1,
+      average: 5,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    }),
+    false,
+  );
+  assert.equal(
+    isProductReviewSummary({ ...summary, distribution: { ...summary.distribution, 6: 0 } }),
+    false,
+  );
 });
 
 test('public review cards accept a real reviewer name with the fixed purchase label', () => {
@@ -94,7 +121,13 @@ test('review page validates both its items and its summary', () => {
     pageSize: 5,
     totalItems: 1,
     totalPages: 1,
-    summary: { count: 1, average: 5, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 }, helpfulCount: 0, reviewsWithImages: 0 },
+    summary: {
+      count: 1,
+      average: 5,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 },
+      helpfulCount: 0,
+      reviewsWithImages: 0,
+    },
   };
   assert.equal(isCatalogProductReviewPage(page), true);
   assert.equal(isCatalogProductReviewPage({ ...page, summary: { ...summary, count: -1 } }), false);
@@ -107,7 +140,10 @@ test('detail validator requires every expanded field without loosening the base 
   assert.equal(isCatalogProductDetail(product), false);
   assert.equal(isCatalogProductDetail({ ...detail(), highlights: [''] }), false);
   assert.equal(isCatalogProductDetail({ ...detail(), specifications: [{ label: '', value: 'x' }] }), false);
-  assert.equal(isCatalogProductDetail({ ...detail(), bestSellers: [{ ...detail().bestSellers[0], soldQuantity: -1 }] }), false);
+  assert.equal(
+    isCatalogProductDetail({ ...detail(), bestSellers: [{ ...detail().bestSellers[0], soldQuantity: -1 }] }),
+    false,
+  );
   assert.equal(isCatalogProductDetail({ ...detail(), relatedProducts: [{ id: 'x' }] }), false);
   assert.equal(isCatalogProductDetail({ ...detail(), reviewSummary: summary }), true);
 });
@@ -135,19 +171,32 @@ test('customer review and eligibility guards reject unsafe values', () => {
 
   const eligibility = {
     productId: 'p1',
-    items: [{
-      orderId: 'order-1', orderItemId: 'item-1', productId: 'p1',
-      productName: 'Ghế gỗ', sku: 'SKU-1',
-      orderedQuantity: 2, reviewedQuantity: 0, remainingReviews: 2,
-      variantAttributes: {},
-    }],
+    items: [
+      {
+        orderId: 'order-1',
+        orderItemId: 'item-1',
+        productId: 'p1',
+        productName: 'Ghế gỗ',
+        sku: 'SKU-1',
+        orderedQuantity: 2,
+        reviewedQuantity: 0,
+        remainingReviews: 2,
+        variantAttributes: {},
+      },
+    ],
   };
   assert.equal(isReviewEligibility(eligibility), true);
   assert.equal(isReviewEligibility({ ...eligibility, productId: undefined }), false);
   assert.equal(isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], sku: '' }] }), true);
-  assert.equal(isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], orderId: undefined }] }), false);
+  assert.equal(
+    isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], orderId: undefined }] }),
+    false,
+  );
   assert.equal(isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], sku: 1 }] }), false);
-  assert.equal(isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], remainingReviews: 0 }] }), false);
+  assert.equal(
+    isReviewEligibility({ ...eligibility, items: [{ ...eligibility.items[0], remainingReviews: 0 }] }),
+    false,
+  );
 });
 
 test('admin moderation DTOs require the documented audit fields and paging', () => {

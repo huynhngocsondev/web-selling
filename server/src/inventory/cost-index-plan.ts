@@ -29,17 +29,19 @@ const models = [
 ];
 
 export function costIndexPlan(): CostIndexSpec[] {
-  return models.flatMap((model) => model.schema.indexes().map(([key, options]) => {
-    if (typeof options?.name !== 'string' || !options.name) {
-      throw new Error(`${model.modelName} has an unnamed index; refusing cutover.`);
-    }
-    return {
-      collection: model.collection.name,
-      name: options.name,
-      key: key as Record<string, 1 | -1>,
-      options: { ...options },
-    };
-  }));
+  return models.flatMap((model) =>
+    model.schema.indexes().map(([key, options]) => {
+      if (typeof options?.name !== 'string' || !options.name) {
+        throw new Error(`${model.modelName} has an unnamed index; refusing cutover.`);
+      }
+      return {
+        collection: model.collection.name,
+        name: options.name,
+        key: key as Record<string, 1 | -1>,
+        options: { ...options },
+      };
+    }),
+  );
 }
 
 export function canonicalIndexSpec(spec: Pick<CostIndexSpec, 'key' | 'options'>): string {

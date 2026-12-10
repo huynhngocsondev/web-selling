@@ -9,9 +9,14 @@ adminDashboardRouter.use(requireAuth, requireRole('ADMIN'));
 adminDashboardRouter.get('/', async (request, response) => {
   try {
     const data = await readAdminDashboard(request.query as Record<string, unknown>);
-    if (!(await hasCurrentRole(request, 'ADMIN'))) { denyForbidden(response); return; }
+    if (!(await hasCurrentRole(request, 'ADMIN'))) {
+      denyForbidden(response);
+      return;
+    }
     response.status(200).json(data);
-  } catch (error) { sendInventoryError(response, error); }
+  } catch (error) {
+    sendInventoryError(response, error);
+  }
 });
 
 export default adminDashboardRouter;

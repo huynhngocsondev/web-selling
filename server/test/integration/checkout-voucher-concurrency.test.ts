@@ -62,9 +62,14 @@ before(async () => {
   groupId = shipping.shippingGroupId;
   const variants = await Promise.all([createCheckoutVariant(), createCheckoutVariant()]);
   for (const variant of variants) {
-    const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
-      shippingGroupId: groupId,
-    }, adminSession);
+    const assignment = await checkoutApiRequest(
+      `/api/admin/catalog/variants/${variant.variantId}`,
+      'PATCH',
+      {
+        shippingGroupId: groupId,
+      },
+      adminSession,
+    );
     assert.equal(assignment.status, 200, await assignment.clone().text());
     await InventoryBalance.updateOne(
       { variantId: new Types.ObjectId(variant.variantId) },
@@ -81,30 +86,39 @@ async function freshCustomer(): Promise<{ id: string; session: CheckoutTestSessi
 
 async function createVoucherApi(overrides: Record<string, unknown>): Promise<{ id: string; code: string }> {
   const code = `TV-RACE-${randomBytes(5).toString('hex').toUpperCase()}`;
-  const response = await checkoutApiRequest('/api/admin/vouchers', 'POST', {
-    code,
-    name: `TEST_ONLY race voucher ${code}`,
-    discountType: 'FIXED_AMOUNT',
-    discountValue: '500000',
-    applicability: 'ALL',
-    categoryIds: [],
-    productIds: [],
-    customerEligibility: 'ALL',
-    customerIds: [],
-    minOrderVnd: '0',
-    maxDiscountVnd: null,
-    usageLimit: null,
-    perCustomerLimit: null,
-    startsAt: new Date(Date.now() - 60_000).toISOString(),
-    endsAt: new Date(Date.now() + 86_400_000).toISOString(),
-    status: 'ACTIVE',
-    ...overrides,
-  }, adminSession);
+  const response = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    {
+      code,
+      name: `TEST_ONLY race voucher ${code}`,
+      discountType: 'FIXED_AMOUNT',
+      discountValue: '500000',
+      applicability: 'ALL',
+      categoryIds: [],
+      productIds: [],
+      customerEligibility: 'ALL',
+      customerIds: [],
+      minOrderVnd: '0',
+      maxDiscountVnd: null,
+      usageLimit: null,
+      perCustomerLimit: null,
+      startsAt: new Date(Date.now() - 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      status: 'ACTIVE',
+      ...overrides,
+    },
+    adminSession,
+  );
   assert.equal(response.status, 201, await response.clone().text());
-  return (await response.json() as { voucher: { id: string; code: string } }).voucher;
+  return ((await response.json()) as { voucher: { id: string; code: string } }).voucher;
 }
 
-async function quoteFor(session: CheckoutTestSession, cart: CartHandle, code: string): Promise<{
+async function quoteFor(
+  session: CheckoutTestSession,
+  cart: CartHandle,
+  code: string,
+): Promise<{
   input: Record<string, unknown>;
   quote: QuoteBody;
 }> {
@@ -120,16 +134,26 @@ async function quoteFor(session: CheckoutTestSession, cart: CartHandle, code: st
   };
   const response = await checkoutApiRequest('/api/checkout/quote', 'POST', input, session);
   assert.equal(response.status, 200, await response.clone().text());
-  return { input, quote: await response.json() as QuoteBody };
+  return { input, quote: (await response.json()) as QuoteBody };
 }
 
-async function place(session: CheckoutTestSession, input: Record<string, unknown>, quote: QuoteBody, key: string): Promise<Response> {
-  return checkoutApiRequest('/api/orders', 'POST', {
-    ...input,
-    quoteFingerprint: quote.quoteFingerprint,
-    method: 'COD',
-    idempotencyKey: key,
-  }, session);
+async function place(
+  session: CheckoutTestSession,
+  input: Record<string, unknown>,
+  quote: QuoteBody,
+  key: string,
+): Promise<Response> {
+  return checkoutApiRequest(
+    '/api/orders',
+    'POST',
+    {
+      ...input,
+      quoteFingerprint: quote.quoteFingerprint,
+      method: 'COD',
+      idempotencyKey: key,
+    },
+    session,
+  );
 }
 
 /**
@@ -142,7 +166,9 @@ async function placeConcurrently(requests: Array<() => Promise<Response>>): Prom
   const originalTransaction = connection.transaction;
   let arrivals = 0;
   let release!: () => void;
-  const barrier = new Promise<void>((resolve) => { release = resolve; });
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const safetyTimer = setTimeout(release, 3_000);
   connection.transaction = (async (...args: Parameters<typeof originalTransaction>) => {
     arrivals += 1;
@@ -152,10 +178,12 @@ async function placeConcurrently(requests: Array<() => Promise<Response>>): Prom
   }) as typeof originalTransaction;
   try {
     const responses = await Promise.all(requests.map((request) => request()));
-    return await Promise.all(responses.map(async (response) => ({
-      status: response.status,
-      body: await response.json() as PlacementResult['body'],
-    })));
+    return await Promise.all(
+      responses.map(async (response) => ({
+        status: response.status,
+        body: (await response.json()) as PlacementResult['body'],
+      })),
+    );
   } finally {
     clearTimeout(safetyTimer);
     connection.transaction = originalTransaction;
@@ -184,7 +212,9 @@ async function consumeVoucherUsageConcurrently(input: {
   const originalTransaction = connection.transaction;
   let arrivals = 0;
   let release!: () => void;
-  const barrier = new Promise<void>((resolve) => { release = resolve; });
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const safetyTimer = setTimeout(release, 3_000);
   connection.transaction = (async (...args: Parameters<typeof originalTransaction>) => {
     arrivals += 1;
@@ -193,23 +223,29 @@ async function consumeVoucherUsageConcurrently(input: {
     return originalTransaction.apply(connection, args);
   }) as typeof originalTransaction;
   try {
-    return await Promise.allSettled(input.orderIds.map((orderId) => connection.transaction(async (session) => {
-      await consumeVoucherUsage({
-        voucherId: input.voucherId,
-        orderId,
-        customerId: input.customerId,
-        discountVnd: 500000n,
-        appliedLines: [{
-          orderItemId: String(new Types.ObjectId()),
-          productId: null,
-          quantity: '1',
-          eligibleSubtotalVnd: '1000000',
-          discountAllocationVnd: '500000',
-        }],
-        isNewCustomer: input.isNewCustomer,
-        session,
-      });
-    })));
+    return await Promise.allSettled(
+      input.orderIds.map((orderId) =>
+        connection.transaction(async (session) => {
+          await consumeVoucherUsage({
+            voucherId: input.voucherId,
+            orderId,
+            customerId: input.customerId,
+            discountVnd: 500000n,
+            appliedLines: [
+              {
+                orderItemId: String(new Types.ObjectId()),
+                productId: null,
+                quantity: '1',
+                eligibleSubtotalVnd: '1000000',
+                discountAllocationVnd: '500000',
+              },
+            ],
+            isNewCustomer: input.isNewCustomer,
+            session,
+          });
+        }),
+      ),
+    );
   } finally {
     clearTimeout(safetyTimer);
     connection.transaction = originalTransaction;
@@ -218,8 +254,13 @@ async function consumeVoucherUsageConcurrently(input: {
 
 function assertOneConsumptionSucceeded(results: PromiseSettledResult<void>[]): void {
   const succeeded = results.filter((result) => result.status === 'fulfilled');
-  assert.equal(succeeded.length, 1, results.map((result) =>
-    result.status === 'fulfilled' ? 'fulfilled' : `rejected: ${String(result.reason)}`).join(' | '));
+  assert.equal(
+    succeeded.length,
+    1,
+    results
+      .map((result) => (result.status === 'fulfilled' ? 'fulfilled' : `rejected: ${String(result.reason)}`))
+      .join(' | '),
+  );
   assert.equal(results.length - succeeded.length, 1);
 }
 
@@ -288,7 +329,10 @@ test('perCustomerLimit=1 with concurrent same-customer consumption records one u
     isNewCustomer: false,
   });
   assertOneConsumptionSucceeded(results);
-  const customerUsages = await VoucherCustomerUsage.find({ voucherId: voucher.id, customerId: customer.id }).lean();
+  const customerUsages = await VoucherCustomerUsage.find({
+    voucherId: voucher.id,
+    customerId: customer.id,
+  }).lean();
   assert.equal(customerUsages.length, 1);
   assert.equal(customerUsages[0]!.count, 1);
   const usage = await VoucherUsage.find({ voucherId: voucher.id }).lean();

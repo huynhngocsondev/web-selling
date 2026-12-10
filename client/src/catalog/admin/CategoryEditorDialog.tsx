@@ -4,14 +4,19 @@ import { AuthApiError, type CatalogCategory } from '../../api';
 import FormField from '../../components/FormField';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 
 export type CategoryEditorMode =
-  | { kind: 'root' }
-  | { kind: 'child'; parent: CatalogCategory }
-  | { kind: 'edit'; category: CatalogCategory };
+  { kind: 'root' } | { kind: 'child'; parent: CatalogCategory } | { kind: 'edit'; category: CatalogCategory };
 
 export interface CategoryEditorInput {
   name: string;
@@ -34,7 +39,15 @@ function initialParentId(mode: CategoryEditorMode): string {
   return '';
 }
 
-export default function CategoryEditorDialog({ mode, categories, onSave, onClose, onRestoreFocus, onConflictRefresh, onDirtyChange }: CategoryEditorDialogProps) {
+export default function CategoryEditorDialog({
+  mode,
+  categories,
+  onSave,
+  onClose,
+  onRestoreFocus,
+  onConflictRefresh,
+  onDirtyChange,
+}: CategoryEditorDialogProps) {
   const initialName = mode.kind === 'edit' ? mode.category.name : '';
   const initialParent = initialParentId(mode);
   const canEditParent = mode.kind === 'edit' && mode.category.children.length === 0;
@@ -44,15 +57,20 @@ export default function CategoryEditorDialog({ mode, categories, onSave, onClose
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const isDirty = name !== initialName || (canEditParent && parentId !== initialParent);
-  useEffect(() => { onDirtyChange(isDirty); return () => onDirtyChange(false); }, [isDirty, onDirtyChange]);
+  useEffect(() => {
+    onDirtyChange(isDirty);
+    return () => onDirtyChange(false);
+  }, [isDirty, onDirtyChange]);
 
-  const title = mode.kind === 'root' ? 'Tạo danh mục gốc' : mode.kind === 'child' ? 'Thêm danh mục con' : 'Sửa danh mục';
+  const title =
+    mode.kind === 'root' ? 'Tạo danh mục gốc' : mode.kind === 'child' ? 'Thêm danh mục con' : 'Sửa danh mục';
   const submitLabel = mode.kind === 'edit' ? 'Lưu thay đổi' : 'Tạo danh mục';
-  const description = mode.kind === 'root'
-    ? 'Tạo nhóm danh mục ở cấp gốc.'
-    : mode.kind === 'child'
-      ? `Danh mục con sẽ nằm trong nhóm “${mode.parent.name}”.`
-      : `Cập nhật thông tin cho “${mode.category.name}”.`;
+  const description =
+    mode.kind === 'root'
+      ? 'Tạo nhóm danh mục ở cấp gốc.'
+      : mode.kind === 'child'
+        ? `Danh mục con sẽ nằm trong nhóm “${mode.parent.name}”.`
+        : `Cập nhật thông tin cho “${mode.category.name}”.`;
 
   function requestClose() {
     if (saving) return;
@@ -65,34 +83,55 @@ export default function CategoryEditorDialog({ mode, categories, onSave, onClose
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const resolvedParentId = mode.kind === 'child'
-      ? mode.parent.id
-      : mode.kind === 'edit' && canEditParent
-        ? parentId || null
-        : null;
+    const resolvedParentId =
+      mode.kind === 'child'
+        ? mode.parent.id
+        : mode.kind === 'edit' && canEditParent
+          ? parentId || null
+          : null;
     setSaving(true);
     setError('');
     try {
-      await onSave({ name: name.trim(), parentId: resolvedParentId }, mode.kind === 'edit' ? mode.category.id : undefined);
+      await onSave(
+        { name: name.trim(), parentId: resolvedParentId },
+        mode.kind === 'edit' ? mode.category.id : undefined,
+      );
     } catch (caught) {
-      setError(caught instanceof AuthApiError ? caught.message : caught instanceof Error ? caught.message : 'Chưa lưu được danh mục.');
-      if (caught instanceof AuthApiError && (caught.status === 400 || caught.status === 409)) await onConflictRefresh();
+      setError(
+        caught instanceof AuthApiError
+          ? caught.message
+          : caught instanceof Error
+            ? caught.message
+            : 'Chưa lưu được danh mục.',
+      );
+      if (caught instanceof AuthApiError && (caught.status === 400 || caught.status === 409))
+        await onConflictRefresh();
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
       <DialogContent
         aria-labelledby="category-editor-title"
         aria-describedby="category-editor-description"
         overlayClassName="backdrop-blur-sm"
         className="w-[min(34rem,calc(100vw-2rem))] gap-5 overflow-y-auto p-5 sm:p-7"
-        onCloseAutoFocus={(event) => { event.preventDefault(); onRestoreFocus(); }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
       >
         <DialogHeader className="relative gap-2 pr-12">
-          <DialogTitle id="category-editor-title" className="text-xl">{title}</DialogTitle>
+          <DialogTitle id="category-editor-title" className="text-xl">
+            {title}
+          </DialogTitle>
           <DialogDescription id="category-editor-description">{description}</DialogDescription>
           <Button
             type="button"
@@ -120,29 +159,56 @@ export default function CategoryEditorDialog({ mode, categories, onSave, onClose
                 autoComplete="off"
                 value={name}
                 disabled={saving}
-                onChange={(event) => { setName(event.target.value); setError(''); }}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError('');
+                }}
               />
             </FormField>
 
             {mode.kind === 'child' && (
               <dl className="grid min-w-0 gap-2">
                 <dt className="text-sm font-medium text-ink">Danh mục cha</dt>
-                <dd className="m-0 min-h-11 rounded-md border border-line bg-surface-muted px-3.5 py-2.5 text-sm font-medium text-ink">{mode.parent.name}</dd>
-                <dd className="m-0 text-xs leading-5 text-secondary-text">Danh mục con được gắn với nhóm này.</dd>
+                <dd className="m-0 min-h-11 rounded-md border border-line bg-surface-muted px-3.5 py-2.5 text-sm font-medium text-ink">
+                  {mode.parent.name}
+                </dd>
+                <dd className="m-0 text-xs leading-5 text-secondary-text">
+                  Danh mục con được gắn với nhóm này.
+                </dd>
               </dl>
             )}
 
             {mode.kind === 'edit' && canEditParent && (
               <FormField id="category-parent" label="Danh mục cha">
-                <Select value={parentId || 'root'} onValueChange={(value) => { setParentId(value === 'root' ? '' : value); setError(''); }} disabled={saving}>
-                  <SelectTrigger id="category-parent" className="min-h-11 w-full min-w-0 overflow-hidden" aria-label="Danh mục cha">
+                <Select
+                  value={parentId || 'root'}
+                  onValueChange={(value) => {
+                    setParentId(value === 'root' ? '' : value);
+                    setError('');
+                  }}
+                  disabled={saving}
+                >
+                  <SelectTrigger
+                    id="category-parent"
+                    className="min-h-11 w-full min-w-0 overflow-hidden"
+                    aria-label="Danh mục cha"
+                  >
                     <SelectValue className="min-w-0 truncate" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="root">Không có — danh mục gốc</SelectItem>
                     {categories
-                      .filter((category) => category.parentId === null && category.id !== mode.category.id && category.canReceiveChild)
-                      .map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}
+                      .filter(
+                        (category) =>
+                          category.parentId === null &&
+                          category.id !== mode.category.id &&
+                          category.canReceiveChild,
+                      )
+                      .map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </FormField>
@@ -162,17 +228,23 @@ export default function CategoryEditorDialog({ mode, categories, onSave, onClose
             <FormMessage
               title="Thay đổi chưa lưu"
               message="Bạn có muốn bỏ nội dung đã nhập và đóng hộp thoại không?"
-              action={(
+              action={
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" autoFocus onClick={() => setConfirmDiscard(false)}>Tiếp tục chỉnh sửa</Button>
-                  <Button type="button" variant="destructive" onClick={onClose}>Bỏ thay đổi</Button>
+                  <Button type="button" variant="outline" autoFocus onClick={() => setConfirmDiscard(false)}>
+                    Tiếp tục chỉnh sửa
+                  </Button>
+                  <Button type="button" variant="destructive" onClick={onClose}>
+                    Bỏ thay đổi
+                  </Button>
                 </div>
-              )}
+              }
             />
           )}
 
           <DialogFooter className="border-t border-line pt-4">
-            <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>Hủy</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>
+              Hủy
+            </Button>
             <Button type="submit" disabled={saving || !name.trim()}>
               {saving ? 'Đang lưu…' : submitLabel}
             </Button>

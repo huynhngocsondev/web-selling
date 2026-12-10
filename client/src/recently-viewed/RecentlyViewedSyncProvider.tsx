@@ -37,24 +37,24 @@ export function RecentlyViewedSyncProvider({ children }: { children: ReactNode }
     const storage = getBrowserGuestHistoryStorage();
     if (!storage) {
       setStatus('error');
-       setMessage(i18n.t('catalog:recent.syncStorageDisabled'));
+      setMessage(i18n.t('catalog:recent.syncStorageDisabled'));
       return;
     }
     if (!canReadGuestHistoryStorage(storage)) {
       setStatus('error');
-       setMessage(i18n.t('catalog:recent.syncStorageUnreadable'));
+      setMessage(i18n.t('catalog:recent.syncStorageUnreadable'));
       return;
     }
 
     const sync = async () => {
       setStatus('syncing');
-       setMessage(i18n.t('catalog:recent.syncProgress'));
+      setMessage(i18n.t('catalog:recent.syncProgress'));
       try {
         while (!cancelled && isCurrentCustomerSession(captured.generation, customerId)) {
           const pending = getPendingGuestHistoryForCustomer(storage, customerId);
           const active = pending ? [] : getActiveGuestHistory(storage);
           const snapshot = pending ?? (active.length > 0 ? beginGuestHistorySync(storage, customerId) : null);
-           if (!snapshot && active.length > 0) throw new Error(i18n.t('catalog:recent.syncSnapshotError'));
+          if (!snapshot && active.length > 0) throw new Error(i18n.t('catalog:recent.syncSnapshotError'));
           if (!snapshot) break;
           const response = await mergeCustomerRecentlyViewed({
             syncAttemptId: snapshot.syncAttemptId,
@@ -62,11 +62,15 @@ export function RecentlyViewedSyncProvider({ children }: { children: ReactNode }
             items: snapshot.entries,
           });
           if (cancelled || !isCurrentCustomerSession(captured.generation, customerId)) return;
-          if (!acknowledgeGuestHistoryIfCurrent(storage, snapshot, response, captured, {
-            status: 'signed-in', customerId, generation: sessionGeneration,
-          })) {
+          if (
+            !acknowledgeGuestHistoryIfCurrent(storage, snapshot, response, captured, {
+              status: 'signed-in',
+              customerId,
+              generation: sessionGeneration,
+            })
+          ) {
             setStatus('error');
-             setMessage(i18n.t('catalog:recent.syncSessionMismatch'));
+            setMessage(i18n.t('catalog:recent.syncSessionMismatch'));
             return;
           }
           window.dispatchEvent(new Event('recent-history-updated'));
@@ -78,12 +82,14 @@ export function RecentlyViewedSyncProvider({ children }: { children: ReactNode }
       } catch (error) {
         if (!cancelled) {
           setStatus('error');
-           setMessage(error instanceof AuthApiError ? error.message : i18n.t('catalog:recent.syncFallback'));
+          setMessage(error instanceof AuthApiError ? error.message : i18n.t('catalog:recent.syncFallback'));
         }
       }
     };
     void sync();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [authStatus, user?.id, user?.role, sessionGeneration, isCurrentCustomerSession, retryToken]);
 
   const retry = useCallback(() => setRetryToken((value) => value + 1), []);

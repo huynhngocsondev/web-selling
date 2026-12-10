@@ -9,20 +9,29 @@ test('database startup retries with capped exponential delay until MongoDB conne
   const delays: number[] = [];
   const retryNotices: Array<[number, number]> = [];
 
-  const connected = await connectWithRetry(async () => {
-    attempts += 1;
-    return attempts === 4;
-  }, {
-    initialDelayMs: 100,
-    maxDelayMs: 250,
-    sleep: async (delayMs) => { delays.push(delayMs); },
-    onRetry: (attempt, delayMs) => retryNotices.push([attempt, delayMs]),
-  });
+  const connected = await connectWithRetry(
+    async () => {
+      attempts += 1;
+      return attempts === 4;
+    },
+    {
+      initialDelayMs: 100,
+      maxDelayMs: 250,
+      sleep: async (delayMs) => {
+        delays.push(delayMs);
+      },
+      onRetry: (attempt, delayMs) => retryNotices.push([attempt, delayMs]),
+    },
+  );
 
   assert.equal(connected, true);
   assert.equal(attempts, 4);
   assert.deepEqual(delays, [100, 200, 250]);
-  assert.deepEqual(retryNotices, [[1, 100], [2, 200], [3, 250]]);
+  assert.deepEqual(retryNotices, [
+    [1, 100],
+    [2, 200],
+    [3, 250],
+  ]);
 });
 
 test('database startup retry stops when shutdown aborts the wait', async () => {
@@ -30,17 +39,20 @@ test('database startup retry stops when shutdown aborts the wait', async () => {
   let attempts = 0;
   const delays: number[] = [];
 
-  const connected = await connectWithRetry(async () => {
-    attempts += 1;
-    return false;
-  }, {
-    signal: controller.signal,
-    initialDelayMs: 100,
-    sleep: async (delayMs) => {
-      delays.push(delayMs);
-      controller.abort();
+  const connected = await connectWithRetry(
+    async () => {
+      attempts += 1;
+      return false;
     },
-  });
+    {
+      signal: controller.signal,
+      initialDelayMs: 100,
+      sleep: async (delayMs) => {
+        delays.push(delayMs);
+        controller.abort();
+      },
+    },
+  );
 
   assert.equal(connected, false);
   assert.equal(attempts, 1);
@@ -52,10 +64,13 @@ test('database startup does not connect after shutdown has already begun', async
   controller.abort();
   let attempts = 0;
 
-  const connected = await connectWithRetry(async () => {
-    attempts += 1;
-    return true;
-  }, { signal: controller.signal });
+  const connected = await connectWithRetry(
+    async () => {
+      attempts += 1;
+      return true;
+    },
+    { signal: controller.signal },
+  );
 
   assert.equal(connected, false);
   assert.equal(attempts, 0);
@@ -69,7 +84,9 @@ test('a failed initial Mongoose connection can be attempted again', async (conte
     if (attempts === 1) throw new Error('simulated MongoDB unavailable');
     return mongoose;
   }) as unknown as typeof mongoose.connect;
-  context.after(() => { mongoose.connect = originalConnect; });
+  context.after(() => {
+    mongoose.connect = originalConnect;
+  });
 
   assert.equal(await startDatabaseConnection(), false);
   assert.equal(await startDatabaseConnection(), true);

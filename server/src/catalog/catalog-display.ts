@@ -11,7 +11,11 @@ export function minimumDisplayedPrice(variants: PriceVariant[]): bigint | null {
   return minimum;
 }
 
-export function compareDisplayedPrices(a: bigint | null, b: bigint | null, direction: 'asc' | 'desc'): number {
+export function compareDisplayedPrices(
+  a: bigint | null,
+  b: bigint | null,
+  direction: 'asc' | 'desc',
+): number {
   if (a === null && b !== null) return 1;
   if (a !== null && b === null) return -1;
   if (a === null || b === null || a === b) return 0;

@@ -38,7 +38,8 @@ export const REVIEW_TITLE_OPTIONS: { value: string; label: string }[] = [
 /** Keep a legacy free-text title selectable while editing an older PENDING review. */
 export function reviewTitleOptions(currentTitle: string): { value: string; label: string }[] {
   const trimmed = currentTitle.trim();
-  if (!trimmed || REVIEW_TITLE_OPTIONS.some((option) => option.value === trimmed)) return REVIEW_TITLE_OPTIONS;
+  if (!trimmed || REVIEW_TITLE_OPTIONS.some((option) => option.value === trimmed))
+    return REVIEW_TITLE_OPTIONS;
   return [
     { value: REVIEW_TITLE_NONE, label: 'Không có tiêu đề' },
     { value: trimmed, label: `${trimmed} (tiêu đề hiện tại)` },
@@ -65,7 +66,10 @@ export function buildReviewSummaryView(summary: ProductReviewSummary): ReviewSum
   };
 }
 
-export function filterReviewsByRating<T extends { rating: number }>(items: readonly T[], filter: ReviewFilter): T[] {
+export function filterReviewsByRating<T extends { rating: number }>(
+  items: readonly T[],
+  filter: ReviewFilter,
+): T[] {
   return filter === 'ALL' ? [...items] : items.filter((item) => item.rating === filter);
 }
 
@@ -87,5 +91,10 @@ export function reviewVariantLabel(attributes: Record<string, string>): string {
 export function reviewerInitials(name: string): string {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'KH';
-  return parts.slice(-2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'KH';
+  return (
+    parts
+      .slice(-2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'KH'
+  );
 }

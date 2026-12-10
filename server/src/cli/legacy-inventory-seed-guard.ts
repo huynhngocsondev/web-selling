@@ -8,7 +8,11 @@ import { resolveCostRuntimeMode } from '../inventory/cost-runtime-gate.js';
 export function assertLegacyUnpricedReceiptSeedAllowed(uri: string | undefined): void {
   if (!uri) throw new Error('Legacy inventory seed requires an explicit MongoDB URI.');
   let parsed: URL;
-  try { parsed = new URL(uri); } catch { throw new Error('Legacy inventory seed URI is invalid.'); }
+  try {
+    parsed = new URL(uri);
+  } catch {
+    throw new Error('Legacy inventory seed URI is invalid.');
+  }
   const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
   const mode = resolveCostRuntimeMode({
     nodeEnv: process.env.NODE_ENV,
@@ -20,6 +24,8 @@ export function assertLegacyUnpricedReceiptSeedAllowed(uri: string | undefined):
     authTestDatabase: process.env.AUTH_TEST_DATABASE,
   });
   if (mode !== 'DISABLED') {
-    throw new Error('Legacy unpriced PURCHASE seed is blocked while the Feature 012 cost runtime is enabled. Use the ADMIN priced workflow on the enabled database.');
+    throw new Error(
+      'Legacy unpriced PURCHASE seed is blocked while the Feature 012 cost runtime is enabled. Use the ADMIN priced workflow on the enabled database.',
+    );
   }
 }

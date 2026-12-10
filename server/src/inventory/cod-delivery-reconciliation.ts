@@ -20,8 +20,12 @@ async function assertCodDeliveryReconciliation(orderValue: string) {
   if (!order) throw orderNotFound();
   const payment = await Payment.findOne({ orderId: order._id, method: 'COD' }).lean().exec();
   if (!payment) throw orderConflict('DELIVERY_LOSS_NOT_AVAILABLE', 'Đối chiếu này chỉ áp dụng cho đơn COD.');
-  if (order.demoOnly || order.deadlinePolicyVersion !== 'COD_V1' ||
-      order.status !== 'CANCELLED' || order.cancelReason !== 'DELIVERY_FAILED') {
+  if (
+    order.demoOnly ||
+    order.deadlinePolicyVersion !== 'COD_V1' ||
+    order.status !== 'CANCELLED' ||
+    order.cancelReason !== 'DELIVERY_FAILED'
+  ) {
     throw orderConflict('ORDER_STATE_CHANGED', 'Đơn COD không ở trạng thái đối chiếu hàng giao thất bại.');
   }
   return order;
@@ -50,13 +54,18 @@ export async function confirmCodDeliveryLoss(adminValue: string, orderValue: str
 
 export async function recordCodFoundDeliveryReturn(adminValue: string, orderValue: string, raw: unknown) {
   await assertCodDeliveryReconciliation(orderValue);
-  const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+  const input =
+    raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   const lines = input?.lines;
-  if (!Array.isArray(lines) || lines.length === 0 || lines.some((line) => {
-    if (!line || typeof line !== 'object' || Array.isArray(line)) return true;
-    const eventId = (line as Record<string, unknown>).foundLossEventId;
-    return typeof eventId !== 'string' || !eventId.trim();
-  })) {
+  if (
+    !Array.isArray(lines) ||
+    lines.length === 0 ||
+    lines.some((line) => {
+      if (!line || typeof line !== 'object' || Array.isArray(line)) return true;
+      const eventId = (line as Record<string, unknown>).foundLossEventId;
+      return typeof eventId !== 'string' || !eventId.trim();
+    })
+  ) {
     throw orderInvalid('Hàng tìm lại COD cần biên bản thất lạc của từng dòng.');
   }
   return recordFailedDeliveryReturn(adminValue, orderValue, raw);

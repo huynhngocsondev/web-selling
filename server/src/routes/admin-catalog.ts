@@ -17,25 +17,40 @@ import {
   updateProduct,
   updateVariant,
 } from '../catalog/catalog-service.js';
-import { archiveCatalogRecord, previewCategoryBranchArchive, restoreCatalogRecord } from '../catalog/catalog-lifecycle-service.js';
+import {
+  archiveCatalogRecord,
+  previewCategoryBranchArchive,
+  restoreCatalogRecord,
+} from '../catalog/catalog-lifecycle-service.js';
 import { invalidCatalogInput, sendCatalogError } from '../catalog/errors.js';
 import { discardUnattachedProductImage, uploadProductImage } from '../catalog/product-image-service.js';
 
 const adminCatalogRouter = Router();
 adminCatalogRouter.use(requireAuth, requireRole('ADMIN'));
-const parseImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 1 } }).single('file');
+const parseImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 1 },
+}).single('file');
 
 adminCatalogRouter.post('/images', requireCsrf, (request, response) => {
   parseImage(request, response, async (error) => {
     if (error) {
-      response.status(error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
-        .json({ error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Ảnh phải là JPEG, PNG hoặc WebP, tối đa 5 MiB.' } });
+      response
+        .status(error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+        .json({
+          error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Ảnh phải là JPEG, PNG hoặc WebP, tối đa 5 MiB.' },
+        });
       return;
     }
     try {
-      if (!request.file) { response.status(400).json({ error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Hãy chọn một ảnh.' } }); return; }
+      if (!request.file) {
+        response.status(400).json({ error: { code: 'PRODUCT_IMAGE_INVALID', message: 'Hãy chọn một ảnh.' } });
+        return;
+      }
       response.status(201).json(await uploadProductImage(request.file.buffer, request.file.mimetype));
-    } catch (failure) { sendCatalogError(response, failure); }
+    } catch (failure) {
+      sendCatalogError(response, failure);
+    }
   });
 });
 
@@ -130,10 +145,12 @@ adminCatalogRouter.post('/categories/:categoryId/restore', requireCsrf, async (r
   try {
     const categoryId = request.params.categoryId;
     if (typeof categoryId !== 'string') throw invalidCatalogInput('Danh mục không hợp lệ.');
-    const input = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
-      ? request.body as Record<string, unknown>
-      : {};
-    if (input.targetParentId !== undefined && typeof input.targetParentId !== 'string') throw invalidCatalogInput('Danh mục cha không hợp lệ.');
+    const input =
+      request.body && typeof request.body === 'object' && !Array.isArray(request.body)
+        ? (request.body as Record<string, unknown>)
+        : {};
+    if (input.targetParentId !== undefined && typeof input.targetParentId !== 'string')
+      throw invalidCatalogInput('Danh mục cha không hợp lệ.');
     const result = await restoreCatalogRecord('CATEGORY', categoryId, String(request.authUser!._id), {
       ...(typeof input.targetParentId === 'string' ? { targetParentId: input.targetParentId } : {}),
     });
@@ -153,7 +170,12 @@ adminCatalogRouter.get('/products', async (request, response) => {
 
 adminCatalogRouter.post('/products', requireCsrf, async (request, response) => {
   try {
-    response.status(201).json({ product: await createProduct(request.body, { autoAssignProductCode: true, requireParentCategory: true }) });
+    response.status(201).json({
+      product: await createProduct(request.body, {
+        autoAssignProductCode: true,
+        requireParentCategory: true,
+      }),
+    });
   } catch (error) {
     sendCatalogError(response, error);
   }
@@ -173,7 +195,9 @@ adminCatalogRouter.patch('/products/:productId', requireCsrf, async (request, re
   try {
     const productId = request.params.productId;
     if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
-    response.status(200).json({ product: await updateProduct(productId, request.body, { requireParentCategory: true }) });
+    response
+      .status(200)
+      .json({ product: await updateProduct(productId, request.body, { requireParentCategory: true }) });
   } catch (error) {
     sendCatalogError(response, error);
   }
@@ -213,7 +237,9 @@ adminCatalogRouter.post('/products/:productId/variants', requireCsrf, async (req
   try {
     const productId = request.params.productId;
     if (typeof productId !== 'string') throw invalidCatalogInput('Sản phẩm không hợp lệ.');
-    response.status(201).json({ variant: await createVariant(productId, request.body, { autoAssignSku: true }) });
+    response
+      .status(201)
+      .json({ variant: await createVariant(productId, request.body, { autoAssignSku: true }) });
   } catch (error) {
     sendCatalogError(response, error);
   }

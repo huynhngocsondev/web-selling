@@ -40,7 +40,7 @@ let completedOrderId: string;
 let completedOrderItemId: string;
 
 async function json<T>(response: Response): Promise<T> {
-  return await response.json() as T;
+  return (await response.json()) as T;
 }
 
 async function seedCompletedOrder(input: {
@@ -64,23 +64,25 @@ async function seedCompletedOrder(input: {
     customerId: new Types.ObjectId(input.customerId),
     idempotencyKey: `test-only-${input.orderCode}`,
     requestFingerprint: 'a'.repeat(64),
-    items: [{
-      _id: itemId,
-      variantId: new Types.ObjectId(input.variantId),
-      productName: input.productName,
-      sku: input.sku,
-      attributes: { color: 'TEST_ONLY' },
-      unitPriceVnd: 1_000n,
-      quantity: input.quantity,
-      lineTotalVnd: subtotal,
-      shippingGroupSnapshot: {
-        groupCode: 'TEST_ONLY',
-        groupName: 'TEST_ONLY group',
-        perUnitSurchargeVnd: 0n,
-        quantityCharged: input.quantity,
-        surchargeTotalVnd: 0n,
+    items: [
+      {
+        _id: itemId,
+        variantId: new Types.ObjectId(input.variantId),
+        productName: input.productName,
+        sku: input.sku,
+        attributes: { color: 'TEST_ONLY' },
+        unitPriceVnd: 1_000n,
+        quantity: input.quantity,
+        lineTotalVnd: subtotal,
+        shippingGroupSnapshot: {
+          groupCode: 'TEST_ONLY',
+          groupName: 'TEST_ONLY group',
+          perUnitSurchargeVnd: 0n,
+          quantityCharged: input.quantity,
+          surchargeTotalVnd: 0n,
+        },
       },
-    }],
+    ],
     shippingAddress: {
       recipientName: 'TEST_ONLY',
       phone: '0900000000',
@@ -109,12 +111,21 @@ async function seedCompletedOrder(input: {
     demoOnly: input.demoOnly ?? false,
     simulationProviderId: input.simulationProviderId ?? null,
     deadlinePolicyVersion: input.simulationProviderId ? '008_V1' : 'COD_V1',
-    ...(input.simulationProviderId ? {
-      paymentDueAt: new Date(now.getTime() + 15 * 60 * 1000),
-      verificationEndsAt: new Date(now.getTime() + 20 * 60 * 1000),
-    } : {}),
+    ...(input.simulationProviderId
+      ? {
+          paymentDueAt: new Date(now.getTime() + 15 * 60 * 1000),
+          verificationEndsAt: new Date(now.getTime() + 20 * 60 * 1000),
+        }
+      : {}),
     deliveredAt: input.status === 'SHIPPING' ? null : now,
-    statusHistory: [{ status: input.status ?? 'COMPLETED', at: now, actorId: new Types.ObjectId(input.customerId), reason: 'TEST_ONLY' }],
+    statusHistory: [
+      {
+        status: input.status ?? 'COMPLETED',
+        at: now,
+        actorId: new Types.ObjectId(input.customerId),
+        reason: 'TEST_ONLY',
+      },
+    ],
     version: 0,
     createdAt: now,
   });
@@ -140,10 +151,16 @@ before(async () => {
   const root = await createCategory({ name: `Review root ${suffix}` });
   const leaf = await createCategory({ name: `Review leaf ${suffix}`, parentId: root.id });
   const related = await createProduct({
-    name: `Ghế liên quan ${suffix}`, productCode: `REL-${suffix}`, slug: `ghe-lien-quan-${suffix}`, categoryId: leaf.id,
+    name: `Ghế liên quan ${suffix}`,
+    productCode: `REL-${suffix}`,
+    slug: `ghe-lien-quan-${suffix}`,
+    categoryId: leaf.id,
   });
   const bundle = await createProduct({
-    name: `Bàn đi kèm ${suffix}`, productCode: `BND-${suffix}`, slug: `ban-di-kem-${suffix}`, categoryId: leaf.id,
+    name: `Bàn đi kèm ${suffix}`,
+    productCode: `BND-${suffix}`,
+    slug: `ban-di-kem-${suffix}`,
+    categoryId: leaf.id,
   });
   relatedProductId = related.id;
   bundleProductId = bundle.id;
@@ -169,7 +186,11 @@ before(async () => {
   mainSku = variant.sku;
 
   const mainOrder = await seedCompletedOrder({
-    customerId, variantId: mainVariantId, sku: mainSku, productName: main.name, quantity: 1n,
+    customerId,
+    variantId: mainVariantId,
+    sku: mainSku,
+    productName: main.name,
+    quantity: 1n,
     orderCode: `${suffix}-main`,
   });
   completedOrderId = mainOrder.orderId;
@@ -177,23 +198,49 @@ before(async () => {
 
   await Promise.all([
     seedCompletedOrder({
-      customerId, variantId: mainVariantId, sku: mainSku, productName: main.name, quantity: 1n,
-      orderCode: `${suffix}-demo`, demoOnly: true,
+      customerId,
+      variantId: mainVariantId,
+      sku: mainSku,
+      productName: main.name,
+      quantity: 1n,
+      orderCode: `${suffix}-demo`,
+      demoOnly: true,
     }),
     seedCompletedOrder({
-      customerId, variantId: mainVariantId, sku: mainSku, productName: main.name, quantity: 1n,
-      orderCode: `${suffix}-simulated`, simulationProviderId: 'LOCAL_SIMULATOR',
+      customerId,
+      variantId: mainVariantId,
+      sku: mainSku,
+      productName: main.name,
+      quantity: 1n,
+      orderCode: `${suffix}-simulated`,
+      simulationProviderId: 'LOCAL_SIMULATOR',
     }),
   ]);
 
-  const relatedVariant = await createVariant(relatedProductId, { sku: `REL-${suffix}-V002`, priceVnd: '1600000', attributes: { color: 'xám' } });
-  const bundleVariant = await createVariant(bundleProductId, { sku: `BND-${suffix}-V002`, priceVnd: '2600000', attributes: { color: 'nâu' } });
+  const relatedVariant = await createVariant(relatedProductId, {
+    sku: `REL-${suffix}-V002`,
+    priceVnd: '1600000',
+    attributes: { color: 'xám' },
+  });
+  const bundleVariant = await createVariant(bundleProductId, {
+    sku: `BND-${suffix}-V002`,
+    priceVnd: '2600000',
+    attributes: { color: 'nâu' },
+  });
   const relatedOrder = await seedCompletedOrder({
-    customerId, variantId: relatedVariant.id, sku: relatedVariant.sku, productName: 'Ghế liên quan', quantity: 1n,
+    customerId,
+    variantId: relatedVariant.id,
+    sku: relatedVariant.sku,
+    productName: 'Ghế liên quan',
+    quantity: 1n,
     orderCode: `${suffix}-related`,
   });
   const bundleOrder = await seedCompletedOrder({
-    customerId, variantId: bundleVariant.id, sku: bundleVariant.sku, productName: 'Bàn đi kèm', quantity: 3n,
+    customerId,
+    variantId: bundleVariant.id,
+    sku: bundleVariant.sku,
+    productName: 'Bàn đi kèm',
+    quantity: 3n,
     orderCode: `${suffix}-bundle`,
   });
   await SalesDeductionDecision.create({
@@ -216,34 +263,47 @@ before(async () => {
     idempotencyKey: `test-only-return-${suffix}`,
     requestFingerprint: 'b'.repeat(64),
     status: 'SUBMITTED',
-    lines: [{
-      orderItemId: new Types.ObjectId(bundleOrder.orderItemId),
-      sku: bundleVariant.sku,
-      orderedQty: 3n,
-      requestedQty: 1n,
-      approvedQty: 1n,
-      receivedQty: 1n,
-      acceptedQty: 1n,
-      unitPaidVnd: 1_000n,
-      linePaidVnd: 3_000n,
-      reason: 'DAMAGED_ON_DELIVERY',
-      description: 'TEST_ONLY return line',
-    }],
-    history: [{ status: 'SUBMITTED', at: new Date(), actorId: new Types.ObjectId(customerId), reason: 'TEST_ONLY' }],
+    lines: [
+      {
+        orderItemId: new Types.ObjectId(bundleOrder.orderItemId),
+        sku: bundleVariant.sku,
+        orderedQty: 3n,
+        requestedQty: 1n,
+        approvedQty: 1n,
+        receivedQty: 1n,
+        acceptedQty: 1n,
+        unitPaidVnd: 1_000n,
+        linePaidVnd: 3_000n,
+        reason: 'DAMAGED_ON_DELIVERY',
+        description: 'TEST_ONLY return line',
+      },
+    ],
+    history: [
+      { status: 'SUBMITTED', at: new Date(), actorId: new Types.ObjectId(customerId), reason: 'TEST_ONLY' },
+    ],
     version: 0,
   });
 });
 
-after(async () => { await stopCatalogApiTest(); });
+after(async () => {
+  await stopCatalogApiTest();
+});
 
 test('review routes enforce authentication, role and CSRF before any write', async () => {
   const guest = await catalogApiRequest('/api/customer/reviews');
   assert.equal(guest.status, 401);
-  const guestEligibility = await catalogApiRequest(`/api/customer/reviews/eligibility?productId=${mainProductId}`);
+  const guestEligibility = await catalogApiRequest(
+    `/api/customer/reviews/eligibility?productId=${mainProductId}`,
+  );
   assert.equal(guestEligibility.status, 401);
   const staff = await catalogApiRequest('/api/customer/reviews', 'POST', {}, staffSession);
   assert.equal(staff.status, 403);
-  const noCsrf = await catalogApiRequest('/api/customer/reviews', 'POST', {}, { cookie: customerSession.cookie, csrfToken: '' });
+  const noCsrf = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    {},
+    { cookie: customerSession.cookie, csrfToken: '' },
+  );
   assert.equal(noCsrf.status, 403);
   const guestAdmin = await catalogApiRequest('/api/admin/reviews');
   assert.equal(guestAdmin.status, 401);
@@ -254,14 +314,16 @@ test('review routes enforce authentication, role and CSRF before any write', asy
 test('eligibility uses the same fail-closed rules and customer create derives orderId from the line', async () => {
   interface EligibilityResponse {
     productId: string;
-    items: Array<Record<string, unknown> & {
-      orderId: string;
-      orderItemId: string;
-      productId: string;
-      productName: string;
-      sku: string;
-      variantAttributes: Record<string, string>;
-    }>;
+    items: Array<
+      Record<string, unknown> & {
+        orderId: string;
+        orderItemId: string;
+        productId: string;
+        productName: string;
+        sku: string;
+        variantAttributes: Record<string, string>;
+      }
+    >;
   }
   const eligibilityUrl = `/api/customer/reviews/eligibility?productId=${mainProductId}`;
   const eligibleBefore = await catalogApiRequest(eligibilityUrl, 'GET', undefined, customerSession);
@@ -283,15 +345,32 @@ test('eligibility uses the same fail-closed rules and customer create derives or
   });
 
   for (const blockedProductId of [relatedProductId, bundleProductId]) {
-    const blocked = await catalogApiRequest(`/api/customer/reviews/eligibility?productId=${blockedProductId}`, 'GET', undefined, customerSession);
+    const blocked = await catalogApiRequest(
+      `/api/customer/reviews/eligibility?productId=${blockedProductId}`,
+      'GET',
+      undefined,
+      customerSession,
+    );
     assert.equal(blocked.status, 200);
     assert.deepEqual((await json<EligibilityResponse>(blocked)).items, []);
   }
-  const invalidProductId = await catalogApiRequest('/api/customer/reviews/eligibility?productId=not-an-id', 'GET', undefined, customerSession);
+  const invalidProductId = await catalogApiRequest(
+    '/api/customer/reviews/eligibility?productId=not-an-id',
+    'GET',
+    undefined,
+    customerSession,
+  );
   assert.equal(invalidProductId.status, 400);
 
-  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer();
-  const uploaded = await catalogImageUploadRequest('/api/customer/reviews/images', png, 'image/png', customerSession);
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } })
+    .png()
+    .toBuffer();
+  const uploaded = await catalogImageUploadRequest(
+    '/api/customer/reviews/images',
+    png,
+    'image/png',
+    customerSession,
+  );
   assert.equal(uploaded.status, 201);
   const image = await json<{ url: string }>(uploaded);
   const imageId = image.url.split('/').pop();
@@ -309,9 +388,16 @@ test('eligibility uses the same fail-closed rules and customer create derives or
   assert.equal(created.status, 201);
   assert.equal((await catalogApiRequest(image.url)).status, 200);
   const createdBody = await json<{
-    id: string; orderId: string; status: string; version: number;
-    rejectionReason: string | null; reviewedAt: string | null; productName: string | null;
-    reviewerName: string; variantAttributes: Record<string, string>; idempotent: boolean;
+    id: string;
+    orderId: string;
+    status: string;
+    version: number;
+    rejectionReason: string | null;
+    reviewedAt: string | null;
+    productName: string | null;
+    reviewerName: string;
+    variantAttributes: Record<string, string>;
+    idempotent: boolean;
   }>(created);
   assert.equal(createdBody.orderId, completedOrderId);
   assert.equal(createdBody.status, 'PENDING');
@@ -323,19 +409,41 @@ test('eligibility uses the same fail-closed rules and customer create derives or
   assert.deepEqual(createdBody.variantAttributes, { color: 'TEST_ONLY' });
   assert.equal(createdBody.idempotent, false);
 
-  const replay = await catalogApiRequest('/api/customer/reviews', 'POST', { ...payload, orderId: completedOrderId }, customerSession);
+  const replay = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    { ...payload, orderId: completedOrderId },
+    customerSession,
+  );
   assert.equal(replay.status, 200);
   const replayBody = await json<{ id: string; idempotent: boolean }>(replay);
   assert.equal(replayBody.id, createdBody.id);
   assert.equal(replayBody.idempotent, true);
 
-  const changed = await catalogApiRequest('/api/customer/reviews', 'POST', { ...payload, rating: 4 }, customerSession);
+  const changed = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    { ...payload, rating: 4 },
+    customerSession,
+  );
   assert.equal(changed.status, 409);
-  const duplicate = await catalogApiRequest('/api/customer/reviews', 'POST', { ...payload, idempotencyKey: 'customer-review-key-002' }, customerSession);
+  const duplicate = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    { ...payload, idempotencyKey: 'customer-review-key-002' },
+    customerSession,
+  );
   assert.equal(duplicate.status, 409);
-  const mismatchedOrder = await catalogApiRequest('/api/customer/reviews', 'POST', {
-    ...payload, idempotencyKey: 'customer-review-key-mismatch', orderId: new Types.ObjectId().toHexString(),
-  }, customerSession);
+  const mismatchedOrder = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    {
+      ...payload,
+      idempotencyKey: 'customer-review-key-mismatch',
+      orderId: new Types.ObjectId().toHexString(),
+    },
+    customerSession,
+  );
   assert.equal(mismatchedOrder.status, 400);
 
   const eligibleAfter = await catalogApiRequest(eligibilityUrl, 'GET', undefined, customerSession);
@@ -343,15 +451,25 @@ test('eligibility uses the same fail-closed rules and customer create derives or
   assert.deepEqual((await json<EligibilityResponse>(eligibleAfter)).items, []);
 
   const shippingOrder = await seedCompletedOrder({
-    customerId, variantId: mainVariantId, sku: mainSku, productName: mainProductName, quantity: 1n,
-    orderCode: `${mainProductId.slice(-8)}-shipping`, status: 'SHIPPING',
+    customerId,
+    variantId: mainVariantId,
+    sku: mainSku,
+    productName: mainProductName,
+    quantity: 1n,
+    orderCode: `${mainProductId.slice(-8)}-shipping`,
+    status: 'SHIPPING',
   });
-  const notEligible = await catalogApiRequest('/api/customer/reviews', 'POST', {
-    orderItemId: shippingOrder.orderItemId,
-    idempotencyKey: 'customer-review-key-003',
-    rating: 5,
-    content: payload.content,
-  }, customerSession);
+  const notEligible = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    {
+      orderItemId: shippingOrder.orderItemId,
+      idempotencyKey: 'customer-review-key-003',
+      rating: 5,
+      content: payload.content,
+    },
+    customerSession,
+  );
   assert.equal(notEligible.status, 409);
   const shippingEligibility = await catalogApiRequest(eligibilityUrl, 'GET', undefined, customerSession);
   assert.equal((await json<EligibilityResponse>(shippingEligibility)).items.length, 0);
@@ -372,8 +490,12 @@ test('a purchased line with quantity N allows N reviews and then fails closed', 
   const multiCustomer = await createCatalogUser('CUSTOMER', `review-multi-${suffix}@example.test`);
   const multiSession = await loginCatalogUser(multiCustomer.email);
   const line = await seedCompletedOrder({
-    customerId: String(multiCustomer._id), variantId: mainVariantId, sku: mainSku,
-    productName: mainProductName, quantity: 2n, orderCode: `${suffix}-multi`,
+    customerId: String(multiCustomer._id),
+    variantId: mainVariantId,
+    sku: mainSku,
+    productName: mainProductName,
+    quantity: 2n,
+    orderCode: `${suffix}-multi`,
   });
   const eligibilityUrl = `/api/customer/reviews/eligibility?productId=${mainProductId}`;
   const before = await json<{ items: Array<Record<string, unknown>> }>(
@@ -386,24 +508,37 @@ test('a purchased line with quantity N allows N reviews and then fails closed', 
   assert.equal(beforeItem?.remainingReviews, 2);
 
   for (const index of [1, 2]) {
-    const created = await catalogApiRequest('/api/customer/reviews', 'POST', {
-      orderItemId: line.orderItemId,
-      idempotencyKey: `multi-review-key-${suffix}-${index}`,
-      rating: 5,
-      content: `Sofa dùng tốt cho lần mua thứ ${index}, đóng gói chắc chắn và giao đúng hẹn.`,
-    }, multiSession);
+    const created = await catalogApiRequest(
+      '/api/customer/reviews',
+      'POST',
+      {
+        orderItemId: line.orderItemId,
+        idempotencyKey: `multi-review-key-${suffix}-${index}`,
+        rating: 5,
+        content: `Sofa dùng tốt cho lần mua thứ ${index}, đóng gói chắc chắn và giao đúng hẹn.`,
+      },
+      multiSession,
+    );
     assert.equal(created.status, 201);
   }
   const after = await json<{ items: Array<Record<string, unknown>> }>(
     await catalogApiRequest(eligibilityUrl, 'GET', undefined, multiSession),
   );
-  assert.equal(after.items.some((item) => item.orderItemId === line.orderItemId), false);
-  const third = await catalogApiRequest('/api/customer/reviews', 'POST', {
-    orderItemId: line.orderItemId,
-    idempotencyKey: `multi-review-key-${suffix}-3`,
-    rating: 5,
-    content: 'Sofa dùng tốt cho lần mua thứ ba, nhưng dòng đơn này đã hết lượt đánh giá.',
-  }, multiSession);
+  assert.equal(
+    after.items.some((item) => item.orderItemId === line.orderItemId),
+    false,
+  );
+  const third = await catalogApiRequest(
+    '/api/customer/reviews',
+    'POST',
+    {
+      orderItemId: line.orderItemId,
+      idempotencyKey: `multi-review-key-${suffix}-3`,
+      rating: 5,
+      content: 'Sofa dùng tốt cho lần mua thứ ba, nhưng dòng đơn này đã hết lượt đánh giá.',
+    },
+    multiSession,
+  );
   assert.equal(third.status, 409);
   const ownList = await json<{ totalItems: number }>(
     await catalogApiRequest('/api/customer/reviews', 'GET', undefined, multiSession),
@@ -412,29 +547,63 @@ test('a purchased line with quantity N allows N reviews and then fails closed', 
 });
 
 test('admin moderates with version CAS and replay protection; public reviews show approved only', async () => {
-  const reviewId = (await json<{ id: string }>(await catalogApiRequest('/api/customer/reviews', 'GET', undefined, customerSession))).items[0]!.id;
+  const reviewId = (
+    await json<{ id: string }>(
+      await catalogApiRequest('/api/customer/reviews', 'GET', undefined, customerSession),
+    )
+  ).items[0]!.id;
   const moderatePath = `/api/admin/reviews/${reviewId}/review`;
   const publicBefore = await catalogApiRequest(`/api/catalog/products/${mainSlug}/reviews`);
   assert.equal(publicBefore.status, 200);
   assert.equal((await json<{ summary: { count: number } }>(publicBefore)).summary.count, 0);
 
-  const removedPath = await catalogApiRequest(`/api/admin/reviews/${reviewId}/moderate`, 'PATCH', {
-    decision: 'APPROVE', expectedVersion: 0, idempotencyKey: 'moderate-key-removed',
-  }, adminSession);
+  const removedPath = await catalogApiRequest(
+    `/api/admin/reviews/${reviewId}/moderate`,
+    'PATCH',
+    {
+      decision: 'APPROVE',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-removed',
+    },
+    adminSession,
+  );
   assert.equal(removedPath.status, 404);
 
-  const rejectWithoutReason = await catalogApiRequest(moderatePath, 'PATCH', {
-    decision: 'REJECT', expectedVersion: 0, idempotencyKey: 'moderate-key-invalid',
-  }, adminSession);
+  const rejectWithoutReason = await catalogApiRequest(
+    moderatePath,
+    'PATCH',
+    {
+      decision: 'REJECT',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-invalid',
+    },
+    adminSession,
+  );
   assert.equal(rejectWithoutReason.status, 400);
 
-  const approve = await catalogApiRequest(moderatePath, 'PATCH', {
-    decision: 'APPROVE', expectedVersion: 0, idempotencyKey: 'moderate-key-001',
-  }, adminSession);
+  const approve = await catalogApiRequest(
+    moderatePath,
+    'PATCH',
+    {
+      decision: 'APPROVE',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-001',
+    },
+    adminSession,
+  );
   assert.equal(approve.status, 201);
   const approved = await json<{
-    status: string; version: number; submittedAt: string; reviewedBy: string; reviewedAt: string;
-    rejectionReason: string | null; productName: string; sku: string; reviewerLabel: string; reviewerName: string; idempotent: boolean;
+    status: string;
+    version: number;
+    submittedAt: string;
+    reviewedBy: string;
+    reviewedAt: string;
+    rejectionReason: string | null;
+    productName: string;
+    sku: string;
+    reviewerLabel: string;
+    reviewerName: string;
+    idempotent: boolean;
   }>(approve);
   assert.equal(approved.status, 'APPROVED');
   assert.equal(approved.version, 1);
@@ -447,17 +616,37 @@ test('admin moderates with version CAS and replay protection; public reviews sho
   assert.equal(approved.reviewerLabel, 'Khách hàng đã mua');
   assert.equal(approved.reviewerName, 'Catalog CUSTOMER');
 
-  const replay = await catalogApiRequest(moderatePath, 'PATCH', {
-    decision: 'APPROVE', expectedVersion: 0, idempotencyKey: 'moderate-key-001',
-  }, adminSession);
+  const replay = await catalogApiRequest(
+    moderatePath,
+    'PATCH',
+    {
+      decision: 'APPROVE',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-001',
+    },
+    adminSession,
+  );
   assert.equal(replay.status, 200);
   assert.equal((await json<{ idempotent: boolean }>(replay)).idempotent, true);
-  const stale = await catalogApiRequest(moderatePath, 'PATCH', {
-    decision: 'REJECT', reason: 'Lý do', expectedVersion: 0, idempotencyKey: 'moderate-key-002',
-  }, adminSession);
+  const stale = await catalogApiRequest(
+    moderatePath,
+    'PATCH',
+    {
+      decision: 'REJECT',
+      reason: 'Lý do',
+      expectedVersion: 0,
+      idempotencyKey: 'moderate-key-002',
+    },
+    adminSession,
+  );
   assert.equal(stale.status, 409);
 
-  const adminList = await catalogApiRequest('/api/admin/reviews?status=APPROVED', 'GET', undefined, adminSession);
+  const adminList = await catalogApiRequest(
+    '/api/admin/reviews?status=APPROVED',
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(adminList.status, 200);
   const adminListBody = await json<{ totalItems: number; items: Array<Record<string, unknown>> }>(adminList);
   assert.equal(adminListBody.totalItems, 1);
@@ -504,5 +693,8 @@ test('public detail and reviews expose enrichment and real-data sections only', 
     detail.relatedProducts.map((item) => item.id).sort(),
     [relatedProductId, bundleProductId].sort(),
   );
-  assert.deepEqual(detail.bestSellers.map((item) => [item.productId, item.soldQuantity]), [[bundleProductId, '2']]);
+  assert.deepEqual(
+    detail.bestSellers.map((item) => [item.productId, item.soldQuantity]),
+    [[bundleProductId, '2']],
+  );
 });

@@ -25,7 +25,9 @@ function authenticationRequired(
 }
 
 export function isSessionExpired(absoluteExpiresAt: number | undefined, now = Date.now()): boolean {
-  return typeof absoluteExpiresAt !== 'number' || !Number.isFinite(absoluteExpiresAt) || now >= absoluteExpiresAt;
+  return (
+    typeof absoluteExpiresAt !== 'number' || !Number.isFinite(absoluteExpiresAt) || now >= absoluteExpiresAt
+  );
 }
 
 async function rejectStaleSession(
@@ -87,8 +89,12 @@ export async function hasCurrentRole(
   const cached = request.authUser;
   if (!cached) return false;
   const current = await User.findById(cached._id).select('role isActive authVersion').exec();
-  return Boolean(current && current.isActive && allowedRoles.includes(current.role) &&
-    current.authVersion === request.session?.authVersion);
+  return Boolean(
+    current &&
+    current.isActive &&
+    allowedRoles.includes(current.role) &&
+    current.authVersion === request.session?.authVersion,
+  );
 }
 
 export function denyForbidden(response: Parameters<RequestHandler>[1]): void {

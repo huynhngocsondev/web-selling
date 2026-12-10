@@ -17,7 +17,10 @@ test.after(stopCatalogApiTest);
 test('category/product mutations enforce leaf guards, reparent counters and atomic rollback', async () => {
   const rootWithProduct = await createCategory({ name: 'Bàn' });
   const directProduct = await createProduct({
-    name: 'Bàn gỗ', productCode: 'TABLE-ONE', slug: 'ban-go', categoryId: rootWithProduct.id,
+    name: 'Bàn gỗ',
+    productCode: 'TABLE-ONE',
+    slug: 'ban-go',
+    categoryId: rootWithProduct.id,
   });
   await assert.rejects(createCategory({ name: 'Bàn con', parentId: rootWithProduct.id }), CatalogError);
   const productDestination = await createCategory({ name: 'Bàn đã chuyển' });
@@ -44,9 +47,14 @@ test('category/product mutations enforce leaf guards, reparent counters and atom
   await assert.rejects(updateCategory(rootA.id, { parentId: rootA.id }), CatalogError);
 
   const rollbackTarget = await createCategory({ name: 'Ghế đích' });
-  await assert.rejects(createProduct({
-    name: 'Trùng mã', productCode: directProduct.productCode, slug: 'trung-ma', categoryId: rollbackTarget.id,
-  }));
+  await assert.rejects(
+    createProduct({
+      name: 'Trùng mã',
+      productCode: directProduct.productCode,
+      slug: 'trung-ma',
+      categoryId: rollbackTarget.id,
+    }),
+  );
   const rollbackCategory = await Category.findById(rollbackTarget.id).select('+directProductCount');
   assert.equal(rollbackCategory?.directProductCount, 0);
   assert.equal(await Product.countDocuments({ categoryId: rollbackTarget.id }), 0);
@@ -54,7 +62,12 @@ test('category/product mutations enforce leaf guards, reparent counters and atom
   const raceRoot = await createCategory({ name: 'Cuộc đua' });
   const raceResults = await Promise.allSettled([
     createCategory({ name: 'Nhánh cuộc đua', parentId: raceRoot.id }),
-    createProduct({ name: 'Sản phẩm cuộc đua', productCode: 'RACE-001', slug: 'san-pham-cuoc-dua', categoryId: raceRoot.id }),
+    createProduct({
+      name: 'Sản phẩm cuộc đua',
+      productCode: 'RACE-001',
+      slug: 'san-pham-cuoc-dua',
+      categoryId: raceRoot.id,
+    }),
   ]);
   assert.equal(raceResults.filter((result) => result.status === 'fulfilled').length, 1);
   const [childCount, directProductCount] = await Category.findById(raceRoot.id)
@@ -63,6 +76,8 @@ test('category/product mutations enforce leaf guards, reparent counters and atom
   assert.ok((childCount === 1 && directProductCount === 0) || (childCount === 0 && directProductCount === 1));
   assert.equal(childCount > 0 && directProductCount > 0, false);
 
-  const rejectedDepth = await catalogApiRequest(`/api/admin/catalog/categories/${rootA.id}`, 'PATCH', { parentId: child.id });
+  const rejectedDepth = await catalogApiRequest(`/api/admin/catalog/categories/${rootA.id}`, 'PATCH', {
+    parentId: child.id,
+  });
   assert.ok(rejectedDepth.status === 401 || rejectedDepth.status === 403);
 });

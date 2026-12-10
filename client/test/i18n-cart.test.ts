@@ -6,7 +6,11 @@ import i18n, { detectInitialLanguage } from '../src/i18n/index.ts';
 import LanguageSwitcher from '../src/components/LanguageSwitcher.tsx';
 import { resources } from '../src/i18n/resources.ts';
 import { formatVnd } from '../src/lib/format.ts';
-import { orderStatusLabel, paymentStatusLabel, receiptReasonLabel } from '../src/payments/admin-financial-utils.ts';
+import {
+  orderStatusLabel,
+  paymentStatusLabel,
+  receiptReasonLabel,
+} from '../src/payments/admin-financial-utils.ts';
 import { variantAvailabilityLabel } from '../src/catalog/variant-selection.ts';
 import { returnReasonLabel } from '../src/orders/return-labels.ts';
 import { validateReturnSubmission } from '../src/orders/return-request-validation.ts';
@@ -21,24 +25,31 @@ function leaves(value: object, prefix = ''): string[] {
 }
 
 function leafValues(value: object, prefix = ''): Record<string, string> {
-  return Object.fromEntries(Object.entries(value).flatMap(([key, entry]) => {
-    const path = prefix ? `${prefix}.${key}` : key;
-    return typeof entry === 'object' && entry !== null
-      ? Object.entries(leafValues(entry, path))
-      : [[path, String(entry)]];
-  }));
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, entry]) => {
+      const path = prefix ? `${prefix}.${key}` : key;
+      return typeof entry === 'object' && entry !== null
+        ? Object.entries(leafValues(entry, path))
+        : [[path, String(entry)]];
+    }),
+  );
 }
 
 test('all registered namespaces have matching keys in Vietnamese and English', () => {
   assert.deepEqual(Object.keys(resources.vi).sort(), Object.keys(resources.en).sort());
   for (const namespace of Object.keys(resources.vi) as (keyof typeof resources.vi)[]) {
-    assert.deepEqual(leaves(resources.vi[namespace]).sort(), leaves(resources.en[namespace]).sort(), namespace);
+    assert.deepEqual(
+      leaves(resources.vi[namespace]).sort(),
+      leaves(resources.en[namespace]).sort(),
+      namespace,
+    );
     const viValues = leafValues(resources.vi[namespace]);
     const enValues = leafValues(resources.en[namespace]);
     for (const [key, vi] of Object.entries(viValues)) {
       const en = enValues[key]!;
       assert.ok(vi.trim() && en.trim(), `${namespace}:${key} must not be empty`);
-      const placeholders = (text: string) => [...text.matchAll(/\{\{\s*([\w]+)\s*\}\}/g)].map((match) => match[1]).sort();
+      const placeholders = (text: string) =>
+        [...text.matchAll(/\{\{\s*([\w]+)\s*\}\}/g)].map((match) => match[1]).sort();
       assert.deepEqual(placeholders(vi), placeholders(en), `${namespace}:${key} interpolation`);
     }
   }
@@ -62,7 +73,13 @@ test('language defaults to Vietnamese even when browser language is English', ()
     assert.equal(detectInitialLanguage(), 'en');
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
-      value: { localStorage: { getItem: () => { throw new Error('blocked'); } } },
+      value: {
+        localStorage: {
+          getItem: () => {
+            throw new Error('blocked');
+          },
+        },
+      },
     });
     assert.equal(detectInitialLanguage(), 'vi');
   } finally {
@@ -103,7 +120,10 @@ test('payment keys match and simulator messages retain their meanings in both la
   assert.deepEqual(leaves(resources.vi.payment).sort(), leaves(resources.en.payment).sort());
   await i18n.changeLanguage('en');
   assert.match(i18n.t('payment:simulator.noticeMessage'), /do not.*transfer real money/i);
-  assert.match(i18n.t('payment:simulator.result.RECONCILIATION_REQUIRED'), /not automatically confirmed or reopened/);
+  assert.match(
+    i18n.t('payment:simulator.result.RECONCILIATION_REQUIRED'),
+    /not automatically confirmed or reopened/,
+  );
   await i18n.changeLanguage('vi');
   assert.match(i18n.t('payment:simulator.noticeMessage'), /không chuyển tiền thật/);
 });
@@ -119,7 +139,15 @@ test('order detail keeps cancelled order, collected payment and refunded money d
   assert.equal(i18n.t('order:detail.refundStatus.REFUNDED'), 'Fully refunded');
   assert.match(i18n.t('order:detail.cancelledReceipt'), /tracked separately/);
   assert.equal(i18n.t('order:detail.lineCount', { count: 2 }), '2 lines');
-  assert.equal(i18n.t('order:inTransit.lossRecord', { reference: 'R-1', quantity: '2', remaining: '1', reason: 'Damaged' }), 'Record: R-1 · Reported lost 2, remaining 1 · Damaged');
+  assert.equal(
+    i18n.t('order:inTransit.lossRecord', {
+      reference: 'R-1',
+      quantity: '2',
+      remaining: '1',
+      reason: 'Damaged',
+    }),
+    'Record: R-1 · Reported lost 2, remaining 1 · Damaged',
+  );
   await i18n.changeLanguage('vi');
   assert.equal(i18n.t('order:detail.paymentStatus.PAID'), 'Đã xác nhận thanh toán');
   assert.equal(i18n.t('order:detail.refundStatus.REFUNDED'), 'Đã hoàn đủ');

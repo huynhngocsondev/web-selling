@@ -31,7 +31,6 @@ import { initializeCatalogReadiness } from '../catalog/readiness.js';
 import {
   cancelAdjustment,
   cancelIssue,
-  cancelOpeningBalance,
   cancelReceipt,
   createAdjustment,
   createIssue,
@@ -70,9 +69,20 @@ const manifestPath = join(demoDirectory, 'manifest.json');
 const credentialsPath = join(demoDirectory, 'credentials.local.json');
 const manifestVersion = 1;
 const businessCollections = [
-  'users', 'sessions', 'categories', 'products', 'variants', 'inventorybalances',
-  'inventoryreceipts', 'inventoryissues', 'inventorymovements', 'inventoryadjustments',
-  'carts', 'orders', 'payments', 'refundcases',
+  'users',
+  'sessions',
+  'categories',
+  'products',
+  'variants',
+  'inventorybalances',
+  'inventoryreceipts',
+  'inventoryissues',
+  'inventorymovements',
+  'inventoryadjustments',
+  'carts',
+  'orders',
+  'payments',
+  'refundcases',
 ] as const;
 
 type Counts = Record<(typeof businessCollections)[number], number>;
@@ -88,15 +98,45 @@ interface Manifest {
   baselineCounts: Counts;
   backupPath: string;
   entities: {
-    users: Record<string, { id: string; email: string; role: 'CUSTOMER' | 'STAFF'; expectedActive: boolean; statusFinalized: boolean; createdBySeed: boolean }>;
+    users: Record<
+      string,
+      {
+        id: string;
+        email: string;
+        role: 'CUSTOMER' | 'STAFF';
+        expectedActive: boolean;
+        statusFinalized: boolean;
+        createdBySeed: boolean;
+      }
+    >;
     categories: Record<string, { id: string; signature: Signature }>;
-    products: Record<string, { id: string; signature: Signature; initialSignature: Signature; statusFinalized: boolean }>;
+    products: Record<
+      string,
+      { id: string; signature: Signature; initialSignature: Signature; statusFinalized: boolean }
+    >;
     variants: Record<string, { id: string; signature: Signature; statusFinalized: boolean }>;
     openingBalance?: { id: string; signature: Signature; targetStatus: string };
     receipts: Record<string, { id: string; signature: Signature; targetStatus: string }>;
     issues: Record<string, { id: string; signature: Signature; targetStatus: string }>;
-    adjustments: Record<string, { id: string; signature: Signature; targetStatus: string; sourceVoucherId?: string; sourceLineId?: string }>;
-    carts: Record<string, { id: string; userId: string; lines: Array<{ sku: string; variantId: string; quantity: string }>; seeded: boolean }>;
+    adjustments: Record<
+      string,
+      {
+        id: string;
+        signature: Signature;
+        targetStatus: string;
+        sourceVoucherId?: string;
+        sourceLineId?: string;
+      }
+    >;
+    carts: Record<
+      string,
+      {
+        id: string;
+        userId: string;
+        lines: Array<{ sku: string; variantId: string; quantity: string }>;
+        seeded: boolean;
+      }
+    >;
   };
   skipped: string[];
 }
@@ -114,18 +154,22 @@ interface DbTarget {
 }
 
 const indexModels = [
-  User, Category, Product, Variant, InventoryBalance, InventoryMovement,
-  InventoryReceipt, InventoryIssue, InventoryAdjustment, Cart,
+  User,
+  Category,
+  Product,
+  Variant,
+  InventoryBalance,
+  InventoryMovement,
+  InventoryReceipt,
+  InventoryIssue,
+  InventoryAdjustment,
+  Cart,
 ];
 
-const skuForProduct = (productKey: string, variant: 1 | 2): string => {
-  const product = demoProducts.find((candidate) => candidate.key === productKey);
-  if (!product) throw new Error(`Unknown demo product key: ${productKey}`);
-  return variantSku(product, variant);
-};
-
 function requireSingleMode(args: string[]): 'dry-run' | 'apply' {
-  const modes = args.filter((arg): arg is '--dry-run' | '--apply' => arg === '--dry-run' || arg === '--apply');
+  const modes = args.filter(
+    (arg): arg is '--dry-run' | '--apply' => arg === '--dry-run' || arg === '--apply',
+  );
   if (modes.length !== 1 || args.some((arg) => arg !== '--dry-run' && arg !== '--apply')) {
     throw new Error('Usage: npm run demo:seed --workspace=server -- --dry-run | --apply');
   }
@@ -136,9 +180,19 @@ function readDevTarget(envFile: Record<string, string>): DbTarget {
   const uri = envFile.MONGODB_URI?.trim();
   if (!uri) throw new Error('server/.env không có MONGODB_URI; dừng trước mọi thao tác.');
   let parsed: URL;
-  try { parsed = new URL(uri); } catch { throw new Error('MONGODB_URI trong server/.env không hợp lệ.'); }
+  try {
+    parsed = new URL(uri);
+  } catch {
+    throw new Error('MONGODB_URI trong server/.env không hợp lệ.');
+  }
   const database = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (parsed.protocol !== 'mongodb:' || !['localhost', '127.0.0.1'].includes(parsed.hostname) || parsed.port !== '27017' || database !== 'furniture_dev' || parsed.searchParams.get('replicaSet') !== 'rs0') {
+  if (
+    parsed.protocol !== 'mongodb:' ||
+    !['localhost', '127.0.0.1'].includes(parsed.hostname) ||
+    parsed.port !== '27017' ||
+    database !== 'furniture_dev' ||
+    parsed.searchParams.get('replicaSet') !== 'rs0'
+  ) {
     throw new Error('Từ chối chạy: server/.env phải trỏ tới loopback furniture_dev trên rs0 hiện có.');
   }
   return { uri, database };
@@ -154,7 +208,9 @@ async function verifyWritablePrimary(expectedDatabase: string) {
     throw new Error('MongoDB hiện không phải rs0 PRIMARY; dừng seed.');
   }
   const status = await connection.db.admin().command({ replSetGetStatus: 1 });
-  const self = (status.members as Array<{ self?: boolean; stateStr?: string; health?: number }> | undefined)?.find((member) => member.self === true);
+  const self = (
+    status.members as Array<{ self?: boolean; stateStr?: string; health?: number }> | undefined
+  )?.find((member) => member.self === true);
   if (status.set !== 'rs0' || self?.stateStr !== 'PRIMARY' || self.health !== 1) {
     throw new Error('Replica set không xác nhận node này là PRIMARY khỏe mạnh; dừng seed.');
   }
@@ -168,7 +224,11 @@ function stable(value: unknown): unknown {
   if (value instanceof Map) return stable(Object.fromEntries(value.entries()));
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, stable(item)]));
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, stable(item)]),
+    );
   }
   return value;
 }
@@ -182,7 +242,7 @@ async function verifyRequiredIndexes(): Promise<Array<{ collection: string; miss
   for (const model of indexModels) {
     let actual: Array<Record<string, unknown>> = [];
     try {
-      actual = await model.collection.listIndexes().toArray() as unknown as Array<Record<string, unknown>>;
+      actual = (await model.collection.listIndexes().toArray()) as unknown as Array<Record<string, unknown>>;
     } catch (error) {
       if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 26) throw error;
     }
@@ -191,8 +251,16 @@ async function verifyRequiredIndexes(): Promise<Array<{ collection: string; miss
       const found = actual.find((candidate) => {
         if (!same(candidate.key, key)) return false;
         if (options.unique === true && candidate.unique !== true) return false;
-        if (options.expireAfterSeconds !== undefined && candidate.expireAfterSeconds !== options.expireAfterSeconds) return false;
-        if (options.partialFilterExpression !== undefined && !same(candidate.partialFilterExpression, options.partialFilterExpression)) return false;
+        if (
+          options.expireAfterSeconds !== undefined &&
+          candidate.expireAfterSeconds !== options.expireAfterSeconds
+        )
+          return false;
+        if (
+          options.partialFilterExpression !== undefined &&
+          !same(candidate.partialFilterExpression, options.partialFilterExpression)
+        )
+          return false;
         return true;
       });
       if (!found) missing.push(options.name ?? JSON.stringify(key));
@@ -205,7 +273,9 @@ async function verifyRequiredIndexes(): Promise<Array<{ collection: string; miss
 async function getCollectionCounts(): Promise<Counts> {
   const database = mongoose.connection.db;
   if (!database) throw new Error('MongoDB database handle is unavailable.');
-  const names = new Set((await database.listCollections({}, { nameOnly: true }).toArray()).map((collection) => collection.name));
+  const names = new Set(
+    (await database.listCollections({}, { nameOnly: true }).toArray()).map((collection) => collection.name),
+  );
   const result = {} as Counts;
   for (const name of businessCollections) {
     result[name] = names.has(name) ? await database.collection(name).countDocuments() : 0;
@@ -230,11 +300,14 @@ async function readManifest(): Promise<Manifest | null> {
   try {
     const parsed = JSON.parse(await readFile(manifestPath, 'utf8')) as Manifest;
     if (parsed.schemaVersion !== manifestVersion || parsed.bundleKey !== demoBundleKey || !parsed.entities) {
-      throw new Error('Local demo manifest has an unsupported version or bundle key; refusing to overwrite it.');
+      throw new Error(
+        'Local demo manifest has an unsupported version or bundle key; refusing to overwrite it.',
+      );
     }
     return parsed;
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return null;
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')
+      return null;
     throw error;
   }
 }
@@ -242,7 +315,10 @@ async function readManifest(): Promise<Manifest | null> {
 async function assertLocalDirectoryIsIgnored(): Promise<void> {
   const pathFromRepo = `${relative(repositoryDirectory, demoDirectory).split(sep).join('/')}/`;
   try {
-    execFileSync('git', ['check-ignore', '--quiet', pathFromRepo], { cwd: repositoryDirectory, stdio: 'ignore' });
+    execFileSync('git', ['check-ignore', '--quiet', pathFromRepo], {
+      cwd: repositoryDirectory,
+      stdio: 'ignore',
+    });
   } catch {
     throw new Error('server/.demo-seed/ không được Git ignore; từ chối ghi manifest/credentials.');
   }
@@ -252,7 +328,10 @@ function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : 'Unknown failure';
   return message
     .replace(/mongodb(?:\+srv)?:\/\/[^\s"'`]+/gi, '[MongoDB URI redacted]')
-    .replace(/(password|passwordHash|sessionSecret|sessionStoreEncryptionKey)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]');
+    .replace(
+      /(password|passwordHash|sessionSecret|sessionStoreEncryptionKey)\s*[:=]\s*[^\s,;]+/gi,
+      '$1=[redacted]',
+    );
 }
 
 async function sha256File(filePath: string): Promise<string> {
@@ -269,14 +348,23 @@ async function sha256File(filePath: string): Promise<string> {
 async function createVerifiedBackup(): Promise<string> {
   const destinationParent = 'C:\\Users\\Acer\\AppData\\Local\\WebsellingBackups\\MongoDB';
   const parentStat = await stat(destinationParent).catch(() => null);
-  if (!parentStat?.isDirectory()) throw new Error('Verified backup parent directory is missing; no database write was made.');
+  if (!parentStat?.isDirectory())
+    throw new Error('Verified backup parent directory is missing; no database write was made.');
   const available = await statfs(destinationParent).catch(() => null);
   if (available && Number(available.bavail) * Number(available.bsize) < 100_000_000) {
     throw new Error('Backup destination has less than 100 MB free; no database write was made.');
   }
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
   const backupPath = join(destinationParent, `demo-seed-pre-${stamp}`);
-  if (await stat(backupPath).then(() => true).catch(() => false)) throw new Error('Backup destination already exists; refusing to overwrite it.');
+  if (
+    await stat(backupPath)
+      .then(() => true)
+      .catch(() => false)
+  )
+    throw new Error('Backup destination already exists; refusing to overwrite it.');
   await mkdir(backupPath, { recursive: false });
   const database = mongoose.connection.db!;
   const session = await mongoose.startSession();
@@ -284,23 +372,46 @@ async function createVerifiedBackup(): Promise<string> {
   let committed = false;
   try {
     await verifyWritablePrimary('furniture_dev');
-    const collectionSpecs = (await database.listCollections({}, { nameOnly: false }).toArray()).sort((a, b) => a.name.localeCompare(b.name));
-    const metadata = await Promise.all(collectionSpecs.map(async (collection) => ({
-      name: collection.name,
-      type: collection.type ?? 'collection',
-      options: collection.options ?? {},
-      indexes: collection.type === 'view' ? [] : await database.collection(collection.name).listIndexes().toArray(),
-    })));
+    const collectionSpecs = (await database.listCollections({}, { nameOnly: false }).toArray()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    const metadata = await Promise.all(
+      collectionSpecs.map(async (collection) => ({
+        name: collection.name,
+        type: collection.type ?? 'collection',
+        options: collection.options ?? {},
+        indexes:
+          collection.type === 'view'
+            ? []
+            : await database.collection(collection.name).listIndexes().toArray(),
+      })),
+    );
     const metadataBefore = EJSON.stringify(metadata, { relaxed: false });
     const databaseStats = await database.stats();
     const estimatedBytes = Number(databaseStats.dataSize ?? 0) + Number(databaseStats.indexSize ?? 0);
-    if (available && Number(available.bavail) * Number(available.bsize) < estimatedBytes + Math.ceil(estimatedBytes * 0.5)) {
-      throw new Error('Backup destination does not have enough space for the furniture_dev logical snapshot.');
+    if (
+      available &&
+      Number(available.bavail) * Number(available.bsize) < estimatedBytes + Math.ceil(estimatedBytes * 0.5)
+    ) {
+      throw new Error(
+        'Backup destination does not have enough space for the furniture_dev logical snapshot.',
+      );
     }
 
-    session.startTransaction({ readConcern: { level: 'snapshot' }, readPreference: 'primary', writeConcern: { w: 'majority' } });
+    session.startTransaction({
+      readConcern: { level: 'snapshot' },
+      readPreference: 'primary',
+      writeConcern: { w: 'majority' },
+    });
     transactionStarted = true;
-    const collectionReports: Array<{ name: string; type: string; count: number; file: string; bytes: number; sha256: string }> = [];
+    const collectionReports: Array<{
+      name: string;
+      type: string;
+      count: number;
+      file: string;
+      bytes: number;
+      sha256: string;
+    }> = [];
     const dataDirectory = join(backupPath, 'furniture_dev');
     await mkdir(dataDirectory, { recursive: false });
     let totalDocuments = 0;
@@ -308,9 +419,10 @@ async function createVerifiedBackup(): Promise<string> {
     for (const collection of collectionSpecs) {
       const fileName = `${encodeURIComponent(collection.name)}.ejsonl`;
       const filePath = join(dataDirectory, fileName);
-      const documents = collection.type === 'view'
-        ? []
-        : await database.collection(collection.name).find({}, { session }).sort({ _id: 1 }).toArray();
+      const documents =
+        collection.type === 'view'
+          ? []
+          : await database.collection(collection.name).find({}, { session }).sort({ _id: 1 }).toArray();
       const content = documents.map((document) => EJSON.stringify(document, { relaxed: false })).join('\n');
       const encoded = content ? `${content}\n` : '';
       await writeFile(filePath, encoded, { flag: 'wx' });
@@ -318,10 +430,21 @@ async function createVerifiedBackup(): Promise<string> {
       const digest = await sha256File(filePath);
       const reread = await readFile(filePath, 'utf8');
       const lines = reread.split('\n').filter(Boolean);
-      if (Buffer.byteLength(reread, 'utf8') !== actualBytes || lines.length !== documents.length || lines.some((line) => !EJSON.parse(line))) {
+      if (
+        Buffer.byteLength(reread, 'utf8') !== actualBytes ||
+        lines.length !== documents.length ||
+        lines.some((line) => !EJSON.parse(line))
+      ) {
         throw new Error(`Logical backup verification failed for collection ${collection.name}.`);
       }
-      collectionReports.push({ name: collection.name, type: collection.type ?? 'collection', count: documents.length, file: fileName, bytes: actualBytes, sha256: digest });
+      collectionReports.push({
+        name: collection.name,
+        type: collection.type ?? 'collection',
+        count: documents.length,
+        file: fileName,
+        bytes: actualBytes,
+        sha256: digest,
+      });
       totalDocuments += documents.length;
       totalBytes += actualBytes;
     }
@@ -329,13 +452,20 @@ async function createVerifiedBackup(): Promise<string> {
     committed = true;
     transactionStarted = false;
 
-    const collectionSpecsAfter = (await database.listCollections({}, { nameOnly: false }).toArray()).sort((a, b) => a.name.localeCompare(b.name));
-    const metadataAfter = await Promise.all(collectionSpecsAfter.map(async (collection) => ({
-      name: collection.name,
-      type: collection.type ?? 'collection',
-      options: collection.options ?? {},
-      indexes: collection.type === 'view' ? [] : await database.collection(collection.name).listIndexes().toArray(),
-    })));
+    const collectionSpecsAfter = (await database.listCollections({}, { nameOnly: false }).toArray()).sort(
+      (a, b) => a.name.localeCompare(b.name),
+    );
+    const metadataAfter = await Promise.all(
+      collectionSpecsAfter.map(async (collection) => ({
+        name: collection.name,
+        type: collection.type ?? 'collection',
+        options: collection.options ?? {},
+        indexes:
+          collection.type === 'view'
+            ? []
+            : await database.collection(collection.name).listIndexes().toArray(),
+      })),
+    );
     if (!same(metadataBefore, EJSON.stringify(metadataAfter, { relaxed: false }))) {
       throw new Error('Collection/index metadata changed during the logical backup; refusing to seed.');
     }
@@ -350,13 +480,21 @@ async function createVerifiedBackup(): Promise<string> {
       totalBytes,
       collections: collectionReports,
       collectionMetadata: metadataAfter,
-      verification: 'Snapshot transaction committed; each EJSONL document parsed back; collection counts, byte sizes and SHA-256 digests recorded; collection/index metadata was stable during export.',
+      verification:
+        'Snapshot transaction committed; each EJSONL document parsed back; collection counts, byte sizes and SHA-256 digests recorded; collection/index metadata was stable during export.',
     };
-    await writeFile(join(backupPath, 'backup-manifest.json'), `${JSON.stringify(backupManifest, null, 2)}\n`, { flag: 'wx' });
-    console.log(`Backup verified: ${backupPath} (${collectionReports.length} collections, ${totalDocuments} documents, ${totalBytes} bytes; URI/passwords redacted).`);
+    await writeFile(
+      join(backupPath, 'backup-manifest.json'),
+      `${JSON.stringify(backupManifest, null, 2)}\n`,
+      { flag: 'wx' },
+    );
+    console.log(
+      `Backup verified: ${backupPath} (${collectionReports.length} collections, ${totalDocuments} documents, ${totalBytes} bytes; URI/passwords redacted).`,
+    );
     return backupPath;
   } catch (error) {
-    if (transactionStarted && session.inTransaction()) await session.abortTransaction().catch(() => undefined);
+    if (transactionStarted && session.inTransaction())
+      await session.abortTransaction().catch(() => undefined);
     await rm(backupPath, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   } finally {
@@ -378,7 +516,10 @@ async function setPhase(manifest: Manifest, phase: string): Promise<void> {
   await persistManifest(manifest);
 }
 
-async function readCredentials(manifest: Manifest | null, createIfMissing: boolean): Promise<DemoCredentials> {
+async function readCredentials(
+  manifest: Manifest | null,
+  createIfMissing: boolean,
+): Promise<DemoCredentials> {
   const knownAccounts = [...demoCustomers, ...demoStaff];
   try {
     const existing = JSON.parse(await readFile(credentialsPath, 'utf8')) as DemoCredentials;
@@ -387,16 +528,23 @@ async function readCredentials(manifest: Manifest | null, createIfMissing: boole
     }
     for (const account of knownAccounts) {
       if (manifest?.entities.users[account.key] && !existing.accounts[account.email]) {
-        throw new Error(`Local credentials are missing a previously seeded account (${account.key}); refusing to reset its password.`);
+        throw new Error(
+          `Local credentials are missing a previously seeded account (${account.key}); refusing to reset its password.`,
+        );
       }
       if (!existing.accounts[account.email] && createIfMissing) {
-        existing.accounts[account.email] = { email: account.email, password: `${randomBytes(24).toString('base64url')}Aa1!`, role: account.key.startsWith('customer-') ? 'CUSTOMER' : 'STAFF' };
+        existing.accounts[account.email] = {
+          email: account.email,
+          password: `${randomBytes(24).toString('base64url')}Aa1!`,
+          role: account.key.startsWith('customer-') ? 'CUSTOMER' : 'STAFF',
+        };
       }
     }
     if (createIfMissing) await writeCredentials(existing);
     return existing;
   } catch (error) {
-    if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT') throw error;
+    if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT')
+      throw error;
     if (!createIfMissing) {
       return {
         schemaVersion: 1,
@@ -406,7 +554,9 @@ async function readCredentials(manifest: Manifest | null, createIfMissing: boole
       };
     }
     if (manifest && Object.keys(manifest.entities.users).length > 0) {
-      throw new Error('Local credentials are missing for already seeded demo accounts; refusing to reset passwords.');
+      throw new Error(
+        'Local credentials are missing for already seeded demo accounts; refusing to reset passwords.',
+      );
     }
     const created: DemoCredentials = {
       schemaVersion: 1,
@@ -465,23 +615,23 @@ function markerFor(key: string): string {
   return `${demoMarker}:${key}]`;
 }
 
-function skuIndex(): Map<string, { product: DemoProductSpec; variant: 1 | 2 }> {
-  const entries = new Map<string, { product: DemoProductSpec; variant: 1 | 2 }>();
-  for (const product of demoProducts) {
-    entries.set(variantSku(product, 1), { product, variant: 1 });
-    entries.set(variantSku(product, 2), { product, variant: 2 });
-  }
-  return entries;
-}
-
 function openingQuantity(sku: string): string | null {
   const pending = new Set([
-    'DEMO26-NT-015-V2', 'DEMO26-NT-018-V2',
-    'DEMO26-NT-019-V1', 'DEMO26-NT-019-V2',
-    'DEMO26-NT-020-V1', 'DEMO26-NT-020-V2',
+    'DEMO26-NT-015-V2',
+    'DEMO26-NT-018-V2',
+    'DEMO26-NT-019-V1',
+    'DEMO26-NT-019-V2',
+    'DEMO26-NT-020-V1',
+    'DEMO26-NT-020-V2',
   ]);
   if (pending.has(sku)) return null;
-  const low = new Set(['DEMO26-NT-003-V1', 'DEMO26-NT-009-V1', 'DEMO26-NT-014-V1', 'DEMO26-NT-016-V1', 'DEMO26-NT-018-V1']);
+  const low = new Set([
+    'DEMO26-NT-003-V1',
+    'DEMO26-NT-009-V1',
+    'DEMO26-NT-014-V1',
+    'DEMO26-NT-016-V1',
+    'DEMO26-NT-018-V1',
+  ]);
   const zero = new Set(['DEMO26-NT-003-V2', 'DEMO26-NT-006-V2', 'DEMO26-NT-013-V2', 'DEMO26-NT-016-V2']);
   const stockWarning = new Set(['DEMO26-NT-005-V1', 'DEMO26-NT-008-V1', 'DEMO26-NT-012-V1']);
   if (zero.has(sku)) return '0';
@@ -491,11 +641,13 @@ function openingQuantity(sku: string): string | null {
 }
 
 function expectedOpeningLines() {
-  return demoProducts.flatMap((product) => ([1, 2] as const).flatMap((variant) => {
-    const sku = variantSku(product, variant);
-    const quantity = openingQuantity(sku);
-    return quantity === null ? [] : [{ sku, quantity }];
-  }));
+  return demoProducts.flatMap((product) =>
+    ([1, 2] as const).flatMap((variant) => {
+      const sku = variantSku(product, variant);
+      const quantity = openingQuantity(sku);
+      return quantity === null ? [] : [{ sku, quantity }];
+    }),
+  );
 }
 
 function voucherSignature(
@@ -510,15 +662,9 @@ async function ensureNoOrphanedSeedData(manifest: Manifest | null): Promise<void
   if (manifest) return;
   const markers = await findSeedMarkers();
   if (Object.values(markers).some((count) => count > 0)) {
-    throw new Error(`Demo marker records exist without the local manifest ${manifestPath}; refusing to duplicate or reconstruct unowned data.`);
-  }
-}
-
-async function assertIndexesReady(): Promise<void> {
-  const problems = await verifyRequiredIndexes();
-  if (problems.length) {
-    const list = problems.map((item) => `${item.collection}: ${item.missing.join(', ')}`).join('; ');
-    throw new Error(`Required application indexes are missing (${list}); no schema/index change will be made by the seed script.`);
+    throw new Error(
+      `Demo marker records exist without the local manifest ${manifestPath}; refusing to duplicate or reconstruct unowned data.`,
+    );
   }
 }
 
@@ -526,8 +672,14 @@ async function verifyDemoIllustrations(): Promise<number> {
   for (const product of demoProducts) {
     const assetPath = join(repositoryDirectory, 'client', 'public', 'demo-furniture', `${product.slug}.svg`);
     const content = await readFile(assetPath, 'utf8');
-    if (!content.includes('<svg ') || content.includes('<script') || /\shref\s*=\s*["']https?:/i.test(content)) {
-      throw new Error(`Demo illustration is missing/unsafe for ${product.key}; refusing to write its URL to catalog.`);
+    if (
+      !content.includes('<svg ') ||
+      content.includes('<script') ||
+      /\shref\s*=\s*["']https?:/i.test(content)
+    ) {
+      throw new Error(
+        `Demo illustration is missing/unsafe for ${product.key}; refusing to write its URL to catalog.`,
+      );
     }
   }
   return demoProducts.length;
@@ -544,35 +696,69 @@ async function createDemoSeedLock(): Promise<() => Promise<void>> {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
       let prior: { bundleKey?: string; pid?: number; startedAt?: string } | null = null;
       try {
-        const parsed = JSON.parse(await readFile(lockPath, 'utf8')) as { bundleKey?: string; pid?: number; startedAt?: string };
+        const parsed = JSON.parse(await readFile(lockPath, 'utf8')) as {
+          bundleKey?: string;
+          pid?: number;
+          startedAt?: string;
+        };
         prior = parsed;
-      } catch { /* preserve an unreadable lock */ }
+      } catch {
+        /* preserve an unreadable lock */
+      }
       if (prior?.bundleKey !== demoBundleKey || !Number.isSafeInteger(prior.pid)) {
-        throw new Error('A demo seed lock exists but cannot be identified; inspect server/.demo-seed/seed.lock before resuming.');
+        throw new Error(
+          'A demo seed lock exists but cannot be identified; inspect server/.demo-seed/seed.lock before resuming.',
+        );
       }
       let processStillRunning = true;
-      try { process.kill(prior.pid!, 0); } catch (processError) {
-        processStillRunning = !(typeof processError === 'object' && processError !== null && 'code' in processError && processError.code === 'ESRCH');
+      try {
+        process.kill(prior.pid!, 0);
+      } catch (processError) {
+        processStillRunning = !(
+          typeof processError === 'object' &&
+          processError !== null &&
+          'code' in processError &&
+          processError.code === 'ESRCH'
+        );
       }
-      if (processStillRunning) throw new Error('Another demo seed process is still running; refusing parallel writes.');
+      if (processStillRunning)
+        throw new Error('Another demo seed process is still running; refusing parallel writes.');
       await rm(lockPath);
-      console.log('Removed stale local demo-seed lock from a process that is no longer running; database records were not changed by this recovery step.');
+      console.log(
+        'Removed stale local demo-seed lock from a process that is no longer running; database records were not changed by this recovery step.',
+      );
       handle = await open(lockPath, 'wx', 0o600);
-    }
-    else throw error;
+    } else throw error;
   }
-  await handle.writeFile(JSON.stringify({ bundleKey: demoBundleKey, pid: process.pid, startedAt: new Date().toISOString() }));
+  await handle.writeFile(
+    JSON.stringify({ bundleKey: demoBundleKey, pid: process.pid, startedAt: new Date().toISOString() }),
+  );
   await handle.close();
-  return async () => { await rm(lockPath, { force: true }); };
+  return async () => {
+    await rm(lockPath, { force: true });
+  };
 }
 
-function signatureForCategory(category: { name: string; parentId?: Types.ObjectId | null; isActive?: boolean }) {
-  return { name: category.name, parentId: category.parentId ? String(category.parentId) : null, isActive: category.isActive ?? true };
+function signatureForCategory(category: {
+  name: string;
+  parentId?: Types.ObjectId | null;
+  isActive?: boolean;
+}) {
+  return {
+    name: category.name,
+    parentId: category.parentId ? String(category.parentId) : null,
+    isActive: category.isActive ?? true,
+  };
 }
 
 function signatureForProduct(product: {
-  name: string; productCode: string; slug: string; categoryId: Types.ObjectId | string;
-  description: string; images: Array<{ url: string; altText: string }>; businessStatus: string;
+  name: string;
+  productCode: string;
+  slug: string;
+  categoryId: Types.ObjectId | string;
+  description: string;
+  images: Array<{ url: string; altText: string }>;
+  businessStatus: string;
 }) {
   return {
     name: product.name,
@@ -586,13 +772,17 @@ function signatureForProduct(product: {
 }
 
 function signatureForVariant(variant: {
-  productId: Types.ObjectId | string; sku: string; attributes: Map<string, string> | Record<string, string>;
-  priceVnd: bigint | string; isActive: boolean;
+  productId: Types.ObjectId | string;
+  sku: string;
+  attributes: Map<string, string> | Record<string, string>;
+  priceVnd: bigint | string;
+  isActive: boolean;
 }) {
   return {
     productId: String(variant.productId),
     sku: variant.sku,
-    attributes: variant.attributes instanceof Map ? Object.fromEntries(variant.attributes) : variant.attributes,
+    attributes:
+      variant.attributes instanceof Map ? Object.fromEntries(variant.attributes) : variant.attributes,
     priceVnd: String(variant.priceVnd),
     isActive: variant.isActive,
   };
@@ -614,20 +804,37 @@ async function ensureUser(
   if (!user) user = await User.findOne({ email: spec.email }).select('+isInitialAdmin').exec();
   if (user) {
     if (user.email !== spec.email || user.role !== role || user.isInitialAdmin) {
-      noteSkip(manifest, `${spec.key}: reserved demo email is occupied by a different identity; account was not changed.`);
+      noteSkip(
+        manifest,
+        `${spec.key}: reserved demo email is occupied by a different identity; account was not changed.`,
+      );
       await persistManifest(manifest);
       return null;
     }
     if (user.displayName !== spec.displayName && entry) {
-      noteSkip(manifest, `${spec.key}: display name was edited manually; account and password were preserved.`);
+      noteSkip(
+        manifest,
+        `${spec.key}: display name was edited manually; account and password were preserved.`,
+      );
     }
   } else {
     const localCredential = credentials.accounts[spec.email];
-    if (!localCredential) throw new Error(`Local credential entry missing for ${spec.key}; no password will be reset.`);
+    if (!localCredential)
+      throw new Error(`Local credential entry missing for ${spec.key}; no password will be reset.`);
     try {
-      user = role === 'CUSTOMER'
-        ? await registerCustomer({ email: spec.email, displayName: spec.displayName, password: localCredential.password })
-        : await createStaffAccount({ email: spec.email, displayName: spec.displayName, password: localCredential.password, role: 'STAFF' });
+      user =
+        role === 'CUSTOMER'
+          ? await registerCustomer({
+              email: spec.email,
+              displayName: spec.displayName,
+              password: localCredential.password,
+            })
+          : await createStaffAccount({
+              email: spec.email,
+              displayName: spec.displayName,
+              password: localCredential.password,
+              role: 'STAFF',
+            });
     } catch (error) {
       const conflict = typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
       if (!conflict) throw error;
@@ -635,13 +842,23 @@ async function ensureUser(
       if (!user || user.role !== role || user.isInitialAdmin) throw error;
     }
     manifest.entities.users[spec.key] = {
-      id: String(user._id), email: spec.email, role, expectedActive: true, statusFinalized: false, createdBySeed: true,
+      id: String(user._id),
+      email: spec.email,
+      role,
+      expectedActive: true,
+      statusFinalized: false,
+      createdBySeed: true,
     };
     await persistManifest(manifest);
   }
 
   const currentEntry = manifest.entities.users[spec.key] ?? {
-    id: String(user._id), email: spec.email, role, expectedActive: user.isActive, statusFinalized: false, createdBySeed: true,
+    id: String(user._id),
+    email: spec.email,
+    role,
+    expectedActive: user.isActive,
+    statusFinalized: false,
+    createdBySeed: true,
   };
   if (!manifest.entities.users[spec.key]) {
     manifest.entities.users[spec.key] = currentEntry;
@@ -683,11 +900,18 @@ async function ensureCategory(
     await persistManifest(manifest);
     return null;
   }
-  if (!category) category = await Category.findOne({ name: spec.name, parentId: parentId ? new Types.ObjectId(parentId) : null }).exec();
+  if (!category)
+    category = await Category.findOne({
+      name: spec.name,
+      parentId: parentId ? new Types.ObjectId(parentId) : null,
+    }).exec();
   if (category) {
     const actual = signatureForCategory(category);
     if (!same(actual, expected)) {
-      noteSkip(manifest, `${spec.key}: category was changed or collides with non-demo data; it was preserved.`);
+      noteSkip(
+        manifest,
+        `${spec.key}: category was changed or collides with non-demo data; it was preserved.`,
+      );
       await persistManifest(manifest);
       return null;
     }
@@ -738,7 +962,10 @@ async function ensureProduct(
     const byCode = await Product.findOne({ productCode: spec.code }).exec();
     const bySlug = await Product.findOne({ slug: spec.slug }).exec();
     if ((byCode && !byCode.slug) || (bySlug && bySlug.productCode !== spec.code)) {
-      noteSkip(manifest, `${spec.key}: productCode/slug collides with a different catalog record; it was preserved.`);
+      noteSkip(
+        manifest,
+        `${spec.key}: productCode/slug collides with a different catalog record; it was preserved.`,
+      );
       await persistManifest(manifest);
       return null;
     }
@@ -750,10 +977,17 @@ async function ensureProduct(
     if (entry && prior) {
       const { images: actualImages, ...actualWithoutImages } = actual;
       const { images: priorImages, ...priorWithoutImages } = prior;
-      const unchangedLegacyProduct = same(actual, prior) && Array.isArray(actualImages) && actualImages.length === 0 &&
-        Array.isArray(priorImages) && priorImages.length === 0;
-      const imageUpdateCommittedBeforeManifest = same(actualWithoutImages, priorWithoutImages) &&
-        same(actualImages, expected.images) && Array.isArray(priorImages) && priorImages.length === 0;
+      const unchangedLegacyProduct =
+        same(actual, prior) &&
+        Array.isArray(actualImages) &&
+        actualImages.length === 0 &&
+        Array.isArray(priorImages) &&
+        priorImages.length === 0;
+      const imageUpdateCommittedBeforeManifest =
+        same(actualWithoutImages, priorWithoutImages) &&
+        same(actualImages, expected.images) &&
+        Array.isArray(priorImages) &&
+        priorImages.length === 0;
       if (unchangedLegacyProduct) {
         await updateProduct(String(product._id), { images: expected.images });
         product = await Product.findById(product._id).exec();
@@ -768,14 +1002,20 @@ async function ensureProduct(
         await persistManifest(manifest);
       } else {
         if (!same(actual, prior)) {
-          noteSkip(manifest, `${spec.key}: product fields/images were manually changed; they were preserved.`);
+          noteSkip(
+            manifest,
+            `${spec.key}: product fields/images were manually changed; they were preserved.`,
+          );
           await persistManifest(manifest);
           return null;
         }
       }
     }
     if (!entry && !same(actual, expected)) {
-      noteSkip(manifest, `${spec.key}: existing product fields/images do not match this demo definition; it was preserved.`);
+      noteSkip(
+        manifest,
+        `${spec.key}: existing product fields/images do not match this demo definition; it was preserved.`,
+      );
       await persistManifest(manifest);
       return null;
     }
@@ -789,7 +1029,7 @@ async function ensureProduct(
     id,
     signature: entry?.signature ?? expected,
     initialSignature: entry?.initialSignature ?? expected,
-    statusFinalized: entry?.statusFinalized ?? (expected.businessStatus === 'DISCONTINUED'),
+    statusFinalized: entry?.statusFinalized ?? expected.businessStatus === 'DISCONTINUED',
   };
   await persistManifest(manifest);
   return id;
@@ -827,7 +1067,10 @@ async function ensureVariant(
     const actual = signatureForVariant(variant);
     const prior = entry?.signature;
     if (prior ? !same(actual, prior) : !same(actual, expected)) {
-      noteSkip(manifest, `${key}: SKU record was manually changed or collides with another product; it was preserved.`);
+      noteSkip(
+        manifest,
+        `${key}: SKU record was manually changed or collides with another product; it was preserved.`,
+      );
       await persistManifest(manifest);
       return null;
     }
@@ -842,7 +1085,11 @@ async function ensureVariant(
     if (!variant) throw new Error(`Created variant ${key} could not be re-read.`);
   }
   const id = String(variant._id);
-  manifest.entities.variants[key] = { id, signature: entry?.signature ?? expected, statusFinalized: entry?.statusFinalized ?? false };
+  manifest.entities.variants[key] = {
+    id,
+    signature: entry?.signature ?? expected,
+    statusFinalized: entry?.statusFinalized ?? false,
+  };
   await persistManifest(manifest);
   return id;
 }
@@ -855,14 +1102,22 @@ async function resolveVariantId(sku: string): Promise<string> {
 
 async function readExistingOpening(marker: string, entryId?: string) {
   if (entryId) return InventoryReceipt.findOne({ _id: entryId, kind: 'OPENING_BALANCE' }).exec();
-  const matches = await InventoryReceipt.find({ kind: 'OPENING_BALANCE', note: { $regex: marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } }).exec();
-  if (matches.length > 1) throw new Error('Multiple opening vouchers have the same demo marker; refusing to continue.');
+  const matches = await InventoryReceipt.find({
+    kind: 'OPENING_BALANCE',
+    note: { $regex: marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') },
+  }).exec();
+  if (matches.length > 1)
+    throw new Error('Multiple opening vouchers have the same demo marker; refusing to continue.');
   return matches[0] ?? null;
 }
 
 function actualOpeningSignature(voucher: NonNullable<Awaited<ReturnType<typeof readExistingOpening>>>) {
   return voucherSignature(
-    voucher.lines.map((line) => ({ sku: line.skuSnapshot, quantity: line.quantity.toString(), note: line.countSource || line.note })),
+    voucher.lines.map((line) => ({
+      sku: line.skuSnapshot,
+      quantity: line.quantity.toString(),
+      note: line.countSource || line.note,
+    })),
     voucher.note,
     String(voucher.createdBy),
   );
@@ -872,7 +1127,11 @@ async function ensureOpeningBalance(manifest: Manifest, admin: { id: Types.Objec
   const key = 'opening-balance';
   const marker = markerFor(key);
   const linePlan = expectedOpeningLines();
-  const expected = voucherSignature(linePlan.map((line) => ({ ...line, note: `Kiểm kê demo ${demoBundleKey}` })), `Tồn đầu kỳ kiểm kê bộ nội thất demo ${marker}`, String(admin.id));
+  const expected = voucherSignature(
+    linePlan.map((line) => ({ ...line, note: `Kiểm kê demo ${demoBundleKey}` })),
+    `Tồn đầu kỳ kiểm kê bộ nội thất demo ${marker}`,
+    String(admin.id),
+  );
   let entry = manifest.entities.openingBalance;
   let voucher = await readExistingOpening(marker, entry?.id);
   if (entry && !voucher) {
@@ -881,16 +1140,21 @@ async function ensureOpeningBalance(manifest: Manifest, admin: { id: Types.Objec
     return null;
   }
   if (!voucher) {
-    const created = await createOpeningBalance({
-      receivedAt: new Date(Date.now() - 21 * 86_400_000).toISOString(),
-      note: `Tồn đầu kỳ kiểm kê bộ nội thất demo ${marker}`,
-      lines: await Promise.all(linePlan.map(async (line) => ({
-        variantId: await resolveVariantId(line.sku),
-        quantity: line.quantity,
-        countSource: `Kiểm kê demo ${demoBundleKey}`,
-        note: `Số đếm vật lý demo ${demoBundleKey}`,
-      }))),
-    }, admin);
+    const created = await createOpeningBalance(
+      {
+        receivedAt: new Date(Date.now() - 21 * 86_400_000).toISOString(),
+        note: `Tồn đầu kỳ kiểm kê bộ nội thất demo ${marker}`,
+        lines: await Promise.all(
+          linePlan.map(async (line) => ({
+            variantId: await resolveVariantId(line.sku),
+            quantity: line.quantity,
+            countSource: `Kiểm kê demo ${demoBundleKey}`,
+            note: `Số đếm vật lý demo ${demoBundleKey}`,
+          })),
+        ),
+      },
+      admin,
+    );
     voucher = await InventoryReceipt.findOne({ _id: created.id, kind: 'OPENING_BALANCE' }).exec();
     if (!voucher) throw new Error('Created opening voucher could not be re-read.');
     entry = { id: String(voucher._id), signature: expected, targetStatus: 'POSTED' };
@@ -899,7 +1163,10 @@ async function ensureOpeningBalance(manifest: Manifest, admin: { id: Types.Objec
   }
   const expectedActual = actualOpeningSignature(voucher);
   if (!same(expectedActual, entry?.signature ?? expected)) {
-    noteSkip(manifest, 'opening-balance: voucher fields were edited; the existing voucher and balances were preserved.');
+    noteSkip(
+      manifest,
+      'opening-balance: voucher fields were edited; the existing voucher and balances were preserved.',
+    );
     await persistManifest(manifest);
     return null;
   }
@@ -921,19 +1188,35 @@ async function ensureOpeningBalance(manifest: Manifest, admin: { id: Types.Objec
   return posted.id;
 }
 
-function lineSignatureFromVoucher(voucher: { lines: Array<{ skuSnapshot: string; quantity: bigint; note?: string }>; note: string; createdBy: Types.ObjectId }) {
+function lineSignatureFromVoucher(voucher: {
+  lines: Array<{ skuSnapshot: string; quantity: bigint; note?: string }>;
+  note: string;
+  createdBy: Types.ObjectId;
+}) {
   return voucherSignature(
-    voucher.lines.map((line) => ({ sku: line.skuSnapshot, quantity: line.quantity.toString(), note: line.note ?? '' })),
+    voucher.lines.map((line) => ({
+      sku: line.skuSnapshot,
+      quantity: line.quantity.toString(),
+      note: line.note ?? '',
+    })),
     voucher.note,
     String(voucher.createdBy),
   );
 }
 
-async function ensureReceipt(spec: DemoVoucherSpec, staff: { id: Types.ObjectId; role: 'STAFF' }, manifest: Manifest): Promise<string | null> {
+async function ensureReceipt(
+  spec: DemoVoucherSpec,
+  staff: { id: Types.ObjectId; role: 'STAFF' },
+  manifest: Manifest,
+): Promise<string | null> {
   const marker = markerFor(spec.key);
   const note = `Phiếu nhập demo ${marker}`;
   const rowNote = `Hàng nhập thử nghiệm ${demoBundleKey}`;
-  const expected = voucherSignature(spec.lines.map((line) => ({ ...line, note: rowNote })), note, String(staff.id));
+  const expected = voucherSignature(
+    spec.lines.map((line) => ({ ...line, note: rowNote })),
+    note,
+    String(staff.id),
+  );
   const entry = manifest.entities.receipts[spec.key];
   let voucher = entry ? await InventoryReceipt.findOne({ _id: entry.id, kind: 'RECEIPT' }).exec() : null;
   if (entry && !voucher) {
@@ -948,47 +1231,83 @@ async function ensureReceipt(spec: DemoVoucherSpec, staff: { id: Types.ObjectId;
     voucher = matches[0] ?? null;
   }
   if (!voucher) {
-    const created = await createReceipt({
-      receivedAt: new Date(Date.now() - 14 * 86_400_000).toISOString(),
-      note,
-      lines: await Promise.all(spec.lines.map(async (line) => ({ variantId: await resolveVariantId(line.sku), quantity: line.quantity, note: rowNote }))),
-    }, staff);
+    const created = await createReceipt(
+      {
+        receivedAt: new Date(Date.now() - 14 * 86_400_000).toISOString(),
+        note,
+        lines: await Promise.all(
+          spec.lines.map(async (line) => ({
+            variantId: await resolveVariantId(line.sku),
+            quantity: line.quantity,
+            note: rowNote,
+          })),
+        ),
+      },
+      staff,
+    );
     voucher = await InventoryReceipt.findOne({ _id: created.id, kind: 'RECEIPT' }).exec();
     if (!voucher) throw new Error(`${spec.key}: created receipt could not be re-read.`);
-    manifest.entities.receipts[spec.key] = { id: String(voucher._id), signature: expected, targetStatus: spec.status };
+    manifest.entities.receipts[spec.key] = {
+      id: String(voucher._id),
+      signature: expected,
+      targetStatus: spec.status,
+    };
     await persistManifest(manifest);
   }
   const currentSignature = lineSignatureFromVoucher(voucher);
   const storedSignature = entry?.signature ?? expected;
   if (!same(currentSignature, storedSignature)) {
-    noteSkip(manifest, `${spec.key}: receipt was edited manually; it was preserved and not posted/cancelled by the seed.`);
+    noteSkip(
+      manifest,
+      `${spec.key}: receipt was edited manually; it was preserved and not posted/cancelled by the seed.`,
+    );
     await persistManifest(manifest);
     return null;
   }
   if (!entry) {
-    manifest.entities.receipts[spec.key] = { id: String(voucher._id), signature: expected, targetStatus: spec.status };
+    manifest.entities.receipts[spec.key] = {
+      id: String(voucher._id),
+      signature: expected,
+      targetStatus: spec.status,
+    };
     await persistManifest(manifest);
   }
   if (voucher.status === spec.status) return String(voucher._id);
   if (voucher.status !== 'DRAFT') {
-    noteSkip(manifest, `${spec.key}: receipt status ${voucher.status} differs from planned ${spec.status}; it was preserved.`);
+    noteSkip(
+      manifest,
+      `${spec.key}: receipt status ${voucher.status} differs from planned ${spec.status}; it was preserved.`,
+    );
     await persistManifest(manifest);
     return null;
   }
   if (spec.status === 'POSTED') await postReceipt(String(voucher._id), staff);
-  else if (spec.status === 'CANCELLED') await cancelReceipt(String(voucher._id), staff, `Hủy phiếu demo trước ghi sổ ${marker}`, voucher.__v);
-  manifest.entities.receipts[spec.key] = { id: String(voucher._id), signature: storedSignature, targetStatus: spec.status };
+  else if (spec.status === 'CANCELLED')
+    await cancelReceipt(String(voucher._id), staff, `Hủy phiếu demo trước ghi sổ ${marker}`, voucher.__v);
+  manifest.entities.receipts[spec.key] = {
+    id: String(voucher._id),
+    signature: storedSignature,
+    targetStatus: spec.status,
+  };
   await persistManifest(manifest);
   return String(voucher._id);
 }
 
-async function ensureIssue(spec: DemoVoucherSpec, staff: { id: Types.ObjectId; role: 'STAFF' }, manifest: Manifest): Promise<string | null> {
+async function ensureIssue(
+  spec: DemoVoucherSpec,
+  staff: { id: Types.ObjectId; role: 'STAFF' },
+  manifest: Manifest,
+): Promise<string | null> {
   const marker = markerFor(spec.key);
   const note = `Phiếu xuất demo ${marker}`;
   const rowNote = spec.key.includes('stock-warning')
     ? `Giảm tồn demo sau khi khách đã thêm vào giỏ ${demoBundleKey}`
     : `Giao dịch xuất thử nghiệm ${demoBundleKey}`;
-  const expected = voucherSignature(spec.lines.map((line) => ({ ...line, note: rowNote })), note, String(staff.id));
+  const expected = voucherSignature(
+    spec.lines.map((line) => ({ ...line, note: rowNote })),
+    note,
+    String(staff.id),
+  );
   const entry = manifest.entities.issues[spec.key];
   let voucher = entry ? await InventoryIssue.findById(entry.id).exec() : null;
   if (entry && !voucher) {
@@ -1003,36 +1322,64 @@ async function ensureIssue(spec: DemoVoucherSpec, staff: { id: Types.ObjectId; r
     voucher = matches[0] ?? null;
   }
   if (!voucher) {
-    const created = await createIssue({
-      issuedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(),
-      note,
-      lines: await Promise.all(spec.lines.map(async (line) => ({ variantId: await resolveVariantId(line.sku), quantity: line.quantity, note: rowNote }))),
-    }, staff);
+    const created = await createIssue(
+      {
+        issuedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(),
+        note,
+        lines: await Promise.all(
+          spec.lines.map(async (line) => ({
+            variantId: await resolveVariantId(line.sku),
+            quantity: line.quantity,
+            note: rowNote,
+          })),
+        ),
+      },
+      staff,
+    );
     voucher = await InventoryIssue.findById(created.id).exec();
     if (!voucher) throw new Error(`${spec.key}: created issue could not be re-read.`);
-    manifest.entities.issues[spec.key] = { id: String(voucher._id), signature: expected, targetStatus: spec.status };
+    manifest.entities.issues[spec.key] = {
+      id: String(voucher._id),
+      signature: expected,
+      targetStatus: spec.status,
+    };
     await persistManifest(manifest);
   }
   const currentSignature = lineSignatureFromVoucher(voucher);
   const storedSignature = entry?.signature ?? expected;
   if (!same(currentSignature, storedSignature)) {
-    noteSkip(manifest, `${spec.key}: issue was edited manually; it was preserved and not posted/cancelled by the seed.`);
+    noteSkip(
+      manifest,
+      `${spec.key}: issue was edited manually; it was preserved and not posted/cancelled by the seed.`,
+    );
     await persistManifest(manifest);
     return null;
   }
   if (!entry) {
-    manifest.entities.issues[spec.key] = { id: String(voucher._id), signature: expected, targetStatus: spec.status };
+    manifest.entities.issues[spec.key] = {
+      id: String(voucher._id),
+      signature: expected,
+      targetStatus: spec.status,
+    };
     await persistManifest(manifest);
   }
   if (voucher.status === spec.status) return String(voucher._id);
   if (voucher.status !== 'DRAFT') {
-    noteSkip(manifest, `${spec.key}: issue status ${voucher.status} differs from planned ${spec.status}; it was preserved.`);
+    noteSkip(
+      manifest,
+      `${spec.key}: issue status ${voucher.status} differs from planned ${spec.status}; it was preserved.`,
+    );
     await persistManifest(manifest);
     return null;
   }
   if (spec.status === 'POSTED') await postIssue(String(voucher._id), staff);
-  else if (spec.status === 'CANCELLED') await cancelIssue(String(voucher._id), staff, `Hủy phiếu demo trước ghi sổ ${marker}`, voucher.__v);
-  manifest.entities.issues[spec.key] = { id: String(voucher._id), signature: storedSignature, targetStatus: spec.status };
+  else if (spec.status === 'CANCELLED')
+    await cancelIssue(String(voucher._id), staff, `Hủy phiếu demo trước ghi sổ ${marker}`, voucher.__v);
+  manifest.entities.issues[spec.key] = {
+    id: String(voucher._id),
+    signature: storedSignature,
+    targetStatus: spec.status,
+  };
   await persistManifest(manifest);
   return String(voucher._id);
 }
@@ -1044,11 +1391,13 @@ async function ensureCustomerCart(
 ): Promise<void> {
   const spec = demoCarts.find((cart) => cart.customerKey === customerSpec.key);
   if (!spec) throw new Error(`Cart definition missing for ${customerSpec.key}.`);
-  const expectedLines = await Promise.all(spec.lines.map(async (line) => ({
-    sku: line.sku,
-    variantId: await resolveVariantId(line.sku),
-    quantity: line.quantity,
-  })));
+  const expectedLines = await Promise.all(
+    spec.lines.map(async (line) => ({
+      sku: line.sku,
+      variantId: await resolveVariantId(line.sku),
+      quantity: line.quantity,
+    })),
+  );
   const targetMap = new Map(expectedLines.map((line) => [line.variantId, line]));
   let cartDto = (await getCustomerCart(userId)).dto;
   const entry = manifest.entities.carts[customerSpec.key];
@@ -1059,12 +1408,17 @@ async function ensureCustomerCart(
   }
   const currentMap = new Map(cartDto.items.map((line) => [line.variantId, line]));
   if (entry?.seeded) {
-    const unchanged = currentMap.size === expectedLines.length && expectedLines.every((line) => {
-      const current = currentMap.get(line.variantId);
-      return current?.quantity === line.quantity;
-    });
+    const unchanged =
+      currentMap.size === expectedLines.length &&
+      expectedLines.every((line) => {
+        const current = currentMap.get(line.variantId);
+        return current?.quantity === line.quantity;
+      });
     if (!unchanged) {
-      noteSkip(manifest, `${customerSpec.key}: cart was edited manually after seed; quantities were preserved.`);
+      noteSkip(
+        manifest,
+        `${customerSpec.key}: cart was edited manually after seed; quantities were preserved.`,
+      );
       await persistManifest(manifest);
       return;
     }
@@ -1074,7 +1428,10 @@ async function ensureCustomerCart(
   for (const current of cartDto.items) {
     const expected = targetMap.get(current.variantId);
     if (!expected || expected.quantity !== current.quantity) {
-      noteSkip(manifest, `${customerSpec.key}: an unplanned or manually changed line exists; cart was preserved.`);
+      noteSkip(
+        manifest,
+        `${customerSpec.key}: an unplanned or manually changed line exists; cart was preserved.`,
+      );
       await persistManifest(manifest);
       return;
     }
@@ -1097,7 +1454,10 @@ async function ensureCustomerCart(
       variantId: line.variantId,
       quantity: line.quantity,
     });
-    if (!result.changed && !result.dto.items.some((item) => item.variantId === line.variantId && item.quantity === line.quantity)) {
+    if (
+      !result.changed &&
+      !result.dto.items.some((item) => item.variantId === line.variantId && item.quantity === line.quantity)
+    ) {
       throw new Error(`Cart service did not apply the expected line for ${customerSpec.key}/${line.sku}.`);
     }
     cartDto = result.dto;
@@ -1123,7 +1483,11 @@ async function finalizeCatalogStatuses(manifest: Manifest): Promise<void> {
       const initial = productEntry.initialSignature;
       const final = { ...initial, businessStatus: 'DISCONTINUED' };
       if (productEntry.statusFinalized) {
-        if (!same(current, productEntry.signature)) noteSkip(manifest, `${productSpec.key}: catalog fields were edited after seed; changes were preserved.`);
+        if (!same(current, productEntry.signature))
+          noteSkip(
+            manifest,
+            `${productSpec.key}: catalog fields were edited after seed; changes were preserved.`,
+          );
       } else if (same(current, initial)) {
         await updateProduct(String(product._id), { businessStatus: 'DISCONTINUED' });
         productEntry.signature = final;
@@ -1133,7 +1497,8 @@ async function finalizeCatalogStatuses(manifest: Manifest): Promise<void> {
         productEntry.signature = final;
         productEntry.statusFinalized = true;
         await persistManifest(manifest);
-      } else noteSkip(manifest, `${productSpec.key}: product fields were edited; not changing business status.`);
+      } else
+        noteSkip(manifest, `${productSpec.key}: product fields were edited; not changing business status.`);
     }
   }
 
@@ -1153,7 +1518,8 @@ async function finalizeCatalogStatuses(manifest: Manifest): Promise<void> {
     const initial = { ...variantEntry.signature, isActive: true };
     const final = { ...variantEntry.signature, isActive: false };
     if (variantEntry.statusFinalized) {
-      if (!same(current, variantEntry.signature)) noteSkip(manifest, `${key}: variant fields were edited after seed; changes were preserved.`);
+      if (!same(current, variantEntry.signature))
+        noteSkip(manifest, `${key}: variant fields were edited after seed; changes were preserved.`);
     } else if (same(current, initial)) {
       await updateVariant(String(variant._id), { isActive: false });
       variantEntry.signature = final;
@@ -1178,12 +1544,17 @@ interface AdjustmentPlan {
   physicalGoodsConfirmed?: boolean;
 }
 
-async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectId; role: 'ADMIN' }, manifest: Manifest, source?: { voucherId: string; lineId: string }): Promise<string | null> {
+async function ensureAdjustment(
+  plan: AdjustmentPlan,
+  admin: { id: Types.ObjectId; role: 'ADMIN' },
+  manifest: Manifest,
+  source?: { voucherId: string; lineId: string },
+): Promise<string | null> {
   const marker = markerFor(plan.key);
   const reason = `${plan.reason} ${marker}`;
   const variantId = await resolveVariantId(plan.sku);
-  const sourceVoucherId = plan.kind === 'REVERSAL' ? source?.voucherId ?? null : null;
-  const sourceLineId = plan.kind === 'REVERSAL' ? source?.lineId ?? null : null;
+  const sourceVoucherId = plan.kind === 'REVERSAL' ? (source?.voucherId ?? null) : null;
+  const sourceLineId = plan.kind === 'REVERSAL' ? (source?.lineId ?? null) : null;
   if (plan.kind === 'REVERSAL' && (!sourceVoucherId || !sourceLineId)) {
     noteSkip(manifest, `${plan.key}: source adjustment unavailable; reversal not created.`);
     await persistManifest(manifest);
@@ -1195,7 +1566,15 @@ async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectI
     sourceVoucherId,
     sourceLineId,
     createdBy: String(admin.id),
-    lines: [{ variantId, sku: plan.sku, quantity: plan.quantity, direction: plan.direction, physicalGoodsConfirmed: plan.physicalGoodsConfirmed === true }],
+    lines: [
+      {
+        variantId,
+        sku: plan.sku,
+        quantity: plan.quantity,
+        direction: plan.direction,
+        physicalGoodsConfirmed: plan.physicalGoodsConfirmed === true,
+      },
+    ],
   };
   const entry = manifest.entities.adjustments[plan.key];
   let adjustment = entry ? await InventoryAdjustment.findById(entry.id).exec() : null;
@@ -1207,20 +1586,37 @@ async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectI
   if (!adjustment) {
     const regex = new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const matches = await InventoryAdjustment.find({ reason: regex }).exec();
-    if (matches.length > 1) throw new Error(`${plan.key}: duplicate marker adjustments; refusing to continue.`);
+    if (matches.length > 1)
+      throw new Error(`${plan.key}: duplicate marker adjustments; refusing to continue.`);
     adjustment = matches[0] ?? null;
   }
   if (!adjustment) {
-    const created = await createAdjustment({
-      kind: plan.kind,
-      reason,
-      sourceVoucherId,
-      sourceLineId,
-      lines: [{ variantId, quantity: plan.quantity, direction: plan.direction, physicalGoodsConfirmed: plan.physicalGoodsConfirmed === true }],
-    }, admin);
+    const created = await createAdjustment(
+      {
+        kind: plan.kind,
+        reason,
+        sourceVoucherId,
+        sourceLineId,
+        lines: [
+          {
+            variantId,
+            quantity: plan.quantity,
+            direction: plan.direction,
+            physicalGoodsConfirmed: plan.physicalGoodsConfirmed === true,
+          },
+        ],
+      },
+      admin,
+    );
     adjustment = await InventoryAdjustment.findById(created.id).exec();
     if (!adjustment) throw new Error(`${plan.key}: created adjustment could not be re-read.`);
-    manifest.entities.adjustments[plan.key] = { id: String(adjustment._id), signature: expected, targetStatus: plan.targetStatus, sourceVoucherId: sourceVoucherId ?? undefined, sourceLineId: sourceLineId ?? undefined };
+    manifest.entities.adjustments[plan.key] = {
+      id: String(adjustment._id),
+      signature: expected,
+      targetStatus: plan.targetStatus,
+      sourceVoucherId: sourceVoucherId ?? undefined,
+      sourceLineId: sourceLineId ?? undefined,
+    };
     await persistManifest(manifest);
   }
   const actual = {
@@ -1230,8 +1626,11 @@ async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectI
     sourceLineId: adjustment.sourceLineId ? String(adjustment.sourceLineId) : null,
     createdBy: String(adjustment.createdBy),
     lines: adjustment.lines.map((line) => ({
-      variantId: String(line.variantId), sku: line.skuSnapshot, quantity: line.quantity.toString(),
-      direction: line.direction, physicalGoodsConfirmed: line.physicalGoodsConfirmed,
+      variantId: String(line.variantId),
+      sku: line.skuSnapshot,
+      quantity: line.quantity.toString(),
+      direction: line.direction,
+      physicalGoodsConfirmed: line.physicalGoodsConfirmed,
     })),
   };
   const stored = entry?.signature ?? expected;
@@ -1242,22 +1641,37 @@ async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectI
   }
   if (!entry) {
     manifest.entities.adjustments[plan.key] = {
-      id: String(adjustment._id), signature: expected, targetStatus: plan.targetStatus,
-      sourceVoucherId: sourceVoucherId ?? undefined, sourceLineId: sourceLineId ?? undefined,
+      id: String(adjustment._id),
+      signature: expected,
+      targetStatus: plan.targetStatus,
+      sourceVoucherId: sourceVoucherId ?? undefined,
+      sourceLineId: sourceLineId ?? undefined,
     };
     await persistManifest(manifest);
   }
   if (adjustment.status === plan.targetStatus) return String(adjustment._id);
   if (adjustment.status !== 'DRAFT') {
-    noteSkip(manifest, `${plan.key}: adjustment status ${adjustment.status} differs from plan; it was preserved.`);
+    noteSkip(
+      manifest,
+      `${plan.key}: adjustment status ${adjustment.status} differs from plan; it was preserved.`,
+    );
     await persistManifest(manifest);
     return null;
   }
   if (plan.targetStatus === 'POSTED') await postAdjustment(String(adjustment._id), admin);
-  else if (plan.targetStatus === 'CANCELLED') await cancelAdjustment(String(adjustment._id), admin, `Hủy phiếu demo trước ghi sổ ${marker}`, adjustment.__v);
+  else if (plan.targetStatus === 'CANCELLED')
+    await cancelAdjustment(
+      String(adjustment._id),
+      admin,
+      `Hủy phiếu demo trước ghi sổ ${marker}`,
+      adjustment.__v,
+    );
   manifest.entities.adjustments[plan.key] = {
-    id: String(adjustment._id), signature: stored, targetStatus: plan.targetStatus,
-    sourceVoucherId: sourceVoucherId ?? undefined, sourceLineId: sourceLineId ?? undefined,
+    id: String(adjustment._id),
+    signature: stored,
+    targetStatus: plan.targetStatus,
+    sourceVoucherId: sourceVoucherId ?? undefined,
+    sourceLineId: sourceLineId ?? undefined,
   };
   await persistManifest(manifest);
   return String(adjustment._id);
@@ -1265,24 +1679,47 @@ async function ensureAdjustment(plan: AdjustmentPlan, admin: { id: Types.ObjectI
 
 async function captureNonDemoBalances(demoVariantIds: Set<string>) {
   const all = await InventoryBalance.find().lean().exec();
-  return stable(all
-    .filter((balance) => !demoVariantIds.has(String(balance.variantId)))
-    .map((balance) => ({
-      id: String(balance._id), variantId: String(balance.variantId), onHand: balance.onHand,
-      reserved: balance.reserved, openingStatus: balance.openingStatus,
-      createdAt: balance.createdAt, updatedAt: balance.updatedAt,
-    })));
+  return stable(
+    all
+      .filter((balance) => !demoVariantIds.has(String(balance.variantId)))
+      .map((balance) => ({
+        id: String(balance._id),
+        variantId: String(balance.variantId),
+        onHand: balance.onHand,
+        reserved: balance.reserved,
+        openingStatus: balance.openingStatus,
+        createdAt: balance.createdAt,
+        updatedAt: balance.updatedAt,
+      })),
+  );
 }
 
 async function assertNonDemoBalancesUnchanged(before: unknown, demoVariantIds: Set<string>): Promise<void> {
   const after = await captureNonDemoBalances(demoVariantIds);
-  if (!same(before, after)) throw new Error('A balance outside the demo SKU set changed during seeding; no repair was attempted.');
+  if (!same(before, after))
+    throw new Error('A balance outside the demo SKU set changed during seeding; no repair was attempted.');
 }
 
-async function validateMovementReferences(movements: Array<InstanceType<typeof InventoryMovement>>): Promise<void> {
-  const receiptIds = new Set(movements.filter((movement) => movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT').map((movement) => String(movement.referenceId)));
-  const issueIds = new Set(movements.filter((movement) => movement.referenceType === 'ISSUE').map((movement) => String(movement.referenceId)));
-  const adjustmentIds = new Set(movements.filter((movement) => movement.referenceType === 'ADJUSTMENT' || movement.referenceType === 'REVERSAL').map((movement) => String(movement.referenceId)));
+async function validateMovementReferences(
+  movements: Array<InstanceType<typeof InventoryMovement>>,
+): Promise<void> {
+  const receiptIds = new Set(
+    movements
+      .filter(
+        (movement) => movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT',
+      )
+      .map((movement) => String(movement.referenceId)),
+  );
+  const issueIds = new Set(
+    movements
+      .filter((movement) => movement.referenceType === 'ISSUE')
+      .map((movement) => String(movement.referenceId)),
+  );
+  const adjustmentIds = new Set(
+    movements
+      .filter((movement) => movement.referenceType === 'ADJUSTMENT' || movement.referenceType === 'REVERSAL')
+      .map((movement) => String(movement.referenceId)),
+  );
   const [receipts, issues, adjustments] = await Promise.all([
     InventoryReceipt.find({ _id: { $in: [...receiptIds] } }).exec(),
     InventoryIssue.find({ _id: { $in: [...issueIds] } }).exec(),
@@ -1295,30 +1732,50 @@ async function validateMovementReferences(movements: Array<InstanceType<typeof I
   const actorCount = await User.countDocuments({ _id: { $in: [...actorIds] } });
   if (actorCount !== actorIds.size) throw new Error('Inventory movement has a missing actor reference.');
   for (const movement of movements) {
-    if (movement.deltaReserved !== 0n || movement.reservedAfter !== 0n) throw new Error(`Unexpected non-zero reserved quantity in movement ${String(movement._id)}.`);
-    const voucher = movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT'
-      ? receiptById.get(String(movement.referenceId))
-      : movement.referenceType === 'ISSUE'
-        ? issueById.get(String(movement.referenceId))
-        : adjustmentById.get(String(movement.referenceId));
-    if (!voucher || voucher.status !== 'POSTED') throw new Error(`Movement ${String(movement._id)} is not attached to a POSTED source voucher.`);
-    const line = voucher.lines.find((candidate) => String(candidate._id) === String(movement.referenceLineId));
+    if (movement.deltaReserved !== 0n || movement.reservedAfter !== 0n)
+      throw new Error(`Unexpected non-zero reserved quantity in movement ${String(movement._id)}.`);
+    const voucher =
+      movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT'
+        ? receiptById.get(String(movement.referenceId))
+        : movement.referenceType === 'ISSUE'
+          ? issueById.get(String(movement.referenceId))
+          : adjustmentById.get(String(movement.referenceId));
+    if (!voucher || voucher.status !== 'POSTED')
+      throw new Error(`Movement ${String(movement._id)} is not attached to a POSTED source voucher.`);
+    const line = voucher.lines.find(
+      (candidate) => String(candidate._id) === String(movement.referenceLineId),
+    );
     if (!line || !line.variantId.equals(movement.variantId) || line.skuSnapshot !== movement.skuSnapshot) {
       throw new Error(`Movement ${String(movement._id)} does not reconcile to its source voucher line.`);
     }
   }
 }
 
-async function verifyInventoryLedger(manifest: Manifest, demoVariantIds: Set<string>) {
-  const variants = await Variant.find({ _id: { $in: [...demoVariantIds].map((id) => new Types.ObjectId(id)) } }).select('_id sku').exec();
+async function verifyInventoryLedger(demoVariantIds: Set<string>) {
+  const variants = await Variant.find({
+    _id: { $in: [...demoVariantIds].map((id) => new Types.ObjectId(id)) },
+  })
+    .select('_id sku')
+    .exec();
   if (variants.length !== demoVariantIds.size) throw new Error('Some demo SKU records are missing.');
-  const balances = await InventoryBalance.find({ variantId: { $in: variants.map((variant) => variant._id) } }).exec();
-  if (balances.length !== variants.length) throw new Error('Not every demo SKU has exactly one inventory balance.');
+  const balances = await InventoryBalance.find({
+    variantId: { $in: variants.map((variant) => variant._id) },
+  }).exec();
+  if (balances.length !== variants.length)
+    throw new Error('Not every demo SKU has exactly one inventory balance.');
   const balanceByVariant = new Map(balances.map((balance) => [String(balance.variantId), balance]));
-  const movements = await InventoryMovement.find({ variantId: { $in: variants.map((variant) => variant._id) } }).sort({ createdAt: 1, _id: 1 }).exec();
+  const movements = await InventoryMovement.find({
+    variantId: { $in: variants.map((variant) => variant._id) },
+  })
+    .sort({ createdAt: 1, _id: 1 })
+    .exec();
   await validateMovementReferences(movements);
   const movementByVariant = new Map<string, InstanceType<typeof InventoryMovement>[]>();
-  for (const movement of movements) movementByVariant.set(String(movement.variantId), [...(movementByVariant.get(String(movement.variantId)) ?? []), movement]);
+  for (const movement of movements)
+    movementByVariant.set(String(movement.variantId), [
+      ...(movementByVariant.get(String(movement.variantId)) ?? []),
+      movement,
+    ]);
   for (const variant of variants) {
     const balance = balanceByVariant.get(String(variant._id));
     if (!balance) throw new Error(`Missing inventory balance for ${variant.sku}.`);
@@ -1328,43 +1785,71 @@ async function verifyInventoryLedger(manifest: Manifest, demoVariantIds: Set<str
     let running = 0n;
     for (const movement of line) {
       running += movement.deltaOnHand;
-      if (running < 0n || running !== movement.onHandAfter) throw new Error(`Movement running balance does not reconcile for ${variant.sku}.`);
+      if (running < 0n || running !== movement.onHandAfter)
+        throw new Error(`Movement running balance does not reconcile for ${variant.sku}.`);
     }
     if (balance.openingStatus === 'OPENING_PENDING') {
-      if (line.length !== 0 || balance.onHand !== 0n) throw new Error(`Pending opening SKU ${variant.sku} has an opening balance or movements.`);
+      if (line.length !== 0 || balance.onHand !== 0n)
+        throw new Error(`Pending opening SKU ${variant.sku} has an opening balance or movements.`);
     } else if (balance.openingStatus === 'OPENING_RECORDED') {
-      if (!line.some((movement) => movement.kind === 'OPENING_BALANCE')) throw new Error(`Recorded SKU ${variant.sku} has no opening movement.`);
-      if (balance.onHand !== totalDelta || balance.onHand !== running) throw new Error(`Balance/movement total does not reconcile for ${variant.sku}.`);
+      if (!line.some((movement) => movement.kind === 'OPENING_BALANCE'))
+        throw new Error(`Recorded SKU ${variant.sku} has no opening movement.`);
+      if (balance.onHand !== totalDelta || balance.onHand !== running)
+        throw new Error(`Balance/movement total does not reconcile for ${variant.sku}.`);
     } else throw new Error(`Unknown opening status for ${variant.sku}.`);
   }
   return { variants: variants.length, balances: balances.length, movements: movements.length, reserved: '0' };
 }
 
 async function verifyCartScenarios(manifest: Manifest) {
-  const result: Array<{ email: string; active: boolean; scenario: string; cartId: string; lines: Array<{ sku: string; quantity: string; availability: string }> }> = [];
+  const result: Array<{
+    email: string;
+    active: boolean;
+    scenario: string;
+    cartId: string;
+    lines: Array<{ sku: string; quantity: string; availability: string }>;
+  }> = [];
   const customerByKey = new Map(demoCustomers.map((customer) => [customer.key, customer]));
   for (const spec of demoCarts) {
     const customer = customerByKey.get(spec.customerKey)!;
     const userEntry = manifest.entities.users[spec.customerKey];
     const cartEntry = manifest.entities.carts[spec.customerKey];
     if (!userEntry || !cartEntry) {
-      result.push({ email: customer.email, active: customer.isActive, scenario: 'SKIPPED', cartId: '', lines: [] });
+      result.push({
+        email: customer.email,
+        active: customer.isActive,
+        scenario: 'SKIPPED',
+        cartId: '',
+        lines: [],
+      });
       continue;
     }
     const [dto, user] = await Promise.all([
       getCustomerCart(userEntry.id).then((result) => result.dto),
       User.findById(userEntry.id).select('isActive').exec(),
     ]);
-    const lineStates = dto.items.map((line) => ({ sku: line.sku, quantity: line.quantity, availability: line.availability.state }));
+    const lineStates = dto.items.map((line) => ({
+      sku: line.sku,
+      quantity: line.quantity,
+      availability: line.availability.state,
+    }));
     const statusSet = new Set(dto.items.map((line) => line.availability.state));
     const scenario = statusSet.has('INSUFFICIENT_STOCK')
       ? 'LOW_STOCK'
-      : statusSet.has('PRODUCT_DISCONTINUED') || statusSet.has('VARIANT_INACTIVE') || statusSet.has('CATEGORY_UNAVAILABLE')
+      : statusSet.has('PRODUCT_DISCONTINUED') ||
+          statusSet.has('VARIANT_INACTIVE') ||
+          statusSet.has('CATEGORY_UNAVAILABLE')
         ? 'CATALOG_UNAVAILABLE'
         : lineStates.length > 0 && lineStates.every((line) => line.availability === 'AVAILABLE')
           ? 'NORMAL'
           : 'REVIEW';
-    result.push({ email: customer.email, active: user?.isActive ?? customer.isActive, scenario, cartId: dto.cartId, lines: lineStates });
+    result.push({
+      email: customer.email,
+      active: user?.isActive ?? customer.isActive,
+      scenario,
+      cartId: dto.cartId,
+      lines: lineStates,
+    });
   }
   return result;
 }
@@ -1378,8 +1863,16 @@ async function demoOwnedCounts(manifest: Manifest): Promise<Partial<Counts>> {
     ...Object.values(manifest.entities.adjustments).map((entry) => entry.id),
   ];
   const [balances, movements] = await Promise.all([
-    variantIds.length ? InventoryBalance.countDocuments({ variantId: { $in: variantIds.map((id) => new Types.ObjectId(id)) } }) : 0,
-    voucherIds.length ? InventoryMovement.countDocuments({ referenceId: { $in: voucherIds.map((id) => new Types.ObjectId(id)) } }) : 0,
+    variantIds.length
+      ? InventoryBalance.countDocuments({
+          variantId: { $in: variantIds.map((id) => new Types.ObjectId(id)) },
+        })
+      : 0,
+    voucherIds.length
+      ? InventoryMovement.countDocuments({
+          referenceId: { $in: voucherIds.map((id) => new Types.ObjectId(id)) },
+        })
+      : 0,
   ]);
   return {
     users: Object.keys(manifest.entities.users).length,
@@ -1387,7 +1880,8 @@ async function demoOwnedCounts(manifest: Manifest): Promise<Partial<Counts>> {
     products: Object.keys(manifest.entities.products).length,
     variants: Object.keys(manifest.entities.variants).length,
     inventorybalances: balances,
-    inventoryreceipts: Object.keys(manifest.entities.receipts).length + (manifest.entities.openingBalance ? 1 : 0),
+    inventoryreceipts:
+      Object.keys(manifest.entities.receipts).length + (manifest.entities.openingBalance ? 1 : 0),
     inventoryissues: Object.keys(manifest.entities.issues).length,
     inventorymovements: movements,
     inventoryadjustments: Object.keys(manifest.entities.adjustments).length,
@@ -1409,7 +1903,9 @@ function printCollectionReport(before: Counts, added: Partial<Counts>, after: Co
 function printCartReport(cartScenarios: Awaited<ReturnType<typeof verifyCartScenarios>>) {
   console.log('Giỏ CUSTOMER | tài khoản | trạng thái tài khoản | tình huống | SKU/trạng thái');
   for (const cart of cartScenarios) {
-    console.log(`${cart.email} | ${cart.active ? 'active' : 'inactive'} | ${cart.scenario} | ${cart.lines.map((line) => `${line.sku}:${line.availability}`).join(', ') || 'chưa tạo'}`);
+    console.log(
+      `${cart.email} | ${cart.active ? 'active' : 'inactive'} | ${cart.scenario} | ${cart.lines.map((line) => `${line.sku}:${line.availability}`).join(', ') || 'chưa tạo'}`,
+    );
   }
 }
 
@@ -1431,15 +1927,25 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
     const existingManifest = await readManifest();
     await ensureNoOrphanedSeedData(existingManifest);
     if (indexProblems.length) {
-      throw new Error(`Required indexes are missing; schema changes are not permitted by this seed run: ${JSON.stringify(indexProblems)}`);
+      throw new Error(
+        `Required indexes are missing; schema changes are not permitted by this seed run: ${JSON.stringify(indexProblems)}`,
+      );
     }
-    if (initialAdminCount < 1) throw new Error('No existing ADMIN account found; the seed will not bootstrap one.');
+    if (initialAdminCount < 1)
+      throw new Error('No existing ADMIN account found; the seed will not bootstrap one.');
     await assertLocalDirectoryIsIgnored();
 
-    const localCredentialPresent = await stat(credentialsPath).then(() => true).catch(() => false);
+    const localCredentialPresent = await stat(credentialsPath)
+      .then(() => true)
+      .catch(() => false);
     const dryRunPlan = {
       mode,
-      target: { database: target.database, endpoint: `${new URL(target.uri).hostname}:${new URL(target.uri).port}`, replicaSet: topology.setName, state: topology.state },
+      target: {
+        database: target.database,
+        endpoint: `${new URL(target.uri).hostname}:${new URL(target.uri).port}`,
+        replicaSet: topology.setName,
+        state: topology.state,
+      },
       existingCounts: countsAtPreflight,
       existingAdmins: initialAdminCount,
       existingDemoMarkers: await findSeedMarkers(),
@@ -1463,7 +1969,10 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
         guestCarts: 0,
         ordersPaymentsRefunds: 0,
       },
-      backup: mode === 'dry-run' ? 'required before --apply; not created by dry-run' : 'created and hash-verified before first database mutation',
+      backup:
+        mode === 'dry-run'
+          ? 'required before --apply; not created by dry-run'
+          : 'created and hash-verified before first database mutation',
       localCredentialsPath: credentialsPath,
       manifestPath,
     };
@@ -1493,9 +2002,15 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
     const catalogReady = await initializeCatalogReadiness();
     const inventoryReady = await initializeInventoryReadinessForDemoSeed();
     const cartReady = await initializeCartReadiness();
-    if (!authReady || !catalogReady.indexesReady || !catalogReady.transactionsSupported ||
-      !inventoryReady.indexesReady || !inventoryReady.transactionsSupported ||
-      !cartReady.indexesReady || !cartReady.transactionsSupported) {
+    if (
+      !authReady ||
+      !catalogReady.indexesReady ||
+      !catalogReady.transactionsSupported ||
+      !inventoryReady.indexesReady ||
+      !inventoryReady.transactionsSupported ||
+      !cartReady.indexesReady ||
+      !cartReady.transactionsSupported
+    ) {
       throw new Error('A feature readiness check is unavailable; database records have not been seeded.');
     }
     // This seed-only readiness path validates current indexes/topology but intentionally
@@ -1511,7 +2026,8 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
       if (id) userIds.set(staff.key, id);
     }
     const adminUser = await User.findOne({ role: 'ADMIN', isActive: true }).select('_id role').exec();
-    if (!adminUser) throw new Error('The pre-existing ADMIN is no longer active; no other ADMIN will be created.');
+    if (!adminUser)
+      throw new Error('The pre-existing ADMIN is no longer active; no other ADMIN will be created.');
     const adminActor = { id: adminUser._id, role: 'ADMIN' as const };
     const staffActorUser = userIds.get('staff-01');
     if (!staffActorUser) throw new Error('Active demo STAFF staff-01 is unavailable for voucher operations.');
@@ -1535,15 +2051,22 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
         if (variantId) variantIdsBySku.set(variantSku(product, variantIndex), variantId);
       }
     }
-    const catalogComplete = categoryIds.size === demoCategories.length && productIds.size === demoProducts.length && variantIdsBySku.size === demoProducts.length * 2;
+    const catalogComplete =
+      categoryIds.size === demoCategories.length &&
+      productIds.size === demoProducts.length &&
+      variantIdsBySku.size === demoProducts.length * 2;
     if (!catalogComplete) {
-      noteSkip(manifest, 'One or more catalog records were manually changed/colliding; inventory and cart phases were not run to protect their SKU relations.');
+      noteSkip(
+        manifest,
+        'One or more catalog records were manually changed/colliding; inventory and cart phases were not run to protect their SKU relations.',
+      );
       await persistManifest(manifest);
     } else {
       phase = 'opening-balance';
       await setPhase(manifest, phase);
       const openingVoucherId = await ensureOpeningBalance(manifest, adminActor);
-      if (!openingVoucherId) throw new Error('Opening voucher was skipped; inventory receipts/issues/carts were not seeded.');
+      if (!openingVoucherId)
+        throw new Error('Opening voucher was skipped; inventory receipts/issues/carts were not seeded.');
 
       phase = 'receipts';
       await setPhase(manifest, phase);
@@ -1554,7 +2077,10 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
       for (const customer of demoCustomers) {
         const userId = userIds.get(customer.key);
         if (!userId) {
-          noteSkip(manifest, `${customer.key}: no safe demo account was available; its cart was not created.`);
+          noteSkip(
+            manifest,
+            `${customer.key}: no safe demo account was available; its cart was not created.`,
+          );
           await persistManifest(manifest);
           continue;
         }
@@ -1563,10 +2089,19 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
 
       phase = 'issues';
       await setPhase(manifest, phase);
-      const warningCartsReady = ['customer-03', 'customer-04', 'customer-05'].every((key) => manifest.entities.carts[key]?.seeded === true);
+      const warningCartsReady = ['customer-03', 'customer-04', 'customer-05'].every(
+        (key) => manifest.entities.carts[key]?.seeded === true,
+      );
       for (const issue of demoIssues) {
-        if (issue.key === 'issue-01-stock-warning' && !warningCartsReady && !manifest.entities.issues[issue.key]) {
-          noteSkip(manifest, `${issue.key}: the three valid-before-issue carts are incomplete; issue was not posted so no false stock warning was introduced.`);
+        if (
+          issue.key === 'issue-01-stock-warning' &&
+          !warningCartsReady &&
+          !manifest.entities.issues[issue.key]
+        ) {
+          noteSkip(
+            manifest,
+            `${issue.key}: the three valid-before-issue carts are incomplete; issue was not posted so no false stock warning was introduced.`,
+          );
           await persistManifest(manifest);
           continue;
         }
@@ -1578,17 +2113,52 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
       if (manifest.entities.carts['customer-06']?.seeded && manifest.entities.carts['customer-07']?.seeded) {
         await finalizeCatalogStatuses(manifest);
       } else {
-        noteSkip(manifest, 'Unavailable-catalog cart scenarios were incomplete; SKU/product status was left active.');
+        noteSkip(
+          manifest,
+          'Unavailable-catalog cart scenarios were incomplete; SKU/product status was left active.',
+        );
         await persistManifest(manifest);
       }
 
       phase = 'adjustments';
       await setPhase(manifest, phase);
       const adjustmentPlan: AdjustmentPlan[] = [
-        { key: 'adjustment-01-count-increase', kind: 'COUNT_ADJUSTMENT', targetStatus: 'POSTED', sku: 'DEMO26-NT-013-V1', quantity: '2', direction: 'INCREASE', reason: `Kiểm kê phát hiện thừa hàng ${demoBundleKey}` },
-        { key: 'adjustment-02-count-decrease', kind: 'COUNT_ADJUSTMENT', targetStatus: 'POSTED', sku: 'DEMO26-NT-016-V1', quantity: '1', direction: 'DECREASE', reason: `Kiểm kê điều chỉnh số lượng ${demoBundleKey}` },
-        { key: 'adjustment-03-draft', kind: 'COUNT_ADJUSTMENT', targetStatus: 'DRAFT', sku: 'DEMO26-NT-015-V2', quantity: '1', direction: 'INCREASE', reason: `Phiếu kiểm kê nháp ${demoBundleKey}` },
-        { key: 'adjustment-04-cancelled', kind: 'COUNT_ADJUSTMENT', targetStatus: 'CANCELLED', sku: 'DEMO26-NT-018-V1', quantity: '1', direction: 'DECREASE', reason: `Phiếu kiểm kê hủy ${demoBundleKey}` },
+        {
+          key: 'adjustment-01-count-increase',
+          kind: 'COUNT_ADJUSTMENT',
+          targetStatus: 'POSTED',
+          sku: 'DEMO26-NT-013-V1',
+          quantity: '2',
+          direction: 'INCREASE',
+          reason: `Kiểm kê phát hiện thừa hàng ${demoBundleKey}`,
+        },
+        {
+          key: 'adjustment-02-count-decrease',
+          kind: 'COUNT_ADJUSTMENT',
+          targetStatus: 'POSTED',
+          sku: 'DEMO26-NT-016-V1',
+          quantity: '1',
+          direction: 'DECREASE',
+          reason: `Kiểm kê điều chỉnh số lượng ${demoBundleKey}`,
+        },
+        {
+          key: 'adjustment-03-draft',
+          kind: 'COUNT_ADJUSTMENT',
+          targetStatus: 'DRAFT',
+          sku: 'DEMO26-NT-015-V2',
+          quantity: '1',
+          direction: 'INCREASE',
+          reason: `Phiếu kiểm kê nháp ${demoBundleKey}`,
+        },
+        {
+          key: 'adjustment-04-cancelled',
+          kind: 'COUNT_ADJUSTMENT',
+          targetStatus: 'CANCELLED',
+          sku: 'DEMO26-NT-018-V1',
+          quantity: '1',
+          direction: 'DECREASE',
+          reason: `Phiếu kiểm kê hủy ${demoBundleKey}`,
+        },
       ];
       const firstAdjustmentId = await ensureAdjustment(adjustmentPlan[0]!, adminActor, manifest);
       for (const plan of adjustmentPlan.slice(1)) await ensureAdjustment(plan, adminActor, manifest);
@@ -1605,8 +2175,15 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
             direction: line.direction === 'INCREASE' ? 'DECREASE' : 'INCREASE',
             reason: `Đảo điều chỉnh kiểm kê demo ${demoBundleKey}`,
           };
-          await ensureAdjustment(reversal, adminActor, manifest, { voucherId: String(source._id), lineId: String(line._id) });
-        } else noteSkip(manifest, 'adjustment-05-reversal: source adjustment was not POSTED; reversal was not created.');
+          await ensureAdjustment(reversal, adminActor, manifest, {
+            voucherId: String(source._id),
+            lineId: String(line._id),
+          });
+        } else
+          noteSkip(
+            manifest,
+            'adjustment-05-reversal: source adjustment was not POSTED; reversal was not created.',
+          );
       }
     }
 
@@ -1614,10 +2191,11 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
     await setPhase(manifest, phase);
     const demoVariantIds = new Set(Object.values(manifest.entities.variants).map((entry) => entry.id));
     let ledger: { variants: number; balances: number; movements: number; reserved: string } | null = null;
-    if (demoVariantIds.size) ledger = await verifyInventoryLedger(manifest, demoVariantIds);
+    if (demoVariantIds.size) ledger = await verifyInventoryLedger(demoVariantIds);
     await assertNonDemoBalancesUnchanged(nonDemoBalancesBefore, demoVariantIds);
     const adminAfter = await User.countDocuments({ role: 'ADMIN' });
-    if (adminAfter !== adminBeforeSeed) throw new Error('ADMIN count changed during demo seeding; no ADMIN was created by this script.');
+    if (adminAfter !== adminBeforeSeed)
+      throw new Error('ADMIN count changed during demo seeding; no ADMIN was created by this script.');
     const afterCounts = await getCollectionCounts();
     const ownedCounts = await demoOwnedCounts(manifest);
     const carts = await verifyCartScenarios(manifest);
@@ -1625,10 +2203,15 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
     manifest.lastFailure = undefined;
     await persistManifest(manifest);
 
-    console.log(`Verified MongoDB rs0 PRIMARY target: ${target.database}; existing ADMIN count preserved (${adminAfter}).`);
+    console.log(
+      `Verified MongoDB rs0 PRIMARY target: ${target.database}; existing ADMIN count preserved (${adminAfter}).`,
+    );
     console.log(`Verified backup: ${manifest.backupPath}`);
     printCollectionReport(manifest.baselineCounts, ownedCounts, afterCounts);
-    if (ledger) console.log(`Inventory reconciliation: ${ledger.variants} demo SKUs, ${ledger.balances} balances, ${ledger.movements} generated movement records; reserved=${ledger.reserved}.`);
+    if (ledger)
+      console.log(
+        `Inventory reconciliation: ${ledger.variants} demo SKUs, ${ledger.balances} balances, ${ledger.movements} generated movement records; reserved=${ledger.reserved}.`,
+      );
     printCartReport(carts);
     console.log(`Demo login details (passwords are not printed): ${credentialsPath}`);
     console.log(`Resume manifest: ${manifestPath}`);
@@ -1636,7 +2219,9 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
       console.log('Các đối tượng được giữ nguyên/bỏ qua:');
       for (const skipped of manifest.skipped) console.log(`- ${skipped}`);
     }
-    console.log('No orders/payments/refunds or guest carts were created. Existing API/Vite listeners were not stopped.');
+    console.log(
+      'No orders/payments/refunds or guest carts were created. Existing API/Vite listeners were not stopped.',
+    );
   } catch (error) {
     if (activeManifest) {
       activeManifest.progress = phase;
@@ -1652,7 +2237,11 @@ async function run(mode: 'dry-run' | 'apply'): Promise<void> {
 
 const selectedMode = requireSingleMode(process.argv.slice(2));
 run(selectedMode).catch((error) => {
-  console.error(`Demo seed stopped during the current phase. No rollback/drop/reset was attempted. Details: ${safeError(error)}`);
-  console.error(`If apply began, inspect ${manifestPath} and rerun the dry-run/apply commands to resume; do not clear the manifest or seed markers.`);
+  console.error(
+    `Demo seed stopped during the current phase. No rollback/drop/reset was attempted. Details: ${safeError(error)}`,
+  );
+  console.error(
+    `If apply began, inspect ${manifestPath} and rerun the dry-run/apply commands to resume; do not clear the manifest or seed markers.`,
+  );
   process.exitCode = 1;
 });

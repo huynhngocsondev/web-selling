@@ -93,7 +93,14 @@ before(async () => {
   customerBId = String(customerB._id);
   newCustomerId = String(newCustomer._id);
   rollbackCustomerId = String(rollbackCustomer._id);
-  [adminSession, customerASession, customerBSession, newCustomerSession, rollbackCustomerSession, staffSession] = await Promise.all([
+  [
+    adminSession,
+    customerASession,
+    customerBSession,
+    newCustomerSession,
+    rollbackCustomerSession,
+    staffSession,
+  ] = await Promise.all([
     loginCheckoutUser(admin.email),
     loginCheckoutUser(customerA.email),
     loginCheckoutUser(customerB.email),
@@ -107,9 +114,14 @@ before(async () => {
   groupId = shipping.shippingGroupId;
   const variants = await Promise.all([createCheckoutVariant(), createCheckoutVariant()]);
   for (const variant of variants) {
-    const assignment = await checkoutApiRequest(`/api/admin/catalog/variants/${variant.variantId}`, 'PATCH', {
-      shippingGroupId: groupId,
-    }, adminSession);
+    const assignment = await checkoutApiRequest(
+      `/api/admin/catalog/variants/${variant.variantId}`,
+      'PATCH',
+      {
+        shippingGroupId: groupId,
+      },
+      adminSession,
+    );
     assert.equal(assignment.status, 200, await assignment.clone().text());
     // Many voucher cases place orders in one test file; give the two fixtures enough stock.
     await InventoryBalance.updateOne(
@@ -143,11 +155,13 @@ function voucherBody(overrides: Record<string, unknown> = {}): Record<string, un
   };
 }
 
-async function createVoucherApi(overrides: Record<string, unknown> = {}): Promise<{ id: string; code: string }> {
+async function createVoucherApi(
+  overrides: Record<string, unknown> = {},
+): Promise<{ id: string; code: string }> {
   const body = voucherBody(overrides);
   const response = await checkoutApiRequest('/api/admin/vouchers', 'POST', body, adminSession);
   assert.equal(response.status, 201, await response.clone().text());
-  const created = await response.json() as { voucher: { id: string; code: string } };
+  const created = (await response.json()) as { voucher: { id: string; code: string } };
   return created.voucher;
 }
 
@@ -156,8 +170,12 @@ async function cartFor(customerId: string, variants = variantIds): Promise<CartH
     ownerType: 'CUSTOMER',
     userId: new mongoose.Types.ObjectId(customerId),
     state: 'ACTIVE',
-  }).lean().exec();
-  const existingVariantIds = new Set((existing?.items ?? []).map((item: { variantId: unknown }) => String(item.variantId)));
+  })
+    .lean()
+    .exec();
+  const existingVariantIds = new Set(
+    (existing?.items ?? []).map((item: { variantId: unknown }) => String(item.variantId)),
+  );
   let cart: CartHandle | undefined = existing
     ? { cartId: String(existing._id), version: existing.version }
     : undefined;
@@ -189,10 +207,14 @@ async function quoteFor(session: CheckoutTestSession, cart: CartHandle, voucherC
   return { response, input };
 }
 
-async function successfulQuote(session: CheckoutTestSession, cart: CartHandle, voucherCode?: string): Promise<QuoteBody> {
+async function successfulQuote(
+  session: CheckoutTestSession,
+  cart: CartHandle,
+  voucherCode?: string,
+): Promise<QuoteBody> {
   const { response } = await quoteFor(session, cart, voucherCode);
   assert.equal(response.status, 200, await response.clone().text());
-  return await response.json() as QuoteBody;
+  return (await response.json()) as QuoteBody;
 }
 
 async function placeOrder(
@@ -201,17 +223,22 @@ async function placeOrder(
   quoteFingerprint: string,
   idempotencyKey: string,
 ): Promise<Response> {
-  return checkoutApiRequest('/api/orders', 'POST', {
-    ...input,
-    quoteFingerprint,
-    method: 'COD',
-    idempotencyKey,
-  }, session);
+  return checkoutApiRequest(
+    '/api/orders',
+    'POST',
+    {
+      ...input,
+      quoteFingerprint,
+      method: 'COD',
+      idempotencyKey,
+    },
+    session,
+  );
 }
 
 async function expectVoucherError(response: Response): Promise<void> {
   assert.equal(response.status, 400, await response.clone().text());
-  const body = await response.json() as ErrorBody;
+  const body = (await response.json()) as ErrorBody;
   assert.equal(body.error.code, 'CHECKOUT_INVALID_INPUT');
 }
 
@@ -236,27 +263,41 @@ test('ADMIN CRUD, list filtering and duplicate/invalid input guards keep auditab
   assert.equal(String(registry[0]!.voucherId), created.id);
   assert.equal(registry[0]!.status, 'CURRENT');
 
-  const list = await checkoutApiRequest(`/api/admin/vouchers?q=tv-crud-${suffix.toLowerCase()}&status=ACTIVE&type=FIXED_AMOUNT&page=999&limit=10`,
-    'GET', undefined, adminSession);
+  const list = await checkoutApiRequest(
+    `/api/admin/vouchers?q=tv-crud-${suffix.toLowerCase()}&status=ACTIVE&type=FIXED_AMOUNT&page=999&limit=10`,
+    'GET',
+    undefined,
+    adminSession,
+  );
   assert.equal(list.status, 200);
-  const listBody = await list.json() as {
+  const listBody = (await list.json()) as {
     items: Array<{ id: string; code: string; status: string; usedCount: number }>;
-    page: number; totalItems: number; totalPages: number; pageSize: number;
+    page: number;
+    totalItems: number;
+    totalPages: number;
+    pageSize: number;
   };
   assert.equal(listBody.totalItems, 1);
   assert.equal(listBody.totalPages, 1);
   assert.equal(listBody.page, 1);
   assert.equal(listBody.pageSize, 10);
-  assert.deepEqual(listBody.items.map((item) => [item.id, item.code, item.status, item.usedCount]),
-    [[created.id, expectedCode, 'ACTIVE', 0]]);
+  assert.deepEqual(
+    listBody.items.map((item) => [item.id, item.code, item.status, item.usedCount]),
+    [[created.id, expectedCode, 'ACTIVE', 0]],
+  );
 
-  const patch = await checkoutApiRequest(`/api/admin/vouchers/${created.id}`, 'PATCH', {
-    name: 'TEST_ONLY mã đã đổi',
-    discountValue: '750000',
-    status: 'INACTIVE',
-  }, adminSession);
+  const patch = await checkoutApiRequest(
+    `/api/admin/vouchers/${created.id}`,
+    'PATCH',
+    {
+      name: 'TEST_ONLY mã đã đổi',
+      discountValue: '750000',
+      status: 'INACTIVE',
+    },
+    adminSession,
+  );
   assert.equal(patch.status, 200, await patch.clone().text());
-  const patchBody = await patch.json() as { voucher: Record<string, unknown> };
+  const patchBody = (await patch.json()) as { voucher: Record<string, unknown> };
   assert.equal(patchBody.voucher?.id, created.id);
   assert.equal(patchBody.voucher?.code, expectedCode);
   assert.equal(patchBody.voucher?.name, 'TEST_ONLY mã đã đổi');
@@ -274,9 +315,14 @@ test('ADMIN CRUD, list filtering and duplicate/invalid input guards keep auditab
   assert.equal(String(storedPatched?.updatedBy), adminId);
   assert.equal(await VoucherCodeRegistry.countDocuments({ code: expectedCode }), 1);
 
-  const activate = await checkoutApiRequest(`/api/admin/vouchers/${created.id}/status`, 'PATCH', { status: 'ACTIVE' }, adminSession);
+  const activate = await checkoutApiRequest(
+    `/api/admin/vouchers/${created.id}/status`,
+    'PATCH',
+    { status: 'ACTIVE' },
+    adminSession,
+  );
   assert.equal(activate.status, 200);
-  const activateBody = await activate.json() as { voucher: { id: string; status: string } };
+  const activateBody = (await activate.json()) as { voucher: { id: string; status: string } };
   assert.equal(activateBody.voucher.id, created.id);
   assert.equal(activateBody.voucher.status, 'ACTIVE');
   const afterActivate = await Voucher.findById(created.id).lean();
@@ -284,25 +330,50 @@ test('ADMIN CRUD, list filtering and duplicate/invalid input guards keep auditab
   assert.equal(afterActivate?.version, 2);
   assert.equal(String(afterActivate?.updatedBy), adminId);
 
-  const expiredStatus = await checkoutApiRequest(`/api/admin/vouchers/${created.id}/status`, 'PATCH', { status: 'EXPIRED' }, adminSession);
+  const expiredStatus = await checkoutApiRequest(
+    `/api/admin/vouchers/${created.id}/status`,
+    'PATCH',
+    { status: 'EXPIRED' },
+    adminSession,
+  );
   await expectVoucherError(expiredStatus);
   const afterBadStatus = await Voucher.findById(created.id).lean();
   assert.equal(afterBadStatus?.status, 'ACTIVE');
   assert.equal(afterBadStatus?.version, 2);
 
-  const duplicate = await checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody({ code: expectedCode }), adminSession);
+  const duplicate = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    voucherBody({ code: expectedCode }),
+    adminSession,
+  );
   await expectVoucherError(duplicate);
   assert.equal(await Voucher.countDocuments({ code: expectedCode }), 1);
   assert.equal(await VoucherCodeRegistry.countDocuments({ code: expectedCode }), 1);
 
-  const invalidCode = await checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody({ code: 'TV BAD CODE' }), adminSession);
+  const invalidCode = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    voucherBody({ code: 'TV BAD CODE' }),
+    adminSession,
+  );
   await expectVoucherError(invalidCode);
-  const negativeDiscount = await checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody({ discountValue: '-1' }), adminSession);
+  const negativeDiscount = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    voucherBody({ discountValue: '-1' }),
+    adminSession,
+  );
   await expectVoucherError(negativeDiscount);
-  const badDates = await checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody({
-    startsAt: new Date(Date.now() + 86_400_000).toISOString(),
-    endsAt: new Date(Date.now() + 60_000).toISOString(),
-  }), adminSession);
+  const badDates = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    voucherBody({
+      startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      endsAt: new Date(Date.now() + 60_000).toISOString(),
+    }),
+    adminSession,
+  );
   await expectVoucherError(badDates);
   assert.equal(await Voucher.countDocuments(), 1);
 
@@ -311,16 +382,27 @@ test('ADMIN CRUD, list filtering and duplicate/invalid input guards keep auditab
     checkoutApiRequest('/api/admin/vouchers', 'GET', undefined, staffSession),
     checkoutApiRequest('/api/admin/vouchers'),
   ]);
-  assert.deepEqual(reads.map((response) => response.status), [403, 403, 401]);
+  assert.deepEqual(
+    reads.map((response) => response.status),
+    [403, 403, 401],
+  );
   const writes = await Promise.all([
     checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody(), customerASession),
     checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody(), staffSession),
     checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody()),
     checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody(), { ...adminSession, csrfToken: '' }),
-    checkoutApiRequest(`/api/admin/vouchers/${created.id}`, 'PATCH', { name: 'không được sửa' }, { ...adminSession, csrfToken: '' }),
+    checkoutApiRequest(
+      `/api/admin/vouchers/${created.id}`,
+      'PATCH',
+      { name: 'không được sửa' },
+      { ...adminSession, csrfToken: '' },
+    ),
   ]);
-  assert.deepEqual(writes.map((response) => response.status), [403, 403, 401, 403, 403]);
-  const csrfBody = await writes[3]!.json() as ErrorBody;
+  assert.deepEqual(
+    writes.map((response) => response.status),
+    [403, 403, 401, 403, 403],
+  );
+  const csrfBody = (await writes[3]!.json()) as ErrorBody;
   assert.equal(csrfBody.error.code, 'CSRF_INVALID');
   assert.equal(await Voucher.countDocuments(), 1);
 });
@@ -342,12 +424,20 @@ test('quote is non-consuming and COD order stores immutable snapshot with discou
   assert.equal(discounted.discountVnd, '3000000');
   assert.equal(discounted.voucherCode, code);
   assert.equal(discounted.voucherId, voucher.id);
-  assert.equal(BigInt(discounted.totalVnd),
-    BigInt(plain.subtotalVnd) + BigInt(plain.shippingFeeVnd) - BigInt(discounted.discountVnd));
+  assert.equal(
+    BigInt(discounted.totalVnd),
+    BigInt(plain.subtotalVnd) + BigInt(plain.shippingFeeVnd) - BigInt(discounted.discountVnd),
+  );
   assert.notEqual(discounted.quoteFingerprint, plain.quoteFingerprint);
   assert.equal(discounted.voucherAppliedLines.length, 2);
-  assert.deepEqual(discounted.voucherAppliedLines.map((line) => line.eligibleSubtotalVnd), ['25000000', '25000000']);
-  assert.deepEqual(discounted.voucherAppliedLines.map((line) => line.discountAllocationVnd), ['2500000', '500000']);
+  assert.deepEqual(
+    discounted.voucherAppliedLines.map((line) => line.eligibleSubtotalVnd),
+    ['25000000', '25000000'],
+  );
+  assert.deepEqual(
+    discounted.voucherAppliedLines.map((line) => line.discountAllocationVnd),
+    ['2500000', '500000'],
+  );
   assert.equal(await VoucherUsage.countDocuments({ voucherId: voucher.id }), 0);
   assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 0);
 
@@ -355,7 +445,9 @@ test('quote is non-consuming and COD order stores immutable snapshot with discou
   const placementInput = (await quoteFor(customerASession, cart, code)).input;
   const placed = await placeOrder(customerASession, placementInput, discounted.quoteFingerprint, key);
   assert.equal(placed.status, 201, await placed.clone().text());
-  const placedBody = await placed.json() as { order: { id: string; version: number; discountVnd: string; voucherCode: string | null; totalVnd: string } };
+  const placedBody = (await placed.json()) as {
+    order: { id: string; version: number; discountVnd: string; voucherCode: string | null; totalVnd: string };
+  };
   const orderId = placedBody.order.id;
   assert.equal(placedBody.order.discountVnd, '3000000');
   assert.equal(placedBody.order.voucherCode, code);
@@ -377,8 +469,16 @@ test('quote is non-consuming and COD order stores immutable snapshot with discou
     assert.equal(line.quantity.toString(), '2');
     assert.ok(BigInt(line.eligibleSubtotalVnd) > 0n);
   }
-  assert.deepEqual(storedOrder.voucherAppliedLines.map((line) => line.discountAllocationVnd.toString()), ['2500000', '500000']);
-  assert.equal(storedOrder.items.some((item) => String(item._id) === storedOrder.voucherAppliedLines[0]!.orderItemId.toString()), true);
+  assert.deepEqual(
+    storedOrder.voucherAppliedLines.map((line) => line.discountAllocationVnd.toString()),
+    ['2500000', '500000'],
+  );
+  assert.equal(
+    storedOrder.items.some(
+      (item) => String(item._id) === storedOrder.voucherAppliedLines[0]!.orderItemId.toString(),
+    ),
+    true,
+  );
 
   const payment = await Payment.findOne({ orderId }).lean();
   assert.ok(payment);
@@ -397,23 +497,33 @@ test('quote is non-consuming and COD order stores immutable snapshot with discou
   // Idempotent replay must send the exact same fingerprinted request, even though the cart was cleared.
   const retry = await placeOrder(customerASession, placementInput, discounted.quoteFingerprint, key);
   assert.equal(retry.status, 200);
-  const retryBody = await retry.json() as { order: { id: string } };
+  const retryBody = (await retry.json()) as { order: { id: string } };
   assert.equal(retryBody.order.id, orderId);
   assert.equal(await VoucherUsage.countDocuments({ voucherId: voucher.id }), 1);
   assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 1);
 
-  const cancel = await checkoutApiRequest(`/api/orders/${orderId}/cancel`, 'POST', {
-    expectedVersion: placedBody.order.version,
-  }, customerASession);
+  const cancel = await checkoutApiRequest(
+    `/api/orders/${orderId}/cancel`,
+    'POST',
+    {
+      expectedVersion: placedBody.order.version,
+    },
+    customerASession,
+  );
   assert.equal(cancel.status, 200, await cancel.clone().text());
   assert.equal((await Order.findById(orderId).lean())?.status, 'CANCELLED');
   assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 1);
   assert.equal(await VoucherUsage.countDocuments({ voucherId: voucher.id }), 1);
 
-  await checkoutApiRequest(`/api/admin/vouchers/${voucher.id}`, 'PATCH', {
-    name: 'TEST_ONLY sau khi sửa',
-    discountValue: '5',
-  }, adminSession).then(async (response) => assert.equal(response.status, 200, await response.clone().text()));
+  await checkoutApiRequest(
+    `/api/admin/vouchers/${voucher.id}`,
+    'PATCH',
+    {
+      name: 'TEST_ONLY sau khi sửa',
+      discountValue: '5',
+    },
+    adminSession,
+  ).then(async (response) => assert.equal(response.status, 200, await response.clone().text()));
   const afterEditOrder = await Order.findById(orderId).lean();
   assert.equal(afterEditOrder?.voucherCode, code);
   assert.equal(String(afterEditOrder?.discountVnd), '3000000');
@@ -431,7 +541,10 @@ test('quote is non-consuming and COD order stores immutable snapshot with discou
     checkoutApiRequest('/api/checkout/quote', 'POST', placementInput),
     checkoutApiRequest('/api/checkout/quote', 'POST', placementInput, { ...customerBSession, csrfToken: '' }),
   ]);
-  assert.deepEqual(forbiddenQuotes.map((response) => response.status), [403, 403, 401, 403]);
+  assert.deepEqual(
+    forbiddenQuotes.map((response) => response.status),
+    [403, 403, 401, 403],
+  );
   assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 1);
 });
 
@@ -464,15 +577,24 @@ test('quote rejects expired, not-started, inactive, minimum-order and non-eligib
     await expectVoucherError(response);
     assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 0);
   }
-  assert.equal(await VoucherUsage.countDocuments({ voucherId: { $in: [expired.id, notStarted.id, inactive.id, tooExpensive.id, specific.id] } }), 0);
+  assert.equal(
+    await VoucherUsage.countDocuments({
+      voucherId: { $in: [expired.id, notStarted.id, inactive.id, tooExpensive.id, specific.id] },
+    }),
+    0,
+  );
 });
 
 test('usage limit, per-customer limit and NEW_CUSTOMER eligibility are enforced in the database', async () => {
   const limited = await createVoucherApi({ usageLimit: 1 });
   const cartB = await cartFor(customerBId, [variantIds[0]!]);
   const quoteB = await successfulQuote(customerBSession, cartB, limited.code);
-  const first = await placeOrder(customerBSession, (await quoteFor(customerBSession, cartB, limited.code)).input,
-    quoteB.quoteFingerprint, 'TEST-VOUCHER-LIMIT-B');
+  const first = await placeOrder(
+    customerBSession,
+    (await quoteFor(customerBSession, cartB, limited.code)).input,
+    quoteB.quoteFingerprint,
+    'TEST-VOUCHER-LIMIT-B',
+  );
   assert.equal(first.status, 201, await first.clone().text());
   assert.equal((await Voucher.findById(limited.id).lean())?.usedCount, 1);
   const cartA = await cartFor(customerAId, [variantIds[0]!]);
@@ -483,16 +605,27 @@ test('usage limit, per-customer limit and NEW_CUSTOMER eligibility are enforced 
   const perCustomer = await createVoucherApi({ perCustomerLimit: 1 });
   const aCart1 = await cartFor(customerAId, [variantIds[0]!]);
   const perQuote = await successfulQuote(customerASession, aCart1, perCustomer.code);
-  const perOrder = await placeOrder(customerASession, (await quoteFor(customerASession, aCart1, perCustomer.code)).input,
-    perQuote.quoteFingerprint, 'TEST-VOUCHER-PERCUSTOMER-A');
+  const perOrder = await placeOrder(
+    customerASession,
+    (await quoteFor(customerASession, aCart1, perCustomer.code)).input,
+    perQuote.quoteFingerprint,
+    'TEST-VOUCHER-PERCUSTOMER-A',
+  );
   assert.equal(perOrder.status, 201, await perOrder.clone().text());
-  const perCustomerUsage = await VoucherCustomerUsage.find({ voucherId: perCustomer.id, customerId: customerAId }).lean();
+  const perCustomerUsage = await VoucherCustomerUsage.find({
+    voucherId: perCustomer.id,
+    customerId: customerAId,
+  }).lean();
   assert.equal(perCustomerUsage.length, 1);
   assert.equal(perCustomerUsage[0]!.count, 1);
   const aCart2 = await cartFor(customerAId, [variantIds[0]!]);
   const secondPerQuote = await quoteFor(customerASession, aCart2, perCustomer.code);
   await expectVoucherError(secondPerQuote.response);
-  assert.equal((await VoucherCustomerUsage.find({ voucherId: perCustomer.id, customerId: customerAId }).lean())[0]!.count, 1);
+  assert.equal(
+    (await VoucherCustomerUsage.find({ voucherId: perCustomer.id, customerId: customerAId }).lean())[0]!
+      .count,
+    1,
+  );
   assert.equal((await Voucher.findById(perCustomer.id).lean())?.usedCount, 1);
 
   const newCustomerOnly = await createVoucherApi({ customerEligibility: 'NEW_CUSTOMER' });
@@ -503,10 +636,14 @@ test('usage limit, per-customer limit and NEW_CUSTOMER eligibility are enforced 
 
   const freshCart = await cartFor(newCustomerId, [variantIds[0]!]);
   const freshQuote = await successfulQuote(newCustomerSession, freshCart, newCustomerOnly.code);
-  const freshOrder = await placeOrder(newCustomerSession, (await quoteFor(newCustomerSession, freshCart, newCustomerOnly.code)).input,
-    freshQuote.quoteFingerprint, 'TEST-VOUCHER-NEWCUSTOMER-01');
+  const freshOrder = await placeOrder(
+    newCustomerSession,
+    (await quoteFor(newCustomerSession, freshCart, newCustomerOnly.code)).input,
+    freshQuote.quoteFingerprint,
+    'TEST-VOUCHER-NEWCUSTOMER-01',
+  );
   assert.equal(freshOrder.status, 201, await freshOrder.clone().text());
-  const freshOrderId = (await freshOrder.json() as { order: { id: string } }).order.id;
+  const freshOrderId = ((await freshOrder.json()) as { order: { id: string } }).order.id;
   const benefits = await CustomerFirstOrderVoucherBenefit.find({ customerId: newCustomerId }).lean();
   assert.equal(benefits.length, 1);
   assert.equal(String(benefits[0]!._id), newCustomerId);
@@ -526,7 +663,9 @@ test('failed COD transaction rolls back voucher usage, benefit, stock and cart t
     benefits: await CustomerFirstOrderVoucherBenefit.countDocuments({ customerId: rollbackCustomerId }),
     customerUsage: await VoucherCustomerUsage.countDocuments({ voucherId: voucher.id }),
     cart: await Cart.findById(cart.cartId).lean(),
-    balances: await InventoryBalance.find({ variantId: { $in: variantIds } }).sort({ variantId: 1 }).lean(),
+    balances: await InventoryBalance.find({ variantId: { $in: variantIds } })
+      .sort({ variantId: 1 })
+      .lean(),
   };
   let reachedLaterLine = false;
   const restore = setInternalOrderServiceTestHooks({
@@ -539,8 +678,12 @@ test('failed COD transaction rolls back voucher usage, benefit, stock and cart t
   });
   let response: Response;
   try {
-    response = await placeOrder(rollbackCustomerSession, (await quoteFor(rollbackCustomerSession, cart, voucher.code)).input,
-      quote.quoteFingerprint, 'TEST-VOUCHER-ROLLBACK-01');
+    response = await placeOrder(
+      rollbackCustomerSession,
+      (await quoteFor(rollbackCustomerSession, cart, voucher.code)).input,
+      quote.quoteFingerprint,
+      'TEST-VOUCHER-ROLLBACK-01',
+    );
   } finally {
     restore();
   }
@@ -549,11 +692,19 @@ test('failed COD transaction rolls back voucher usage, benefit, stock and cart t
   assert.equal(await Order.countDocuments({ customerId: rollbackCustomerId }), before.orders);
   assert.equal(await Payment.countDocuments({ customerId: rollbackCustomerId }), before.payments);
   assert.equal(await VoucherUsage.countDocuments({ voucherId: voucher.id }), before.usage);
-  assert.equal(await CustomerFirstOrderVoucherBenefit.countDocuments({ customerId: rollbackCustomerId }), before.benefits);
+  assert.equal(
+    await CustomerFirstOrderVoucherBenefit.countDocuments({ customerId: rollbackCustomerId }),
+    before.benefits,
+  );
   assert.equal(await VoucherCustomerUsage.countDocuments({ voucherId: voucher.id }), before.customerUsage);
   assert.equal((await Voucher.findById(voucher.id).lean())?.usedCount, 0);
   assert.deepEqual(await Cart.findById(cart.cartId).lean(), before.cart);
-  assert.deepEqual(await InventoryBalance.find({ variantId: { $in: variantIds } }).sort({ variantId: 1 }).lean(), before.balances);
+  assert.deepEqual(
+    await InventoryBalance.find({ variantId: { $in: variantIds } })
+      .sort({ variantId: 1 })
+      .lean(),
+    before.balances,
+  );
 });
 
 test('code change keeps registry history and never rewrites consumed order snapshots', async () => {
@@ -564,20 +715,35 @@ test('code change keeps registry history and never rewrites consumed order snaps
   const voucher = await createVoucherApi({ code: oldCode });
   const cart = await cartFor(customerBId, [variantIds[0]!]);
   const quote = await successfulQuote(customerBSession, cart, oldCode);
-  const placed = await placeOrder(customerBSession, (await quoteFor(customerBSession, cart, oldCode)).input,
-    quote.quoteFingerprint, `TEST-VOUCHER-CODE-${suffix}`);
+  const placed = await placeOrder(
+    customerBSession,
+    (await quoteFor(customerBSession, cart, oldCode)).input,
+    quote.quoteFingerprint,
+    `TEST-VOUCHER-CODE-${suffix}`,
+  );
   assert.equal(placed.status, 201, await placed.clone().text());
-  const orderId = (await placed.json() as { order: { id: string } }).order.id;
+  const orderId = ((await placed.json()) as { order: { id: string } }).order.id;
 
-  const change = await checkoutApiRequest(`/api/admin/vouchers/${voucher.id}`, 'PATCH', { code: newCode }, adminSession);
+  const change = await checkoutApiRequest(
+    `/api/admin/vouchers/${voucher.id}`,
+    'PATCH',
+    { code: newCode },
+    adminSession,
+  );
   assert.equal(change.status, 200, await change.clone().text());
   const changed = await Voucher.findById(voucher.id).lean();
   assert.equal(changed?.code, newCode);
   assert.deepEqual(changed?.previousCodes, [oldCode]);
   assert.equal(changed?.usedCount, 1);
   assert.equal(changed?.version, 2);
-  assert.equal(await VoucherCodeRegistry.countDocuments({ code: oldCode, voucherId: voucher.id, status: 'HISTORICAL' }), 1);
-  assert.equal(await VoucherCodeRegistry.countDocuments({ code: newCode, voucherId: voucher.id, status: 'CURRENT' }), 1);
+  assert.equal(
+    await VoucherCodeRegistry.countDocuments({ code: oldCode, voucherId: voucher.id, status: 'HISTORICAL' }),
+    1,
+  );
+  assert.equal(
+    await VoucherCodeRegistry.countDocuments({ code: newCode, voucherId: voucher.id, status: 'CURRENT' }),
+    1,
+  );
 
   const usageAfterChange = await VoucherUsage.find({ voucherId: voucher.id }).lean();
   assert.equal(usageAfterChange.length, 1);
@@ -589,17 +755,31 @@ test('code change keeps registry history and never rewrites consumed order snaps
 
   const oldQuote = await quoteFor(customerASession, await cartFor(customerAId, [variantIds[0]!]), oldCode);
   await expectVoucherError(oldQuote.response);
-  const newQuote = await successfulQuote(customerASession, await cartFor(customerAId, [variantIds[0]!]), newCode);
+  const newQuote = await successfulQuote(
+    customerASession,
+    await cartFor(customerAId, [variantIds[0]!]),
+    newCode,
+  );
   assert.equal(newQuote.voucherId, voucher.id);
   assert.equal(await VoucherUsage.countDocuments({ voucherId: voucher.id }), 1);
 
-  const oldReuse = await checkoutApiRequest('/api/admin/vouchers', 'POST', voucherBody({ code: oldCode }), adminSession);
+  const oldReuse = await checkoutApiRequest(
+    '/api/admin/vouchers',
+    'POST',
+    voucherBody({ code: oldCode }),
+    adminSession,
+  );
   await expectVoucherError(oldReuse);
   assert.equal(await Voucher.countDocuments({ code: oldCode }), 0);
   assert.equal(await Voucher.countDocuments({ code: newCode }), 1);
   assert.equal(await VoucherCodeRegistry.countDocuments({ code: oldCode }), 1);
 
-  const secondChange = await checkoutApiRequest(`/api/admin/vouchers/${voucher.id}`, 'PATCH', { code: newestCode }, adminSession);
+  const secondChange = await checkoutApiRequest(
+    `/api/admin/vouchers/${voucher.id}`,
+    'PATCH',
+    { code: newestCode },
+    adminSession,
+  );
   assert.equal(secondChange.status, 200, await secondChange.clone().text());
   const twiceChanged = await Voucher.findById(voucher.id).lean();
   assert.deepEqual(twiceChanged?.previousCodes, [oldCode, newCode]);
@@ -620,7 +800,7 @@ test('REGRESSION: COD checkout without voucher keeps normal total, payment and i
   const key = `TEST-VOUCHER-REGRESSION-${randomBytes(4).toString('hex').toUpperCase()}`;
   const placed = await placeOrder(customer.session, input, quote.quoteFingerprint, key);
   assert.equal(placed.status, 201, await placed.clone().text());
-  const orderId = (await placed.json() as { order: { id: string } }).order.id;
+  const orderId = ((await placed.json()) as { order: { id: string } }).order.id;
 
   const order = await Order.findById(orderId).lean();
   assert.ok(order);
@@ -636,7 +816,7 @@ test('REGRESSION: COD checkout without voucher keeps normal total, payment and i
 
   const retry = await placeOrder(customer.session, input, quote.quoteFingerprint, key);
   assert.equal(retry.status, 200, await retry.clone().text());
-  assert.equal((await retry.json() as { order: { id: string } }).order.id, orderId);
+  assert.equal(((await retry.json()) as { order: { id: string } }).order.id, orderId);
   assert.equal(await Order.countDocuments({ customerId: customer.id }), 1);
   assert.equal(await VoucherUsage.countDocuments(), beforeUsageCount);
 });
@@ -653,7 +833,7 @@ test('voucher code attempts are rate limited per customer without blocking plain
 
   const limited = await quoteFor(customer.session, cart, voucher.code);
   assert.equal(limited.response.status, 429, await limited.response.clone().text());
-  const limitedBody = await limited.response.json() as ErrorBody;
+  const limitedBody = (await limited.response.json()) as ErrorBody;
   assert.equal(limitedBody.error.code, 'VOUCHER_RATE_LIMITED');
 
   // The limiter applies only to code attempts; ordinary checkout still works.

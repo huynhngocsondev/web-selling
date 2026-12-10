@@ -28,14 +28,31 @@ router.get('/return-status', requireAuth, requireRole('CUSTOMER'), async (reques
   try {
     const reference = request.query.vnp_TxnRef ?? request.query.ref;
     if (typeof reference !== 'string' || !/^[A-Za-z0-9]{1,100}$/.test(reference)) {
-      response.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'Không tìm thấy đơn hàng.' } }); return;
+      response.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'Không tìm thấy đơn hàng.' } });
+      return;
     }
-    const attempt = await PaymentAttempt.findOne({ vnpTxnRef: reference, method: 'VNPAY', providerId: 'VNPAY' }).lean().exec();
-    const order = attempt ? await Order.findOne({ _id: attempt.orderId, customerId: request.authUser!._id }).select('_id').lean().exec() : null;
-    if (!order) { response.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'Không tìm thấy đơn hàng.' } }); return; }
+    const attempt = await PaymentAttempt.findOne({
+      vnpTxnRef: reference,
+      method: 'VNPAY',
+      providerId: 'VNPAY',
+    })
+      .lean()
+      .exec();
+    const order = attempt
+      ? await Order.findOne({ _id: attempt.orderId, customerId: request.authUser!._id })
+          .select('_id')
+          .lean()
+          .exec()
+      : null;
+    if (!order) {
+      response.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'Không tìm thấy đơn hàng.' } });
+      return;
+    }
     response.status(200).json({ orderId: String(order._id) });
   } catch {
-    response.status(503).json({ error: { code: 'ORDERING_UNAVAILABLE', message: 'Không thể tải trạng thái đơn hàng.' } });
+    response
+      .status(503)
+      .json({ error: { code: 'ORDERING_UNAVAILABLE', message: 'Không thể tải trạng thái đơn hàng.' } });
   }
 });
 

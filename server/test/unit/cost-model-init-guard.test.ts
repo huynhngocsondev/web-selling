@@ -22,7 +22,8 @@ test('012 cost models cannot auto-create collections or indexes on dev/prod by i
     assert.equal(guarded.options.autoIndex, true);
     assert.equal(guarded.options.autoCreate, true);
   } finally {
-    if (priorEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = priorEnv;
+    if (priorEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = priorEnv;
     if (priorDatabase === undefined) delete process.env.AUTH_TEST_DATABASE;
     else process.env.AUTH_TEST_DATABASE = priorDatabase;
   }

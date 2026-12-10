@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildAdminOrderFinancialSummary, summarizeRefundRecords } from '../../src/orders/order-financial-summary.ts';
+import {
+  buildAdminOrderFinancialSummary,
+  summarizeRefundRecords,
+} from '../../src/orders/order-financial-summary.ts';
 
 const orderId = '670000000000000000000001';
 const paymentId = '670000000000000000000002';
@@ -80,7 +83,9 @@ test('successful reads with no refund records produce known zero totals', () => 
 });
 
 test('pending refund record counts toward target but pending amount is not counted as refunded', () => {
-  const summary = summarize({ cases: [refundCase({ status: 'PENDING_REVIEW', amountRefundedVnd: 0n, eventIds: [] })] });
+  const summary = summarize({
+    cases: [refundCase({ status: 'PENDING_REVIEW', amountRefundedVnd: 0n, eventIds: [] })],
+  });
   assert.equal(summary.dataState, 'AVAILABLE');
   assert.equal(summary.targetAmountVnd, '1000');
   assert.equal(summary.refundedAmountVnd, '0');
@@ -100,7 +105,9 @@ test('a confirmed transfer event referenced more than once is counted once', () 
 test('distinct event rows with the same stable manual transfer reference are deduplicated once', () => {
   const secondEvent = transfer({ id: '670000000000000000000004', amountVnd: 200n });
   const summary = summarize({
-    cases: [refundCase({ targetAmountVnd: 500n, amountRefundedVnd: 200n, eventIds: [transferId, secondEvent.id] })],
+    cases: [
+      refundCase({ targetAmountVnd: 500n, amountRefundedVnd: 200n, eventIds: [transferId, secondEvent.id] }),
+    ],
     transfers: [transfer({ amountVnd: 200n }), secondEvent],
   });
   assert.equal(summary.dataState, 'AVAILABLE');
@@ -119,7 +126,10 @@ test('CASE and RETURN records proven to be the same obligation count one target 
   assert.equal(summary.targetAmountVnd, '1000');
   assert.equal(summary.refundedAmountVnd, '400');
   assert.equal(summary.remainingAmountVnd, '600');
-  assert.deepEqual(summary.records.map((record) => record.kind), ['CASE', 'RETURN']);
+  assert.deepEqual(
+    summary.records.map((record) => record.kind),
+    ['CASE', 'RETURN'],
+  );
 });
 
 test('equal-valued but independent obligations are not deduplicated by amount', () => {
@@ -156,7 +166,9 @@ test('overlapping records without a shared stable transfer identity make only to
 });
 
 test('missing history fields mark dependent metrics incomplete instead of zero', () => {
-  const summary = summarize({ cases: [refundCase({ targetAmountVnd: undefined, amountRefundedVnd: undefined, eventIds: [] })] });
+  const summary = summarize({
+    cases: [refundCase({ targetAmountVnd: undefined, amountRefundedVnd: undefined, eventIds: [] })],
+  });
   assert.equal(summary.dataState, 'INCOMPLETE');
   assert.equal(summary.targetAmountVnd, null);
   assert.equal(summary.refundedAmountVnd, null);
@@ -174,7 +186,15 @@ test('positive recorded refund without a confirmed event is not presented as act
 
 test('demo-only cumulative refund values remain visibly available without claiming a real transfer event', () => {
   const summary = summarize({
-    cases: [refundCase({ status: 'REFUNDED', amountRefundedVnd: 1_000n, targetAmountVnd: 1_000n, eventIds: [], demoOnly: true })],
+    cases: [
+      refundCase({
+        status: 'REFUNDED',
+        amountRefundedVnd: 1_000n,
+        targetAmountVnd: 1_000n,
+        eventIds: [],
+        demoOnly: true,
+      }),
+    ],
   });
   assert.equal(summary.dataState, 'AVAILABLE');
   assert.equal(summary.targetAmountVnd, '1000');
@@ -210,10 +230,24 @@ test('Admin financial projection keeps snapshot receivable and verified received
     order: { subtotalVnd: 1_000n, shippingFeeVnd: 100n, totalVnd: 1_100n },
     payment: { id: paymentId, method: 'BANK_TRANSFER', status: 'PENDING', verifiedReceivedAmountVnd: 700n },
     receipts: [
-      { id: 'receipt-1', eventKind: 'VERIFIED_RECEIPT', amountVnd: 700n, currency: 'VND', processingStatus: 'PROCESSED' },
-      { id: 'receipt-2', eventKind: 'VERIFIED_RECEIPT', amountVnd: 500n, currency: 'VND', processingStatus: 'PROCESSED' },
+      {
+        id: 'receipt-1',
+        eventKind: 'VERIFIED_RECEIPT',
+        amountVnd: 700n,
+        currency: 'VND',
+        processingStatus: 'PROCESSED',
+      },
+      {
+        id: 'receipt-2',
+        eventKind: 'VERIFIED_RECEIPT',
+        amountVnd: 500n,
+        currency: 'VND',
+        processingStatus: 'PROCESSED',
+      },
     ],
-    refundCases: [], returnRefundObligations: [], transferEvents: [],
+    refundCases: [],
+    returnRefundObligations: [],
+    transferEvents: [],
   });
   assert.deepEqual(summary.receivable, { subtotalVnd: '1000', shippingFeeVnd: '100', totalVnd: '1100' });
   assert.equal(summary.collection.receivedAmountVnd, '1200');
@@ -226,7 +260,10 @@ test('COD UNPAID is known zero and missing historical snapshot fields remain unk
     orderId,
     order: { subtotalVnd: undefined, shippingFeeVnd: 100n, totalVnd: undefined },
     payment: { id: paymentId, method: 'COD', status: 'UNPAID', verifiedReceivedAmountVnd: undefined },
-    receipts: [], refundCases: [], returnRefundObligations: [], transferEvents: [],
+    receipts: [],
+    refundCases: [],
+    returnRefundObligations: [],
+    transferEvents: [],
   });
   assert.deepEqual(summary.receivable, { subtotalVnd: null, shippingFeeVnd: '100', totalVnd: null });
   assert.equal(summary.collection.receivedAmountVnd, '0');
@@ -238,7 +275,10 @@ test('COD UNPAID with a contradictory positive allocated amount is not reported 
     orderId,
     order: { subtotalVnd: 1_000n, shippingFeeVnd: 100n, totalVnd: 1_100n },
     payment: { id: paymentId, method: 'COD', status: 'UNPAID', verifiedReceivedAmountVnd: 100n },
-    receipts: [], refundCases: [], returnRefundObligations: [], transferEvents: [],
+    receipts: [],
+    refundCases: [],
+    returnRefundObligations: [],
+    transferEvents: [],
   });
   assert.equal(summary.collection.receivedAmountVnd, null);
   assert.equal(summary.collection.allocatedAmountVnd, '100');

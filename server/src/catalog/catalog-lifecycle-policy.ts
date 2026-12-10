@@ -14,11 +14,18 @@ export function effectiveVariantSellability(input: {
   variantArchived: boolean;
   categoryPathActive: boolean;
 }): boolean {
-  return input.productBusinessStatus === 'ACTIVE' &&
-    !input.productArchived && input.variantActive && !input.variantArchived && input.categoryPathActive;
+  return (
+    input.productBusinessStatus === 'ACTIVE' &&
+    !input.productArchived &&
+    input.variantActive &&
+    !input.variantArchived &&
+    input.categoryPathActive
+  );
 }
 
-export function categoryBranchArchiveBlocker(input: { sellableProductCount: number }): 'CATEGORY_HAS_SELLABLE_PRODUCTS' | null {
+export function categoryBranchArchiveBlocker(input: {
+  sellableProductCount: number;
+}): 'CATEGORY_HAS_SELLABLE_PRODUCTS' | null {
   return input.sellableProductCount > 0 ? 'CATEGORY_HAS_SELLABLE_PRODUCTS' : null;
 }
 
@@ -36,8 +43,10 @@ export function findIdentifierConflict(
 
 export function validateLifecyclePageQuery(value: unknown, label: string): number {
   if (value === undefined) return 1;
-  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw invalidCatalogInput(`${label} không hợp lệ.`);
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))
+    throw invalidCatalogInput(`${label} không hợp lệ.`);
   const page = Number(value);
-  if (!Number.isSafeInteger(page) || page > 1_000_000) throw invalidCatalogInput(`${label} vượt giới hạn cho phép.`);
+  if (!Number.isSafeInteger(page) || page > 1_000_000)
+    throw invalidCatalogInput(`${label} vượt giới hạn cho phép.`);
   return page;
 }

@@ -34,14 +34,14 @@ td {
   overflow-wrap: anywhere;
 }
 
-[data-slot="admin-status-badge"] {
+[data-slot='admin-status-badge'] {
   font-size: var(--type-meta-size);
   line-height: var(--type-meta-line);
   font-weight: var(--type-control-weight);
   overflow-wrap: anywhere;
 }
 
-:is(button, [data-slot="button"]) {
+:is(button, [data-slot='button']) {
   font-family: inherit;
   font-size: var(--type-text-size);
   line-height: var(--type-text-line);
@@ -58,19 +58,20 @@ select {
   font-family: inherit;
 }
 
-[data-slot="dialog-content"], [data-slot="select-content"] {
+[data-slot='dialog-content'],
+[data-slot='select-content'] {
   font-family: var(--type-font-family);
   font-size: var(--type-text-size);
   line-height: var(--type-text-line);
 }
 
-[data-slot="dialog-title"] {
+[data-slot='dialog-title'] {
   font-size: var(--type-dialog-title-size);
   line-height: var(--type-dialog-title-line);
   font-weight: var(--type-dialog-weight);
 }
 
-[data-slot="dialog-description"] {
+[data-slot='dialog-description'] {
   font-size: var(--type-text-size);
   line-height: var(--type-text-line);
 }

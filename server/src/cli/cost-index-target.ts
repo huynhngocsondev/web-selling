@@ -11,7 +11,11 @@ export interface CostIndexTarget {
 
 function backupRoot(): string {
   const parent = process.env.LOCALAPPDATA;
-  return resolve(parent && parent.trim() ? parent : resolve(process.env.HOME ?? '.', 'AppData', 'Local'), 'Webselling', 'Backups');
+  return resolve(
+    parent && parent.trim() ? parent : resolve(process.env.HOME ?? '.', 'AppData', 'Local'),
+    'Webselling',
+    'Backups',
+  );
 }
 
 function isUnderBackupRoot(value: string): boolean {
@@ -22,15 +26,28 @@ function isUnderBackupRoot(value: string): boolean {
 
 /** Guards the index-only cutover. No mode falls back to MONGODB_URI. */
 export function resolveCostIndexTarget(input: {
-  uri?: string; nodeEnv?: string; args: string[]; applyFlag?: string; rollbackFlag?: string;
+  uri?: string;
+  nodeEnv?: string;
+  args: string[];
+  applyFlag?: string;
+  rollbackFlag?: string;
 }): CostIndexTarget {
   const uri = input.uri?.trim() ?? '';
   let parsed: URL;
-  try { parsed = new URL(uri); } catch { throw new Error('Set a valid COST_CUTOVER_MONGODB_URI.'); }
-  if (parsed.protocol !== 'mongodb:' ||
-      !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase()) ||
-      parsed.port !== '27017' || parsed.searchParams.get('replicaSet') !== 'rs0' ||
-      parsed.username || parsed.password || parsed.searchParams.has('authSource')) {
+  try {
+    parsed = new URL(uri);
+  } catch {
+    throw new Error('Set a valid COST_CUTOVER_MONGODB_URI.');
+  }
+  if (
+    parsed.protocol !== 'mongodb:' ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase()) ||
+    parsed.port !== '27017' ||
+    parsed.searchParams.get('replicaSet') !== 'rs0' ||
+    parsed.username ||
+    parsed.password ||
+    parsed.searchParams.has('authSource')
+  ) {
     throw new Error('Index cutover requires an unauthenticated loopback rs0 URI on port 27017.');
   }
   const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
@@ -49,7 +66,8 @@ export function resolveCostIndexTarget(input: {
   }
   if (first === '--rollback' && typeof second === 'string' && rest.length === 0) {
     const manifestPath = resolve(second);
-    if (!isUnderBackupRoot(manifestPath)) throw new Error('Rollback manifest must be an apply-manifest.json under the local backup root.');
+    if (!isUnderBackupRoot(manifestPath))
+      throw new Error('Rollback manifest must be an apply-manifest.json under the local backup root.');
     return input.rollbackFlag === 'YES'
       ? { mode: 'ROLLBACK', uri, databaseName, manifestPath }
       : { mode: 'DISABLED', uri, databaseName, manifestPath };

@@ -13,14 +13,24 @@ export interface RecentlyViewedMergeAttemptRecord {
   updatedAt: Date;
 }
 
-const recentlyViewedMergeAttemptSchema = new Schema<RecentlyViewedMergeAttemptRecord>({
-  customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
-  syncAttemptId: { type: String, required: true, trim: true, minlength: 16, maxlength: 100, immutable: true },
-  payloadFingerprint: { type: String, required: true, match: /^[a-f\d]{64}$/, immutable: true },
-  status: { type: String, enum: ['PENDING', 'COMPLETED'], required: true, default: 'PENDING' },
-  committedAt: { type: Date, default: undefined },
-  resultVersion: { type: Number, min: 0, default: undefined },
-}, { timestamps: true, versionKey: false });
+const recentlyViewedMergeAttemptSchema = new Schema<RecentlyViewedMergeAttemptRecord>(
+  {
+    customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+    syncAttemptId: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 16,
+      maxlength: 100,
+      immutable: true,
+    },
+    payloadFingerprint: { type: String, required: true, match: /^[a-f\d]{64}$/, immutable: true },
+    status: { type: String, enum: ['PENDING', 'COMPLETED'], required: true, default: 'PENDING' },
+    committedAt: { type: Date, default: undefined },
+    resultVersion: { type: Number, min: 0, default: undefined },
+  },
+  { timestamps: true, versionKey: false },
+);
 
 recentlyViewedMergeAttemptSchema.index(
   { syncAttemptId: 1 },
@@ -36,6 +46,10 @@ recentlyViewedMergeAttemptSchema.pre('validate', function validateCompletion() {
   }
 });
 
-const RecentlyViewedMergeAttempt = mongoose.models.RecentlyViewedMergeAttempt ||
-  mongoose.model<RecentlyViewedMergeAttemptRecord>('RecentlyViewedMergeAttempt', recentlyViewedMergeAttemptSchema);
+const RecentlyViewedMergeAttempt =
+  mongoose.models.RecentlyViewedMergeAttempt ||
+  mongoose.model<RecentlyViewedMergeAttemptRecord>(
+    'RecentlyViewedMergeAttempt',
+    recentlyViewedMergeAttemptSchema,
+  );
 export default RecentlyViewedMergeAttempt;

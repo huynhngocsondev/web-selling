@@ -26,7 +26,9 @@ export interface VariantGroup {
 }
 
 function hasAttributes(variant: CatalogVariant): boolean {
-  return Object.values(variant.attributes ?? {}).some((value) => typeof value === 'string' && value.trim() !== '');
+  return Object.values(variant.attributes ?? {}).some(
+    (value) => typeof value === 'string' && value.trim() !== '',
+  );
 }
 
 function variantCoordinate(variant: CatalogVariant, key: string): string {
@@ -50,7 +52,11 @@ function availabilityRank(availability: VariantAvailability | undefined): number
  * out-of-stock / unconfirmed stock remain selectable for information and the
  * caller still blocks add-to-cart.
  */
-export function buildVariantGroups(variants: CatalogVariant[], selection: VariantSelection = {}, language?: string): VariantGroup[] {
+export function buildVariantGroups(
+  variants: CatalogVariant[],
+  selection: VariantSelection = {},
+  language?: string,
+): VariantGroup[] {
   const keys: string[] = [];
   const valuesByKey = new Map<string, string[]>();
   const labelsByKey = new Map<string, string>();
@@ -82,16 +88,24 @@ export function buildVariantGroups(variants: CatalogVariant[], selection: Varian
     const options = values.map((value) => ({ value, label: value }));
     // A fully unattributed variant is represented by its own base group; the
     // not-applicable option is only needed when an attributed variant omits this key.
-    if (key !== BASE_VARIANT_GROUP_KEY && variants.some((variant) => hasAttributes(variant) && variantCoordinate(variant, key) === '')) {
+    if (
+      key !== BASE_VARIANT_GROUP_KEY &&
+      variants.some((variant) => hasAttributes(variant) && variantCoordinate(variant, key) === '')
+    ) {
       options.push({ value: '', label: i18n.t('catalog:attribute.notApplicable', { lng: language }) });
     }
-    if (key === BASE_VARIANT_GROUP_KEY) options.push({ value: BASE_VARIANT_VALUE, label: i18n.t('catalog:attribute.baseOption', { lng: language }) });
+    if (key === BASE_VARIANT_GROUP_KEY)
+      options.push({
+        value: BASE_VARIANT_VALUE,
+        label: i18n.t('catalog:attribute.baseOption', { lng: language }),
+      });
 
     return {
       key,
-      label: key === BASE_VARIANT_GROUP_KEY
-        ? i18n.t('catalog:attribute.baseGroup', { lng: language })
-        : variantAttributeLabel(key, Object.fromEntries(labelsByKey), language),
+      label:
+        key === BASE_VARIANT_GROUP_KEY
+          ? i18n.t('catalog:attribute.baseGroup', { lng: language })
+          : variantAttributeLabel(key, Object.fromEntries(labelsByKey), language),
       options: options.map(({ value, label }) => {
         const candidates = variants.filter((variant) => variantCoordinate(variant, key) === value);
 
@@ -115,14 +129,18 @@ export function buildVariantGroups(variants: CatalogVariant[], selection: Varian
 
         const activeCandidates = compatibleCandidates.filter((variant) => variant.isActive);
         const representativePool = activeCandidates.length ? activeCandidates : compatibleCandidates;
-        const withImage = (activeCandidates.length ? activeCandidates : compatibleCandidates).find((variant) => variant.image)
-          ?? candidates.find((variant) => variant.image);
-        const representative = [...representativePool]
-          .sort((left, right) => availabilityRank(right.availability) - availabilityRank(left.availability))[0]
-          ?? candidates[0];
+        const withImage =
+          (activeCandidates.length ? activeCandidates : compatibleCandidates).find(
+            (variant) => variant.image,
+          ) ?? candidates.find((variant) => variant.image);
+        const representative =
+          [...representativePool].sort(
+            (left, right) => availabilityRank(right.availability) - availabilityRank(left.availability),
+          )[0] ?? candidates[0];
 
         const disabled = compatibleCandidates.length === 0 || activeCandidates.length === 0;
-        const disabledReason = compatibleCandidates.length > 0 && activeCandidates.length === 0 ? 'INACTIVE' : undefined;
+        const disabledReason =
+          compatibleCandidates.length > 0 && activeCandidates.length === 0 ? 'INACTIVE' : undefined;
 
         return {
           value,
@@ -139,8 +157,10 @@ export function buildVariantGroups(variants: CatalogVariant[], selection: Varian
 }
 
 function hasBaseSelection(groups: VariantGroup[], selection: VariantSelection): boolean {
-  return selection[BASE_VARIANT_GROUP_KEY] === BASE_VARIANT_VALUE
-    && groups.some((group) => group.key === BASE_VARIANT_GROUP_KEY);
+  return (
+    selection[BASE_VARIANT_GROUP_KEY] === BASE_VARIANT_VALUE &&
+    groups.some((group) => group.key === BASE_VARIANT_GROUP_KEY)
+  );
 }
 
 /**
@@ -163,8 +183,10 @@ export function isSelectionComplete(groups: VariantGroup[], selection: VariantSe
   // The base option is an alternative to the attribute groups, not an extra
   // group the customer must also choose.
   const attributeGroups = groups.filter((group) => group.key !== BASE_VARIANT_GROUP_KEY);
-  return attributeGroups.length > 0 && attributeGroups.every((group) =>
-    Object.prototype.hasOwnProperty.call(selection, group.key));
+  return (
+    attributeGroups.length > 0 &&
+    attributeGroups.every((group) => Object.prototype.hasOwnProperty.call(selection, group.key))
+  );
 }
 
 export function resolveSelectedVariant(
@@ -174,8 +196,9 @@ export function resolveSelectedVariant(
 ): CatalogVariant | null {
   if (!isSelectionComplete(groups, selection)) return null;
   const applicable = groups.filter((group) => Object.prototype.hasOwnProperty.call(selection, group.key));
-  const candidates = variants.filter((variant) => applicable.every((group) =>
-    variantCoordinate(variant, group.key) === selection[group.key]));
+  const candidates = variants.filter((variant) =>
+    applicable.every((group) => variantCoordinate(variant, group.key) === selection[group.key]),
+  );
   return candidates.find((variant) => variant.isActive) ?? candidates[0] ?? null;
 }
 

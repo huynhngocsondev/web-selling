@@ -49,51 +49,90 @@ before(async () => {
 });
 
 test('ADMIN variant create persists and returns explicit shipping group assignment', async () => {
-  const response = await checkoutApiRequest(`/api/admin/catalog/products/${productId}/variants`, 'POST', {
-    sku: `SHIP-ASSIGNED-${groupId.slice(-6)}`,
-    priceVnd: '12500000',
-    attributes: { material: 'TEST_ONLY' },
-    shippingGroupId: groupId,
-  }, adminSession);
+  const response = await checkoutApiRequest(
+    `/api/admin/catalog/products/${productId}/variants`,
+    'POST',
+    {
+      sku: `SHIP-ASSIGNED-${groupId.slice(-6)}`,
+      priceVnd: '12500000',
+      attributes: { material: 'TEST_ONLY' },
+      shippingGroupId: groupId,
+    },
+    adminSession,
+  );
   assert.equal(response.status, 201);
-  const body = await response.json() as { variant: { id: string; shippingGroupId: string | null } };
+  const body = (await response.json()) as { variant: { id: string; shippingGroupId: string | null } };
   variantId = body.variant.id;
   assignedVariantId = variantId;
   assert.equal(body.variant.shippingGroupId, groupId);
-  assert.equal(await ShippingConfigFence.findById(`variant-group:${variantId}`).then((fence) => fence?.revision), 1);
+  assert.equal(
+    await ShippingConfigFence.findById(`variant-group:${variantId}`).then((fence) => fence?.revision),
+    1,
+  );
 
-  const unassignedResponse = await checkoutApiRequest(`/api/admin/catalog/products/${productId}/variants`, 'POST', {
-    sku: `SHIP-UNASSIGNED-${groupId.slice(-6)}`,
-    priceVnd: '0',
-    attributes: { material: 'TEST_ONLY_UNASSIGNED' },
-  }, adminSession);
+  const unassignedResponse = await checkoutApiRequest(
+    `/api/admin/catalog/products/${productId}/variants`,
+    'POST',
+    {
+      sku: `SHIP-UNASSIGNED-${groupId.slice(-6)}`,
+      priceVnd: '0',
+      attributes: { material: 'TEST_ONLY_UNASSIGNED' },
+    },
+    adminSession,
+  );
   assert.equal(unassignedResponse.status, 201);
-  const unassignedBody = await unassignedResponse.json() as { variant: { id: string; shippingGroupId: string | null } };
+  const unassignedBody = (await unassignedResponse.json()) as {
+    variant: { id: string; shippingGroupId: string | null };
+  };
   unassignedVariantId = unassignedBody.variant.id;
   assert.equal(unassignedBody.variant.shippingGroupId, null);
   assert.equal(await ShippingConfigFence.findById(`variant-group:${unassignedVariantId}`), null);
 });
 
 test('ADMIN may unassign a variant group explicitly and public product DTO does not leak it', async () => {
-  const updateResponse = await checkoutApiRequest(`/api/admin/catalog/variants/${variantId}`, 'PATCH', {
-    shippingGroupId: null,
-  }, adminSession);
+  const updateResponse = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${variantId}`,
+    'PATCH',
+    {
+      shippingGroupId: null,
+    },
+    adminSession,
+  );
   assert.equal(updateResponse.status, 200);
-  const updateBody = await updateResponse.json() as { variant: { shippingGroupId: string | null } };
+  const updateBody = (await updateResponse.json()) as { variant: { shippingGroupId: string | null } };
   assert.equal(updateBody.variant.shippingGroupId, null);
-  assert.equal(await ShippingConfigFence.findById(`variant-group:${assignedVariantId}`).then((fence) => fence?.revision), 2);
+  assert.equal(
+    await ShippingConfigFence.findById(`variant-group:${assignedVariantId}`).then((fence) => fence?.revision),
+    2,
+  );
 
   const publicResponse = await checkoutApiRequest(`/api/catalog/products/${productSlug}`);
   assert.equal(publicResponse.status, 200);
-  const publicBody = await publicResponse.json() as { product: { variants: Array<Record<string, unknown>> } };
+  const publicBody = (await publicResponse.json()) as {
+    product: { variants: Array<Record<string, unknown>> };
+  };
   assert.ok(publicBody.product.variants.length > 0);
   assert.ok(publicBody.product.variants.every((variant) => !('shippingGroupId' in variant)));
 
   await ShippingGroup.updateOne({ _id: groupId }, { $set: { isActive: false } });
-  const inactiveAssignment = await checkoutApiRequest(`/api/admin/catalog/variants/${unassignedVariantId}`, 'PATCH', {
-    shippingGroupId: groupId,
-  }, adminSession);
+  const inactiveAssignment = await checkoutApiRequest(
+    `/api/admin/catalog/variants/${unassignedVariantId}`,
+    'PATCH',
+    {
+      shippingGroupId: groupId,
+    },
+    adminSession,
+  );
   assert.equal(inactiveAssignment.status, 200);
-  assert.equal((await inactiveAssignment.json() as { variant: { shippingGroupId: string | null } }).variant.shippingGroupId, groupId);
-  assert.equal(await ShippingConfigFence.findById(`variant-group:${unassignedVariantId}`).then((fence) => fence?.revision), 1);
+  assert.equal(
+    ((await inactiveAssignment.json()) as { variant: { shippingGroupId: string | null } }).variant
+      .shippingGroupId,
+    groupId,
+  );
+  assert.equal(
+    await ShippingConfigFence.findById(`variant-group:${unassignedVariantId}`).then(
+      (fence) => fence?.revision,
+    ),
+    1,
+  );
 });

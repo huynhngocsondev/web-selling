@@ -50,20 +50,39 @@ function DesktopCategoryMenu({
           className={`flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden ${categoryId ? 'font-semibold text-forest' : 'text-secondary-text hover:text-ink'}`}
         >
           <span>{t('storefront.category')}</span>
-          <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          />
         </summary>
         <div className="absolute left-0 top-full z-40 mt-1 max-h-[min(70vh,36rem)] w-[min(56rem,calc(100vw-14rem))] overflow-y-auto border border-line bg-surface p-5 shadow-popover lg:p-6">
           <ul className="grid gap-x-7 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category) => (
               <li key={category.id} className="min-w-0">
-                <NavLink to={categoryTarget(category.id)} onClick={(event) => { const details = event.currentTarget.closest('details'); if (details) details.open = false; }} aria-current={categoryId === category.id ? 'page' : undefined} className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <NavLink
+                  to={categoryTarget(category.id)}
+                  onClick={(event) => {
+                    const details = event.currentTarget.closest('details');
+                    if (details) details.open = false;
+                  }}
+                  aria-current={categoryId === category.id ? 'page' : undefined}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   {category.name}
                 </NavLink>
                 {category.children.length > 0 && (
                   <ul className="grid gap-1 border-l border-line-accent pl-3">
                     {category.children.map((child) => (
                       <li key={child.id}>
-                        <NavLink to={categoryTarget(child.id)} onClick={(event) => { const details = event.currentTarget.closest('details'); if (details) details.open = false; }} aria-current={categoryId === child.id ? 'page' : undefined} className={`flex min-h-10 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-secondary-text hover:bg-surface-muted hover:text-ink hover:decoration-forest'}`}>
+                        <NavLink
+                          to={categoryTarget(child.id)}
+                          onClick={(event) => {
+                            const details = event.currentTarget.closest('details');
+                            if (details) details.open = false;
+                          }}
+                          aria-current={categoryId === child.id ? 'page' : undefined}
+                          className={`flex min-h-10 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-secondary-text hover:bg-surface-muted hover:text-ink hover:decoration-forest'}`}
+                        >
                           {child.name}
                         </NavLink>
                       </li>
@@ -95,11 +114,18 @@ function MobileCategoryItems({
         <details className="group border-b border-line/70">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <span>{category.name}</span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-secondary-text transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 text-secondary-text transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
           </summary>
           <div className="grid gap-1 pb-2 pl-3">
             <DialogClose asChild>
-              <NavLink to={categoryTarget(category.id)} aria-current={categoryId === category.id ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <NavLink
+                to={categoryTarget(category.id)}
+                aria-current={categoryId === category.id ? 'page' : undefined}
+                className="flex min-h-11 items-center rounded-sm px-3 text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {t('storefront.allInCategory', { name: category.name })}
               </NavLink>
             </DialogClose>
@@ -107,7 +133,11 @@ function MobileCategoryItems({
               {category.children.map((child) => (
                 <li key={child.id}>
                   <DialogClose asChild>
-                    <NavLink to={categoryTarget(child.id)} aria-current={categoryId === child.id ? 'page' : undefined} className={`flex min-h-11 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted hover:decoration-forest'}`}>
+                    <NavLink
+                      to={categoryTarget(child.id)}
+                      aria-current={categoryId === child.id ? 'page' : undefined}
+                      className={`flex min-h-11 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === child.id ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted hover:decoration-forest'}`}
+                    >
                       {child.name}
                     </NavLink>
                   </DialogClose>
@@ -118,7 +148,11 @@ function MobileCategoryItems({
         </details>
       ) : (
         <DialogClose asChild>
-              <NavLink to={categoryTarget(category.id)} aria-current={categoryId === category.id ? 'page' : undefined} className={`flex min-h-11 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === category.id ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted hover:decoration-forest'}`}>
+          <NavLink
+            to={categoryTarget(category.id)}
+            aria-current={categoryId === category.id ? 'page' : undefined}
+            className={`flex min-h-11 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${categoryId === category.id ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted hover:decoration-forest'}`}
+          >
             {category.name}
           </NavLink>
         </DialogClose>
@@ -146,25 +180,34 @@ function StorefrontLayoutContent() {
   const currentRegisterPath = createRegisterRedirect(currentPath);
   useEffect(() => {
     let current = true;
-    void getCatalogCategories().then((result) => {
-      if (!current) return;
-      setCategories(result);
-      setCategoryError('');
-    }).catch((error: unknown) => {
-      if (!current) return;
-      setCategoryError(error instanceof AuthApiError ? error.message : t('storefront.categoryLoadErrorShort'));
-      setCategories([]);
-    });
-    return () => { current = false; };
+    void getCatalogCategories()
+      .then((result) => {
+        if (!current) return;
+        setCategories(result);
+        setCategoryError('');
+      })
+      .catch((error: unknown) => {
+        if (!current) return;
+        setCategoryError(
+          error instanceof AuthApiError ? error.message : t('storefront.categoryLoadErrorShort'),
+        );
+        setCategories([]);
+      });
+    return () => {
+      current = false;
+    };
   }, []);
 
-  const categoryTarget = useCallback((categoryId: string) => {
-    const params = new URLSearchParams();
-    const query = searchParams.get('q');
-    if (query) params.set('q', query);
-    params.set('categoryId', categoryId);
-    return `/products?${params.toString()}`;
-  }, [searchParams]);
+  const categoryTarget = useCallback(
+    (categoryId: string) => {
+      const params = new URLSearchParams();
+      const query = searchParams.get('q');
+      if (query) params.set('q', query);
+      params.set('categoryId', categoryId);
+      return `/products?${params.toString()}`;
+    },
+    [searchParams],
+  );
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -214,13 +257,24 @@ function StorefrontLayoutContent() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex min-h-16 max-w-screen-xl flex-wrap items-center gap-2 px-4 sm:min-h-[72px] sm:gap-4 lg:flex-nowrap lg:px-8">
-          <Link to="/" aria-label={t('storefront.homeAria')} title={t('storefront.homeTitle')} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm font-semibold text-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <Link
+            to="/"
+            aria-label={t('storefront.homeAria')}
+            title={t('storefront.homeTitle')}
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm font-semibold text-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
             <Armchair aria-hidden="true" className="size-6" strokeWidth={1.6} />
             <span className="hidden sm:inline">{t('common:appName')}</span>
           </Link>
 
-          <form onSubmit={submitSearch} role="search" className="order-3 mx-auto flex min-w-0 w-full max-w-xl flex-1 basis-full items-center gap-1.5 sm:order-none sm:basis-auto">
-            <label htmlFor="storefront-search" className="sr-only">{t('storefront.searchLabel')}</label>
+          <form
+            onSubmit={submitSearch}
+            role="search"
+            className="order-3 mx-auto flex min-w-0 w-full max-w-xl flex-1 basis-full items-center gap-1.5 sm:order-none sm:basis-auto"
+          >
+            <label htmlFor="storefront-search" className="sr-only">
+              {t('storefront.searchLabel')}
+            </label>
             <input
               id="storefront-search"
               type="search"
@@ -230,7 +284,12 @@ function StorefrontLayoutContent() {
               maxLength={100}
               className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-canvas px-3 text-sm text-ink placeholder:text-secondary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4"
             />
-            <Button type="submit" variant="outline" className="min-h-11 shrink-0 px-3" aria-label={t('storefront.searchButton')}>
+            <Button
+              type="submit"
+              variant="outline"
+              className="min-h-11 shrink-0 px-3"
+              aria-label={t('storefront.searchButton')}
+            >
               <Search aria-hidden="true" />
               <span>{t('storefront.searchSubmit')}</span>
             </Button>
@@ -271,26 +330,66 @@ function StorefrontLayoutContent() {
                   <DialogDescription>{t('storefront.menuDescription')}</DialogDescription>
                 </div>
                 <DialogClose asChild>
-                  <Button type="button" variant="outline" size="icon" className="min-h-11 min-w-11 shrink-0" aria-label={t('storefront.closeMenu')} title={t('storefront.closeMenu')}>×</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="min-h-11 min-w-11 shrink-0"
+                    aria-label={t('storefront.closeMenu')}
+                    title={t('storefront.closeMenu')}
+                  >
+                    ×
+                  </Button>
                 </DialogClose>
               </DialogHeader>
-              <nav aria-label={t('storefront.mobileNavLabel')} className="grid gap-1 border-y border-border py-3">
+              <nav
+                aria-label={t('storefront.mobileNavLabel')}
+                className="grid gap-1 border-y border-border py-3"
+              >
                 <ul className="grid gap-1">
                   <li>
                     <DialogClose asChild>
-                      <NavLink to="/products" aria-current={location.pathname === '/products' && !categoryFromUrl ? 'page' : undefined} className={`flex min-h-11 items-center rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${location.pathname === '/products' && !categoryFromUrl ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}>{t('storefront.allProducts')}</NavLink>
+                      <NavLink
+                        to="/products"
+                        aria-current={
+                          location.pathname === '/products' && !categoryFromUrl ? 'page' : undefined
+                        }
+                        className={`flex min-h-11 items-center rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${location.pathname === '/products' && !categoryFromUrl ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
+                      >
+                        {t('storefront.allProducts')}
+                      </NavLink>
                     </DialogClose>
                   </li>
-                  <MobileCategoryItems categories={categories} categoryId={categoryFromUrl} categoryTarget={categoryTarget} />
+                  <MobileCategoryItems
+                    categories={categories}
+                    categoryId={categoryFromUrl}
+                    categoryTarget={categoryTarget}
+                  />
                 </ul>
-                {categoryError && <p role="status" className="px-3 py-2 text-sm text-secondary-text">{t('storefront.categoryLoadError')}</p>}
+                {categoryError && (
+                  <p role="status" className="px-3 py-2 text-sm text-secondary-text">
+                    {t('storefront.categoryLoadError')}
+                  </p>
+                )}
                 <div className="mt-2 border-t border-border pt-2">
                   <DialogClose asChild>
-                    <NavLink to={currentAccountPath} aria-current={location.pathname === '/account' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{accountLabel}</NavLink>
+                    <NavLink
+                      to={currentAccountPath}
+                      aria-current={location.pathname === '/account' ? 'page' : undefined}
+                      className="flex min-h-11 items-center rounded-sm px-3 text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {accountLabel}
+                    </NavLink>
                   </DialogClose>
                   {!isSignedIn && (
                     <DialogClose asChild>
-                      <NavLink to={currentRegisterPath} aria-current={location.pathname === '/register' ? 'page' : undefined} className="flex min-h-11 items-center rounded-sm px-3 text-sm font-semibold text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('storefront.register')}</NavLink>
+                      <NavLink
+                        to={currentRegisterPath}
+                        aria-current={location.pathname === '/register' ? 'page' : undefined}
+                        className="flex min-h-11 items-center rounded-sm px-3 text-sm font-semibold text-forest hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {t('storefront.register')}
+                      </NavLink>
                     </DialogClose>
                   )}
                 </div>
@@ -309,19 +408,41 @@ function StorefrontLayoutContent() {
           </Dialog>
         </div>
 
-        <nav aria-label={t('storefront.navLabel')} className="mx-auto hidden max-w-screen-xl items-center overflow-visible px-4 pb-2 lg:flex lg:px-8">
+        <nav
+          aria-label={t('storefront.navLabel')}
+          className="mx-auto hidden max-w-screen-xl items-center overflow-visible px-4 pb-2 lg:flex lg:px-8"
+        >
           <ul className="flex min-w-0 items-center gap-1 overflow-visible">
             <li>
-            <NavLink to="/products" end aria-current={location.pathname === '/products' && !categoryFromUrl ? 'page' : undefined} className={`flex min-h-12 shrink-0 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${location.pathname === '/products' && !categoryFromUrl ? 'font-semibold text-forest' : 'text-secondary-text hover:text-ink hover:decoration-forest'}`}>{t('storefront.allProducts')}</NavLink>
+              <NavLink
+                to="/products"
+                end
+                aria-current={location.pathname === '/products' && !categoryFromUrl ? 'page' : undefined}
+                className={`flex min-h-12 shrink-0 items-center rounded-sm px-3 text-sm underline decoration-line-accent underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${location.pathname === '/products' && !categoryFromUrl ? 'font-semibold text-forest' : 'text-secondary-text hover:text-ink hover:decoration-forest'}`}
+              >
+                {t('storefront.allProducts')}
+              </NavLink>
             </li>
-            <DesktopCategoryMenu categories={categories} categoryId={categoryFromUrl} categoryTarget={categoryTarget} />
+            <DesktopCategoryMenu
+              categories={categories}
+              categoryId={categoryFromUrl}
+              categoryTarget={categoryTarget}
+            />
           </ul>
-          {categoryError && <span role="status" className="px-2 text-xs text-secondary-text">{t('storefront.categoryLoadErrorShort')}</span>}
+          {categoryError && (
+            <span role="status" className="px-2 text-xs text-secondary-text">
+              {t('storefront.categoryLoadErrorShort')}
+            </span>
+          )}
         </nav>
       </header>
-      <main><Outlet /></main>
+      <main>
+        <Outlet />
+      </main>
       <footer className="mt-16 border-t border-border bg-surface">
-        <div className="mx-auto max-w-screen-xl px-4 py-6 text-sm text-secondary-text sm:px-6 lg:px-8">{t('storefront.footer')}</div>
+        <div className="mx-auto max-w-screen-xl px-4 py-6 text-sm text-secondary-text sm:px-6 lg:px-8">
+          {t('storefront.footer')}
+        </div>
       </footer>
       <CartDrawer />
     </div>

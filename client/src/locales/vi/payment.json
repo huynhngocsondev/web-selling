@@ -17,19 +17,32 @@
     "receiptReasonMissing": "Chưa có lý do đối soát trong dữ liệu.",
     "receiptReview": "Khoản nhận đang chờ ADMIN kiểm tra.",
     "orderStatus": {
-      "PENDING_PAYMENT": "Chờ thanh toán", "CONFIRMED": "Đã xác nhận", "PROCESSING": "Đang chuẩn bị",
-      "SHIPPING": "Đang giao", "COMPLETED": "Đã hoàn tất", "CANCELLED": "Đã hủy"
+      "PENDING_PAYMENT": "Chờ thanh toán",
+      "CONFIRMED": "Đã xác nhận",
+      "PROCESSING": "Đang chuẩn bị",
+      "SHIPPING": "Đang giao",
+      "COMPLETED": "Đã hoàn tất",
+      "CANCELLED": "Đã hủy"
     },
     "paymentStatus": {
-      "UNPAID": "Chưa thanh toán", "PENDING": "Chờ xác minh", "PAID": "Đã xác nhận",
-      "FAILED": "Thất bại", "EXPIRED": "Hết hạn", "CANCELLED": "Đã hủy"
+      "UNPAID": "Chưa thanh toán",
+      "PENDING": "Chờ xác minh",
+      "PAID": "Đã xác nhận",
+      "FAILED": "Thất bại",
+      "EXPIRED": "Hết hạn",
+      "CANCELLED": "Đã hủy"
     },
     "refundStatus": {
-      "PENDING_REVIEW": "Chờ xử lý", "PARTIALLY_REFUNDED": "Hoàn một phần", "REFUNDED": "Đã hoàn đủ"
+      "PENDING_REVIEW": "Chờ xử lý",
+      "PARTIALLY_REFUNDED": "Hoàn một phần",
+      "REFUNDED": "Đã hoàn đủ"
     },
     "method": {
-      "BANK_TRANSFER": "Chuyển khoản", "LOCAL_SIMULATOR": "Thanh toán mô phỏng",
-      "ADMIN_DEMO_FIXTURE": "Thanh toán mô phỏng — dữ liệu mẫu", "COD": "Tiền mặt khi nhận hàng", "VNPAY": "VNPAY Sandbox"
+      "BANK_TRANSFER": "Chuyển khoản",
+      "LOCAL_SIMULATOR": "Thanh toán mô phỏng",
+      "ADMIN_DEMO_FIXTURE": "Thanh toán mô phỏng — dữ liệu mẫu",
+      "COD": "Tiền mặt khi nhận hàng",
+      "VNPAY": "VNPAY Sandbox"
     },
     "refundReason": {
       "PAYMENT_AFTER_EXPIRY": "Tiền đến sau hạn thanh toán",
@@ -91,7 +104,12 @@
     "reload": "Tải lại",
     "demoTitle": "Dữ liệu mô phỏng — không dùng tiền thật",
     "demoMessage": "Không có khoản tiền thật được nhận hoặc chuyển.",
-    "steps": { "review": "Xét duyệt", "inspection": "Nhận và kiểm tra", "obligation": "Xác nhận nghĩa vụ", "refund": "Ghi nhận hoàn tiền" },
+    "steps": {
+      "review": "Xét duyệt",
+      "inspection": "Nhận và kiểm tra",
+      "obligation": "Xác nhận nghĩa vụ",
+      "refund": "Ghi nhận hoàn tiền"
+    },
     "infoTitle": "Thông tin lưu trữ",
     "obligationId": "Mã nghĩa vụ",
     "requestId": "Mã yêu cầu được tham chiếu",
@@ -118,11 +136,26 @@
       "SUCCESS": { "label": "Xác nhận mô phỏng", "helper": "Ghi một khoản nhận mẫu theo thời điểm lần thử." },
       "FAILURE": { "label": "Mô phỏng thất bại", "helper": "Ghi nhận lần thử thất bại dứt điểm." },
       "PENDING": { "label": "Để ở trạng thái chờ", "helper": "Giữ lần thử ở trạng thái đang chờ xác minh." },
-      "TIMEOUT_UNKNOWN": { "label": "Mô phỏng chưa rõ kết quả", "helper": "Không bắt đầu lần thu mới; chỉ tra lại lần thử này." },
-      "DELAYED_CALLBACK": { "label": "Gửi kết quả trễ", "helper": "Gửi callback mẫu với thời điểm nhận tách biệt." },
-      "DUPLICATE_CALLBACK": { "label": "Gửi lại callback", "helper": "Kiểm tra hệ thống bỏ qua sự kiện đã nhận." },
-      "LATE_RECEIPT": { "label": "Mô phỏng tiền về muộn", "helper": "Kiểm tra khoản nhận tại hạn thanh toán cần đối soát." },
-      "QUERY": { "label": "Kiểm tra lần thử hiện tại", "helper": "Chỉ tra lại lần thử hiện có, không tạo lần mới." }
+      "TIMEOUT_UNKNOWN": {
+        "label": "Mô phỏng chưa rõ kết quả",
+        "helper": "Không bắt đầu lần thu mới; chỉ tra lại lần thử này."
+      },
+      "DELAYED_CALLBACK": {
+        "label": "Gửi kết quả trễ",
+        "helper": "Gửi callback mẫu với thời điểm nhận tách biệt."
+      },
+      "DUPLICATE_CALLBACK": {
+        "label": "Gửi lại callback",
+        "helper": "Kiểm tra hệ thống bỏ qua sự kiện đã nhận."
+      },
+      "LATE_RECEIPT": {
+        "label": "Mô phỏng tiền về muộn",
+        "helper": "Kiểm tra khoản nhận tại hạn thanh toán cần đối soát."
+      },
+      "QUERY": {
+        "label": "Kiểm tra lần thử hiện tại",
+        "helper": "Chỉ tra lại lần thử hiện có, không tạo lần mới."
+      }
     },
     "result": {
       "SUCCEEDED_VERIFIED": "Sự kiện mô phỏng đã được xử lý. Tải lại đơn để xem trạng thái do máy chủ lưu.",

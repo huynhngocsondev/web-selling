@@ -11,7 +11,11 @@ export async function connectCatalogTestMongo(options: { transactions?: boolean 
     const database = mongoose.connection.db;
     assert.ok(database, 'Guarded catalog test database must be connected.');
     for (const collection of await database.listCollections().toArray()) {
-      assert.equal(await database.collection(collection.name).countDocuments(), 0, 'Refusing to run catalog tests against a non-empty per-process _test database.');
+      assert.equal(
+        await database.collection(collection.name).countDocuments(),
+        0,
+        'Refusing to run catalog tests against a non-empty per-process _test database.',
+      );
     }
   } catch (error) {
     await mongoose.disconnect();

@@ -37,11 +37,18 @@ export async function startCheckoutApiTest(): Promise<void> {
   const database = mongoose.connection.db;
   assert.ok(database, 'Checkout API test must use the guarded checkout database.');
   for (const collection of await database.listCollections().toArray()) {
-    assert.equal(await database.collection(collection.name).countDocuments(), 0,
-      'Refusing to seed a non-empty checkout _test database.');
+    assert.equal(
+      await database.collection(collection.name).countDocuments(),
+      0,
+      'Refusing to seed a non-empty checkout _test database.',
+    );
   }
 
-  assert.equal(await initializeAuthIndexes(), true, 'Auth indexes must initialize before checkout API tests.');
+  assert.equal(
+    await initializeAuthIndexes(),
+    true,
+    'Auth indexes must initialize before checkout API tests.',
+  );
   assert.equal(await initializeSession(), true, 'Session store must initialize before checkout API tests.');
   const catalog = await initializeCatalogReadiness();
   assert.equal(catalog.indexesReady, true);
@@ -57,12 +64,20 @@ export async function startCheckoutApiTest(): Promise<void> {
   assert.equal(orders.transactionsSupported, true);
   const shipping = await initializeShippingReadiness();
   assert.equal(shipping.indexesReady, true);
-  assert.equal(shipping.localityCatalogAvailable, false, 'Production code must not fabricate an active locality catalogue.');
+  assert.equal(
+    shipping.localityCatalogAvailable,
+    false,
+    'Production code must not fabricate an active locality catalogue.',
+  );
 
   server = createServer(createApp(config.clientOrigin));
   await new Promise<void>((resolve, reject) => {
     server!.once('error', reject);
-    server!.listen(process.env.FEATURE_012_BROWSER_TEST_PORT ? Number(process.env.FEATURE_012_BROWSER_TEST_PORT) : 0, '127.0.0.1', resolve);
+    server!.listen(
+      process.env.FEATURE_012_BROWSER_TEST_PORT ? Number(process.env.FEATURE_012_BROWSER_TEST_PORT) : 0,
+      '127.0.0.1',
+      resolve,
+    );
   });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -89,7 +104,11 @@ export async function createCheckoutUser(role: UserRole) {
 }
 
 export async function createCheckoutVariant() {
-  assert.equal(getCatalogReadiness().indexesReady, true, 'Catalog readiness must remain available while preparing guarded fixtures.');
+  assert.equal(
+    getCatalogReadiness().indexesReady,
+    true,
+    'Catalog readiness must remain available while preparing guarded fixtures.',
+  );
   const suffix = randomBytes(6).toString('hex');
   const category = await createCategory({ name: `Checkout test category ${suffix}` });
   const product = await createProduct({
@@ -111,10 +130,18 @@ export async function createCheckoutVariant() {
   return { variantId: variant.id, sku: variant.sku, productName: product.name };
 }
 
-export async function addCheckoutCartLine(userId: string, variantId: string): Promise<{ cartId: string; version: number }> {
+export async function addCheckoutCartLine(
+  userId: string,
+  variantId: string,
+): Promise<{ cartId: string; version: number }> {
   const Cart = (await import('../../src/models/Cart.js')).default;
-  let cart = await Cart.findOne({ ownerType: 'CUSTOMER', userId: new mongoose.Types.ObjectId(userId), state: 'ACTIVE' }).exec();
-  if (!cart) cart = await Cart.create({ ownerType: 'CUSTOMER', userId, state: 'ACTIVE', items: [], version: 0 });
+  let cart = await Cart.findOne({
+    ownerType: 'CUSTOMER',
+    userId: new mongoose.Types.ObjectId(userId),
+    state: 'ACTIVE',
+  }).exec();
+  if (!cart)
+    cart = await Cart.create({ ownerType: 'CUSTOMER', userId, state: 'ACTIVE', items: [], version: 0 });
   cart.items.push({
     variantId: new mongoose.Types.ObjectId(variantId),
     quantity: 2n,
@@ -134,7 +161,7 @@ export async function addCheckoutCartLine(userId: string, variantId: string): Pr
 export async function loginCheckoutUser(email: string): Promise<CheckoutTestSession> {
   const csrfResponse = await fetch(`${baseUrl}/api/auth/csrf`, { headers: { Origin: config.clientOrigin } });
   assert.equal(csrfResponse.status, 200);
-  const csrfBody = await csrfResponse.json() as { csrfToken: string };
+  const csrfBody = (await csrfResponse.json()) as { csrfToken: string };
   const anonymousCookie = csrfResponse.headers.get('set-cookie')!.split(';')[0];
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
@@ -147,7 +174,7 @@ export async function loginCheckoutUser(email: string): Promise<CheckoutTestSess
     body: JSON.stringify({ email, password: fixturePassword }),
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { csrfToken: string };
+  const body = (await response.json()) as { csrfToken: string };
   return { cookie: response.headers.get('set-cookie')!.split(';')[0], csrfToken: body.csrfToken };
 }
 

@@ -11,13 +11,17 @@ export default function ProductDetailsSection({ product }: { product: CatalogPro
 
   return (
     <section aria-labelledby="product-details-heading" className="mt-12 border-t border-line-accent pt-8">
-       <h2 id="product-details-heading" className="text-xl font-semibold tracking-tight text-ink">{t('detailParts.detailsTitle')}</h2>
+      <h2 id="product-details-heading" className="text-xl font-semibold tracking-tight text-ink">
+        {t('detailParts.detailsTitle')}
+      </h2>
 
-      {hasShortDescription && <p className="mt-4 max-w-3xl text-base leading-7 text-ink">{product.shortDescription}</p>}
+      {hasShortDescription && (
+        <p className="mt-4 max-w-3xl text-base leading-7 text-ink">{product.shortDescription}</p>
+      )}
 
       {hasHighlights && (
         <div className="mt-6">
-           <h3 className="text-sm font-semibold text-ink">{t('detailParts.highlights')}</h3>
+          <h3 className="text-sm font-semibold text-ink">{t('detailParts.highlights')}</h3>
           <ul className="mt-3 grid gap-2 text-sm leading-6 text-secondary-text sm:grid-cols-2">
             {product.highlights.map((highlight, index) => (
               <li key={`${index}-${highlight}`} className="flex gap-2">
@@ -31,10 +35,13 @@ export default function ProductDetailsSection({ product }: { product: CatalogPro
 
       {hasSpecifications && (
         <div className="mt-7">
-           <h3 className="text-sm font-semibold text-ink">{t('detailParts.specifications')}</h3>
+          <h3 className="text-sm font-semibold text-ink">{t('detailParts.specifications')}</h3>
           <dl className="mt-3 grid gap-x-8 gap-y-0 sm:grid-cols-2">
             {product.specifications.map((specification, index) => (
-              <div key={`${index}-${specification.label}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line py-3 text-sm">
+              <div
+                key={`${index}-${specification.label}`}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line py-3 text-sm"
+              >
                 <dt className="text-secondary-text">{specification.label}</dt>
                 <dd className="max-w-full break-words font-medium text-ink">{specification.value}</dd>
               </div>
@@ -45,16 +52,22 @@ export default function ProductDetailsSection({ product }: { product: CatalogPro
 
       {hasDescription && (
         <div className="mt-7">
-           <h3 className="text-sm font-semibold text-ink">{t('detailParts.description')}</h3>
-          <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-7 text-secondary-text">{product.description}</p>
+          <h3 className="text-sm font-semibold text-ink">{t('detailParts.description')}</h3>
+          <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-7 text-secondary-text">
+            {product.description}
+          </p>
         </div>
       )}
 
       {!hasDetails && (
-         <p className="mt-4 text-sm text-secondary-text" role="status">{t('detailParts.noDetails')}</p>
+        <p className="mt-4 text-sm text-secondary-text" role="status">
+          {t('detailParts.noDetails')}
+        </p>
       )}
 
-       <p className="mt-7 border-t border-line pt-5 text-sm leading-6 text-secondary-text">{t('detailParts.policy')}</p>
+      <p className="mt-7 border-t border-line pt-5 text-sm leading-6 text-secondary-text">
+        {t('detailParts.policy')}
+      </p>
     </section>
   );
 }

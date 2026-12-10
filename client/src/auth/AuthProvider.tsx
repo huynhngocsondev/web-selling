@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   AuthApiError,
   clearAuthMemory,
@@ -53,9 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return sessionGenerationRef.current;
   }, []);
 
-  const isCurrentCustomerSession = useCallback((generation: number, customerId: string) =>
-    sessionGenerationRef.current === generation && activeUserIdRef.current === customerId,
-  []);
+  const isCurrentCustomerSession = useCallback(
+    (generation: number, customerId: string) =>
+      sessionGenerationRef.current === generation && activeUserIdRef.current === customerId,
+    [],
+  );
 
   const refreshCurrentAccount = useCallback(async () => {
     try {
@@ -76,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setStatus('signed-out');
         if (shouldExplainExpiry && error.status === 401) {
-           setMessage(i18n.t('account:session.expired'));
+          setMessage(i18n.t('account:session.expired'));
         } else {
           setMessage('');
         }
@@ -87,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeUserIdRef.current = null;
       setUser(null);
       setStatus('error');
-       setMessage(error instanceof Error ? error.message : i18n.t('account:session.loadErrorFallback'));
+      setMessage(error instanceof Error ? error.message : i18n.t('account:session.loadErrorFallback'));
     }
   }, [advanceSessionGeneration]);
 
@@ -128,11 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hadAuthenticatedSession.current = false;
       setUser(null);
       setStatus('signed-out');
-      setMessage(
-        hadSession || code === 'ACCOUNT_UNAVAILABLE'
-           ? i18n.t('account:session.expired')
-          : '',
-      );
+      setMessage(hadSession || code === 'ACCOUNT_UNAVAILABLE' ? i18n.t('account:session.expired') : '');
       if (!suppressBroadcast.current) broadcastAuthChange();
       suppressBroadcast.current = false;
     });
@@ -140,8 +147,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof BroadcastChannel === 'undefined') return unsubscribe;
     const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
     channel.onmessage = (event: MessageEvent<unknown>) => {
-      if (typeof event.data !== 'object' || event.data === null ||
-        (event.data as { type?: unknown }).type !== 'AUTH_CHANGED') return;
+      if (
+        typeof event.data !== 'object' ||
+        event.data === null ||
+        (event.data as { type?: unknown }).type !== 'AUTH_CHANGED'
+      )
+        return;
       if ((event.data as { sourceId?: unknown }).sourceId === AUTH_INSTANCE_ID) return;
       suppressBroadcast.current = true;
       advanceSessionGeneration();
@@ -151,7 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatus('loading');
       setMessage('');
-      void refreshCurrentAccount().finally(() => { suppressBroadcast.current = false; });
+      void refreshCurrentAccount().finally(() => {
+        suppressBroadcast.current = false;
+      });
     };
     return () => {
       unsubscribe();
@@ -159,16 +172,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshCurrentAccount, advanceSessionGeneration]);
 
-  const login = useCallback(async (input: { email: string; password: string }) => {
-    const result = await loginAccount(input);
-    advanceSessionGeneration();
-    activeUserIdRef.current = result.user.id;
-    setUser(result.user);
-    hadAuthenticatedSession.current = true;
-    setStatus('signed-in');
-    setMessage('');
-    broadcastAuthChange();
-  }, [advanceSessionGeneration]);
+  const login = useCallback(
+    async (input: { email: string; password: string }) => {
+      const result = await loginAccount(input);
+      advanceSessionGeneration();
+      activeUserIdRef.current = result.user.id;
+      setUser(result.user);
+      hadAuthenticatedSession.current = true;
+      setStatus('signed-in');
+      setMessage('');
+      broadcastAuthChange();
+    },
+    [advanceSessionGeneration],
+  );
 
   const register = useCallback(async (input: { email: string; displayName: string; password: string }) => {
     await registerAccount(input);
@@ -182,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       hadAuthenticatedSession.current = false;
       setStatus('signed-out');
-       setMessage(i18n.t('account:session.signedOut'));
+      setMessage(i18n.t('account:session.signedOut'));
       broadcastAuthChange();
     } catch (error) {
       if (error instanceof AuthApiError && error.status === 401) {
@@ -191,24 +207,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         hadAuthenticatedSession.current = false;
         setStatus('signed-out');
-         setMessage(i18n.t('account:session.expired'));
+        setMessage(i18n.t('account:session.expired'));
         return;
       }
       throw error;
     }
   }, [advanceSessionGeneration]);
 
-  const value = useMemo(() => ({
-    status,
-    user,
-    message,
-    sessionGeneration,
-    isCurrentCustomerSession,
-    login,
-    register,
-    logout,
-    refreshCurrentAccount,
-  }), [status, user, message, sessionGeneration, isCurrentCustomerSession, login, register, logout, refreshCurrentAccount]);
+  const value = useMemo(
+    () => ({
+      status,
+      user,
+      message,
+      sessionGeneration,
+      isCurrentCustomerSession,
+      login,
+      register,
+      logout,
+      refreshCurrentAccount,
+    }),
+    [
+      status,
+      user,
+      message,
+      sessionGeneration,
+      isCurrentCustomerSession,
+      login,
+      register,
+      logout,
+      refreshCurrentAccount,
+    ],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

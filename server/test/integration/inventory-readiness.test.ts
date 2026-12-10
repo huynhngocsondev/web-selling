@@ -4,7 +4,10 @@ import mongoose, { Types } from 'mongoose';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import Variant from '../../src/models/Variant.js';
-import { initializeInventoryReadiness, initializeInventoryReadinessForDemoSeed } from '../../src/inventory/readiness.js';
+import {
+  initializeInventoryReadiness,
+  initializeInventoryReadinessForDemoSeed,
+} from '../../src/inventory/readiness.js';
 import { initializeCatalogReadiness } from '../../src/catalog/readiness.js';
 import { createCategory, createProduct, createVariant } from '../../src/catalog/catalog-service.js';
 import { clearInventoryTestMongo, connectInventoryTestMongo } from '../helpers/inventory-mongo.js';
@@ -73,8 +76,11 @@ test('demo-seed readiness verifies transaction writes without backfilling legacy
   const readiness = await initializeInventoryReadinessForDemoSeed();
   assert.equal(readiness.indexesReady, true);
   assert.equal(readiness.transactionsSupported, true);
-  assert.equal(await InventoryBalance.countDocuments({ variantId }), 0,
-    'Seed readiness must not create or alter balances for non-demo legacy variants.');
+  assert.equal(
+    await InventoryBalance.countDocuments({ variantId }),
+    0,
+    'Seed readiness must not create or alter balances for non-demo legacy variants.',
+  );
   assert.equal(await InventoryMovement.countDocuments({ variantId }), 0);
 });
 
@@ -104,10 +110,13 @@ test('catalog Variant creation atomically creates its pending balance and rolls 
     throw new Error('controlled inventory-balance insert failure');
   }) as typeof InventoryBalance.create;
   try {
-    await assert.rejects(createVariant(product.id, {
-      sku: 'INVENTORY-ATOMIC-ROLLBACK',
-      priceVnd: '2600000',
-    }), /controlled inventory-balance insert failure/);
+    await assert.rejects(
+      createVariant(product.id, {
+        sku: 'INVENTORY-ATOMIC-ROLLBACK',
+        priceVnd: '2600000',
+      }),
+      /controlled inventory-balance insert failure/,
+    );
   } finally {
     InventoryBalance.create = originalCreate;
   }

@@ -43,20 +43,31 @@ async function paymentFixture(label: string, receivedAtOffsetMs = 10 * 60_000) {
     verificationEndsAt,
     now: createdAt,
     items: variants.map((variantId, index) => ({
-      variantId: String(variantId), sku: `SETTLEMENT-${label}-${index}`, productName: `fixture ${index}`,
-      unitPriceVnd: 100n, quantity: 1n,
+      variantId: String(variantId),
+      sku: `SETTLEMENT-${label}-${index}`,
+      productName: `fixture ${index}`,
+      unitPriceVnd: 100n,
+      quantity: 1n,
     })),
     shippingAddress: {
-      recipientName: 'TEST_ONLY settlement', phone: '0000000000', streetAddress: 'TEST_ONLY address',
-      localityId: shippingFixture.localityId, catalogVersionId: shippingFixture.catalogVersionId,
+      recipientName: 'TEST_ONLY settlement',
+      phone: '0000000000',
+      streetAddress: 'TEST_ONLY address',
+      localityId: shippingFixture.localityId,
+      catalogVersionId: shippingFixture.catalogVersionId,
     },
     subtotalVnd: 200n,
     baseFeeVnd: 0n,
     groupSurchargeVnd: 0n,
   });
-  await InventoryBalance.create(variants.map((variantId) => ({
-    variantId, onHand: 10n, reserved: 1n, openingStatus: 'OPENING_RECORDED',
-  })));
+  await InventoryBalance.create(
+    variants.map((variantId) => ({
+      variantId,
+      onHand: 10n,
+      reserved: 1n,
+      openingStatus: 'OPENING_RECORDED',
+    })),
+  );
   const order = await Order.findById(seeded.orderId).exec();
   assert.ok(order);
   const payment = await Payment.create({
@@ -105,7 +116,10 @@ async function paymentFixture(label: string, receivedAtOffsetMs = 10 * 60_000) {
 
 test('a timely verified receipt settles Order/Payment/reservations once; replay does not allocate twice', async () => {
   const fixture = await paymentFixture('TIMELY-001');
-  const beforeBalances = await InventoryBalance.find({ variantId: { $in: fixture.variants } }).sort({ variantId: 1 }).lean().exec();
+  const beforeBalances = await InventoryBalance.find({ variantId: { $in: fixture.variants } })
+    .sort({ variantId: 1 })
+    .lean()
+    .exec();
   const beforeMovements = await InventoryMovement.countDocuments({ referenceId: fixture.orderId });
   const result = await settleVerifiedReceipt({
     orderId: fixture.orderId,
@@ -116,8 +130,17 @@ test('a timely verified receipt settles Order/Payment/reservations once; replay 
   assert.equal(result.status, 'SETTLED');
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CONFIRMED');
   assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'PAID');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }), 2);
-  assert.deepEqual(await InventoryBalance.find({ variantId: { $in: fixture.variants } }).sort({ variantId: 1 }).lean().exec(), beforeBalances);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }),
+    2,
+  );
+  assert.deepEqual(
+    await InventoryBalance.find({ variantId: { $in: fixture.variants } })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
+    beforeBalances,
+  );
   assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId }), beforeMovements);
   assert.equal((await PaymentEvent.findById(fixture.eventId).lean().exec())?.claimState, 'CLAIMED');
 
@@ -128,27 +151,43 @@ test('a timely verified receipt settles Order/Payment/reservations once; replay 
     now: fixture.now,
   });
   assert.ok(replay.status === 'ALREADY_SETTLED' || replay.status === 'SETTLED');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }), 2);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }),
+    2,
+  );
   assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId }), beforeMovements);
 });
 
 test('an online receipt cannot settle a COD payment or change COD reservations', async () => {
   const fixture = await paymentFixture('COD-CROSS-PROVIDER');
-  await Payment.collection.updateOne({ _id: new mongoose.Types.ObjectId(fixture.paymentId) }, {
-    $set: { method: 'COD', deadlinePolicyVersion: 'COD_V1', providerId: null },
-    $unset: { paymentDueAt: '', verificationEndsAt: '' },
-  });
-  await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(fixture.orderId) }, {
-    $set: { status: 'CONFIRMED', deadlinePolicyVersion: 'COD_V1' },
-    $unset: { paymentDueAt: '', verificationEndsAt: '', paymentExpiresAt: '' },
-  });
+  await Payment.collection.updateOne(
+    { _id: new mongoose.Types.ObjectId(fixture.paymentId) },
+    {
+      $set: { method: 'COD', deadlinePolicyVersion: 'COD_V1', providerId: null },
+      $unset: { paymentDueAt: '', verificationEndsAt: '' },
+    },
+  );
+  await Order.collection.updateOne(
+    { _id: new mongoose.Types.ObjectId(fixture.orderId) },
+    {
+      $set: { status: 'CONFIRMED', deadlinePolicyVersion: 'COD_V1' },
+      $unset: { paymentDueAt: '', verificationEndsAt: '', paymentExpiresAt: '' },
+    },
+  );
   await InventoryReservation.updateMany({ orderId: fixture.orderId }, { $set: { status: 'ALLOCATED' } });
-  const result = await settleVerifiedReceipt({ orderId: fixture.orderId, eventId: fixture.eventId,
-    configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT', now: fixture.now });
+  const result = await settleVerifiedReceipt({
+    orderId: fixture.orderId,
+    eventId: fixture.eventId,
+    configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT',
+    now: fixture.now,
+  });
   assert.equal(result.status, 'RECONCILIATION_REQUIRED');
   assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'UNPAID');
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CONFIRMED');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }), 2);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }),
+    2,
+  );
 });
 
 test('a receipt received at paymentDueAt during grace is recorded but does not settle or release the hold', async () => {
@@ -159,7 +198,11 @@ test('a receipt received at paymentDueAt during grace is recorded but does not s
     configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT',
     now: fixture.now,
   });
-  assert.deepEqual(result, { status: 'RECONCILIATION_REQUIRED', orderId: fixture.orderId, reason: 'RECEIPT_LATE' });
+  assert.deepEqual(result, {
+    status: 'RECONCILIATION_REQUIRED',
+    orderId: fixture.orderId,
+    reason: 'RECEIPT_LATE',
+  });
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'PENDING_PAYMENT');
   assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'UNPAID');
   assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'HELD' }), 2);
@@ -174,8 +217,14 @@ test('a receipt received at paymentDueAt during grace is recorded but does not s
   });
   assert.equal(afterExpiry.status, 'RECONCILIATION_REQUIRED');
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CANCELLED');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }), 2);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), 2);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }),
+    2,
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }),
+    2,
+  );
 });
 
 test('a winning CUSTOMER cancel keeps a timely later receipt in reconciliation and never re-reserves', async () => {
@@ -190,8 +239,14 @@ test('a winning CUSTOMER cancel keeps a timely later receipt in reconciliation a
   assert.equal(result.status, 'RECONCILIATION_REQUIRED');
   assert.equal((await Order.findById(fixture.orderId).lean().exec())?.status, 'CANCELLED');
   assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'UNPAID');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }), 2);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), 2);
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }),
+    2,
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }),
+    2,
+  );
 });
 
 test('cancel and timely receipt settlement race has one winner and no duplicate stock effect', async () => {
@@ -209,14 +264,24 @@ test('cancel and timely receipt settlement race has one winner and no duplicate 
   const settlementOutcome = outcomes[1];
   assert.ok(settlementOutcome?.status === 'fulfilled');
   if (settlementOutcome?.status === 'fulfilled') {
-    assert.ok(settlementOutcome.value.status === 'SETTLED' || settlementOutcome.value.status === 'RECONCILIATION_REQUIRED');
+    assert.ok(
+      settlementOutcome.value.status === 'SETTLED' ||
+        settlementOutcome.value.status === 'RECONCILIATION_REQUIRED',
+    );
   }
   const order = await Order.findById(fixture.orderId).lean().exec();
   assert.ok(order?.status === 'CONFIRMED' || order?.status === 'CANCELLED');
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }) +
-    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' }), 2);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), order?.status === 'CANCELLED' ? 2 : 0);
-  if (order?.status === 'CONFIRMED') assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'PAID');
+  assert.equal(
+    (await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' })) +
+      (await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'RELEASED' })),
+    2,
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }),
+    order?.status === 'CANCELLED' ? 2 : 0,
+  );
+  if (order?.status === 'CONFIRMED')
+    assert.equal((await Payment.findById(fixture.paymentId).lean().exec())?.status, 'PAID');
 });
 
 test('settlement committed before event finalization is idempotent after worker restart and duplicate delivery', async () => {
@@ -236,7 +301,9 @@ test('settlement committed before event finalization is idempotent after worker 
     configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT',
     clock: () => firstNow,
   });
-  assert.deepEqual(await processPaymentEvent({ eventId: fixture.eventId }, processor), { status: 'PROCESSED' });
+  assert.deepEqual(await processPaymentEvent({ eventId: fixture.eventId }, processor), {
+    status: 'PROCESSED',
+  });
   // Simulate process death after the settlement transaction committed but before event finalization.
   const restartedAt = new Date(firstNow.getTime() + 10_001);
   const secondLease = await claimPaymentEvent({
@@ -246,13 +313,35 @@ test('settlement committed before event finalization is idempotent after worker 
     leaseUntil: new Date(restartedAt.getTime() + 10_000),
   });
   assert.deepEqual(secondLease, { status: 'CLAIMED', workerId: 'TEST_ONLY_WORKER_2' });
-  assert.deepEqual(await processPaymentEvent({ eventId: fixture.eventId }, createReceiptSettlementProcessor({
-    configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT',
-    clock: () => restartedAt,
-  })), { status: 'PROCESSED' });
-  assert.deepEqual(await finalizePaymentEvent({ eventId: fixture.eventId, workerId: 'TEST_ONLY_WORKER_2', now: restartedAt }), { status: 'FINALIZED' });
+  assert.deepEqual(
+    await processPaymentEvent(
+      { eventId: fixture.eventId },
+      createReceiptSettlementProcessor({
+        configuredAccountScope: 'TEST_ONLY_RECEIVING_ACCOUNT',
+        clock: () => restartedAt,
+      }),
+    ),
+    { status: 'PROCESSED' },
+  );
+  assert.deepEqual(
+    await finalizePaymentEvent({
+      eventId: fixture.eventId,
+      workerId: 'TEST_ONLY_WORKER_2',
+      now: restartedAt,
+    }),
+    { status: 'FINALIZED' },
+  );
   assert.equal((await PaymentEvent.findById(fixture.eventId).lean().exec())?.processingStatus, 'PROCESSED');
-  assert.equal(await PaymentEvent.countDocuments({ providerTransactionId: fixture.eventInput.providerTransactionId }), 1);
-  assert.equal(await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }), 2);
-  assert.equal(await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }), 0);
+  assert.equal(
+    await PaymentEvent.countDocuments({ providerTransactionId: fixture.eventInput.providerTransactionId }),
+    1,
+  );
+  assert.equal(
+    await InventoryReservation.countDocuments({ orderId: fixture.orderId, status: 'ALLOCATED' }),
+    2,
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({ referenceId: fixture.orderId, kind: 'RESERVATION_RELEASE' }),
+    0,
+  );
 });

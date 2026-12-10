@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { getCatalogCategories, getCatalogProduct, type CatalogCategory, type CatalogProductDetail } from '../api';
+import {
+  getCatalogCategories,
+  getCatalogProduct,
+  type CatalogCategory,
+  type CatalogProductDetail,
+} from '../api';
 
 function categoryName(categories: CatalogCategory[], id: string): string | undefined {
   for (const category of categories) {
@@ -29,7 +34,10 @@ export function useCardCatalog(slug: string, categoryId?: string, categories?: C
   const [tree, setTree] = useState<CatalogCategory[]>([]);
   useEffect(() => {
     if (!cardRef.current || visible) return;
-    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
+    if (!('IntersectionObserver' in window)) {
+      setVisible(true);
+      return;
+    }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) setVisible(true);
     });
@@ -40,17 +48,39 @@ export function useCardCatalog(slug: string, categoryId?: string, categories?: C
     if (!visible) return;
     let active = true;
     setError(false);
-    requestDetail(slug).then(data => { if (active) setDetail(data); })
-      .catch(() => { if (active) setError(true); });
-    return () => { active = false; };
+    requestDetail(slug)
+      .then((data) => {
+        if (active) setDetail(data);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [visible, slug, attempt]);
   useEffect(() => {
     if (!visible || categories) return;
     let active = true;
-    taxonomy ??= getCatalogCategories().catch(reason => { taxonomy = undefined; throw reason; });
-    taxonomy.then(data => { if (active) setTree(data); }).catch(() => {});
-    return () => { active = false; };
+    taxonomy ??= getCatalogCategories().catch((reason) => {
+      taxonomy = undefined;
+      throw reason;
+    });
+    taxonomy
+      .then((data) => {
+        if (active) setTree(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [categories, visible]);
-  return { cardRef, detail, error, category: categoryName(categories ?? tree, detail?.categoryId ?? categoryId ?? ''),
-    load: () => setVisible(true), retry: () => setAttempt(n => n + 1) };
+  return {
+    cardRef,
+    detail,
+    error,
+    category: categoryName(categories ?? tree, detail?.categoryId ?? categoryId ?? ''),
+    load: () => setVisible(true),
+    retry: () => setAttempt((n) => n + 1),
+  };
 }

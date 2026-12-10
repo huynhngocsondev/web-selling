@@ -68,11 +68,21 @@ import RecentlyViewedPage from './pages/RecentlyViewedPage';
 function NotFoundPage() {
   const { t } = useTranslation(['layout', 'common']);
   return (
-    <section className="mx-auto max-w-screen-2xl px-4 py-16 sm:px-6 lg:px-8" aria-labelledby="not-found-heading">
+    <section
+      className="mx-auto max-w-screen-2xl px-4 py-16 sm:px-6 lg:px-8"
+      aria-labelledby="not-found-heading"
+    >
       <p className="text-sm font-medium text-walnut">{t('layout:notFound.code')}</p>
-      <h1 id="not-found-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">{t('layout:notFound.title')}</h1>
+      <h1 id="not-found-heading" className="mt-2 text-3xl font-semibold tracking-tight text-ink">
+        {t('layout:notFound.title')}
+      </h1>
       <p className="mt-3 max-w-xl text-sm leading-6 text-secondary-text">{t('layout:notFound.message')}</p>
-      <Link to="/" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t('common:actions.backToStore')}</Link>
+      <Link
+        to="/"
+        className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {t('common:actions.backToStore')}
+      </Link>
     </section>
   );
 }
@@ -82,96 +92,99 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <Routes>
-        <Route element={<RequireStorefront />}>
-          <Route element={<StorefrontLayout />}>
-            <Route index element={<StorefrontHomePage />} />
-            <Route path="products" element={<CustomerCatalogPage />} />
-            <Route path="products/:slug" element={<ProductDetailPage />} />
-            <Route path="recently-viewed" element={<RecentlyViewedPage />} />
-            <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
-              <Route path="wishlist" element={<WishlistPage />} />
-            </Route>
-            <Route element={<RequireCartAccess />}>
-              <Route path="cart" element={<CartPage />} />
-            </Route>
-            <Route element={<RequireAuth />}>
-              <Route path="account" element={<AccountPage />} />
-            </Route>
-            <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
-              <Route path="checkout" element={<CheckoutPage />} />
-              <Route path="orders" element={<OrderListPage />} />
-              <Route path="orders/:orderId" element={<OrderDetailPage />} />
-              <Route path="payments/simulator/:orderId" element={<LocalPaymentSimulatorPage />} />
-              <Route path="payments/vnpay/return" element={<VnpayReturnPage />} />
-            </Route>
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Route>
-
-        <Route element={<RequireGuest />}>
-          <Route element={<AuthLayout />}>
-            <Route path="login" element={<LoginRoute />} />
-            <Route path="register" element={<RegisterRoute />} />
-          </Route>
-        </Route>
-
-        <Route path="staff/inventory" element={<RequireAuth />}>
-          <Route element={<RequireRole roles={['STAFF']} adminRedirectTo="/admin/inventory" />}>
-            <Route element={<StaffInventoryLayout />}>
-              <Route index element={<InventoryBalancePage />} />
-              <Route path="receipts" element={<InventoryReceiptListPage />} />
-              <Route path="receipts/new" element={<InventoryReceiptEditorPage />} />
-              <Route path="receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
-              <Route path="issues" element={<InventoryIssueListPage />} />
-              <Route path="issues/new" element={<InventoryIssueEditorPage />} />
-              <Route path="issues/:issueId" element={<InventoryIssueEditorPage />} />
-              <Route path="movements" element={<InventoryMovementPage />} />
-              <Route path="returns" element={<ReturnHandlingPage />} />
+          <Route element={<RequireStorefront />}>
+            <Route element={<StorefrontLayout />}>
+              <Route index element={<StorefrontHomePage />} />
+              <Route path="products" element={<CustomerCatalogPage />} />
+              <Route path="products/:slug" element={<ProductDetailPage />} />
+              <Route path="recently-viewed" element={<RecentlyViewedPage />} />
+              <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
+                <Route path="wishlist" element={<WishlistPage />} />
+              </Route>
+              <Route element={<RequireCartAccess />}>
+                <Route path="cart" element={<CartPage />} />
+              </Route>
+              <Route element={<RequireAuth />}>
+                <Route path="account" element={<AccountPage />} />
+              </Route>
+              <Route element={<RequireRole roles={['CUSTOMER']} adminRedirectTo="/admin" />}>
+                <Route path="checkout" element={<CheckoutPage />} />
+                <Route path="orders" element={<OrderListPage />} />
+                <Route path="orders/:orderId" element={<OrderDetailPage />} />
+                <Route path="payments/simulator/:orderId" element={<LocalPaymentSimulatorPage />} />
+                <Route path="payments/vnpay/return" element={<VnpayReturnPage />} />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>
-        </Route>
 
-        <Route path="admin" element={<RequireAuth />}>
-          <Route element={<RequireRole roles={['ADMIN']} />}>
-            <Route element={<AdminLayout />}>
-              <Route index element={<AdminDashboardPage />} />
-              <Route path="accounts" element={<AdminAccountsPage />} />
-              <Route path="reviews" element={<AdminReviewModerationPage />} />
-              <Route path="shipping" element={<AdminShippingPage />} />
-               <Route path="vouchers" element={<AdminVouchersPage />} />
-              <Route path="orders" element={<AdminOrderListPage />} />
-              <Route path="orders/:orderId" element={<AdminOrderDetailPage />} />
-              <Route path="payments" element={<AdminPaymentsPage />} />
-              <Route path="payments/:paymentId" element={<AdminPaymentsPage />} />
-              <Route path="refunds" element={<AdminRefundsPage />} />
-              <Route path="refunds/returns" element={<LegacyAdminRefundListRoute />} />
-              <Route path="refunds/returns/:returnId" element={<AdminReturnsPage />} />
-              <Route path="refunds/orphan-obligations/:obligationId" element={<AdminUnlinkedRefundObligationPage />} />
-              <Route path="refunds/:refundCaseId" element={<AdminRefundsPage />} />
-              <Route path="inventory" element={<InventoryBalancePage />} />
-              <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
-              <Route path="inventory/receipts/new" element={<InventoryReceiptEditorPage />} />
-              <Route path="inventory/receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
-              <Route path="inventory/costs" element={<InventoryCostPage />} />
-              <Route path="inventory/in-transit" element={<InventoryInTransitPage />} />
-              <Route path="reports/business" element={<BusinessReportPage />} />
-              <Route path="inventory/issues" element={<InventoryIssueListPage />} />
-              <Route path="inventory/issues/new" element={<InventoryIssueEditorPage />} />
-              <Route path="inventory/issues/:issueId" element={<InventoryIssueEditorPage />} />
-              <Route path="inventory/movements" element={<InventoryMovementPage />} />
-              <Route path="inventory/returns" element={<ReturnHandlingPage />} />
-              <Route path="inventory/opening" element={<InventoryOpeningPage />} />
-              <Route path="inventory/adjustments" element={<InventoryAdjustmentPage />} />
-              <Route path="catalog" element={<AdminCatalogGate />}>
-                <Route index element={<Navigate to="/admin/catalog/products" replace />} />
-                <Route path="categories" element={<CategoryManagementPage />} />
-                <Route path="products" element={<ProductManagementPage />} />
-                <Route path="products/new" element={<ProductEditorPage />} />
-                <Route path="products/:productId" element={<ProductEditorPage />} />
+          <Route element={<RequireGuest />}>
+            <Route element={<AuthLayout />}>
+              <Route path="login" element={<LoginRoute />} />
+              <Route path="register" element={<RegisterRoute />} />
+            </Route>
+          </Route>
+
+          <Route path="staff/inventory" element={<RequireAuth />}>
+            <Route element={<RequireRole roles={['STAFF']} adminRedirectTo="/admin/inventory" />}>
+              <Route element={<StaffInventoryLayout />}>
+                <Route index element={<InventoryBalancePage />} />
+                <Route path="receipts" element={<InventoryReceiptListPage />} />
+                <Route path="receipts/new" element={<InventoryReceiptEditorPage />} />
+                <Route path="receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
+                <Route path="issues" element={<InventoryIssueListPage />} />
+                <Route path="issues/new" element={<InventoryIssueEditorPage />} />
+                <Route path="issues/:issueId" element={<InventoryIssueEditorPage />} />
+                <Route path="movements" element={<InventoryMovementPage />} />
+                <Route path="returns" element={<ReturnHandlingPage />} />
               </Route>
             </Route>
           </Route>
-        </Route>
+
+          <Route path="admin" element={<RequireAuth />}>
+            <Route element={<RequireRole roles={['ADMIN']} />}>
+              <Route element={<AdminLayout />}>
+                <Route index element={<AdminDashboardPage />} />
+                <Route path="accounts" element={<AdminAccountsPage />} />
+                <Route path="reviews" element={<AdminReviewModerationPage />} />
+                <Route path="shipping" element={<AdminShippingPage />} />
+                <Route path="vouchers" element={<AdminVouchersPage />} />
+                <Route path="orders" element={<AdminOrderListPage />} />
+                <Route path="orders/:orderId" element={<AdminOrderDetailPage />} />
+                <Route path="payments" element={<AdminPaymentsPage />} />
+                <Route path="payments/:paymentId" element={<AdminPaymentsPage />} />
+                <Route path="refunds" element={<AdminRefundsPage />} />
+                <Route path="refunds/returns" element={<LegacyAdminRefundListRoute />} />
+                <Route path="refunds/returns/:returnId" element={<AdminReturnsPage />} />
+                <Route
+                  path="refunds/orphan-obligations/:obligationId"
+                  element={<AdminUnlinkedRefundObligationPage />}
+                />
+                <Route path="refunds/:refundCaseId" element={<AdminRefundsPage />} />
+                <Route path="inventory" element={<InventoryBalancePage />} />
+                <Route path="inventory/receipts" element={<InventoryReceiptListPage />} />
+                <Route path="inventory/receipts/new" element={<InventoryReceiptEditorPage />} />
+                <Route path="inventory/receipts/:receiptId" element={<InventoryReceiptEditorPage />} />
+                <Route path="inventory/costs" element={<InventoryCostPage />} />
+                <Route path="inventory/in-transit" element={<InventoryInTransitPage />} />
+                <Route path="reports/business" element={<BusinessReportPage />} />
+                <Route path="inventory/issues" element={<InventoryIssueListPage />} />
+                <Route path="inventory/issues/new" element={<InventoryIssueEditorPage />} />
+                <Route path="inventory/issues/:issueId" element={<InventoryIssueEditorPage />} />
+                <Route path="inventory/movements" element={<InventoryMovementPage />} />
+                <Route path="inventory/returns" element={<ReturnHandlingPage />} />
+                <Route path="inventory/opening" element={<InventoryOpeningPage />} />
+                <Route path="inventory/adjustments" element={<InventoryAdjustmentPage />} />
+                <Route path="catalog" element={<AdminCatalogGate />}>
+                  <Route index element={<Navigate to="/admin/catalog/products" replace />} />
+                  <Route path="categories" element={<CategoryManagementPage />} />
+                  <Route path="products" element={<ProductManagementPage />} />
+                  <Route path="products/new" element={<ProductEditorPage />} />
+                  <Route path="products/:productId" element={<ProductEditorPage />} />
+                </Route>
+              </Route>
+            </Route>
+          </Route>
         </Routes>
       </AuthProvider>
     </ToastProvider>

@@ -10,10 +10,7 @@ function validateScope(scopeKey: string): void {
   }
 }
 
-export async function advanceShippingConfigFence(
-  scopeKey: string,
-  session: ClientSession,
-): Promise<number> {
+export async function advanceShippingConfigFence(scopeKey: string, session: ClientSession): Promise<number> {
   validateScope(scopeKey);
   const now = new Date();
   const updated = await ShippingConfigFence.findOneAndUpdate(

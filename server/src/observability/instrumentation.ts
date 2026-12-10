@@ -87,9 +87,11 @@ export function createRequestTimingMiddleware(options: RequestTimingMiddlewareOp
     return (_request: Request, _response: Response, next: NextFunction) => next();
   }
 
-  const write = options.write ?? ((record: InstrumentationRecord) => {
-    console.log(JSON.stringify(record));
-  });
+  const write =
+    options.write ??
+    ((record: InstrumentationRecord) => {
+      console.log(JSON.stringify(record));
+    });
 
   return (request: Request, response: Response, next: NextFunction) => {
     const startedAt = performance.now();

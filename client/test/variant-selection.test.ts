@@ -27,11 +27,18 @@ function variant(input: Partial<CatalogVariant> & Pick<CatalogVariant, 'id' | 's
 test('a configured display color overrides legacy samples without combining distinct names', () => {
   const colorHex = '#382E14';
   const variants = ['Kem', 'Kem', 'New weave'].map((color, i) =>
-    variant({ id: String(i), sku: `sample-${i}`, attributes: { color, material: String(i) }, colorHex }));
-  const colors = buildVariantGroups(variants).find(g => g.key === 'color')!.options;
-  assert.deepEqual(colors.map(o => o.label), ['Kem', 'New weave']);
+    variant({ id: String(i), sku: `sample-${i}`, attributes: { color, material: String(i) }, colorHex }),
+  );
+  const colors = buildVariantGroups(variants).find((g) => g.key === 'color')!.options;
+  assert.deepEqual(
+    colors.map((o) => o.label),
+    ['Kem', 'New weave'],
+  );
   const solid = { kind: 'solid', color: colorHex };
-  assert.deepEqual(colors.map(o => resolveSwatch(o.value, o.colorHex)), [solid, solid]);
+  assert.deepEqual(
+    colors.map((o) => resolveSwatch(o.value, o.colorHex)),
+    [solid, solid],
+  );
   assert.deepEqual(resolveSwatch('#112233', colorHex), solid);
   assert.deepEqual(resolveSwatch('Kem + Nâu', colorHex, { url: '/fixture.png', altText: '' }), solid);
   assert.equal(isConfiguredColorHex('#do'), false);
@@ -54,10 +61,20 @@ test('display uses literal HEX or the SKU image without inventing a color from n
 
 test('a representative quotes a finish but cannot purchase an unconfirmed size', () => {
   const sku = (id: string, color: string, size: string, priceVnd: string, available = true) =>
-    variant({ id, sku: id, attributes: { color, size }, priceVnd, availability: available ? 'AVAILABLE' : 'OUT_OF_STOCK' });
+    variant({
+      id,
+      sku: id,
+      attributes: { color, size },
+      priceVnd,
+      availability: available ? 'AVAILABLE' : 'OUT_OF_STOCK',
+    });
   const sofa = [
-    sku('01', 'Beige', '2', '6990000'), sku('02', 'Beige', '3', '8990000'), sku('03', 'Beige', '4', '3990000', false),
-    sku('04', 'Olive', '2', '7490000'), sku('05', 'Olive', '3', '9490000'), sku('06', 'Grey', '3', '8490000'),
+    sku('01', 'Beige', '2', '6990000'),
+    sku('02', 'Beige', '3', '8990000'),
+    sku('03', 'Beige', '4', '3990000', false),
+    sku('04', 'Olive', '2', '7490000'),
+    sku('05', 'Olive', '3', '9490000'),
+    sku('06', 'Grey', '3', '8490000'),
   ];
   const initial = cardVariants(sofa);
   assert.equal(initial.selectedColor, 'Beige');
@@ -82,7 +99,10 @@ test('ties keep source order; unavailable, unknown and absent stock never imply 
   assert.equal(view.hasRange, false);
   assert.equal(view.directVariant, undefined);
   assert.equal(cardVariants([blocked]).availability, 'OUT_OF_STOCK');
-  assert.equal(cardVariants([blocked, { ...b, availability: 'STOCK_NOT_CONFIRMED' }]).availability, 'STOCK_NOT_CONFIRMED');
+  assert.equal(
+    cardVariants([blocked, { ...b, availability: 'STOCK_NOT_CONFIRMED' }]).availability,
+    'STOCK_NOT_CONFIRMED',
+  );
   assert.equal(cardVariants([{ ...a, isActive: false }]).inactive, true);
   assert.equal(cardVariants([]).directVariant, undefined);
   assert.equal(cardVariants([a]).colorKey, undefined);
@@ -106,11 +126,20 @@ test('groups come from real attributes and an unattributed variant gets a neutra
   ];
 
   const groups = buildVariantGroups(variants);
-  assert.deepEqual(groups.map((group) => group.key), ['color', 'material', BASE_VARIANT_GROUP_KEY]);
+  assert.deepEqual(
+    groups.map((group) => group.key),
+    ['color', 'material', BASE_VARIANT_GROUP_KEY],
+  );
   assert.equal(groups[0].label, 'Màu sắc');
-  assert.deepEqual(groups[0].options.map((option) => option.label), ['Xám nhạt', 'Kem']);
+  assert.deepEqual(
+    groups[0].options.map((option) => option.label),
+    ['Xám nhạt', 'Kem'],
+  );
   assert.equal(groups[1].label, 'Chất liệu');
-  assert.deepEqual(groups[2].options.map((option) => option.label), ['Phiên bản gốc']);
+  assert.deepEqual(
+    groups[2].options.map((option) => option.label),
+    ['Phiên bản gốc'],
+  );
   assert.equal(groups[2].options[0].image?.url, 'https://example.test/base.webp');
 
   // The base option is an alternative, not a fourth required attribute.
@@ -142,8 +171,19 @@ test('deselecting one attribute immediately removes the resolved SKU', () => {
 
 test('a complete combination resolves the exact variant, price and status', () => {
   const variants = [
-    variant({ id: 'v1', sku: 'NX-01-01', attributes: { color: 'Xám nhạt', size: '160cm' }, priceVnd: '100000' }),
-    variant({ id: 'v2', sku: 'NX-01-02', attributes: { color: 'Xám nhạt', size: '180cm' }, priceVnd: '120000', availability: 'OUT_OF_STOCK' }),
+    variant({
+      id: 'v1',
+      sku: 'NX-01-01',
+      attributes: { color: 'Xám nhạt', size: '160cm' },
+      priceVnd: '100000',
+    }),
+    variant({
+      id: 'v2',
+      sku: 'NX-01-02',
+      attributes: { color: 'Xám nhạt', size: '180cm' },
+      priceVnd: '120000',
+      availability: 'OUT_OF_STOCK',
+    }),
     variant({ id: 'v3', sku: 'NX-01-03', attributes: { color: 'Kem', size: '180cm' }, priceVnd: '140000' }),
   ];
   const groups = buildVariantGroups(variants);
@@ -166,14 +206,20 @@ test('every option stays visible and selectable regardless of other group choice
   const colors = groups.find((group) => group.key === 'color')!;
   const sizes = groups.find((group) => group.key === 'size')!;
 
-  assert.deepEqual(colors.options.map((option) => [option.label, option.disabled]), [
-    ['Đỏ', false],
-    ['Xanh', false],
-  ]);
-  assert.deepEqual(sizes.options.map((option) => [option.label, option.disabled]), [
-    ['S', false],
-    ['L', false],
-  ]);
+  assert.deepEqual(
+    colors.options.map((option) => [option.label, option.disabled]),
+    [
+      ['Đỏ', false],
+      ['Xanh', false],
+    ],
+  );
+  assert.deepEqual(
+    sizes.options.map((option) => [option.label, option.disabled]),
+    [
+      ['S', false],
+      ['L', false],
+    ],
+  );
   assert.equal(resolveSelectedVariant(variants, groups, { color: 'Đỏ', size: 'L' }), null);
 });
 
@@ -192,7 +238,13 @@ test('clicking a chosen option clears only its own group', () => {
 test('out-of-stock stays distinguishable from inactive', () => {
   const variants = [
     variant({ id: 'v1', sku: 'NX-03-01', attributes: { color: 'Kem' }, availability: 'OUT_OF_STOCK' }),
-    variant({ id: 'v2', sku: 'NX-03-02', attributes: { color: 'Nâu' }, isActive: false, availability: 'AVAILABLE' }),
+    variant({
+      id: 'v2',
+      sku: 'NX-03-02',
+      attributes: { color: 'Nâu' },
+      isActive: false,
+      availability: 'AVAILABLE',
+    }),
   ];
   const groups = buildVariantGroups(variants);
   const colors = groups.find((group) => group.key === 'color')!;
@@ -213,12 +265,18 @@ test('the neutral base option toggles independently and cannot fake a mixed comb
     variant({ id: 'v1', sku: 'NX-04-01', attributes: { color: 'Kem' } }),
   ];
   const groups = buildVariantGroups(variants);
-  assert.deepEqual(groups.map((group) => group.key), ['color', BASE_VARIANT_GROUP_KEY]);
+  assert.deepEqual(
+    groups.map((group) => group.key),
+    ['color', BASE_VARIANT_GROUP_KEY],
+  );
 
   const baseSelection = { [BASE_VARIANT_GROUP_KEY]: BASE_VARIANT_VALUE };
   assert.equal(resolveSelectedVariant(variants, groups, baseSelection)?.sku, 'NX-04');
   assert.equal(resolveSelectedVariant(variants, groups, { ...baseSelection, color: 'Kem' }), null);
-  assert.deepEqual(toggleVariantSelection({ ...baseSelection, color: 'Kem' }, BASE_VARIANT_GROUP_KEY, BASE_VARIANT_VALUE), { color: 'Kem' });
+  assert.deepEqual(
+    toggleVariantSelection({ ...baseSelection, color: 'Kem' }, BASE_VARIANT_GROUP_KEY, BASE_VARIANT_VALUE),
+    { color: 'Kem' },
+  );
 });
 
 test('partial attribute sets get an explicit not-applicable option', () => {
@@ -229,7 +287,10 @@ test('partial attribute sets get an explicit not-applicable option', () => {
   const groups = buildVariantGroups(variants);
   const material = groups.find((group) => group.key === 'material')!;
 
-  assert.deepEqual(material.options.map((option) => option.label), ['Da', 'Không áp dụng']);
+  assert.deepEqual(
+    material.options.map((option) => option.label),
+    ['Da', 'Không áp dụng'],
+  );
   const selection = { color: 'Kem', material: '' };
   assert.equal(resolveSelectedVariant(variants, groups, selection)?.sku, 'NX-05-01');
 });

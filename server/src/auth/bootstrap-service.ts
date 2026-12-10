@@ -53,8 +53,13 @@ function isInitialAdminDuplicate(error: unknown): boolean {
   ) {
     return true;
   }
-  return typeof error === 'object' && error !== null && 'message' in error &&
-    typeof error.message === 'string' && error.message.includes('uniq_initial_admin');
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message.includes('uniq_initial_admin')
+  );
 }
 
 function isDuplicateEmail(error: unknown): boolean {

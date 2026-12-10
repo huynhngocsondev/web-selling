@@ -40,7 +40,7 @@ async function newCsrfSession(): Promise<CookieSession> {
     headers: { Origin: config.clientOrigin },
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { csrfToken: string };
+  const body = (await response.json()) as { csrfToken: string };
   const setCookie = response.headers.get('set-cookie');
   assert.ok(setCookie);
   return { cookie: setCookie.split(';')[0], csrfToken: body.csrfToken };
@@ -64,42 +64,58 @@ async function postJson(
 }
 
 test('registration validates inputs, forces CUSTOMER and handles canonical-email races', async () => {
-  const malformed = await postJson('/api/auth/register', {
-    email: 'not-an-email',
-    displayName: '',
-    password: 'valid-password',
-  }, await newCsrfSession());
+  const malformed = await postJson(
+    '/api/auth/register',
+    {
+      email: 'not-an-email',
+      displayName: '',
+      password: 'valid-password',
+    },
+    await newCsrfSession(),
+  );
   assert.equal(malformed.status, 400);
 
-  const forgedRole = await postJson('/api/auth/register', {
-    email: 'forged@example.test',
-    displayName: 'Forged Role',
-    password: 'valid-password-123',
-    role: 'ADMIN',
-  }, await newCsrfSession());
+  const forgedRole = await postJson(
+    '/api/auth/register',
+    {
+      email: 'forged@example.test',
+      displayName: 'Forged Role',
+      password: 'valid-password-123',
+      role: 'ADMIN',
+    },
+    await newCsrfSession(),
+  );
   if (forgedRole.status === 201) {
-    const body = await forgedRole.json() as { user: { role: string } };
+    const body = (await forgedRole.json()) as { user: { role: string } };
     assert.equal(body.user.role, 'CUSTOMER');
   } else {
     assert.equal(forgedRole.status, 400);
   }
 
   const [first, second] = await Promise.all([
-    postJson('/api/auth/register', {
-      email: 'Race@Example.test',
-      displayName: 'Race One',
-      password: 'valid-password-123',
-    }, await newCsrfSession()),
-    postJson('/api/auth/register', {
-      email: 'race@example.test',
-      displayName: 'Race Two',
-      password: 'valid-password-123',
-    }, await newCsrfSession()),
+    postJson(
+      '/api/auth/register',
+      {
+        email: 'Race@Example.test',
+        displayName: 'Race One',
+        password: 'valid-password-123',
+      },
+      await newCsrfSession(),
+    ),
+    postJson(
+      '/api/auth/register',
+      {
+        email: 'race@example.test',
+        displayName: 'Race Two',
+        password: 'valid-password-123',
+      },
+      await newCsrfSession(),
+    ),
   ]);
 
   assert.deepEqual([first.status, second.status].sort(), [201, 409]);
   const created = first.status === 201 ? first : second;
-  const body = await created.json() as { user: Record<string, unknown> };
+  const body = (await created.json()) as { user: Record<string, unknown> };
   assert.equal(body.user.role, 'CUSTOMER');
   assert.equal(body.user.email, 'race@example.test');
   assert.equal('password' in body.user, false);
@@ -108,26 +124,34 @@ test('registration validates inputs, forces CUSTOMER and handles canonical-email
 
 test('login uses generic failures without authenticating and regenerates on success', async () => {
   const wrongSession = await newCsrfSession();
-  const wrong = await postJson('/api/auth/login', {
-    email: 'race@example.test',
-    password: 'incorrect-password',
-  }, wrongSession);
+  const wrong = await postJson(
+    '/api/auth/login',
+    {
+      email: 'race@example.test',
+      password: 'incorrect-password',
+    },
+    wrongSession,
+  );
   assert.equal(wrong.status, 401);
-  const wrongBody = await wrong.json() as { error: { code: string; message: string } };
+  const wrongBody = (await wrong.json()) as { error: { code: string; message: string } };
   assert.equal(wrongBody.error.code, 'INVALID_CREDENTIALS');
   assert.match(wrongBody.error.message, /không đúng/i);
   assert.equal(wrong.headers.get('set-cookie'), null);
 
   const loginSession = await newCsrfSession();
-  const success = await postJson('/api/auth/login', {
-    email: ' RACE@EXAMPLE.TEST ',
-    password: 'valid-password-123',
-  }, loginSession);
+  const success = await postJson(
+    '/api/auth/login',
+    {
+      email: ' RACE@EXAMPLE.TEST ',
+      password: 'valid-password-123',
+    },
+    loginSession,
+  );
   assert.equal(success.status, 200);
   const responseCookie = success.headers.get('set-cookie');
   assert.ok(responseCookie);
   assert.notEqual(responseCookie.split(';')[0], loginSession.cookie);
-  const body = await success.json() as {
+  const body = (await success.json()) as {
     user: Record<string, unknown>;
     csrfToken: string;
   };

@@ -41,10 +41,15 @@ export class CartTestClock {
   }
 
   advance(milliseconds: number): Date {
-    assert.ok(Number.isSafeInteger(milliseconds) && milliseconds >= 0,
-      'Cart test clock advances by a non-negative safe integer millisecond duration.');
+    assert.ok(
+      Number.isSafeInteger(milliseconds) && milliseconds >= 0,
+      'Cart test clock advances by a non-negative safe integer millisecond duration.',
+    );
     this.currentMilliseconds += milliseconds;
-    assert.ok(Number.isSafeInteger(this.currentMilliseconds), 'Cart test clock must remain in the safe date range.');
+    assert.ok(
+      Number.isSafeInteger(this.currentMilliseconds),
+      'Cart test clock must remain in the safe date range.',
+    );
     return this.now();
   }
 
@@ -86,8 +91,8 @@ function cookieParts(setCookie: string): { name: string; value: string; expired:
   if (delimiter < 1) return undefined;
   const name = first.slice(0, delimiter).trim();
   const value = first.slice(delimiter + 1).trim();
-  const expired = /(?:^|;)\s*max-age=0(?:;|$)/i.test(setCookie) ||
-    /(?:^|;)\s*expires=Thu, 01 Jan 1970/i.test(setCookie);
+  const expired =
+    /(?:^|;)\s*max-age=0(?:;|$)/i.test(setCookie) || /(?:^|;)\s*expires=Thu, 01 Jan 1970/i.test(setCookie);
   return { name, value, expired };
 }
 
@@ -150,8 +155,12 @@ export class CartTestClient {
 
   async refreshCsrf(): Promise<void> {
     const response = await this.request('/api/auth/csrf');
-    assert.equal(response.status, 200, 'Guarded cart API should issue an anonymous/authenticated CSRF token.');
-    const body = await response.json() as { csrfToken?: unknown };
+    assert.equal(
+      response.status,
+      200,
+      'Guarded cart API should issue an anonymous/authenticated CSRF token.',
+    );
+    const body = (await response.json()) as { csrfToken?: unknown };
     assert.equal(typeof body.csrfToken, 'string');
     this.csrfToken = body.csrfToken as string;
   }
@@ -160,14 +169,22 @@ export class CartTestClient {
     return this.request('/api/cart');
   }
 
-  async login(email: string, password = CART_TEST_PASSWORD): Promise<{ response: Response; body: { user?: unknown; csrfToken?: unknown } }> {
+  async login(
+    email: string,
+    password = CART_TEST_PASSWORD,
+  ): Promise<{ response: Response; body: { user?: unknown; csrfToken?: unknown } }> {
     if (!this.csrfToken) await this.refreshCsrf();
     const response = await this.request('/api/auth/login', 'POST', { email, password });
-    const body = await response.json() as { user?: unknown; csrfToken?: unknown };
+    const body = (await response.json()) as { user?: unknown; csrfToken?: unknown };
     if (typeof body.csrfToken === 'string') this.csrfToken = body.csrfToken;
-    if (typeof body.user === 'object' && body.user !== null &&
+    if (
+      typeof body.user === 'object' &&
+      body.user !== null &&
       typeof (body.user as { id?: unknown }).id === 'string' &&
-      ((body.user as { role?: unknown }).role === 'CUSTOMER' || (body.user as { role?: unknown }).role === 'STAFF' || (body.user as { role?: unknown }).role === 'ADMIN')) {
+      ((body.user as { role?: unknown }).role === 'CUSTOMER' ||
+        (body.user as { role?: unknown }).role === 'STAFF' ||
+        (body.user as { role?: unknown }).role === 'ADMIN')
+    ) {
       this.identity = {
         id: (body.user as { id: string }).id,
         email,
@@ -193,24 +210,47 @@ export async function startCartApiTest(): Promise<void> {
   const database = mongoose.connection.db;
   assert.ok(database, 'Guarded cart test database must be connected.');
   for (const collection of await database.listCollections().toArray()) {
-    assert.equal(await database.collection(collection.name).countDocuments(), 0,
-      'Refusing to seed a non-empty cart _test database.');
+    assert.equal(
+      await database.collection(collection.name).countDocuments(),
+      0,
+      'Refusing to seed a non-empty cart _test database.',
+    );
   }
 
-  assert.equal(await initializeAuthIndexes(), true, 'Auth indexes must initialize before cart integration tests.');
-  assert.equal(await initializeSession(), true, 'Session store must initialize before cart integration tests.');
+  assert.equal(
+    await initializeAuthIndexes(),
+    true,
+    'Auth indexes must initialize before cart integration tests.',
+  );
+  assert.equal(
+    await initializeSession(),
+    true,
+    'Session store must initialize before cart integration tests.',
+  );
   const catalog = await initializeCatalogReadiness();
   assert.equal(catalog.indexesReady, true, 'Catalog indexes must initialize before cart fixtures.');
   assert.equal(catalog.transactionsSupported, true, 'Cart tests require a transaction-capable replica set.');
   const inventory = await initializeInventoryReadiness();
   assert.equal(inventory.indexesReady, true, 'Inventory indexes must initialize before cart fixtures.');
-  assert.equal(inventory.transactionsSupported, true, 'Cart tests require a transaction-capable inventory fixture.');
+  assert.equal(
+    inventory.transactionsSupported,
+    true,
+    'Cart tests require a transaction-capable inventory fixture.',
+  );
   const cart = await initializeCartReadiness();
   assert.equal(cart.indexesReady, true, 'Cart indexes must initialize before cart API tests.');
   assert.equal(cart.transactionsSupported, true, 'Cart merge tests require transaction support.');
   assert.equal(await Cart.countDocuments({}).exec(), 0, 'Cart readiness must not create cart fixtures.');
-  assert.equal(await InventoryBalance.countDocuments({}).exec(), 0, 'Cart readiness must not seed inventory balances.');
-  assert.equal(await InventoryMovement.countDocuments({}).exec(), 0, 'Cart readiness must not write inventory movements.');
+  assert.equal(
+    await InventoryBalance.countDocuments({}).exec(),
+    0,
+    'Cart readiness must not seed inventory balances.',
+  );
+  assert.equal(
+    await InventoryMovement.countDocuments({}).exec(),
+    0,
+    'Cart readiness must not write inventory movements.',
+  );
 
   apiServer = createServer((await import('../../src/app.js')).createApp(config.clientOrigin));
   await new Promise<void>((resolve, reject) => {
@@ -242,7 +282,9 @@ export async function createCartUser(role: UserRole): Promise<CartTestIdentity> 
   return { id: String(user._id), email, role };
 }
 
-export async function createCartVariant(input: { priceVnd?: string; isActive?: boolean } = {}): Promise<CartTestVariant> {
+export async function createCartVariant(
+  input: { priceVnd?: string; isActive?: boolean } = {},
+): Promise<CartTestVariant> {
   const suffix = randomBytes(6).toString('hex');
   const sku = `CART-${suffix.toUpperCase()}`;
   const productSlug = `cart-test-${suffix}`;
@@ -288,8 +330,14 @@ export async function setCartInventory(
 export async function readCartInventorySnapshot(variantIds: string[]) {
   const objectIds = variantIds.map((id) => new mongoose.Types.ObjectId(id));
   const [balances, movements] = await Promise.all([
-    InventoryBalance.find({ variantId: { $in: objectIds } }).sort({ variantId: 1 }).lean().exec(),
-    InventoryMovement.find({ variantId: { $in: objectIds } }).sort({ variantId: 1, createdAt: 1 }).lean().exec(),
+    InventoryBalance.find({ variantId: { $in: objectIds } })
+      .sort({ variantId: 1 })
+      .lean()
+      .exec(),
+    InventoryMovement.find({ variantId: { $in: objectIds } })
+      .sort({ variantId: 1, createdAt: 1 })
+      .lean()
+      .exec(),
   ]);
   return { balances, movements };
 }
@@ -298,8 +346,11 @@ export async function assertCartTestDatabaseEmpty(): Promise<void> {
   const database = mongoose.connection.db;
   assert.ok(database, 'Guarded cart test database must be connected.');
   for (const collection of await database.listCollections().toArray()) {
-    assert.equal(await database.collection(collection.name).countDocuments(), 0,
-      'Refusing to seed a non-empty cart _test database.');
+    assert.equal(
+      await database.collection(collection.name).countDocuments(),
+      0,
+      'Refusing to seed a non-empty cart _test database.',
+    );
   }
 }
 
@@ -307,7 +358,11 @@ export async function countCartDocuments(): Promise<number> {
   return Cart.countDocuments({}).exec();
 }
 
-export async function countCatalogDocuments(): Promise<{ categories: number; products: number; variants: number }> {
+export async function countCatalogDocuments(): Promise<{
+  categories: number;
+  products: number;
+  variants: number;
+}> {
   const [categories, products, variants] = await Promise.all([
     Category.countDocuments({}).exec(),
     Product.countDocuments({}).exec(),

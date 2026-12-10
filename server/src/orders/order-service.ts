@@ -34,7 +34,9 @@ export type PaymentCapabilityRecheck = (session: ClientSession) => Promise<Place
 export function setInternalOrderServiceTestHooks(hooks: InternalOrderServiceTestHooks): () => void {
   const previous = internalOrderTestHooks;
   internalOrderTestHooks = hooks;
-  return () => { internalOrderTestHooks = previous; };
+  return () => {
+    internalOrderTestHooks = previous;
+  };
 }
 
 export interface InternalOrderResult {
@@ -69,7 +71,9 @@ function requestFingerprint(input: {
     quoteFingerprint: input.quoteFingerprint,
     voucherCode: input.quoteRequest.voucherCode ?? null,
     // Preserve previously stored online fingerprints, while binding COD to its method.
-    ...(input.paymentMethod === 'COD' || input.paymentMethod === 'VNPAY' ? { paymentMethod: input.paymentMethod } : {}),
+    ...(input.paymentMethod === 'COD' || input.paymentMethod === 'VNPAY'
+      ? { paymentMethod: input.paymentMethod }
+      : {}),
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
@@ -80,21 +84,29 @@ function serializeResult(order: InstanceType<typeof Order>, idempotent: boolean)
     orderCode: order.orderCode,
     status: order.status,
     createdAt: order.createdAt,
-    ...(order.deadlinePolicyVersion === '008_V1' || order.deadlinePolicyVersion === 'COD_V1' ? {
-      deadlinePolicyVersion: order.deadlinePolicyVersion,
-      ...(order.simulationProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' as const } : {}),
-      ...(order.paymentDueAt ? { paymentDueAt: order.paymentDueAt } : {}),
-      ...(order.verificationEndsAt ? { verificationEndsAt: order.verificationEndsAt } : {}),
-    } : {
-      ...(order.paymentExpiresAt ? { paymentExpiresAt: order.paymentExpiresAt } : {}),
-    }),
+    ...(order.deadlinePolicyVersion === '008_V1' || order.deadlinePolicyVersion === 'COD_V1'
+      ? {
+          deadlinePolicyVersion: order.deadlinePolicyVersion,
+          ...(order.simulationProviderId === 'LOCAL_SIMULATOR'
+            ? { simulationProviderId: 'LOCAL_SIMULATOR' as const }
+            : {}),
+          ...(order.paymentDueAt ? { paymentDueAt: order.paymentDueAt } : {}),
+          ...(order.verificationEndsAt ? { verificationEndsAt: order.verificationEndsAt } : {}),
+        }
+      : {
+          ...(order.paymentExpiresAt ? { paymentExpiresAt: order.paymentExpiresAt } : {}),
+        }),
     totalVnd: order.totalVnd.toString(),
     itemCount: order.items.length,
     idempotent,
   };
 }
 
-async function findIdempotentOrder(customerId: Types.ObjectId, key: string, fingerprint: string): Promise<InternalOrderResult | undefined> {
+async function findIdempotentOrder(
+  customerId: Types.ObjectId,
+  key: string,
+  fingerprint: string,
+): Promise<InternalOrderResult | undefined> {
   const existing = await Order.findOne({ customerId, idempotencyKey: key }).exec();
   if (!existing) return undefined;
   if (existing.requestFingerprint !== fingerprint) {
@@ -109,7 +121,12 @@ export async function createInternalOrder(
   quoteRequest: CheckoutQuoteRequest,
   confirmedQuoteFingerprint: string,
   idempotencyKey: string,
-  options: { paymentMethod?: PaymentMethod | 'COD'; paymentProviderId?: string | null; paymentClientIp?: string | null; recheckPaymentCapability?: PaymentCapabilityRecheck } = {},
+  options: {
+    paymentMethod?: PaymentMethod | 'COD';
+    paymentProviderId?: string | null;
+    paymentClientIp?: string | null;
+    recheckPaymentCapability?: PaymentCapabilityRecheck;
+  } = {},
 ): Promise<InternalOrderResult> {
   if (!Types.ObjectId.isValid(customerIdValue)) throw checkoutInvalid('Tài khoản khách hàng không hợp lệ.');
   if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
@@ -119,7 +136,10 @@ export async function createInternalOrder(
     throw checkoutInvalid('Báo giá cần được xác nhận lại trước khi tiếp tục.');
   }
   if (options.paymentMethod === 'ADMIN_DEMO_FIXTURE') {
-    throw checkoutUnavailable('PAYMENT_CAPABILITY_UNAVAILABLE', 'Dữ liệu thanh toán mẫu không dùng để tạo order hoặc giữ hàng.');
+    throw checkoutUnavailable(
+      'PAYMENT_CAPABILITY_UNAVAILABLE',
+      'Dữ liệu thanh toán mẫu không dùng để tạo order hoặc giữ hàng.',
+    );
   }
   if ((options.paymentMethod === 'LOCAL_SIMULATOR') !== (options.paymentProviderId === 'LOCAL_SIMULATOR')) {
     throw checkoutInvalid('Phương thức và nguồn thanh toán mô phỏng phải khớp.');
@@ -130,7 +150,12 @@ export async function createInternalOrder(
   assertOrderTransactionReady();
 
   const customerId = new Types.ObjectId(customerIdValue);
-  const fingerprint = requestFingerprint({ customerId: customerIdValue, quoteRequest, quoteFingerprint: confirmedQuoteFingerprint, paymentMethod: options.paymentMethod });
+  const fingerprint = requestFingerprint({
+    customerId: customerIdValue,
+    quoteRequest,
+    quoteFingerprint: confirmedQuoteFingerprint,
+    paymentMethod: options.paymentMethod,
+  });
   const existingResult = await findIdempotentOrder(customerId, idempotencyKey, fingerprint);
   if (existingResult) return existingResult;
 
@@ -139,7 +164,8 @@ export async function createInternalOrder(
   const paymentId = options.paymentMethod ? new Types.ObjectId() : undefined;
   const isCod = options.paymentMethod === 'COD';
   const paymentAttemptId = options.paymentMethod && !isCod ? new Types.ObjectId() : undefined;
-  const attemptId = options.paymentMethod && !isCod ? `ATT-${randomBytes(16).toString('hex').toUpperCase()}` : undefined;
+  const attemptId =
+    options.paymentMethod && !isCod ? `ATT-${randomBytes(16).toString('hex').toUpperCase()}` : undefined;
   const orderCode = `OD-${Date.now().toString(36).toUpperCase()}-${randomBytes(5).toString('hex').toUpperCase()}`;
   const createdAt = new Date();
   const deadlines = createOrderDeadlinesV1(createdAt);
@@ -148,20 +174,30 @@ export async function createInternalOrder(
     await mongoose.connection.transaction(async (session) => {
       const currentQuote = await createCheckoutQuote(customerIdValue, quoteRequest, session);
       if (currentQuote.quoteFingerprint !== confirmedQuoteFingerprint) {
-        throw checkoutConflict('QUOTE_STALE', 'Giá, phí hoặc giỏ hàng đã thay đổi. Hãy xem lại báo giá mới trước khi tiếp tục.', {
-          currentQuote,
-        });
+        throw checkoutConflict(
+          'QUOTE_STALE',
+          'Giá, phí hoặc giỏ hàng đã thay đổi. Hãy xem lại báo giá mới trước khi tiếp tục.',
+          {
+            currentQuote,
+          },
+        );
       }
       await acquireCatalogLifecycleFences(currentQuote.revisions.catalogLifecycle, session);
       if (options.paymentMethod === 'VNPAY') {
-        try { encodeVnpayAmount(BigInt(currentQuote.totalVnd)); }
-        catch { throw checkoutInvalid('Tổng đơn không nằm trong giới hạn thanh toán VNPAY sandbox.'); }
+        try {
+          encodeVnpayAmount(BigInt(currentQuote.totalVnd));
+        } catch {
+          throw checkoutInvalid('Tổng đơn không nằm trong giới hạn thanh toán VNPAY sandbox.');
+        }
       }
       await acquireCheckoutShippingFences(currentQuote.revisions.fences, orderId, session);
       if (options.paymentMethod && options.recheckPaymentCapability) {
         const capability = await options.recheckPaymentCapability(session);
         if (capability.status !== 'READY') {
-          throw checkoutUnavailable(capability.code, 'Cấu hình thanh toán đã thay đổi. Giỏ hàng chưa được đặt.');
+          throw checkoutUnavailable(
+            capability.code,
+            'Cấu hình thanh toán đã thay đổi. Giỏ hàng chưa được đặt.',
+          );
         }
       }
 
@@ -218,7 +254,8 @@ export async function createInternalOrder(
         voucherCode: currentQuote.voucherCode ?? null,
         voucherType: (currentQuote as { voucherType?: string }).voucherType ?? null,
         voucherValue: (currentQuote as { voucherValue?: string }).voucherValue ?? null,
-        voucherApplicability: (currentQuote as { voucherApplicability?: string }).voucherApplicability ?? null,
+        voucherApplicability:
+          (currentQuote as { voucherApplicability?: string }).voucherApplicability ?? null,
         voucherAppliedLines: resolvedVoucherAppliedLines.map((line) => ({
           orderItemId: new Types.ObjectId(line.orderItemId),
           productId: line.productId ? new Types.ObjectId(line.productId) : null,
@@ -236,7 +273,9 @@ export async function createInternalOrder(
           groupSurchargeVnd: BigInt(currentQuote.groupSurchargeVnd),
           totalShippingFeeVnd: BigInt(currentQuote.shippingFeeVnd),
           rateRevision: currentQuote.revisions.shippingRateRevision,
-          groupRevisions: Object.entries(currentQuote.revisions.shippingGroupRevisions).map(([groupId, revision]) => ({ groupId, revision })),
+          groupRevisions: Object.entries(currentQuote.revisions.shippingGroupRevisions).map(
+            ([groupId, revision]) => ({ groupId, revision }),
+          ),
           assignmentRevisions: Object.entries(currentQuote.revisions.fences)
             .filter(([scope]) => scope.startsWith('variant-group:'))
             .map(([scope, revision]) => ({ variantId: scope.slice('variant-group:'.length), revision })),
@@ -244,9 +283,20 @@ export async function createInternalOrder(
         status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT',
         createdAt,
         deadlinePolicyVersion: isCod ? 'COD_V1' : '008_V1',
-        ...(options.paymentProviderId === 'LOCAL_SIMULATOR' ? { simulationProviderId: 'LOCAL_SIMULATOR' } : {}),
-        ...(!isCod ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt } : {}),
-        statusHistory: [{ status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT', at: createdAt, actorId: customerId, reason: null }],
+        ...(options.paymentProviderId === 'LOCAL_SIMULATOR'
+          ? { simulationProviderId: 'LOCAL_SIMULATOR' }
+          : {}),
+        ...(!isCod
+          ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt }
+          : {}),
+        statusHistory: [
+          {
+            status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT',
+            at: createdAt,
+            actorId: customerId,
+            reason: null,
+          },
+        ],
         version: 0,
       });
       await order.save({ session });
@@ -268,88 +318,133 @@ export async function createInternalOrder(
         const orderItem = order.items[index];
         if (!orderItem) throw checkoutConflict('CHECKOUT_INVALID_INPUT', 'Không đọc được dòng đơn vừa tạo.');
         const quantity = BigInt(line.quantity);
-        const balanceResult = await InventoryBalance.updateOne({
-          variantId: new Types.ObjectId(line.variantId),
-          openingStatus: 'OPENING_RECORDED',
-          $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, quantity] },
-        }, { $inc: { reserved: quantity } }, { session }).exec();
+        const balanceResult = await InventoryBalance.updateOne(
+          {
+            variantId: new Types.ObjectId(line.variantId),
+            openingStatus: 'OPENING_RECORDED',
+            $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, quantity] },
+          },
+          { $inc: { reserved: quantity } },
+          { session },
+        ).exec();
         if (balanceResult.modifiedCount !== 1) {
           throw checkoutConflict('INVENTORY_CHANGED', 'Tồn kho đã thay đổi. Giỏ hàng chưa được đặt.');
         }
-        const balance = await InventoryBalance.findOne({ variantId: new Types.ObjectId(line.variantId) }).session(session).exec();
+        const balance = await InventoryBalance.findOne({ variantId: new Types.ObjectId(line.variantId) })
+          .session(session)
+          .exec();
         if (!balance) throw checkoutConflict('INVENTORY_CHANGED', 'Không tìm thấy số dư tồn kho.');
-        await InventoryReservation.create([{
-          orderId,
-          orderItemId: orderItem._id,
-          variantId: new Types.ObjectId(line.variantId),
-          quantity,
-          status: isCod ? 'ALLOCATED' : 'HELD',
-          ...(isCod ? { deadlinePolicyVersion: 'COD_V1' } : {}),
-          ...(!isCod ? { expiresAt: deadlines.verificationEndsAt } : {}),
-        }], { session, ordered: true });
-        await InventoryMovement.create([{
-          operationKey: `reserve:${orderId}:${orderItem._id}`,
-          variantId: new Types.ObjectId(line.variantId),
-          skuSnapshot: line.sku,
-          kind: 'RESERVATION',
-          deltaOnHand: 0n,
-          deltaReserved: quantity,
-          onHandAfter: balance.onHand,
-          reservedAfter: balance.reserved,
-          referenceType: 'ORDER_RESERVATION',
-          referenceId: orderId,
-          referenceLineId: orderItem._id,
-          actorId: customerId,
-          reason: null,
-        }], { session, ordered: true });
+        await InventoryReservation.create(
+          [
+            {
+              orderId,
+              orderItemId: orderItem._id,
+              variantId: new Types.ObjectId(line.variantId),
+              quantity,
+              status: isCod ? 'ALLOCATED' : 'HELD',
+              ...(isCod ? { deadlinePolicyVersion: 'COD_V1' } : {}),
+              ...(!isCod ? { expiresAt: deadlines.verificationEndsAt } : {}),
+            },
+          ],
+          { session, ordered: true },
+        );
+        await InventoryMovement.create(
+          [
+            {
+              operationKey: `reserve:${orderId}:${orderItem._id}`,
+              variantId: new Types.ObjectId(line.variantId),
+              skuSnapshot: line.sku,
+              kind: 'RESERVATION',
+              deltaOnHand: 0n,
+              deltaReserved: quantity,
+              onHandAfter: balance.onHand,
+              reservedAfter: balance.reserved,
+              referenceType: 'ORDER_RESERVATION',
+              referenceId: orderId,
+              referenceLineId: orderItem._id,
+              actorId: customerId,
+              reason: null,
+            },
+          ],
+          { session, ordered: true },
+        );
       }
 
       if (options.paymentMethod && paymentId) {
-        await Payment.create([{
-          _id: paymentId,
-          orderId,
-          customerId,
-          deadlinePolicyVersion: isCod ? 'COD_V1' : '008_V1',
-          method: options.paymentMethod,
-          providerId: options.paymentProviderId ?? null,
-          status: 'UNPAID',
-          amountDueVnd: BigInt(currentQuote.totalVnd),
-          verifiedReceivedAmountVnd: 0n,
-          ...(!isCod ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt } : {}),
-          version: 0,
-        }], { session, ordered: true });
-        await internalOrderTestHooks.afterPaymentSummary?.({ orderId: String(orderId), paymentId: String(paymentId) });
-        if (options.paymentMethod !== 'COD' && paymentAttemptId && attemptId) await PaymentAttempt.create([{
-          _id: paymentAttemptId,
-          paymentId,
-          orderId,
-          attemptId,
-          ...(options.paymentMethod === 'VNPAY' ? { vnpTxnRef: attemptId.replace('-', ''), vnpClientIp: options.paymentClientIp ?? null } : {}),
-          method: options.paymentMethod,
-          providerId: options.paymentProviderId ?? null,
-          idempotencyKey: `initial:${idempotencyKey}`,
-          requestFingerprint: fingerprint,
-          status: 'READY_TO_SUBMIT',
-          createdAt,
-          expiresAt: deadlines.paymentDueAt,
-          version: 0,
-        }], { session, ordered: true });
+        await Payment.create(
+          [
+            {
+              _id: paymentId,
+              orderId,
+              customerId,
+              deadlinePolicyVersion: isCod ? 'COD_V1' : '008_V1',
+              method: options.paymentMethod,
+              providerId: options.paymentProviderId ?? null,
+              status: 'UNPAID',
+              amountDueVnd: BigInt(currentQuote.totalVnd),
+              verifiedReceivedAmountVnd: 0n,
+              ...(!isCod
+                ? { paymentDueAt: deadlines.paymentDueAt, verificationEndsAt: deadlines.verificationEndsAt }
+                : {}),
+              version: 0,
+            },
+          ],
+          { session, ordered: true },
+        );
+        await internalOrderTestHooks.afterPaymentSummary?.({
+          orderId: String(orderId),
+          paymentId: String(paymentId),
+        });
+        if (options.paymentMethod !== 'COD' && paymentAttemptId && attemptId)
+          await PaymentAttempt.create(
+            [
+              {
+                _id: paymentAttemptId,
+                paymentId,
+                orderId,
+                attemptId,
+                ...(options.paymentMethod === 'VNPAY'
+                  ? { vnpTxnRef: attemptId.replace('-', ''), vnpClientIp: options.paymentClientIp ?? null }
+                  : {}),
+                method: options.paymentMethod,
+                providerId: options.paymentProviderId ?? null,
+                idempotencyKey: `initial:${idempotencyKey}`,
+                requestFingerprint: fingerprint,
+                status: 'READY_TO_SUBMIT',
+                createdAt,
+                expiresAt: deadlines.paymentDueAt,
+                version: 0,
+              },
+            ],
+            { session, ordered: true },
+          );
       }
 
-      await internalOrderTestHooks.beforeCartClear?.({ cartId: quoteRequest.expectedCartId, version: quoteRequest.expectedCartVersion });
-      const cartResult = await Cart.updateOne({
-        _id: new Types.ObjectId(quoteRequest.expectedCartId),
-        ownerType: 'CUSTOMER',
-        userId: customerId,
-        state: 'ACTIVE',
+      await internalOrderTestHooks.beforeCartClear?.({
+        cartId: quoteRequest.expectedCartId,
         version: quoteRequest.expectedCartVersion,
-      }, { $set: { items: [] }, $inc: { version: 1 } }, { session, runValidators: true }).exec();
+      });
+      const cartResult = await Cart.updateOne(
+        {
+          _id: new Types.ObjectId(quoteRequest.expectedCartId),
+          ownerType: 'CUSTOMER',
+          userId: customerId,
+          state: 'ACTIVE',
+          version: quoteRequest.expectedCartVersion,
+        },
+        { $set: { items: [] }, $inc: { version: 1 } },
+        { session, runValidators: true },
+      ).exec();
       if (cartResult.modifiedCount !== 1) {
-        throw checkoutConflict('CART_CHANGED', 'Giỏ hàng đã thay đổi. Đơn chưa được tạo; hãy tải lại giỏ hàng.');
+        throw checkoutConflict(
+          'CART_CHANGED',
+          'Giỏ hàng đã thay đổi. Đơn chưa được tạo; hãy tải lại giỏ hàng.',
+        );
       }
     });
   } catch (error) {
-    const duplicateKey = typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+    const duplicateKey =
+      typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
     const recovered = await findIdempotentOrder(customerId, idempotencyKey, fingerprint);
     if (recovered) return recovered;
     if (duplicateKey) {

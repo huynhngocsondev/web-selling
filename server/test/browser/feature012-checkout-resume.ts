@@ -15,13 +15,16 @@ import { connectCheckoutTestMongo } from '../helpers/checkout-mongo.js';
 const databaseName = 'webselling_auth_checkout_browser_feature012_test';
 const markerEmail = process.argv[2];
 const markerVariant = process.argv[3];
-if (process.env.NODE_ENV !== 'test' || process.env.FEATURE_012_COST_STOCK_TEST !== 'YES' ||
-    process.env.AUTH_TEST_DATABASE !== databaseName ||
-    process.env.MONGODB_TEST_URI !== `mongodb://127.0.0.1:27017/${databaseName}?replicaSet=rs0` ||
-    process.env.CLIENT_ORIGIN !== 'http://localhost:5174' ||
-    process.env.FEATURE_012_BROWSER_TEST_PORT !== '3101' ||
-    !/^checkout-admin-[a-f\d]{16}@example\.test$/.test(markerEmail ?? '') ||
-    !/^[a-f\d]{24}$/.test(markerVariant ?? '')) {
+if (
+  process.env.NODE_ENV !== 'test' ||
+  process.env.FEATURE_012_COST_STOCK_TEST !== 'YES' ||
+  process.env.AUTH_TEST_DATABASE !== databaseName ||
+  process.env.MONGODB_TEST_URI !== `mongodb://127.0.0.1:27017/${databaseName}?replicaSet=rs0` ||
+  process.env.CLIENT_ORIGIN !== 'http://localhost:5174' ||
+  process.env.FEATURE_012_BROWSER_TEST_PORT !== '3101' ||
+  !/^checkout-admin-[a-f\d]{16}@example\.test$/.test(markerEmail ?? '') ||
+  !/^[a-f\d]{24}$/.test(markerVariant ?? '')
+) {
   throw new Error('Resume requires exact disposable browser fixture markers and guarded _test config.');
 }
 await connectCheckoutTestMongo();
@@ -54,5 +57,9 @@ async function close() {
   await mongoose.disconnect();
   process.exit(0);
 }
-process.once('SIGINT', () => { void close(); });
-process.once('SIGTERM', () => { void close(); });
+process.once('SIGINT', () => {
+  void close();
+});
+process.once('SIGTERM', () => {
+  void close();
+});

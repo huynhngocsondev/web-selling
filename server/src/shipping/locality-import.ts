@@ -8,7 +8,8 @@ import { assertOrderTransactionReady } from '../orders/readiness.js';
 import { initializeShippingReadiness } from './readiness.js';
 
 export const DECISION_19_PROVINCE_CATALOGUE = Object.freeze({
-  sourceUrl: 'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45430/57438-1-2025919-92019-2025-qd-ttg.pdf',
+  sourceUrl:
+    'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45430/57438-1-2025919-92019-2025-qd-ttg.pdf',
   sourcePublisher: 'Thủ tướng Chính phủ — Công báo Chính phủ',
   sourceDocumentId: '19/2025/QĐ-TTg',
   sourceVersion: '19/2025/QĐ-TTg@2025-07-01',
@@ -43,7 +44,10 @@ export interface LocalityMigrationReview {
 }
 
 export class LocalityImportError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
     this.name = 'LocalityImportError';
   }
@@ -54,15 +58,24 @@ function sourceError(message: string, code = 'LOCALITY_SOURCE_INVALID'): Localit
 }
 
 function foldVietnamese(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').replace(/[Đđ]/gu, 'd').toUpperCase();
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/gu, '')
+    .replace(/[Đđ]/gu, 'd')
+    .toUpperCase();
 }
 
 function foldVietnameseWords(value: string): string {
-  return foldVietnamese(value).replace(/[^A-Z0-9]+/gu, ' ').trim();
+  return foldVietnamese(value)
+    .replace(/[^A-Z0-9]+/gu, ' ')
+    .trim();
 }
 
 function textLines(text: string): string[] {
-  return text.replace(/\r\n?/gu, '\n').split('\n').map((line) => line.replace(/\s+/gu, ' ').trim());
+  return text
+    .replace(/\r\n?/gu, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+/gu, ' ').trim());
 }
 
 export function computeCatalogueSha256(bytes: Uint8Array): string {
@@ -73,16 +86,25 @@ export function parseDecision19ProvinceAppendix(text: string): ProvinceCatalogue
   const lines = textLines(text);
   const appendixIndex = lines.findIndex((line, index) => {
     if (foldVietnameseWords(line) !== 'PHU LUC I') return false;
-    return lines.slice(index, index + 10).some((candidate) =>
-      foldVietnameseWords(candidate).includes('DANH MUC VA MA SO CAC DON VI HANH CHINH CAP TINH'));
+    return lines
+      .slice(index, index + 10)
+      .some((candidate) =>
+        foldVietnameseWords(candidate).includes('DANH MUC VA MA SO CAC DON VI HANH CHINH CAP TINH'),
+      );
   });
   if (appendixIndex < 0) throw sourceError('Không tìm thấy Phụ lục I danh mục đơn vị hành chính cấp tỉnh.');
 
-  const appendixEnd = lines.findIndex((line, index) => index > appendixIndex && foldVietnameseWords(line) === 'PHU LUC II');
+  const appendixEnd = lines.findIndex(
+    (line, index) => index > appendixIndex && foldVietnameseWords(line) === 'PHU LUC II',
+  );
   if (appendixEnd < 0) throw sourceError('Không tìm thấy ranh giới Phụ lục II sau danh mục cấp tỉnh.');
 
-  const headerIndex = lines.findIndex((line, index) => index > appendixIndex && index < appendixEnd &&
-    foldVietnameseWords(line).includes('STT MA SO TEN TINH THANH PHO'));
+  const headerIndex = lines.findIndex(
+    (line, index) =>
+      index > appendixIndex &&
+      index < appendixEnd &&
+      foldVietnameseWords(line).includes('STT MA SO TEN TINH THANH PHO'),
+  );
   if (headerIndex < 0) throw sourceError('Không nhận dạng được các cột STT, mã số và tên tỉnh/thành phố.');
 
   const entries: ProvinceCatalogueEntry[] = [];
@@ -97,7 +119,8 @@ export function parseDecision19ProvinceAppendix(text: string): ProvinceCatalogue
     if (seenCodes.has(code!)) throw sourceError(`Mã đơn vị cấp tỉnh bị trùng: ${code}`);
     seenCodes.add(code!);
     const expectedOrdinal = String(entries.length + 1);
-    if (ordinal !== expectedOrdinal) throw sourceError(`STT Phụ lục I không liên tục: nhận ${ordinal}, cần ${expectedOrdinal}`);
+    if (ordinal !== expectedOrdinal)
+      throw sourceError(`STT Phụ lục I không liên tục: nhận ${ordinal}, cần ${expectedOrdinal}`);
     entries.push({
       sourceLocalityCode: code!,
       name: `${levelText} ${remainder}`.replace(/\s+/gu, ' ').trim(),
@@ -113,15 +136,19 @@ export function parseDecision19ProvinceAppendix(text: string): ProvinceCatalogue
 }
 
 async function extractPdfText(bytes: Uint8Array): Promise<string> {
-  if (bytes.byteLength < 8 || bytes.byteLength > MAX_SOURCE_BYTES ||
-      new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-') {
+  if (
+    bytes.byteLength < 8 ||
+    bytes.byteLength > MAX_SOURCE_BYTES ||
+    new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-'
+  ) {
     throw sourceError('Nguồn danh mục phải là tệp PDF hợp lệ trong giới hạn kích thước cho phép.');
   }
 
   const loadingTask = getDocument({ data: Uint8Array.from(bytes), verbosity: 0 });
   try {
     const pdf = await loadingTask.promise;
-    if (pdf.numPages < 5 || pdf.numPages > 200) throw sourceError('Số trang PDF không phù hợp với Quyết định 19.');
+    if (pdf.numPages < 5 || pdf.numPages > 200)
+      throw sourceError('Số trang PDF không phù hợp với Quyết định 19.');
     const pages: string[] = [];
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       const page = await pdf.getPage(pageNumber);
@@ -136,18 +163,24 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
     return pages.join('\n');
   } catch (error) {
     if (error instanceof LocalityImportError) throw error;
-    throw sourceError(`Không thể đọc PDF Công báo: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);
+    throw sourceError(
+      `Không thể đọc PDF Công báo: ${error instanceof Error ? error.message : 'lỗi không xác định'}`,
+    );
   } finally {
     await loadingTask.destroy();
   }
 }
 
-export async function parseDecision19ProvinceCataloguePdf(bytes: Uint8Array): Promise<ProvinceCatalogueEntry[]> {
+export async function parseDecision19ProvinceCataloguePdf(
+  bytes: Uint8Array,
+): Promise<ProvinceCatalogueEntry[]> {
   const text = await extractPdfText(bytes);
   const documentText = foldVietnamese(text).replace(/\s+/gu, ' ');
-  if (!documentText.includes('19/2025/QD-TTG') ||
-      !documentText.includes('NGAY 30 THANG 6 NAM 2025') ||
-      !documentText.includes('01 THANG 7 NAM 2025')) {
+  if (
+    !documentText.includes('19/2025/QD-TTG') ||
+    !documentText.includes('NGAY 30 THANG 6 NAM 2025') ||
+    !documentText.includes('01 THANG 7 NAM 2025')
+  ) {
     throw sourceError('PDF không khớp số hiệu/ngày ban hành/hiệu lực của Quyết định 19/2025/QĐ-TTg.');
   }
   return parseDecision19ProvinceAppendix(text);
@@ -165,21 +198,31 @@ export async function downloadDecision19ProvinceCataloguePdf(fetcher: typeof fet
       signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
     });
   } catch {
-    throw sourceError('Không tải được PDF Quyết định 19 từ URL Công báo đã xác minh.', 'LOCALITY_SOURCE_UNAVAILABLE');
+    throw sourceError(
+      'Không tải được PDF Quyết định 19 từ URL Công báo đã xác minh.',
+      'LOCALITY_SOURCE_UNAVAILABLE',
+    );
   }
-  if (!response.ok) throw sourceError(`Nguồn Quyết định 19 trả HTTP ${response.status}.`, 'LOCALITY_SOURCE_UNAVAILABLE');
+  if (!response.ok)
+    throw sourceError(`Nguồn Quyết định 19 trả HTTP ${response.status}.`, 'LOCALITY_SOURCE_UNAVAILABLE');
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
-  if (contentType && !contentType.includes('application/pdf') && !contentType.includes('application/octet-stream')) {
+  if (
+    contentType &&
+    !contentType.includes('application/pdf') &&
+    !contentType.includes('application/octet-stream')
+  ) {
     throw sourceError('Máy chủ nguồn không trả về định dạng PDF.');
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_SOURCE_BYTES) throw sourceError('PDF vượt giới hạn kích thước cho phép.');
-  if (new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-') throw sourceError('Tệp tải về không phải PDF.');
+  if (new TextDecoder('ascii').decode(bytes.subarray(0, 5)) !== '%PDF-')
+    throw sourceError('Tệp tải về không phải PDF.');
   return { bytes, downloadedAt: new Date() };
 }
 
 function parseActorId(actorId: string): Types.ObjectId {
-  if (!Types.ObjectId.isValid(actorId)) throw sourceError('Cần tài khoản ADMIN hợp lệ để nhập danh mục.', 'LOCALITY_IMPORT_FORBIDDEN');
+  if (!Types.ObjectId.isValid(actorId))
+    throw sourceError('Cần tài khoản ADMIN hợp lệ để nhập danh mục.', 'LOCALITY_IMPORT_FORBIDDEN');
   return new Types.ObjectId(actorId);
 }
 
@@ -190,38 +233,79 @@ function validateMigrationReview(
   previousCatalogVersionId: string,
   actorId: Types.ObjectId,
 ): LocalityMigrationReview & { reviewedAt: Date } {
-  if (!review || String(review.fromCatalogVersionId) !== previousCatalogVersionId ||
-      String(review.reviewedBy) !== String(actorId) || !Array.isArray(review.decisions) ||
-      typeof review.evidenceUrl !== 'string' || typeof review.evidenceDocumentId !== 'string' ||
-      typeof review.evidenceEffectiveDate !== 'string') {
-    throw sourceError('Catalogue cũ cần mapping và rà soát phí được ADMIN xác nhận trước khi đổi phiên bản.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+  if (
+    !review ||
+    String(review.fromCatalogVersionId) !== previousCatalogVersionId ||
+    String(review.reviewedBy) !== String(actorId) ||
+    !Array.isArray(review.decisions) ||
+    typeof review.evidenceUrl !== 'string' ||
+    typeof review.evidenceDocumentId !== 'string' ||
+    typeof review.evidenceEffectiveDate !== 'string'
+  ) {
+    throw sourceError(
+      'Catalogue cũ cần mapping và rà soát phí được ADMIN xác nhận trước khi đổi phiên bản.',
+      'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+    );
   }
   let evidenceUrl: URL;
-  try { evidenceUrl = new URL(review.evidenceUrl); }
-  catch { throw sourceError('Migration phải trỏ tới văn bản mapping chính thức.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED'); }
-  const officialHost = evidenceUrl.protocol === 'https:' &&
-    (evidenceUrl.hostname === 'chinhphu.vn' || evidenceUrl.hostname.endsWith('.chinhphu.vn') || evidenceUrl.hostname.endsWith('.gov.vn'));
-  if (!officialHost || review.evidenceDocumentId.trim().length === 0 ||
-      !/^\d{4}-\d{2}-\d{2}$/u.test(review.evidenceEffectiveDate)) {
-    throw sourceError('Migration cần URL văn bản chính thức, số hiệu và ngày hiệu lực để rà soát riêng.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+  try {
+    evidenceUrl = new URL(review.evidenceUrl);
+  } catch {
+    throw sourceError(
+      'Migration phải trỏ tới văn bản mapping chính thức.',
+      'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+    );
+  }
+  const officialHost =
+    evidenceUrl.protocol === 'https:' &&
+    (evidenceUrl.hostname === 'chinhphu.vn' ||
+      evidenceUrl.hostname.endsWith('.chinhphu.vn') ||
+      evidenceUrl.hostname.endsWith('.gov.vn'));
+  if (
+    !officialHost ||
+    review.evidenceDocumentId.trim().length === 0 ||
+    !/^\d{4}-\d{2}-\d{2}$/u.test(review.evidenceEffectiveDate)
+  ) {
+    throw sourceError(
+      'Migration cần URL văn bản chính thức, số hiệu và ngày hiệu lực để rà soát riêng.',
+      'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+    );
   }
   const byOldCode = new Map<string, LocalityMigrationDecision>();
   for (const decision of review.decisions) {
-    if (!decision || typeof decision.fromCode !== 'string' || byOldCode.has(decision.fromCode) ||
-        typeof decision.reason !== 'string' || decision.reason.trim().length === 0 || decision.reason.length > 500 ||
-        !['RECONFIGURE', 'KEEP_RETIRED'].includes(decision.rateDisposition)) {
+    if (
+      !decision ||
+      typeof decision.fromCode !== 'string' ||
+      byOldCode.has(decision.fromCode) ||
+      typeof decision.reason !== 'string' ||
+      decision.reason.trim().length === 0 ||
+      decision.reason.length > 500 ||
+      !['RECONFIGURE', 'KEEP_RETIRED'].includes(decision.rateDisposition)
+    ) {
       throw sourceError('Manifest mapping/rate review không hợp lệ.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
     }
-    if (decision.toCode !== null && (typeof decision.toCode !== 'string' || !nextCodes.has(decision.toCode))) {
-      throw sourceError(`Mã đích mapping không có trong catalogue mới: ${String(decision.toCode)}`, 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+    if (
+      decision.toCode !== null &&
+      (typeof decision.toCode !== 'string' || !nextCodes.has(decision.toCode))
+    ) {
+      throw sourceError(
+        `Mã đích mapping không có trong catalogue mới: ${String(decision.toCode)}`,
+        'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+      );
     }
     if ((decision.toCode === null) !== (decision.rateDisposition === 'KEEP_RETIRED')) {
-      throw sourceError('Mỗi mapping phải nêu rõ cấu hình phí sẽ được tạo lại hay giữ ở locality đã nghỉ.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+      throw sourceError(
+        'Mỗi mapping phải nêu rõ cấu hình phí sẽ được tạo lại hay giữ ở locality đã nghỉ.',
+        'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+      );
     }
     byOldCode.set(decision.fromCode, decision);
   }
   if (byOldCode.size !== previousCodes.length || previousCodes.some((code) => !byOldCode.has(code))) {
-    throw sourceError('Manifest phải nêu quyết định tường minh cho từng mã trong catalogue cũ.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+    throw sourceError(
+      'Manifest phải nêu quyết định tường minh cho từng mã trong catalogue cũ.',
+      'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+    );
   }
   return { ...review, reviewedAt: new Date() };
 }
@@ -244,24 +328,34 @@ export async function importDecision19ProvinceCataloguePdf(
   const entries = await parseDecision19ProvinceCataloguePdf(bytes);
   const checksumSha256 = computeCatalogueSha256(bytes);
   const downloadedAt = options.downloadedAt ?? new Date();
-  if (!(downloadedAt instanceof Date) || !Number.isFinite(downloadedAt.getTime())) throw sourceError('Thời điểm tải tệp nguồn không hợp lệ.');
+  if (!(downloadedAt instanceof Date) || !Number.isFinite(downloadedAt.getTime()))
+    throw sourceError('Thời điểm tải tệp nguồn không hợp lệ.');
   const actor = parseActorId(actorId);
   assertOrderTransactionReady();
 
   let result: LocalityImportResult | undefined;
   try {
     await mongoose.connection.transaction(async (session) => {
-      const admin = await User.findOne({ _id: actor, role: 'ADMIN', isActive: true }).session(session).lean().exec();
-      if (!admin) throw sourceError('Chỉ ADMIN đang hoạt động mới được nhập danh mục.', 'LOCALITY_IMPORT_FORBIDDEN');
+      const admin = await User.findOne({ _id: actor, role: 'ADMIN', isActive: true })
+        .session(session)
+        .lean()
+        .exec();
+      if (!admin)
+        throw sourceError('Chỉ ADMIN đang hoạt động mới được nhập danh mục.', 'LOCALITY_IMPORT_FORBIDDEN');
 
       const sameRelease = await LocalityCatalogVersion.findOne({
         sourcePublisher: DECISION_19_PROVINCE_CATALOGUE.sourcePublisher,
         sourceDocumentId: DECISION_19_PROVINCE_CATALOGUE.sourceDocumentId,
         sourceVersion: DECISION_19_PROVINCE_CATALOGUE.sourceVersion,
-      }).session(session).exec();
+      })
+        .session(session)
+        .exec();
       if (sameRelease) {
         if (sameRelease.checksumSha256 !== checksumSha256) {
-          throw sourceError('Nội dung PDF của cùng một phiên bản nguồn đã thay đổi; cần rà soát nguồn riêng.', 'LOCALITY_SOURCE_VERSION_CHANGED');
+          throw sourceError(
+            'Nội dung PDF của cùng một phiên bản nguồn đã thay đổi; cần rà soát nguồn riêng.',
+            'LOCALITY_SOURCE_VERSION_CHANGED',
+          );
         }
         if (sameRelease.status !== 'CURRENT') {
           throw sourceError('Không tự kích hoạt lại catalogue đã nghỉ.', 'LOCALITY_SOURCE_VERSION_RETIRED');
@@ -272,7 +366,9 @@ export async function importDecision19ProvinceCataloguePdf(
           sourceVersion: sameRelease.sourceVersion,
           checksumSha256: sameRelease.checksumSha256,
           downloadedAt: sameRelease.downloadedAt,
-          localityCount: await AdministrativeLocality.countDocuments({ catalogVersionId: sameRelease._id }).session(session),
+          localityCount: await AdministrativeLocality.countDocuments({
+            catalogVersionId: sameRelease._id,
+          }).session(session),
           idempotent: true,
         };
         return;
@@ -283,7 +379,10 @@ export async function importDecision19ProvinceCataloguePdf(
       let migrationReview: (LocalityMigrationReview & { reviewedAt: Date }) | undefined;
       if (previous) {
         const previousLocalities = await AdministrativeLocality.find({ catalogVersionId: previous._id })
-          .select('sourceLocalityCode').session(session).lean().exec();
+          .select('sourceLocalityCode')
+          .session(session)
+          .lean()
+          .exec();
         migrationReview = validateMigrationReview(
           options.migrationReview,
           previousLocalities.map((locality) => locality.sourceLocalityCode),
@@ -292,31 +391,44 @@ export async function importDecision19ProvinceCataloguePdf(
           actor,
         );
       } else if (options.migrationReview) {
-        throw sourceError('Không có catalogue hiện hành để áp dụng manifest migration.', 'LOCALITY_MIGRATION_REVIEW_REQUIRED');
+        throw sourceError(
+          'Không có catalogue hiện hành để áp dụng manifest migration.',
+          'LOCALITY_MIGRATION_REVIEW_REQUIRED',
+        );
       }
 
-      const [staged] = await LocalityCatalogVersion.create([{
-        sourceUrl: DECISION_19_PROVINCE_CATALOGUE.sourceUrl,
-        sourcePublisher: DECISION_19_PROVINCE_CATALOGUE.sourcePublisher,
-        sourceDocumentId: DECISION_19_PROVINCE_CATALOGUE.sourceDocumentId,
-        sourceVersion: DECISION_19_PROVINCE_CATALOGUE.sourceVersion,
-        effectiveDate: DECISION_19_PROVINCE_CATALOGUE.effectiveDate,
-        format: DECISION_19_PROVINCE_CATALOGUE.format,
-        checksumSha256,
-        status: 'STAGED',
-        downloadedAt,
-        importedAt: new Date(),
-        importedBy: actor,
-        ...(migrationReview ? { migrationReview } : {}),
-      }], { session });
+      const [staged] = await LocalityCatalogVersion.create(
+        [
+          {
+            sourceUrl: DECISION_19_PROVINCE_CATALOGUE.sourceUrl,
+            sourcePublisher: DECISION_19_PROVINCE_CATALOGUE.sourcePublisher,
+            sourceDocumentId: DECISION_19_PROVINCE_CATALOGUE.sourceDocumentId,
+            sourceVersion: DECISION_19_PROVINCE_CATALOGUE.sourceVersion,
+            effectiveDate: DECISION_19_PROVINCE_CATALOGUE.effectiveDate,
+            format: DECISION_19_PROVINCE_CATALOGUE.format,
+            checksumSha256,
+            status: 'STAGED',
+            downloadedAt,
+            importedAt: new Date(),
+            importedBy: actor,
+            ...(migrationReview ? { migrationReview } : {}),
+          },
+        ],
+        { session },
+      );
 
-      await AdministrativeLocality.insertMany(entries.map((entry) => ({
+      await AdministrativeLocality.insertMany(
+        entries.map((entry) => ({
+          catalogVersionId: staged!._id,
+          sourceLocalityCode: entry.sourceLocalityCode,
+          name: entry.name,
+          level: entry.level,
+        })),
+        { session, ordered: true },
+      );
+      const stagedCount = await AdministrativeLocality.countDocuments({
         catalogVersionId: staged!._id,
-        sourceLocalityCode: entry.sourceLocalityCode,
-        name: entry.name,
-        level: entry.level,
-      })), { session, ordered: true });
-      const stagedCount = await AdministrativeLocality.countDocuments({ catalogVersionId: staged!._id }).session(session);
+      }).session(session);
       if (stagedCount !== DECISION_19_PROVINCE_CATALOGUE.expectedProvinceCount) {
         throw sourceError(`Catalogue staging thiếu locality: ${stagedCount}/34.`);
       }
@@ -327,14 +439,16 @@ export async function importDecision19ProvinceCataloguePdf(
           { $set: { status: 'RETIRED' } },
           { session },
         ).exec();
-        if (retired.modifiedCount !== 1) throw sourceError('Catalogue hiện hành thay đổi trong lúc staging.', 'LOCALITY_CATALOG_CHANGED');
+        if (retired.modifiedCount !== 1)
+          throw sourceError('Catalogue hiện hành thay đổi trong lúc staging.', 'LOCALITY_CATALOG_CHANGED');
       }
       const activated = await LocalityCatalogVersion.updateOne(
         { _id: staged!._id, status: 'STAGED' },
         { $set: { status: 'CURRENT' } },
         { session },
       ).exec();
-      if (activated.modifiedCount !== 1) throw sourceError('Không thể kích hoạt catalogue đã staging.', 'LOCALITY_CATALOG_ACTIVATION_FAILED');
+      if (activated.modifiedCount !== 1)
+        throw sourceError('Không thể kích hoạt catalogue đã staging.', 'LOCALITY_CATALOG_ACTIVATION_FAILED');
 
       result = {
         catalogVersionId: String(staged!._id),

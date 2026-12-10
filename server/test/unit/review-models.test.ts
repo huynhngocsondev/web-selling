@@ -43,8 +43,16 @@ test('ProductReview validates rating, content, status and server-generated revie
 test('ProductReview declares unique line/replay indexes and moderation audit fields', () => {
   const indexes = ProductReview.schema.indexes();
   // Multiple reviews per purchased line are allowed up to the ordered quantity, so orderItemId is not unique.
-  assert.ok(indexes.some(([keys, options]) => keys.orderItemId === 1 && keys.reviewSlot === 1 && options.unique === true));
-  assert.ok(indexes.some(([keys, options]) => keys.customerId === 1 && keys.idempotencyKey === 1 && options.unique === true));
+  assert.ok(
+    indexes.some(
+      ([keys, options]) => keys.orderItemId === 1 && keys.reviewSlot === 1 && options.unique === true,
+    ),
+  );
+  assert.ok(
+    indexes.some(
+      ([keys, options]) => keys.customerId === 1 && keys.idempotencyKey === 1 && options.unique === true,
+    ),
+  );
   assert.ok(indexes.some(([keys]) => keys.productId === 1 && keys.status === 1 && keys.createdAt === -1));
   const review = new ProductReview(reviewInput());
   assert.equal(review.version, 0);
@@ -62,7 +70,9 @@ test('Product enrichment fields validate length, uniqueness and reference count'
   await assert.rejects(new Product({ ...productInput(), shortDescription: 'x'.repeat(501) }).validate());
   await assert.rejects(new Product({ ...productInput(), highlights: Array(7).fill('Điểm') }).validate());
   await assert.rejects(new Product({ ...productInput(), highlights: ['Trùng', 'Trùng'] }).validate());
-  await assert.rejects(new Product({ ...productInput(), specifications: [{ label: '', value: 'x' }] }).validate());
+  await assert.rejects(
+    new Product({ ...productInput(), specifications: [{ label: '', value: 'x' }] }).validate(),
+  );
   const legacy = new Product(productInput());
   assert.equal(legacy.shortDescription, '');
   assert.deepEqual(legacy.highlights, []);

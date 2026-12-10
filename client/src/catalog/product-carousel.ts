@@ -23,7 +23,9 @@ export function clampCarouselPage(page: number, pageCount: number): number {
 }
 
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' &&
+  return (
+    typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }

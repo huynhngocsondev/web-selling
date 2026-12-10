@@ -26,15 +26,20 @@ after(async () => {
   await stopCartApiTest();
 });
 
-async function createGuestCart(quantity: string): Promise<{ client: CartTestClient; token: string; cartId: string; version: number }> {
+async function createGuestCart(
+  quantity: string,
+): Promise<{ client: CartTestClient; token: string; cartId: string; version: number }> {
   const client = new CartTestClient();
   const read = await client.getCart();
-  const cart = await read.json() as { cartId: string; version: number };
+  const cart = (await read.json()) as { cartId: string; version: number };
   const added = await client.request(`/api/cart/items/${variantId}`, 'PUT', {
-    expectedOwner: 'GUEST', expectedCartId: cart.cartId, expectedVersion: cart.version, quantity,
+    expectedOwner: 'GUEST',
+    expectedCartId: cart.cartId,
+    expectedVersion: cart.version,
+    quantity,
   });
   assert.equal(added.status, 200);
-  const updated = await added.json() as { cartId: string; version: number };
+  const updated = (await added.json()) as { cartId: string; version: number };
   const token = client.getCookie(GUEST_COOKIE);
   assert.ok(token);
   return { client, token, cartId: updated.cartId, version: updated.version };
@@ -59,12 +64,26 @@ test('concurrent retries with the same guest token and CUSTOMER merge exactly on
   assert.equal(firstLogin.response.status, 200);
   assert.equal(retriedLogin.response.status, 200);
   const [firstCartResponse, retryCartResponse] = await Promise.all([first.getCart(), retry.getCart()]);
-  const firstCart = await firstCartResponse.json() as { cartId: string; version: number; items: Array<{ variantId: string; quantity: string }> };
-  const retryCart = await retryCartResponse.json() as { cartId: string; version: number; items: Array<{ variantId: string; quantity: string }> };
+  const firstCart = (await firstCartResponse.json()) as {
+    cartId: string;
+    version: number;
+    items: Array<{ variantId: string; quantity: string }>;
+  };
+  const retryCart = (await retryCartResponse.json()) as {
+    cartId: string;
+    version: number;
+    items: Array<{ variantId: string; quantity: string }>;
+  };
   assert.equal(firstCart.cartId, retryCart.cartId);
   assert.equal(firstCart.version, 1);
-  assert.deepEqual(firstCart.items.map((item) => [item.variantId, item.quantity]), [[variantId, '2']]);
-  assert.deepEqual(retryCart.items.map((item) => [item.variantId, item.quantity]), [[variantId, '2']]);
+  assert.deepEqual(
+    firstCart.items.map((item) => [item.variantId, item.quantity]),
+    [[variantId, '2']],
+  );
+  assert.deepEqual(
+    retryCart.items.map((item) => [item.variantId, item.quantity]),
+    [[variantId, '2']],
+  );
   const guestCart = await Cart.findById(guest.cartId).lean().exec();
   assert.equal(guestCart?.state, 'MERGED');
   assert.equal(guestCart?.version, guest.version + 1);
@@ -85,18 +104,35 @@ test('concurrent different-CUSTOMER logins consume one guest token without revea
   assert.equal(firstLogin.response.status, 200);
   assert.equal(competingLogin.response.status, 200);
 
-  const [firstCartResponse, competingCartResponse] = await Promise.all([first.getCart(), competing.getCart()]);
-  const firstCart = await firstCartResponse.json() as { cartId: string; items: Array<{ variantId: string; quantity: string }> };
-  const competingCart = await competingCartResponse.json() as { cartId: string; items: Array<{ variantId: string; quantity: string }> };
+  const [firstCartResponse, competingCartResponse] = await Promise.all([
+    first.getCart(),
+    competing.getCart(),
+  ]);
+  const firstCart = (await firstCartResponse.json()) as {
+    cartId: string;
+    items: Array<{ variantId: string; quantity: string }>;
+  };
+  const competingCart = (await competingCartResponse.json()) as {
+    cartId: string;
+    items: Array<{ variantId: string; quantity: string }>;
+  };
   const source = await Cart.findById(guest.cartId).lean().exec();
   const recipient = String(source?.mergedToUserId);
   assert.ok(recipient === targetA.id || recipient === targetB.id);
   const winnerCart = recipient === targetA.id ? firstCart : competingCart;
   const otherCart = recipient === targetA.id ? competingCart : firstCart;
-  assert.deepEqual(winnerCart.items.map((item) => [item.variantId, item.quantity]), [[variantId, '3']]);
+  assert.deepEqual(
+    winnerCart.items.map((item) => [item.variantId, item.quantity]),
+    [[variantId, '3']],
+  );
   assert.deepEqual(otherCart.items, []);
   assert.notEqual(firstCart.cartId, competingCart.cartId);
   assert.equal(source?.state, 'MERGED');
   assert.equal(source?.version, guest.version + 1);
-  assert.equal((await Cart.countDocuments({ guestTokenHash: createHash('sha256').update(guest.token).digest('hex') }).exec()), 1);
+  assert.equal(
+    await Cart.countDocuments({
+      guestTokenHash: createHash('sha256').update(guest.token).digest('hex'),
+    }).exec(),
+    1,
+  );
 });

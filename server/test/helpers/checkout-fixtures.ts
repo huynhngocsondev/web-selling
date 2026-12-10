@@ -7,7 +7,11 @@ import Order from '../../src/models/Order.js';
 import ShippingGroup from '../../src/models/ShippingGroup.js';
 import ShippingRate from '../../src/models/ShippingRate.js';
 import ShippingConfigFence from '../../src/models/ShippingConfigFence.js';
-import { withCheckoutTestMongo, type CheckoutMongoConnection, type CheckoutMongoTarget } from './checkout-mongo.js';
+import {
+  withCheckoutTestMongo,
+  type CheckoutMongoConnection,
+  type CheckoutMongoTarget,
+} from './checkout-mongo.js';
 
 const TEST_ONLY = 'TEST_ONLY';
 
@@ -37,64 +41,90 @@ export async function seedTestOnlyShippingFixture(input: {
   isServed?: boolean;
   isGroupActive?: boolean;
 }): Promise<CheckoutTestShippingFixture> {
-  if (!Types.ObjectId.isValid(input.actorId)) throw new Error('Checkout test fixture requires a valid test actor ObjectId.');
-  return assertGuardedCheckoutTarget(async () => mongoose.connection.transaction(async (session) => {
-    const actorId = new Types.ObjectId(input.actorId);
-    const catalogVersionId = new Types.ObjectId();
-    const localityId = new Types.ObjectId();
-    const shippingRateId = new Types.ObjectId();
-    const shippingGroupId = new Types.ObjectId();
-    await LocalityCatalogVersion.create([{
-      _id: catalogVersionId,
-      sourceUrl: TEST_ONLY,
-      sourcePublisher: TEST_ONLY,
-      sourceDocumentId: `${TEST_ONLY}-fixture`,
-      sourceVersion: TEST_ONLY,
-      effectiveDate: TEST_ONLY,
-      format: TEST_ONLY,
-      checksumSha256: '0'.repeat(64),
-      status: 'CURRENT',
-      downloadedAt: new Date(),
-      importedAt: new Date(),
-      importedBy: actorId,
-    }], { session });
-    await AdministrativeLocality.create([{
-      _id: localityId,
-      catalogVersionId,
-      sourceLocalityCode: input.localityCode ?? '01',
-      name: `${TEST_ONLY} locality fixture`,
-      level: 'PROVINCE',
-    }], { session });
-    await ShippingRate.create([{
-      _id: shippingRateId,
-      localityId,
-      baseFeeVnd: input.baseFeeVnd ?? 100_000n,
-      isServed: input.isServed ?? true,
-      revision: 0,
-      createdBy: actorId,
-      updatedBy: actorId,
-    }], { session });
-    await ShippingGroup.create([{
-      _id: shippingGroupId,
-      code: `${TEST_ONLY.toLowerCase()}-${shippingGroupId.toString().slice(-8)}`,
-      name: `${TEST_ONLY} shipping group fixture`,
-      perUnitSurchargeVnd: input.groupSurchargeVnd ?? 5_000n,
-      isActive: input.isGroupActive ?? true,
-      revision: 0,
-      createdBy: actorId,
-      updatedBy: actorId,
-    }], { session });
-    await ShippingConfigFence.create([
-      { _id: `locality-rate:${localityId}`, revision: 1, updatedAt: new Date() },
-      { _id: `shipping-group:${shippingGroupId}`, revision: 1, updatedAt: new Date() },
-    ], { session, ordered: true });
-    return {
-      catalogVersionId: String(catalogVersionId),
-      localityId: String(localityId),
-      shippingRateId: String(shippingRateId),
-      shippingGroupId: String(shippingGroupId),
-    };
-  }));
+  if (!Types.ObjectId.isValid(input.actorId))
+    throw new Error('Checkout test fixture requires a valid test actor ObjectId.');
+  return assertGuardedCheckoutTarget(async () =>
+    mongoose.connection.transaction(async (session) => {
+      const actorId = new Types.ObjectId(input.actorId);
+      const catalogVersionId = new Types.ObjectId();
+      const localityId = new Types.ObjectId();
+      const shippingRateId = new Types.ObjectId();
+      const shippingGroupId = new Types.ObjectId();
+      await LocalityCatalogVersion.create(
+        [
+          {
+            _id: catalogVersionId,
+            sourceUrl: TEST_ONLY,
+            sourcePublisher: TEST_ONLY,
+            sourceDocumentId: `${TEST_ONLY}-fixture`,
+            sourceVersion: TEST_ONLY,
+            effectiveDate: TEST_ONLY,
+            format: TEST_ONLY,
+            checksumSha256: '0'.repeat(64),
+            status: 'CURRENT',
+            downloadedAt: new Date(),
+            importedAt: new Date(),
+            importedBy: actorId,
+          },
+        ],
+        { session },
+      );
+      await AdministrativeLocality.create(
+        [
+          {
+            _id: localityId,
+            catalogVersionId,
+            sourceLocalityCode: input.localityCode ?? '01',
+            name: `${TEST_ONLY} locality fixture`,
+            level: 'PROVINCE',
+          },
+        ],
+        { session },
+      );
+      await ShippingRate.create(
+        [
+          {
+            _id: shippingRateId,
+            localityId,
+            baseFeeVnd: input.baseFeeVnd ?? 100_000n,
+            isServed: input.isServed ?? true,
+            revision: 0,
+            createdBy: actorId,
+            updatedBy: actorId,
+          },
+        ],
+        { session },
+      );
+      await ShippingGroup.create(
+        [
+          {
+            _id: shippingGroupId,
+            code: `${TEST_ONLY.toLowerCase()}-${shippingGroupId.toString().slice(-8)}`,
+            name: `${TEST_ONLY} shipping group fixture`,
+            perUnitSurchargeVnd: input.groupSurchargeVnd ?? 5_000n,
+            isActive: input.isGroupActive ?? true,
+            revision: 0,
+            createdBy: actorId,
+            updatedBy: actorId,
+          },
+        ],
+        { session },
+      );
+      await ShippingConfigFence.create(
+        [
+          { _id: `locality-rate:${localityId}`, revision: 1, updatedAt: new Date() },
+          { _id: `shipping-group:${shippingGroupId}`, revision: 1, updatedAt: new Date() },
+        ],
+        { session, ordered: true },
+      );
+      return {
+        catalogVersionId: String(catalogVersionId),
+        localityId: String(localityId),
+        shippingRateId: String(shippingRateId),
+        shippingGroupId: String(shippingGroupId),
+      };
+    }),
+  );
 }
 
 export interface TestOnlyOrderInput {
@@ -132,9 +162,15 @@ export interface TestOnlyOrderInput {
 }
 
 /** Seeds TEST_ONLY order snapshots/reservations only inside the guarded checkout _test DB. */
-export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ orderId: string; orderItemIds: string[] }> {
-  if (!Types.ObjectId.isValid(input.customerId) || !Types.ObjectId.isValid(input.shippingAddress.localityId) ||
-      !Types.ObjectId.isValid(input.shippingAddress.catalogVersionId) || input.items.length === 0) {
+export async function seedTestOnlyOrder(
+  input: TestOnlyOrderInput,
+): Promise<{ orderId: string; orderItemIds: string[] }> {
+  if (
+    !Types.ObjectId.isValid(input.customerId) ||
+    !Types.ObjectId.isValid(input.shippingAddress.localityId) ||
+    !Types.ObjectId.isValid(input.shippingAddress.catalogVersionId) ||
+    input.items.length === 0
+  ) {
     throw new Error('Invalid TEST_ONLY checkout order fixture input.');
   }
   return assertGuardedCheckoutTarget(async (connection, target) => {
@@ -142,8 +178,10 @@ export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ or
     try {
       const createdAt = input.now ?? new Date();
       const status = input.status ?? 'PENDING_PAYMENT';
-      if (input.deadlinePolicyVersion === '008_V1' &&
-          (!(input.paymentDueAt instanceof Date) || !(input.verificationEndsAt instanceof Date))) {
+      if (
+        input.deadlinePolicyVersion === '008_V1' &&
+        (!(input.paymentDueAt instanceof Date) || !(input.verificationEndsAt instanceof Date))
+      ) {
         throw new Error('008_V1 TEST_ONLY order fixture requires both fixed deadline timestamps.');
       }
       const items = input.items.map((item) => ({
@@ -197,30 +235,42 @@ export async function seedTestOnlyOrder(input: TestOnlyOrderInput): Promise<{ or
         },
         status,
         createdAt,
-        ...(input.deadlinePolicyVersion === '008_V1' ? {
-          deadlinePolicyVersion: input.deadlinePolicyVersion,
-          paymentDueAt: input.paymentDueAt,
-          verificationEndsAt: input.verificationEndsAt,
-        } : {
-          paymentExpiresAt: input.paymentExpiresAt ?? new Date(createdAt.getTime() + 5 * 60 * 1000),
-        }),
-        statusHistory: [{ status, at: createdAt, actorId: new Types.ObjectId(input.customerId), reason: TEST_ONLY }],
+        ...(input.deadlinePolicyVersion === '008_V1'
+          ? {
+              deadlinePolicyVersion: input.deadlinePolicyVersion,
+              paymentDueAt: input.paymentDueAt,
+              verificationEndsAt: input.verificationEndsAt,
+            }
+          : {
+              paymentExpiresAt: input.paymentExpiresAt ?? new Date(createdAt.getTime() + 5 * 60 * 1000),
+            }),
+        statusHistory: [
+          { status, at: createdAt, actorId: new Types.ObjectId(input.customerId), reason: TEST_ONLY },
+        ],
         version: 0,
       });
       await mongoose.connection.transaction(async (session) => {
         await order.save({ session });
-        await InventoryReservation.create(items.map((item) => ({
-          orderId,
-          orderItemId: item._id,
-          variantId: item.variantId,
-          quantity: item.quantity,
-          status: input.reservationStatus ?? 'HELD',
-          expiresAt: input.deadlinePolicyVersion === '008_V1' ? input.verificationEndsAt! : order.paymentExpiresAt,
-        })), { session, ordered: true });
+        await InventoryReservation.create(
+          items.map((item) => ({
+            orderId,
+            orderItemId: item._id,
+            variantId: item.variantId,
+            quantity: item.quantity,
+            status: input.reservationStatus ?? 'HELD',
+            expiresAt:
+              input.deadlinePolicyVersion === '008_V1' ? input.verificationEndsAt! : order.paymentExpiresAt,
+          })),
+          { session, ordered: true },
+        );
       });
       return { orderId: String(orderId), orderItemIds: items.map((item) => String(item._id)) };
     } catch (error) {
-      assert.equal(connection.name, target.databaseName, 'Checkout fixture still targets only the guarded _test database.');
+      assert.equal(
+        connection.name,
+        target.databaseName,
+        'Checkout fixture still targets only the guarded _test database.',
+      );
       throw error;
     }
   });

@@ -48,12 +48,14 @@ export default function MobilePurchaseBar({
 
   return (
     <aside
-       aria-label={t('detailParts.mobilePurchase')}
+      aria-label={t('detailParts.mobilePurchase')}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-popover sm:hidden"
     >
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="break-words text-lg font-semibold tabular-nums text-forest" aria-live="polite">{priceLabel}</p>
+          <p className="break-words text-lg font-semibold tabular-nums text-forest" aria-live="polite">
+            {priceLabel}
+          </p>
           <p className="truncate text-xs text-secondary-text">{availabilityLabel}</p>
         </div>
         <QuantityStepper
@@ -66,11 +68,24 @@ export default function MobilePurchaseBar({
           onStep={onStep}
         />
       </div>
-      {quantityError && <p id="mobile-product-cart-quantity-error" className="mt-1 text-xs text-error-text">{quantityError}</p>}
-       {selectionHint && <div className="mt-2"><FormMessage variant="warning" title={t('detailParts.cartAddError')} message={selectionHint} /></div>}
+      {quantityError && (
+        <p id="mobile-product-cart-quantity-error" className="mt-1 text-xs text-error-text">
+          {quantityError}
+        </p>
+      )}
+      {selectionHint && (
+        <div className="mt-2">
+          <FormMessage variant="warning" title={t('detailParts.cartAddError')} message={selectionHint} />
+        </div>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button type="button" className="w-full" disabled={disabled} onClick={(event) => void onAdd(event.currentTarget)}>
-           {addPending ? t('detailParts.adding') : t('detailParts.addToCart')}
+        <Button
+          type="button"
+          className="w-full"
+          disabled={disabled}
+          onClick={(event) => void onAdd(event.currentTarget)}
+        >
+          {addPending ? t('detailParts.adding') : t('detailParts.addToCart')}
         </Button>
         {(isCustomer || isGuest) && (
           <Button
@@ -86,16 +101,16 @@ export default function MobilePurchaseBar({
               else void onBuyNow(event.currentTarget);
             }}
           >
-             {t('detailParts.buyNow')}
+            {t('detailParts.buyNow')}
           </Button>
         )}
       </div>
       {isGuest && (
         <LoginRequiredDialog
           open={loginOpen}
-           title={t('detailParts.buyLoginTitle')}
-           description={t('detailParts.buyLoginDescription', { name: productName })}
-           impact={t('detailParts.buyLoginImpact')}
+          title={t('detailParts.buyLoginTitle')}
+          description={t('detailParts.buyLoginDescription', { name: productName })}
+          impact={t('detailParts.buyLoginImpact')}
           returnTo={loginReturn}
           triggerRef={buyNowRef}
           onOpenChange={setLoginOpen}

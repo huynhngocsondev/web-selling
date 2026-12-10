@@ -7,7 +7,6 @@ import { config } from '../config.js';
 
 const ABSOLUTE_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000;
 let sessionHandler: RequestHandler | undefined;
-let sessionStore: MongoStore | undefined;
 let initializing: Promise<boolean> | undefined;
 
 declare module 'express-session' {
@@ -44,7 +43,6 @@ export function initializeSession(): Promise<boolean> {
         }),
       });
       await store.collectionP;
-      sessionStore = store;
       sessionHandler = session({
         name: config.sessionCookieName,
         secret: config.sessionSecret!,
@@ -63,7 +61,6 @@ export function initializeSession(): Promise<boolean> {
       return true;
     } catch {
       sessionHandler = undefined;
-      sessionStore = undefined;
       return false;
     } finally {
       initializing = undefined;
@@ -140,7 +137,6 @@ export const sessionMiddleware: RequestHandler = (request, response, next) => {
 
 export async function closeSessionStore(): Promise<void> {
   sessionHandler = undefined;
-  sessionStore = undefined;
 }
 
 export const absoluteSessionLifetimeMs = ABSOLUTE_SESSION_LIFETIME_MS;

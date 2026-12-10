@@ -27,13 +27,20 @@ export default function UnsavedNavigationDialog({
       open
       title={t('unsaved.title')}
       description={t('unsaved.description')}
-      subject={<div className="grid gap-1"><strong>{title}</strong><span>{details}</span></div>}
+      subject={
+        <div className="grid gap-1">
+          <strong>{title}</strong>
+          <span>{details}</span>
+        </div>
+      }
       impact={t('unsaved.impact')}
       confirmLabel={t('unsaved.confirm')}
       destructive
       triggerRef={triggerRef}
       fallbackFocusRef={fallbackFocusRef}
-      onOpenChange={(nextOpen) => { if (!nextOpen) onStay(); }}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onStay();
+      }}
       onConfirm={onLeave}
     />
   );

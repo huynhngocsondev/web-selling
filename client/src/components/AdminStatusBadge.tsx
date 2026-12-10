@@ -9,6 +9,19 @@ const toneClass: Record<BadgeTone, string> = {
   negative: 'border-line-error bg-status-inactive text-status-inactive-ink',
 };
 
-export default function AdminStatusBadge({ children, tone = 'neutral' }: { children: ReactNode; tone?: BadgeTone }) {
-  return <span data-slot="admin-status-badge" className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-medium ${toneClass[tone]}`}>{children}</span>;
+export default function AdminStatusBadge({
+  children,
+  tone = 'neutral',
+}: {
+  children: ReactNode;
+  tone?: BadgeTone;
+}) {
+  return (
+    <span
+      data-slot="admin-status-badge"
+      className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-medium ${toneClass[tone]}`}
+    >
+      {children}
+    </span>
+  );
 }

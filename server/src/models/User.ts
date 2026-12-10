@@ -39,13 +39,16 @@ const safeSerialization = {
   },
 };
 
-const defaultShippingAddressSchema = new Schema({
-  recipientName: { type: String, required: true, trim: true, maxlength: 100 },
-  phone: { type: String, required: true, trim: true, maxlength: 40 },
-  streetAddress: { type: String, required: true, trim: true, maxlength: 300 },
-  localityId: { type: String, required: true, match: /^[a-f\d]{24}$/i },
-  wardCode: { type: String, required: false, match: /^\d{5}$/ },
-}, { _id: false });
+const defaultShippingAddressSchema = new Schema(
+  {
+    recipientName: { type: String, required: true, trim: true, maxlength: 100 },
+    phone: { type: String, required: true, trim: true, maxlength: 40 },
+    streetAddress: { type: String, required: true, trim: true, maxlength: 300 },
+    localityId: { type: String, required: true, match: /^[a-f\d]{24}$/i },
+    wardCode: { type: String, required: false, match: /^\d{5}$/ },
+  },
+  { _id: false },
+);
 
 const userSchema = new Schema<UserRecord>(
   {
@@ -118,10 +121,7 @@ userSchema.index(
     name: 'uniq_initial_admin',
   },
 );
-userSchema.index(
-  { role: 1, isActive: 1, createdAt: -1 },
-  { name: 'users_by_role_active_created' },
-);
+userSchema.index({ role: 1, isActive: 1, createdAt: -1 }, { name: 'users_by_role_active_created' });
 
 const User = mongoose.models.User || mongoose.model<UserRecord>('User', userSchema);
 

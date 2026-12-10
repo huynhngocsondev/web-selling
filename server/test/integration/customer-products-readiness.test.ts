@@ -10,7 +10,11 @@ import {
   initializeCustomerProductsReadiness,
   resetCustomerProductsReadinessForTests,
 } from '../../src/customer-products/readiness.js';
-import { cleanupCustomerProductsFixture, createCustomerProductsFixture, type CustomerProductsFixture } from '../helpers/customer-products-fixtures.js';
+import {
+  cleanupCustomerProductsFixture,
+  createCustomerProductsFixture,
+  type CustomerProductsFixture,
+} from '../helpers/customer-products-fixtures.js';
 import { startCatalogApiTest, stopCatalogApiTest } from '../helpers/catalog-api.js';
 
 let fixture: CustomerProductsFixture;
@@ -41,7 +45,9 @@ test('customer-products readiness creates required unique indexes and stays fail
   ]);
   assert.ok(wishlistIndexes.some((index) => index.name === 'uniq_customer_wishlist_product' && index.unique));
   assert.ok(historyIndexes.some((index) => index.name === 'uniq_customer_recent_history' && index.unique));
-  assert.ok(attemptIndexes.some((index) => index.name === 'uniq_recent_history_sync_attempt' && index.unique));
+  assert.ok(
+    attemptIndexes.some((index) => index.name === 'uniq_recent_history_sync_attempt' && index.unique),
+  );
 });
 
 test('Wishlist and sync-attempt unique identities reject duplicates', async () => {
@@ -52,23 +58,36 @@ test('Wishlist and sync-attempt unique identities reject duplicates', async () =
   assert.ok(product);
 
   await WishlistItem.create({ customerId: customer._id, productId: product._id });
-  await assert.rejects(WishlistItem.create({ customerId: customer._id, productId: product._id }), { code: 11000 });
+  await assert.rejects(WishlistItem.create({ customerId: customer._id, productId: product._id }), {
+    code: 11000,
+  });
   await WishlistItem.create({ customerId: anotherCustomer._id, productId: product._id });
 
   await CustomerRecentlyViewed.create({ customerId: customer._id, items: [], version: 0 });
-  await assert.rejects(CustomerRecentlyViewed.create({ customerId: customer._id, items: [], version: 0 }), { code: 11000 });
+  await assert.rejects(CustomerRecentlyViewed.create({ customerId: customer._id, items: [], version: 0 }), {
+    code: 11000,
+  });
 
   const attempt = await RecentlyViewedMergeAttempt.create({
     syncAttemptId: 'fixture-attempt-global-unique',
     customerId: customer._id,
     payloadFingerprint: 'a'.repeat(64),
   });
-  await assert.rejects(RecentlyViewedMergeAttempt.create({
-    syncAttemptId: 'fixture-attempt-global-unique',
-    customerId: anotherCustomer._id,
-    payloadFingerprint: 'b'.repeat(64),
-  }), { code: 11000 });
+  await assert.rejects(
+    RecentlyViewedMergeAttempt.create({
+      syncAttemptId: 'fixture-attempt-global-unique',
+      customerId: anotherCustomer._id,
+      payloadFingerprint: 'b'.repeat(64),
+    }),
+    { code: 11000 },
+  );
   attempt.customerId = anotherCustomer._id;
   await attempt.save();
-  assert.equal(String((await RecentlyViewedMergeAttempt.findOne({ syncAttemptId: 'fixture-attempt-global-unique' }).exec())?.customerId), String(customer._id));
+  assert.equal(
+    String(
+      (await RecentlyViewedMergeAttempt.findOne({ syncAttemptId: 'fixture-attempt-global-unique' }).exec())
+        ?.customerId,
+    ),
+    String(customer._id),
+  );
 });

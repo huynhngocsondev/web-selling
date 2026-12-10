@@ -21,39 +21,55 @@ export function catalogNotFound(): CatalogError {
   return new CatalogError(404, 'CATALOG_NOT_FOUND', 'Không tìm thấy dữ liệu danh mục công khai.');
 }
 
-export function catalogWriteConflict(message = 'Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.'): CatalogError {
+export function catalogWriteConflict(
+  message = 'Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.',
+): CatalogError {
   return new CatalogError(409, 'CATALOG_CONFLICT', message);
 }
 
-export function catalogUnavailable(message = 'Danh mục hiện chưa sẵn sàng. Vui lòng thử lại sau.'): CatalogError {
+export function catalogUnavailable(
+  message = 'Danh mục hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+): CatalogError {
   return new CatalogError(503, 'CATALOG_UNAVAILABLE', message);
 }
 
 export function sendCatalogError(response: Response, error: unknown): void {
   if (error instanceof CatalogError) {
     response.status(error.status).json({
-      error: { code: error.code, message: error.message, ...(error.details ?? {}), ...(error.details ? { details: error.details } : {}) },
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details ?? {}),
+        ...(error.details ? { details: error.details } : {}),
+      },
     });
     return;
   }
 
   if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
-    const keyPattern = 'keyPattern' in error && error.keyPattern && typeof error.keyPattern === 'object'
-      ? error.keyPattern as Record<string, unknown>
-      : {};
+    const keyPattern =
+      'keyPattern' in error && error.keyPattern && typeof error.keyPattern === 'object'
+        ? (error.keyPattern as Record<string, unknown>)
+        : {};
     const duplicateField = ['sku', 'productCode', 'slug'].find((field) => field in keyPattern);
     response.status(409).json({
       error: {
         code: duplicateField ? 'CATALOG_IDENTIFIER_CONFLICT' : 'CATALOG_DUPLICATE',
-        message: duplicateField ? `Không thể khôi phục vì ${duplicateField} đã được sử dụng.` : 'Mã sản phẩm, slug hoặc SKU đã được sử dụng.',
+        message: duplicateField
+          ? `Không thể khôi phục vì ${duplicateField} đã được sử dụng.`
+          : 'Mã sản phẩm, slug hoặc SKU đã được sử dụng.',
         ...(duplicateField ? { field: duplicateField } : {}),
       },
     });
     return;
   }
 
-  if (error && typeof error === 'object' && 'name' in error &&
-    (error.name === 'ValidationError' || error.name === 'CastError')) {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'name' in error &&
+    (error.name === 'ValidationError' || error.name === 'CastError')
+  ) {
     response.status(400).json({
       error: { code: 'INVALID_INPUT', message: 'Một hoặc nhiều trường danh mục không hợp lệ.' },
     });
@@ -62,11 +78,17 @@ export function sendCatalogError(response: Response, error: unknown): void {
 
   if (error && typeof error === 'object') {
     const mongoError = error as { code?: unknown; hasErrorLabel?: (label: string) => boolean };
-    if (mongoError.code === 112 || mongoError.code === 251 ||
+    if (
+      mongoError.code === 112 ||
+      mongoError.code === 251 ||
       mongoError.hasErrorLabel?.('TransientTransactionError') ||
-      mongoError.hasErrorLabel?.('UnknownTransactionCommitResult')) {
+      mongoError.hasErrorLabel?.('UnknownTransactionCommitResult')
+    ) {
       response.status(409).json({
-        error: { code: 'CATALOG_CONFLICT', message: 'Dữ liệu vừa được thay đổi đồng thời. Tải lại rồi thử lại.' },
+        error: {
+          code: 'CATALOG_CONFLICT',
+          message: 'Dữ liệu vừa được thay đổi đồng thời. Tải lại rồi thử lại.',
+        },
       });
       return;
     }

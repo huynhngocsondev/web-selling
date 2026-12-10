@@ -47,7 +47,10 @@ test('API gọi theo vị trí hoặc đối tượng cùng cho ra một input',
 test('toast mới đứng đầu và tạo id riêng', () => {
   const first = enqueueToast(emptyState(), item(createToastId(1)));
   const second = enqueueToast(first, item(createToastId(2)));
-  assert.deepEqual(second.visible.map((entry) => entry.id), ['toast-2', 'toast-1']);
+  assert.deepEqual(
+    second.visible.map((entry) => entry.id),
+    ['toast-2', 'toast-1'],
+  );
   assert.notEqual(createToastId(1), createToastId(2));
 });
 
@@ -57,10 +60,14 @@ test('vượt giới hạn 5 thì đưa vào hàng đợi, không chồng lấn'
     state = enqueueToast(state, item(createToastId(index)));
   }
   assert.equal(state.visible.length, TOAST_MAX_VISIBLE);
-  assert.deepEqual(state.visible.map((entry) => entry.id), [
-    'toast-8', 'toast-7', 'toast-6', 'toast-5', 'toast-4',
-  ]);
-  assert.deepEqual(state.queued.map((entry) => entry.id), ['toast-3', 'toast-2', 'toast-1']);
+  assert.deepEqual(
+    state.visible.map((entry) => entry.id),
+    ['toast-8', 'toast-7', 'toast-6', 'toast-5', 'toast-4'],
+  );
+  assert.deepEqual(
+    state.queued.map((entry) => entry.id),
+    ['toast-3', 'toast-2', 'toast-1'],
+  );
 });
 
 test('khi một toast rời DOM, toast chờ cũ nhất được đưa vào viewport', () => {
@@ -69,10 +76,14 @@ test('khi một toast rời DOM, toast chờ cũ nhất được đưa vào view
     state = enqueueToast(state, item(createToastId(index)));
   }
   state = dequeueToast(state, 'toast-4');
-  assert.deepEqual(state.visible.map((entry) => entry.id), [
-    'toast-7', 'toast-6', 'toast-5', 'toast-3', 'toast-2',
-  ]);
-  assert.deepEqual(state.queued.map((entry) => entry.id), ['toast-1']);
+  assert.deepEqual(
+    state.visible.map((entry) => entry.id),
+    ['toast-7', 'toast-6', 'toast-5', 'toast-3', 'toast-2'],
+  );
+  assert.deepEqual(
+    state.queued.map((entry) => entry.id),
+    ['toast-1'],
+  );
 });
 
 test('xóa toast đang chờ không làm thay đổi danh sách hiển thị', () => {
@@ -81,10 +92,14 @@ test('xóa toast đang chờ không làm thay đổi danh sách hiển thị', (
     state = enqueueToast(state, item(createToastId(index)));
   }
   state = dequeueToast(state, 'toast-1');
-  assert.deepEqual(state.queued.map((entry) => entry.id), []);
-  assert.deepEqual(state.visible.map((entry) => entry.id), [
-    'toast-6', 'toast-5', 'toast-4', 'toast-3', 'toast-2',
-  ]);
+  assert.deepEqual(
+    state.queued.map((entry) => entry.id),
+    [],
+  );
+  assert.deepEqual(
+    state.visible.map((entry) => entry.id),
+    ['toast-6', 'toast-5', 'toast-4', 'toast-3', 'toast-2'],
+  );
 });
 
 test('chỉ toast được đóng mới chuyển sang phase exit', () => {

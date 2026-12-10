@@ -1,9 +1,13 @@
 export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
   const devtoolsUrl = process.env.CHROME_DEVTOOLS_URL || 'http://localhost:9222';
   const targets = await fetch(`${devtoolsUrl}/json/list`).then((response) => response.json());
-  const page = targets.find((target) => target.type === 'page' &&
-    (exactTargetUrl ? target.url === exactTargetUrl : target.url.startsWith(applicationUrl)));
-  if (!page) throw new Error('Open the catalog application in the isolated Chrome remote-debugging browser first.');
+  const page = targets.find(
+    (target) =>
+      target.type === 'page' &&
+      (exactTargetUrl ? target.url === exactTargetUrl : target.url.startsWith(applicationUrl)),
+  );
+  if (!page)
+    throw new Error('Open the catalog application in the isolated Chrome remote-debugging browser first.');
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     socket.addEventListener('open', resolve, { once: true });
@@ -19,8 +23,15 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
     if (message.method) {
       for (const handler of eventHandlers.get(message.method) ?? []) void handler(message.params);
     }
-    if (message.method === 'Network.responseReceived' && /^\/api\/(?:admin\/)?catalog\//.test(new URL(message.params.response.url).pathname)) {
-      responses.push({ origin: new URL(message.params.response.url).origin, path: new URL(message.params.response.url).pathname, status: message.params.response.status });
+    if (
+      message.method === 'Network.responseReceived' &&
+      /^\/api\/(?:admin\/)?catalog\//.test(new URL(message.params.response.url).pathname)
+    ) {
+      responses.push({
+        origin: new URL(message.params.response.url).origin,
+        path: new URL(message.params.response.url).pathname,
+        status: message.params.response.status,
+      });
     }
     if (!message.id || !pending.has(message.id)) return;
     const task = pending.get(message.id);
@@ -44,7 +55,8 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
 
   async function evaluate(expression) {
     const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    if (result.exceptionDetails)
+      throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   }
 
@@ -54,8 +66,12 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
         if (await evaluate(expression)) return;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes('Inspected target navigated or closed') && !message.includes('Execution context was destroyed') &&
-            !message.includes('Object reference chain is too long') && !message.includes("Cannot read properties of null (reading 'innerText')")) {
+        if (
+          !message.includes('Inspected target navigated or closed') &&
+          !message.includes('Execution context was destroyed') &&
+          !message.includes('Object reference chain is too long') &&
+          !message.includes("Cannot read properties of null (reading 'innerText')")
+        ) {
           throw error;
         }
       }
@@ -95,13 +111,30 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
   }
 
   async function setViewport(width, height = 800) {
-    await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+    await command('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: width < 768,
+    });
   }
 
   async function pressKey(key, code, windowsVirtualKeyCode) {
     await command('Page.bringToFront');
-    await command('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
-    await command('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode });
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code,
+      windowsVirtualKeyCode,
+      nativeVirtualKeyCode: windowsVirtualKeyCode,
+    });
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code,
+      windowsVirtualKeyCode,
+      nativeVirtualKeyCode: windowsVirtualKeyCode,
+    });
   }
 
   function on(method, handler) {

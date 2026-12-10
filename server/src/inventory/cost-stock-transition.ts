@@ -3,7 +3,12 @@ import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryCostBalance from '../models/InventoryCostBalance.js';
 import InventoryCostEvent from '../models/InventoryCostEvent.js';
 import { MAX_INT64, type CostSource } from '../models/cost-model-validation.js';
-import { applyPricedReceipt, applyReturnedGoods, issueFromCostBalance, type CostBalance } from './cost-calculation.js';
+import {
+  applyPricedReceipt,
+  applyReturnedGoods,
+  issueFromCostBalance,
+  type CostBalance,
+} from './cost-calculation.js';
 import { costRuntimeEnabled } from './cost-runtime-gate.js';
 import { inventoryConflict, inventoryInvalid, inventoryUnavailable } from './inventory-errors.js';
 
@@ -43,37 +48,67 @@ export interface StockCostChange {
  * before calling. Not a standalone stock write. Never infer cost from a sale price.
  * Restricted to the explicit COD cost runtime: guarded _test or enabled local development.
  */
-export async function recordCostForStockChange(input: StockCostChange, session: ClientSession): Promise<{
-  costState: CostBalance['costState']; onHandCostVnd: bigint | null; issuedCostVnd: bigint | null;
+export async function recordCostForStockChange(
+  input: StockCostChange,
+  session: ClientSession,
+): Promise<{
+  costState: CostBalance['costState'];
+  onHandCostVnd: bigint | null;
+  issuedCostVnd: bigint | null;
   costSource: CostSource;
 }> {
   if (!costRuntimeEnabled()) {
     throw inventoryUnavailable('Cost transaction chưa được mở trên dữ liệu ứng dụng.');
   }
   const { beforeOnHand, afterOnHand } = input;
-  if (!session?.inTransaction() || !(input.variantId instanceof Types.ObjectId) ||
-      !(input.sourceId instanceof Types.ObjectId) || !(input.sourceLineId instanceof Types.ObjectId) ||
-      typeof input.sourceKey !== 'string' || input.sourceKey.length < 8 || input.sourceKey.length > 200 ||
-      !input.sourceType || !input.eventKind || beforeOnHand < 0n || beforeOnHand > MAX_INT64 ||
-      afterOnHand < 0n || afterOnHand > MAX_INT64) throw inventoryInvalid('Cost transition không hợp lệ.');
+  if (
+    !session?.inTransaction() ||
+    !(input.variantId instanceof Types.ObjectId) ||
+    !(input.sourceId instanceof Types.ObjectId) ||
+    !(input.sourceLineId instanceof Types.ObjectId) ||
+    typeof input.sourceKey !== 'string' ||
+    input.sourceKey.length < 8 ||
+    input.sourceKey.length > 200 ||
+    !input.sourceType ||
+    !input.eventKind ||
+    beforeOnHand < 0n ||
+    beforeOnHand > MAX_INT64 ||
+    afterOnHand < 0n ||
+    afterOnHand > MAX_INT64
+  )
+    throw inventoryInvalid('Cost transition không hợp lệ.');
   const quantity = input.change === 'ISSUE' ? beforeOnHand - afterOnHand : afterOnHand - beforeOnHand;
-  if (quantity <= 0n || quantity > MAX_INT64 ||
-      (input.change === 'PRICED_RECEIPT'
-        ? typeof input.incomingCostVnd !== 'bigint' || input.incomingCostVnd < 0n || input.incomingCostVnd > MAX_INT64
-        : input.change === 'ORIGINAL_COST_RETURN'
-          ? input.incomingCostVnd !== null && (typeof input.incomingCostVnd !== 'bigint' || input.incomingCostVnd < 0n || input.incomingCostVnd > MAX_INT64)
-          : input.incomingCostVnd !== undefined)) {
+  if (
+    quantity <= 0n ||
+    quantity > MAX_INT64 ||
+    (input.change === 'PRICED_RECEIPT'
+      ? typeof input.incomingCostVnd !== 'bigint' ||
+        input.incomingCostVnd < 0n ||
+        input.incomingCostVnd > MAX_INT64
+      : input.change === 'ORIGINAL_COST_RETURN'
+        ? input.incomingCostVnd !== null &&
+          (typeof input.incomingCostVnd !== 'bigint' ||
+            input.incomingCostVnd < 0n ||
+            input.incomingCostVnd > MAX_INT64)
+        : input.incomingCostVnd !== undefined)
+  ) {
     throw inventoryInvalid('Số lượng hoặc nguồn giá của biến động không hợp lệ.');
   }
 
   const stockAfter = await InventoryBalance.findOne({ variantId: input.variantId }).session(session).exec();
-  if (!stockAfter || stockAfter.onHand !== afterOnHand) throw inventoryConflict('Stock và cost không cùng snapshot.');
+  if (!stockAfter || stockAfter.onHand !== afterOnHand)
+    throw inventoryConflict('Stock và cost không cùng snapshot.');
   const stored = await InventoryCostBalance.findOne({ variantId: input.variantId }).session(session).exec();
-  if (stored && stored.onHandQuantitySnapshot !== beforeOnHand) throw inventoryConflict('Stock đã thay đổi ngoài cost ledger.');
+  if (stored && stored.onHandQuantitySnapshot !== beforeOnHand)
+    throw inventoryConflict('Stock đã thay đổi ngoài cost ledger.');
   const previous: CostBalance = stored
     ? stored.costState === 'KNOWN'
-      ? { onHand: beforeOnHand, costState: 'KNOWN', onHandCostVnd: stored.onHandCostVnd as bigint,
-          costSource: (stored.costSource as CostSource | undefined) ?? 'GROUNDED' }
+      ? {
+          onHand: beforeOnHand,
+          costState: 'KNOWN',
+          onHandCostVnd: stored.onHandCostVnd as bigint,
+          costSource: (stored.costSource as CostSource | undefined) ?? 'GROUNDED',
+        }
       : { onHand: beforeOnHand, costState: 'INCOMPLETE', onHandCostVnd: null }
     : beforeOnHand === 0n
       ? { onHand: 0n, costState: 'KNOWN', onHandCostVnd: 0n, costSource: 'GROUNDED' }
@@ -96,7 +131,7 @@ export async function recordCostForStockChange(input: StockCostChange, session: 
     next = applyReturnedGoods(previous, quantity, null);
   }
   if (next.onHand !== afterOnHand) throw inventoryConflict('Giá vốn không khớp lượng tồn sau ghi.');
-  const costSource: CostSource = next.costState === 'KNOWN' ? next.costSource ?? 'GROUNDED' : 'GROUNDED';
+  const costSource: CostSource = next.costState === 'KNOWN' ? (next.costSource ?? 'GROUNDED') : 'GROUNDED';
   const eventId = new Types.ObjectId();
   const previousValue = previous.costState === 'KNOWN' ? previous.onHandCostVnd : null;
   const nextValue = next.costState === 'KNOWN' ? next.onHandCostVnd : null;
@@ -104,27 +139,60 @@ export async function recordCostForStockChange(input: StockCostChange, session: 
   if (stored) {
     const update = await InventoryCostBalance.updateOne(
       { _id: stored._id, version: stored.version, onHandQuantitySnapshot: beforeOnHand },
-      { $set: { onHandQuantitySnapshot: afterOnHand, costState: next.costState,
-        onHandCostVnd: nextValue, costSource, lastEventId: eventId }, $inc: { version: 1 } },
+      {
+        $set: {
+          onHandQuantitySnapshot: afterOnHand,
+          costState: next.costState,
+          onHandCostVnd: nextValue,
+          costSource,
+          lastEventId: eventId,
+        },
+        $inc: { version: 1 },
+      },
       { session },
     ).exec();
     if (update.modifiedCount !== 1) throw inventoryConflict('Cost balance đã thay đổi.');
   } else {
-    await InventoryCostBalance.create([{
-      variantId: input.variantId, onHandQuantitySnapshot: afterOnHand,
-      costState: next.costState, onHandCostVnd: nextValue, costSource, version: 1, lastEventId: eventId,
-    }], { session });
+    await InventoryCostBalance.create(
+      [
+        {
+          variantId: input.variantId,
+          onHandQuantitySnapshot: afterOnHand,
+          costState: next.costState,
+          onHandCostVnd: nextValue,
+          costSource,
+          version: 1,
+          lastEventId: eventId,
+        },
+      ],
+      { session },
+    );
   }
-  await InventoryCostEvent.create([{
-    _id: eventId, sourceKey: input.sourceKey, sourceType: input.sourceType,
-    sourceId: input.sourceId, sourceLineId: input.sourceLineId, eventKind: input.eventKind,
-    reversesSourceType: input.reversesSourceType ?? null,
-    reversesSourceId: input.reversesSourceId ?? null,
-    reversesSourceLineId: input.reversesSourceLineId ?? null,
-    variantId: input.variantId, deltaQuantity: afterOnHand - beforeOnHand, deltaCostVnd,
-    onHandAfter: afterOnHand, costState: next.costState, costAfter: nextValue, costSource,
-    ...(input.actorId ? { actorId: input.actorId } : {}),
-    reason: input.reason ?? '', effectiveAt: input.effectiveAt ?? new Date(),
-  }], { session });
+  await InventoryCostEvent.create(
+    [
+      {
+        _id: eventId,
+        sourceKey: input.sourceKey,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        sourceLineId: input.sourceLineId,
+        eventKind: input.eventKind,
+        reversesSourceType: input.reversesSourceType ?? null,
+        reversesSourceId: input.reversesSourceId ?? null,
+        reversesSourceLineId: input.reversesSourceLineId ?? null,
+        variantId: input.variantId,
+        deltaQuantity: afterOnHand - beforeOnHand,
+        deltaCostVnd,
+        onHandAfter: afterOnHand,
+        costState: next.costState,
+        costAfter: nextValue,
+        costSource,
+        ...(input.actorId ? { actorId: input.actorId } : {}),
+        reason: input.reason ?? '',
+        effectiveAt: input.effectiveAt ?? new Date(),
+      },
+    ],
+    { session },
+  );
   return { costState: next.costState, onHandCostVnd: nextValue, issuedCostVnd, costSource };
 }

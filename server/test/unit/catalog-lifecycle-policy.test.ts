@@ -16,22 +16,41 @@ test('legacy documents without archive fields remain unarchived', () => {
 test('product archive gates all child SKUs without changing their individual state', () => {
   const activeSku = { isActive: true, isArchived: false };
   const inactiveSku = { isActive: false, isArchived: false };
-  assert.equal(effectiveVariantSellability({
-    productBusinessStatus: 'ACTIVE', productArchived: true, variantActive: activeSku.isActive,
-    variantArchived: activeSku.isArchived, categoryPathActive: true,
-  }), false);
-  assert.equal(effectiveVariantSellability({
-    productBusinessStatus: 'ACTIVE', productArchived: true, variantActive: inactiveSku.isActive,
-    variantArchived: inactiveSku.isArchived, categoryPathActive: true,
-  }), false);
+  assert.equal(
+    effectiveVariantSellability({
+      productBusinessStatus: 'ACTIVE',
+      productArchived: true,
+      variantActive: activeSku.isActive,
+      variantArchived: activeSku.isArchived,
+      categoryPathActive: true,
+    }),
+    false,
+  );
+  assert.equal(
+    effectiveVariantSellability({
+      productBusinessStatus: 'ACTIVE',
+      productArchived: true,
+      variantActive: inactiveSku.isActive,
+      variantArchived: inactiveSku.isArchived,
+      categoryPathActive: true,
+    }),
+    false,
+  );
   assert.deepEqual(activeSku, { isActive: true, isArchived: false });
   assert.deepEqual(inactiveSku, { isActive: false, isArchived: false });
 });
 
 test('individual SKU archive and restored inactive state independently block effective sale', () => {
-  const common = { productBusinessStatus: 'ACTIVE', productArchived: false, categoryPathActive: true } as const;
+  const common = {
+    productBusinessStatus: 'ACTIVE',
+    productArchived: false,
+    categoryPathActive: true,
+  } as const;
   assert.equal(effectiveVariantSellability({ ...common, variantActive: true, variantArchived: true }), false);
-  assert.equal(effectiveVariantSellability({ ...common, variantActive: false, variantArchived: false }), false);
+  assert.equal(
+    effectiveVariantSellability({ ...common, variantActive: false, variantArchived: false }),
+    false,
+  );
   assert.equal(effectiveVariantSellability({ ...common, variantActive: true, variantArchived: false }), true);
 });
 

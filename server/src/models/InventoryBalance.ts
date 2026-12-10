@@ -1,30 +1,33 @@
 import { Schema, model } from 'mongoose';
 
-const inventoryBalanceSchema = new Schema({
-  variantId: {
-    type: Schema.Types.ObjectId,
-    ref: 'Variant',
-    required: true,
+const inventoryBalanceSchema = new Schema(
+  {
+    variantId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Variant',
+      required: true,
+    },
+    onHand: {
+      type: Schema.Types.BigInt,
+      required: true,
+      default: 0n,
+      validate: { validator: (value: bigint) => value >= 0n, message: 'Tồn thực tế không được âm.' },
+    },
+    reserved: {
+      type: Schema.Types.BigInt,
+      required: true,
+      default: 0n,
+      validate: { validator: (value: bigint) => value >= 0n, message: 'Lượng giữ không được âm.' },
+    },
+    openingStatus: {
+      type: String,
+      enum: ['OPENING_PENDING', 'OPENING_RECORDED'],
+      required: true,
+      default: 'OPENING_PENDING',
+    },
   },
-  onHand: {
-    type: Schema.Types.BigInt,
-    required: true,
-    default: 0n,
-    validate: { validator: (value: bigint) => value >= 0n, message: 'Tồn thực tế không được âm.' },
-  },
-  reserved: {
-    type: Schema.Types.BigInt,
-    required: true,
-    default: 0n,
-    validate: { validator: (value: bigint) => value >= 0n, message: 'Lượng giữ không được âm.' },
-  },
-  openingStatus: {
-    type: String,
-    enum: ['OPENING_PENDING', 'OPENING_RECORDED'],
-    required: true,
-    default: 'OPENING_PENDING',
-  },
-}, { timestamps: true });
+  { timestamps: true },
+);
 
 inventoryBalanceSchema.index({ variantId: 1 }, { unique: true, name: 'uniq_inventory_balance_variant' });
 

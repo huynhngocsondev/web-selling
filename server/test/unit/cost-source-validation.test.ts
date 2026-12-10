@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  parseValuationInput, valuationFingerprint,
-} from '../../src/inventory/cost-valuation-service.js';
+import { parseValuationInput, valuationFingerprint } from '../../src/inventory/cost-valuation-service.js';
 import { summarizeBusinessEvents } from '../../src/reports/business-report-math.js';
 
 const variantId = '507f1f77bcf86cd799439011';
@@ -25,16 +23,32 @@ test('legacy grounded declaration stays valid without a costSource field', () =>
 });
 
 test('estimated value requires its own confirmation and cannot claim priced receipts', () => {
-  assert.throws(() => parseValuationInput({
-    ...base, costSource: 'ESTIMATED', idempotencyKey: 'legacy-estimated-001',
-  }), /Giá ước tính phải được xác nhận riêng/);
-  assert.throws(() => parseValuationInput({
-    ...base, costSource: 'ESTIMATED', idempotencyKey: 'legacy-estimated-002',
-    confirmEstimatedCost: true, confirmIncludesPricedReceipts: true,
-  }), /Giá ước tính phải được xác nhận riêng/);
+  assert.throws(
+    () =>
+      parseValuationInput({
+        ...base,
+        costSource: 'ESTIMATED',
+        idempotencyKey: 'legacy-estimated-001',
+      }),
+    /Giá ước tính phải được xác nhận riêng/,
+  );
+  assert.throws(
+    () =>
+      parseValuationInput({
+        ...base,
+        costSource: 'ESTIMATED',
+        idempotencyKey: 'legacy-estimated-002',
+        confirmEstimatedCost: true,
+        confirmIncludesPricedReceipts: true,
+      }),
+    /Giá ước tính phải được xác nhận riêng/,
+  );
   const parsed = parseValuationInput({
-    ...base, costSource: 'ESTIMATED', idempotencyKey: 'legacy-estimated-003',
-    confirmEstimatedCost: true, confirmIncludesPricedReceipts: undefined,
+    ...base,
+    costSource: 'ESTIMATED',
+    idempotencyKey: 'legacy-estimated-003',
+    confirmEstimatedCost: true,
+    confirmIncludesPricedReceipts: undefined,
     reason: 'Ước tính 70% giá bán theo đề xuất đã duyệt',
     sourceNote: 'ESTIMATED_70_PERCENT_OF_CURRENT_PRICE',
   });
@@ -44,7 +58,9 @@ test('estimated value requires its own confirmation and cannot claim priced rece
 test('fingerprint separates provenance but not confirmation flags', () => {
   const grounded = parseValuationInput({ ...base });
   const estimated = parseValuationInput({
-    ...base, costSource: 'ESTIMATED', confirmIncludesPricedReceipts: undefined,
+    ...base,
+    costSource: 'ESTIMATED',
+    confirmIncludesPricedReceipts: undefined,
     confirmEstimatedCost: true,
   });
   assert.notEqual(
@@ -59,8 +75,22 @@ test('fingerprint separates provenance but not confirmation flags', () => {
 
 test('estimated COGS is labelled without changing order scope semantics', () => {
   const summary = summarizeBusinessEvents([
-    { kind: 'SALE', orderId: 'o1', orderItemId: 'l1', amountVnd: 1_000n, costState: 'KNOWN', costSource: 'ESTIMATED' },
-    { kind: 'COGS', orderId: 'o1', orderItemId: 'l1', amountVnd: 700n, costState: 'KNOWN', costSource: 'ESTIMATED' },
+    {
+      kind: 'SALE',
+      orderId: 'o1',
+      orderItemId: 'l1',
+      amountVnd: 1_000n,
+      costState: 'KNOWN',
+      costSource: 'ESTIMATED',
+    },
+    {
+      kind: 'COGS',
+      orderId: 'o1',
+      orderItemId: 'l1',
+      amountVnd: 700n,
+      costState: 'KNOWN',
+      costSource: 'ESTIMATED',
+    },
   ]);
   assert.equal(summary.knownCostGrossProfitVnd, '300');
   assert.deepEqual(summary.costSourceLineCounts, { GROUNDED: 0, ESTIMATED: 1 });

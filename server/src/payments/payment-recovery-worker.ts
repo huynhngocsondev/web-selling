@@ -35,18 +35,38 @@ export function canClaimPaymentLease(lease: PaymentLeaseSnapshot, now: Date): bo
 }
 
 export function canRetryPaymentRecovery(attemptCount: number, maxAttempts: number): boolean {
-  return Number.isSafeInteger(attemptCount) && Number.isSafeInteger(maxAttempts) &&
-    attemptCount >= 0 && maxAttempts > 0 && attemptCount < maxAttempts;
+  return (
+    Number.isSafeInteger(attemptCount) &&
+    Number.isSafeInteger(maxAttempts) &&
+    attemptCount >= 0 &&
+    maxAttempts > 0 &&
+    attemptCount < maxAttempts
+  );
 }
 
 export function canFinalizePaymentLease(lease: PaymentLeaseSnapshot, workerId: string, now: Date): boolean {
-  return Boolean(workerId.trim()) && Number.isFinite(now.getTime()) && lease.owner === workerId &&
-    lease.expiresAt !== null && Number.isFinite(lease.expiresAt.getTime()) && lease.expiresAt.getTime() > now.getTime();
+  return (
+    Boolean(workerId.trim()) &&
+    Number.isFinite(now.getTime()) &&
+    lease.owner === workerId &&
+    lease.expiresAt !== null &&
+    Number.isFinite(lease.expiresAt.getTime()) &&
+    lease.expiresAt.getTime() > now.getTime()
+  );
 }
 
-export function isUnknownAttemptDueForRecovery(status: string, nextStatusCheckAt: Date | null, now: Date): boolean {
-  return status === 'UNKNOWN' && nextStatusCheckAt !== null && Number.isFinite(nextStatusCheckAt.getTime()) &&
-    Number.isFinite(now.getTime()) && nextStatusCheckAt.getTime() <= now.getTime();
+export function isUnknownAttemptDueForRecovery(
+  status: string,
+  nextStatusCheckAt: Date | null,
+  now: Date,
+): boolean {
+  return (
+    status === 'UNKNOWN' &&
+    nextStatusCheckAt !== null &&
+    Number.isFinite(nextStatusCheckAt.getTime()) &&
+    Number.isFinite(now.getTime()) &&
+    nextStatusCheckAt.getTime() <= now.getTime()
+  );
 }
 
 /**
@@ -57,19 +77,36 @@ export function isUnknownAttemptDueForRecovery(status: string, nextStatusCheckAt
 export async function runPaymentRecoveryBatch(input: RecoveryBatchInput): Promise<RecoveryBatchResult> {
   const batchSize = input.batchSize ?? 50;
   const leaseMilliseconds = input.leaseMilliseconds ?? 30_000;
-  if (!input.workerId.trim() || !Number.isSafeInteger(batchSize) || batchSize < 1 ||
-      !Number.isSafeInteger(leaseMilliseconds) || leaseMilliseconds < 1 || !Number.isFinite(input.now.getTime())) {
+  if (
+    !input.workerId.trim() ||
+    !Number.isSafeInteger(batchSize) ||
+    batchSize < 1 ||
+    !Number.isSafeInteger(leaseMilliseconds) ||
+    leaseMilliseconds < 1 ||
+    !Number.isFinite(input.now.getTime())
+  ) {
     throw new TypeError('Invalid payment recovery batch options.');
   }
 
   const availableAt = input.now;
   const candidates = await PaymentEvent.find({
     $or: [
-      { processingStatus: 'PENDING', $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: availableAt } }] },
+      {
+        processingStatus: 'PENDING',
+        $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: availableAt } }],
+      },
       { processingStatus: 'RETRY', nextAttemptAt: { $lte: availableAt } },
-      { processingStatus: 'PROCESSING', $or: [{ processingLeaseUntil: null }, { processingLeaseUntil: { $lte: availableAt } }] },
+      {
+        processingStatus: 'PROCESSING',
+        $or: [{ processingLeaseUntil: null }, { processingLeaseUntil: { $lte: availableAt } }],
+      },
     ],
-  }).select('_id').sort({ createdAt: 1, _id: 1 }).limit(batchSize).lean().exec();
+  })
+    .select('_id')
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(batchSize)
+    .lean()
+    .exec();
 
   const result: RecoveryBatchResult = { claimed: 0, processed: 0, retrying: 0, rejected: 0, lostLease: 0 };
   for (const candidate of candidates) {
@@ -148,10 +185,15 @@ export function startPaymentRecoveryWorker(input: StartPaymentRecoveryWorkerInpu
   const intervalMs = input.intervalMs ?? DEFAULT_WORKER_INTERVAL_MS;
   const batchSize = input.batchSize ?? 50;
   const leaseMilliseconds = input.leaseMilliseconds ?? 30_000;
-  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1_000 ||
-      !Number.isSafeInteger(batchSize) || batchSize < 1 ||
-      !Number.isSafeInteger(leaseMilliseconds) || leaseMilliseconds < 1 ||
-      !input.processor) {
+  if (
+    !Number.isSafeInteger(intervalMs) ||
+    intervalMs < 1_000 ||
+    !Number.isSafeInteger(batchSize) ||
+    batchSize < 1 ||
+    !Number.isSafeInteger(leaseMilliseconds) ||
+    leaseMilliseconds < 1 ||
+    !input.processor
+  ) {
     throw new TypeError('Invalid payment recovery worker options.');
   }
 
@@ -172,9 +214,13 @@ export function startPaymentRecoveryWorker(input: StartPaymentRecoveryWorkerInpu
           processor: input.processor,
         });
       } catch (error) {
-        const failure = error instanceof Error ? error : new Error('Unknown payment recovery worker failure.');
+        const failure =
+          error instanceof Error ? error : new Error('Unknown payment recovery worker failure.');
         if (input.onError) input.onError(failure);
-        else console.error(`Payment recovery worker batch failed (${failure.name}); durable events remain eligible for a later retry.`);
+        else
+          console.error(
+            `Payment recovery worker batch failed (${failure.name}); durable events remain eligible for a later retry.`,
+          );
       }
     })();
     state.batch = batch;
@@ -185,7 +231,9 @@ export function startPaymentRecoveryWorker(input: StartPaymentRecoveryWorkerInpu
     }
   };
 
-  state.interval = setInterval(() => { void run(); }, intervalMs);
+  state.interval = setInterval(() => {
+    void run();
+  }, intervalMs);
   state.interval.unref();
   void run();
   return stopPaymentRecoveryWorker;
@@ -211,5 +259,5 @@ async function readAttemptCount(eventId: string): Promise<number> {
 
 function retryDelayMilliseconds(attemptCount: number): number {
   const exponent = Math.max(0, Math.min(10, attemptCount - 1));
-  return Math.min(60 * 60_000, 30_000 * (2 ** exponent));
+  return Math.min(60 * 60_000, 30_000 * 2 ** exponent);
 }

@@ -31,7 +31,11 @@ try {
   throw new Error('Checkout test MongoDB URI database path is invalid.');
 }
 
-if (uriDatabaseName !== databaseName || !checkoutTestDatabasePattern.test(uriDatabaseName) || Buffer.byteLength(uriDatabaseName, 'utf8') > 63) {
+if (
+  uriDatabaseName !== databaseName ||
+  !checkoutTestDatabasePattern.test(uriDatabaseName) ||
+  Buffer.byteLength(uriDatabaseName, 'utf8') > 63
+) {
   throw new Error('Checkout test MongoDB URI must target AUTH_TEST_DATABASE exactly.');
 }
 

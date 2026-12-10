@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { orderConflict, orderInvalid, OrderValidationError } from './order-errors.js';
+import { orderConflict, orderInvalid } from './order-errors.js';
 
 export { OrderValidationError } from './order-errors.js';
 
@@ -75,8 +75,12 @@ export function resolveOrderExpiryDeadline(order: OrderDeadlineRecord): Date {
 }
 
 export function isPaymentExpired(paymentExpiresAt: Date, now: Date): boolean {
-  if (!(paymentExpiresAt instanceof Date) || !Number.isFinite(paymentExpiresAt.getTime()) ||
-      !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+  if (
+    !(paymentExpiresAt instanceof Date) ||
+    !Number.isFinite(paymentExpiresAt.getTime()) ||
+    !(now instanceof Date) ||
+    !Number.isFinite(now.getTime())
+  ) {
     throw orderInvalid('Thời điểm kiểm tra hạn thanh toán không hợp lệ.');
   }
   return now.getTime() >= paymentExpiresAt.getTime();
@@ -101,7 +105,10 @@ export function parseOrderAmount(value: unknown): bigint {
   return parseInt64(value, { allowZero: true, label: 'Số tiền' });
 }
 
-export function assertIdempotencyFingerprintMatches(storedFingerprint: string, requestFingerprint: string): void {
+export function assertIdempotencyFingerprintMatches(
+  storedFingerprint: string,
+  requestFingerprint: string,
+): void {
   if (!SHA256_HEX.test(storedFingerprint) || !SHA256_HEX.test(requestFingerprint)) {
     throw orderInvalid('Dấu vân tay yêu cầu không hợp lệ.');
   }

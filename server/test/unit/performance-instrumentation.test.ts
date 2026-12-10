@@ -19,17 +19,27 @@ async function startTestServer(enabled: boolean): Promise<TestServer> {
   const records: InstrumentationRecord[] = [];
   const app = express();
   app.use(createRequestTimingMiddleware({ enabled, write: (record) => records.push(record) }));
-  app.get('/ok', (_request, response) => { response.status(200).json({ ok: true }); });
-  app.get('/bad', (_request, response) => { response.status(400).json({ error: 'bad' }); });
-  app.get('/boom', (_request, response) => { response.status(500).json({ error: 'boom' }); });
+  app.get('/ok', (_request, response) => {
+    response.status(200).json({ ok: true });
+  });
+  app.get('/bad', (_request, response) => {
+    response.status(400).json({ error: 'bad' });
+  });
+  app.get('/boom', (_request, response) => {
+    response.status(500).json({ error: 'boom' });
+  });
   app.get('/context', async (_request, response) => {
     const first = getInstrumentationContext()?.requestId ?? null;
     await Promise.resolve();
-    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
     const second = getInstrumentationContext()?.requestId ?? null;
     response.status(200).json({ first, second });
   });
-  app.get('/hang', () => { /* cố ý không phản hồi */ });
+  app.get('/hang', () => {
+    /* cố ý không phản hồi */
+  });
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -49,7 +59,9 @@ async function waitFor(condition: () => boolean, timeoutMs = 2000): Promise<void
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error('Timed out waiting for condition');
-    await new Promise<void>((resolve) => { setTimeout(resolve, 10); });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
 }
 
@@ -58,7 +70,7 @@ test('toggle off: no context, no requestId, no log', async () => {
   try {
     const response = await fetch(`${server.baseUrl}/context`);
     assert.equal(response.status, 200);
-    const body = await response.json() as { first: string | null; second: string | null };
+    const body = (await response.json()) as { first: string | null; second: string | null };
     assert.equal(body.first, null);
     assert.equal(body.second, null);
     assert.equal(server.records.length, 0);
@@ -72,7 +84,7 @@ test('HTTP 200 log has the required structure and keeps requestId across async w
   try {
     const response = await fetch(`${server.baseUrl}/context`);
     assert.equal(response.status, 200);
-    const body = await response.json() as { first: string; second: string };
+    const body = (await response.json()) as { first: string; second: string };
     assert.ok(body.first);
     assert.equal(body.second, body.first);
     await waitFor(() => server.records.length === 1);
@@ -121,7 +133,9 @@ test('finish followed by close writes exactly one record', async () => {
     await response.arrayBuffer();
     assert.equal(response.status, 200);
     await waitFor(() => server.records.length === 1);
-    await new Promise<void>((resolve) => { setTimeout(resolve, 100); });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
     assert.equal(server.records.length, 1);
     assert.equal(server.records[0]!.terminationReason, 'finished');
   } finally {

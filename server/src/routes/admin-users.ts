@@ -1,5 +1,9 @@
 import { Router } from 'express';
-import { createStaffAccount, listManagedAccounts, setManagedAccountStatus } from '../auth/admin-account-service.js';
+import {
+  createStaffAccount,
+  listManagedAccounts,
+  setManagedAccountStatus,
+} from '../auth/admin-account-service.js';
 import { requireAuth, requireRole } from '../auth/authorization.js';
 import { toAccountDto } from '../auth/account-dto.js';
 import { requireCsrf } from '../auth/csrf.js';

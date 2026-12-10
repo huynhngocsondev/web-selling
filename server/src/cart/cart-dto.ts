@@ -12,7 +12,7 @@ export const CART_AVAILABILITY_STATES = [
   'VARIANT_MISSING',
 ] as const;
 
-export type CartAvailabilityState = typeof CART_AVAILABILITY_STATES[number];
+export type CartAvailabilityState = (typeof CART_AVAILABILITY_STATES)[number];
 
 export interface CartLineDto {
   variantId: string;
@@ -33,7 +33,8 @@ export interface CartLineDto {
 export interface CartDto {
   owner: 'GUEST' | 'CUSTOMER';
   cartId: string;
-  guestContext: { state: 'ACTIVE'; reason: null } | { state: 'RESET'; reason: 'PREVIOUS_CONTEXT_UNAVAILABLE' } | null;
+  guestContext:
+    { state: 'ACTIVE'; reason: null } | { state: 'RESET'; reason: 'PREVIOUS_CONTEXT_UNAVAILABLE' } | null;
   version: number;
   items: CartLineDto[];
   eligibleSubtotalVnd: string;
@@ -42,7 +43,11 @@ export interface CartDto {
 
 export type CartDtoSource = Pick<CartRecord, 'ownerType' | 'items' | 'version'> & { _id: unknown };
 
-export function serializeCartSnapshot(cart: CartDtoSource, lines: CartLineDto[], guestReset = false): CartDto {
+export function serializeCartSnapshot(
+  cart: CartDtoSource,
+  lines: CartLineDto[],
+  guestReset = false,
+): CartDto {
   let subtotal = 0n;
   let excludedUnavailableCount = 0;
   for (const line of lines) {
@@ -56,11 +61,12 @@ export function serializeCartSnapshot(cart: CartDtoSource, lines: CartLineDto[],
   return {
     owner: cart.ownerType,
     cartId: String(cart._id),
-    guestContext: cart.ownerType === 'GUEST'
-      ? guestReset
-        ? { state: 'RESET', reason: 'PREVIOUS_CONTEXT_UNAVAILABLE' }
-        : { state: 'ACTIVE', reason: null }
-      : null,
+    guestContext:
+      cart.ownerType === 'GUEST'
+        ? guestReset
+          ? { state: 'RESET', reason: 'PREVIOUS_CONTEXT_UNAVAILABLE' }
+          : { state: 'ACTIVE', reason: null }
+        : null,
     version: cart.version,
     items: lines,
     eligibleSubtotalVnd: subtotal.toString(),

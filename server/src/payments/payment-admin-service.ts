@@ -9,7 +9,12 @@ import ReturnRefundObligation from '../models/ReturnRefundObligation.js';
 import CustomerReturnRequest from '../models/CustomerReturnRequest.js';
 import User from '../models/User.js';
 import { orderNotFound } from '../orders/order-errors.js';
-import { clampAdminPaymentPage, parseAdminPaymentSearch, parseAdminRefundRecordSearch, parseAdminRefundSearch } from './payment-search.js';
+import {
+  clampAdminPaymentPage,
+  parseAdminPaymentSearch,
+  parseAdminRefundRecordSearch,
+  parseAdminRefundSearch,
+} from './payment-search.js';
 
 function eventDto(event: any) {
   return {
@@ -22,7 +27,10 @@ function eventDto(event: any) {
     providerTransactionId: event.providerTransactionId ?? null,
     receivingAccountScope: event.receivingAccountScope ?? null,
     orderMemo: event.orderMemo ?? null,
-    bankReference: event.bankReference ?? (event.eventKind === 'PROVIDER_REFUND_CONFIRMED' ? event.providerTransactionId : null) ?? null,
+    bankReference:
+      event.bankReference ??
+      (event.eventKind === 'PROVIDER_REFUND_CONFIRMED' ? event.providerTransactionId : null) ??
+      null,
     refundSuccessEvidence: event.refundSuccessEvidence ?? null,
     refundMethod: event.refundMethod ?? null,
     cashVoucherCode: event.cashVoucherCode ?? null,
@@ -55,10 +63,25 @@ async function paymentAdminDto(payment: any) {
         { paymentId: payment._id },
         { orderId: order._id },
         { claimedOrderId: order._id },
-        { refundCaseId: { $in: (await RefundCase.find({ paymentId: payment._id }).select('_id').lean().exec()).map((entry) => entry._id) } },
-        { reconciliationId: { $in: (await PaymentReconciliation.find({ paymentId: payment._id }).select('_id').lean().exec()).map((entry) => entry._id) } },
+        {
+          refundCaseId: {
+            $in: (await RefundCase.find({ paymentId: payment._id }).select('_id').lean().exec()).map(
+              (entry) => entry._id,
+            ),
+          },
+        },
+        {
+          reconciliationId: {
+            $in: (
+              await PaymentReconciliation.find({ paymentId: payment._id }).select('_id').lean().exec()
+            ).map((entry) => entry._id),
+          },
+        },
       ],
-    }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean()
+      .exec(),
   ]);
   return {
     id: String(payment._id),
@@ -104,21 +127,34 @@ async function paymentAdminDto(payment: any) {
     })),
     receipts: events.filter((event) => event.eventKind === 'VERIFIED_RECEIPT').map(eventDto),
     reconciliations: reconciliations.map((entry) => ({
-      id: String(entry._id), status: entry.status, receiptEventIds: entry.receiptEventIds.map(String),
-      amountDueVnd: String(entry.amountDueVnd), verifiedReceiptTotalVnd: String(entry.verifiedReceiptTotalVnd),
-      surplusVnd: String(entry.surplusVnd), expectedOrderVersion: entry.expectedOrderVersion,
-      createdAt: entry.createdAt.toISOString(), resolvedAt: entry.resolvedAt?.toISOString() ?? null,
-      reason: entry.reason, resolution: entry.resolution, version: entry.version,
+      id: String(entry._id),
+      status: entry.status,
+      receiptEventIds: entry.receiptEventIds.map(String),
+      amountDueVnd: String(entry.amountDueVnd),
+      verifiedReceiptTotalVnd: String(entry.verifiedReceiptTotalVnd),
+      surplusVnd: String(entry.surplusVnd),
+      expectedOrderVersion: entry.expectedOrderVersion,
+      createdAt: entry.createdAt.toISOString(),
+      resolvedAt: entry.resolvedAt?.toISOString() ?? null,
+      reason: entry.reason,
+      resolution: entry.resolution,
+      version: entry.version,
     })),
     refunds: refunds.map((refund) => ({
-      id: String(refund._id), status: refund.status, reason: refund.reason,
+      id: String(refund._id),
+      status: refund.status,
+      reason: refund.reason,
       demoOnly: refund.demoOnly === true,
-      targetAmountVnd: String(refund.targetAmountVnd), amountRefundedVnd: String(refund.amountRefundedVnd),
+      targetAmountVnd: String(refund.targetAmountVnd),
+      amountRefundedVnd: String(refund.amountRefundedVnd),
       remainingAmountVnd: (refund.targetAmountVnd - refund.amountRefundedVnd).toString(),
-      receiptEventIds: refund.receiptEventIds.map(String), createdAt: refund.createdAt.toISOString(),
+      receiptEventIds: refund.receiptEventIds.map(String),
+      createdAt: refund.createdAt.toISOString(),
       refundedAt: refund.refundedAt?.toISOString() ?? null,
     })),
-    refundTransfers: events.filter((event) => ['REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(event.eventKind)).map(eventDto),
+    refundTransfers: events
+      .filter((event) => ['REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'].includes(event.eventKind))
+      .map(eventDto),
   };
 }
 
@@ -129,15 +165,22 @@ export async function listAdminPayments(query: Record<string, unknown> = {}) {
   if (parsed.method) filter.method = parsed.method;
   if (parsed.createdAt) filter.createdAt = parsed.createdAt;
   if (parsed.orderCodePattern) {
-    const matchingOrders = await Order.find({ orderCode: parsed.orderCodePattern }).select('_id').lean().exec();
+    const matchingOrders = await Order.find({ orderCode: parsed.orderCodePattern })
+      .select('_id')
+      .lean()
+      .exec();
     const orderIds = matchingOrders.map((order) => order._id);
     if (orderIds.length === 0) filter.orderId = { $in: [] };
     else filter.orderId = { $in: orderIds };
   }
   const totalItems = await Payment.countDocuments(filter).exec();
   const page = clampAdminPaymentPage(parsed.page, totalItems, parsed.limit);
-  const records = await Payment.find(filter).sort({ updatedAt: -1, _id: -1 })
-    .skip((page - 1) * parsed.limit).limit(parsed.limit).lean().exec();
+  const records = await Payment.find(filter)
+    .sort({ updatedAt: -1, _id: -1 })
+    .skip((page - 1) * parsed.limit)
+    .limit(parsed.limit)
+    .lean()
+    .exec();
   return {
     payments: await Promise.all(records.map(paymentAdminDto)),
     page,
@@ -161,7 +204,10 @@ async function refundAdminDto(refundCase: any) {
     PaymentEvent.find({
       refundCaseId: refundCase._id,
       eventKind: { $in: ['REFUND_TRANSFER_CONFIRMED', 'PROVIDER_REFUND_CONFIRMED'] },
-    }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean()
+      .exec(),
   ]);
   if (!order || !payment) throw orderNotFound();
   const targetAmountVnd = BigInt(String(refundCase.targetAmountVnd));
@@ -184,9 +230,21 @@ async function refundAdminDto(refundCase: any) {
     createdAt: refundCase.createdAt.toISOString(),
     refundedAt: refundCase.refundedAt?.toISOString() ?? null,
     workflowStages,
-    order: { id: String(order._id), orderCode: order.orderCode, status: order.status, version: order.version },
-    customerName: (await User.findById(order.customerId).select('_id displayName').lean().exec())?.displayName ?? null,
-    payment: { id: String(payment._id), method: payment.method, providerId: payment.providerId ?? null, demoOnly: payment.demoOnly === true, status: payment.status },
+    order: {
+      id: String(order._id),
+      orderCode: order.orderCode,
+      status: order.status,
+      version: order.version,
+    },
+    customerName:
+      (await User.findById(order.customerId).select('_id displayName').lean().exec())?.displayName ?? null,
+    payment: {
+      id: String(payment._id),
+      method: payment.method,
+      providerId: payment.providerId ?? null,
+      demoOnly: payment.demoOnly === true,
+      status: payment.status,
+    },
     receiptEventIds: refundCase.receiptEventIds.map(String),
     transfers: transfers.map(eventDto),
   };
@@ -205,8 +263,12 @@ export async function listAdminRefunds(query: Record<string, unknown> = {}) {
   }
   const totalItems = await RefundCase.countDocuments(filter).exec();
   const page = clampAdminPaymentPage(parsed.page, totalItems, parsed.limit);
-  const records = await RefundCase.find(filter).sort({ createdAt: -1, _id: -1 })
-    .skip((page - 1) * parsed.limit).limit(parsed.limit).lean().exec();
+  const records = await RefundCase.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * parsed.limit)
+    .limit(parsed.limit)
+    .lean()
+    .exec();
   return {
     refunds: await Promise.all(records.map(refundAdminDto)),
     page,
@@ -227,13 +289,18 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
   const parsed = parseAdminRefundRecordSearch(query);
   const orderFilter: Record<string, unknown> = {};
   if (parsed.orderCodePattern) orderFilter.orderCode = parsed.orderCodePattern;
-  const orders = parsed.orderCodePattern ? await Order.find(orderFilter).select('_id customerId').lean().exec() : [];
+  const orders = parsed.orderCodePattern
+    ? await Order.find(orderFilter).select('_id customerId').lean().exec()
+    : [];
   const nameMatches = parsed.orderCodePattern
     ? await User.find({ role: 'CUSTOMER', displayName: parsed.orderCodePattern }).select('_id').lean().exec()
     : [];
   const customerIds = nameMatches.map((user) => user._id);
   const matchedOrders = customerIds.length
-    ? await Order.find({ customerId: { $in: customerIds } }).select('_id').lean().exec()
+    ? await Order.find({ customerId: { $in: customerIds } })
+        .select('_id')
+        .lean()
+        .exec()
     : [];
   const orderIds = [...orders, ...matchedOrders].map((order) => order._id);
   const noMatches = Boolean(parsed.orderCodePattern) && orderIds.length === 0;
@@ -270,40 +337,76 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
   const candidateCount = offset + parsed.limit;
   const [cases, obligations] = await Promise.all([
     RefundCase.find(caseFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateCount).lean().exec(),
-    ReturnRefundObligation.find(obligationFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateCount).lean().exec(),
+    ReturnRefundObligation.find(obligationFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(candidateCount)
+      .lean()
+      .exec(),
   ]);
   const merged = [
-    ...cases.map((entry) => ({ kind: 'CASE' as const, id: entry._id, createdAt: entry.createdAt, source: entry })),
-    ...obligations.map((entry) => ({ kind: 'RETURN' as const, id: entry._id, createdAt: entry.createdAt, source: entry })),
-  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || String(b.id).localeCompare(String(a.id)))
+    ...cases.map((entry) => ({
+      kind: 'CASE' as const,
+      id: entry._id,
+      createdAt: entry.createdAt,
+      source: entry,
+    })),
+    ...obligations.map((entry) => ({
+      kind: 'RETURN' as const,
+      id: entry._id,
+      createdAt: entry.createdAt,
+      source: entry,
+    })),
+  ]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || String(b.id).localeCompare(String(a.id)))
     .slice(offset, offset + parsed.limit);
 
   const orderIdsForPage = merged.map((entry) => entry.source.orderId);
   const [pageOrders, pageRequests] = await Promise.all([
-    Order.find({ _id: { $in: orderIdsForPage } }).select('_id orderCode status customerId demoOnly').lean().exec(),
-    CustomerReturnRequest.find({ _id: { $in: merged.filter((entry) => entry.kind === 'RETURN').map((entry) => (entry.source as any).requestId) } })
-      .select('_id type reason lines').lean().exec(),
+    Order.find({ _id: { $in: orderIdsForPage } })
+      .select('_id orderCode status customerId demoOnly')
+      .lean()
+      .exec(),
+    CustomerReturnRequest.find({
+      _id: {
+        $in: merged
+          .filter((entry) => entry.kind === 'RETURN')
+          .map((entry) => (entry.source as any).requestId),
+      },
+    })
+      .select('_id type reason lines')
+      .lean()
+      .exec(),
   ]);
-  const pageCustomers = await User.find({ _id: { $in: pageOrders.map((order) => order.customerId) }, role: 'CUSTOMER' })
-    .select('_id displayName').lean().exec();
+  const pageCustomers = await User.find({
+    _id: { $in: pageOrders.map((order) => order.customerId) },
+    role: 'CUSTOMER',
+  })
+    .select('_id displayName')
+    .lean()
+    .exec();
   const orderById = new Map(pageOrders.map((order) => [String(order._id), order]));
   const customerById = new Map(pageCustomers.map((user) => [String(user._id), user.displayName]));
   const requestById = new Map(pageRequests.map((request) => [String(request._id), request]));
   const refunds = merged.map((entry) => {
     const source = entry.source as any;
     const order = orderById.get(String(source.orderId));
-    const targetAmount = typeof source.targetAmountVnd === 'bigint' && source.targetAmountVnd >= 0n
-      ? source.targetAmountVnd : null;
-    const amountRefunded = typeof source.amountRefundedVnd === 'bigint' && source.amountRefundedVnd >= 0n
-      ? source.amountRefundedVnd : null;
+    const targetAmount =
+      typeof source.targetAmountVnd === 'bigint' && source.targetAmountVnd >= 0n
+        ? source.targetAmountVnd
+        : null;
+    const amountRefunded =
+      typeof source.amountRefundedVnd === 'bigint' && source.amountRefundedVnd >= 0n
+        ? source.amountRefundedVnd
+        : null;
     const request = entry.kind === 'RETURN' ? requestById.get(String(source.requestId)) : null;
-    const reason = entry.kind === 'CASE'
-      ? source.reason
-      : request?.type === 'CANCEL_PAID_BEFORE_SHIPPING'
-        ? `Hủy đơn đã thanh toán${request.reason ? `: ${request.reason}` : ''}`
-        : request?.type === 'RETURN_DELIVERED'
-          ? [...new Set((request.lines ?? []).map((line: any) => line.reason))].join(', ')
-          : 'Chưa có dữ liệu';
+    const reason =
+      entry.kind === 'CASE'
+        ? source.reason
+        : request?.type === 'CANCEL_PAID_BEFORE_SHIPPING'
+          ? `Hủy đơn đã thanh toán${request.reason ? `: ${request.reason}` : ''}`
+          : request?.type === 'RETURN_DELIVERED'
+            ? [...new Set((request.lines ?? []).map((line: any) => line.reason))].join(', ')
+            : 'Chưa có dữ liệu';
     return {
       kind: entry.kind,
       id: String(source._id),
@@ -312,11 +415,13 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
       demoOnly: source.demoOnly === true || order?.demoOnly === true,
       targetAmountVnd: targetAmount?.toString() ?? null,
       amountRefundedVnd: amountRefunded?.toString() ?? null,
-      remainingAmountVnd: targetAmount !== null && amountRefunded !== null && amountRefunded <= targetAmount
-        ? (targetAmount - amountRefunded).toString() : null,
+      remainingAmountVnd:
+        targetAmount !== null && amountRefunded !== null && amountRefunded <= targetAmount
+          ? (targetAmount - amountRefunded).toString()
+          : null,
       createdAt: source.createdAt?.toISOString?.() ?? null,
       order: order ? { id: String(order._id), orderCode: order.orderCode, status: order.status } : null,
-      customerName: order ? customerById.get(String(order.customerId)) ?? null : null,
+      customerName: order ? (customerById.get(String(order.customerId)) ?? null) : null,
       requestId: entry.kind === 'RETURN' ? String(source.requestId) : null,
     };
   });

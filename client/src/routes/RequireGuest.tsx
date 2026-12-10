@@ -11,7 +11,9 @@ export default function RequireGuest() {
   if (status === 'error') return <AuthRouteUnavailable message={message} />;
   if (status === 'signed-in' && user) {
     const returnCandidate = getSafeReturnCandidate(new URLSearchParams(location.search).get('returnTo'));
-    return <Navigate to={sanitizeReturnTo(returnCandidate, user.role) ?? getRoleLanding(user.role)} replace />;
+    return (
+      <Navigate to={sanitizeReturnTo(returnCandidate, user.role) ?? getRoleLanding(user.role)} replace />
+    );
   }
 
   return <Outlet />;

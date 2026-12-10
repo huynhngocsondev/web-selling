@@ -3,9 +3,40 @@ import test from 'node:test';
 import { planLocalDemoRates } from '../../src/shipping/local-demo-rate-plan.js';
 
 const codes = [
-  '01', '04', '08', '11', '12', '14', '15', '19', '20', '22', '24', '25',
-  '31', '33', '37', '38', '40', '42', '44', '46', '48', '51', '52', '56',
-  '66', '68', '75', '79', '80', '82', '86', '91', '92', '96',
+  '01',
+  '04',
+  '08',
+  '11',
+  '12',
+  '14',
+  '15',
+  '19',
+  '20',
+  '22',
+  '24',
+  '25',
+  '31',
+  '33',
+  '37',
+  '38',
+  '40',
+  '42',
+  '44',
+  '46',
+  '48',
+  '51',
+  '52',
+  '56',
+  '66',
+  '68',
+  '75',
+  '79',
+  '80',
+  '82',
+  '86',
+  '91',
+  '92',
+  '96',
 ];
 const cities = new Set(['01', '31', '46', '48', '79', '92']);
 const rows = codes.map((sourceLocalityCode) => ({
@@ -27,6 +58,9 @@ test('local demo base fees are integers split 2/4/28, independent of SKU surchar
 test('local rate plan refuses incomplete, duplicate or unexpected city codes', () => {
   assert.throws(() => planLocalDemoRates(rows.slice(1)));
   assert.throws(() => planLocalDemoRates([...rows.slice(1), rows[1]!]));
-  assert.throws(() => planLocalDemoRates(rows.map((row) =>
-    row.sourceLocalityCode === '79' ? { ...row, name: 'Tỉnh minh họa' } : row)));
+  assert.throws(() =>
+    planLocalDemoRates(
+      rows.map((row) => (row.sourceLocalityCode === '79' ? { ...row, name: 'Tỉnh minh họa' } : row)),
+    ),
+  );
 });

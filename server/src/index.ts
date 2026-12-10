@@ -41,17 +41,23 @@ async function initializeDatabaseBackedServices(): Promise<void> {
     if (!catalog.indexesReady) {
       console.error('Catalog unavailable: MongoDB catalog indexes could not be initialized.');
     } else if (!catalog.transactionsSupported) {
-      console.warn('Catalog transaction-required writes disabled: MongoDB topology does not support transactions.');
+      console.warn(
+        'Catalog transaction-required writes disabled: MongoDB topology does not support transactions.',
+      );
     }
     if (catalog.indexesReady) {
-      const cleanup = () => { void cleanupExpiredProductImages().catch(() => console.warn('Product image cleanup unavailable.')); };
+      const cleanup = () => {
+        void cleanupExpiredProductImages().catch(() => console.warn('Product image cleanup unavailable.'));
+      };
       cleanup();
       productImageCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000);
       productImageCleanupTimer.unref();
     }
     void initializeInventoryReadiness().then((inventory) => {
       if (!inventory.indexesReady) {
-        console.error('Inventory unavailable: MongoDB inventory indexes or balances could not be initialized.');
+        console.error(
+          'Inventory unavailable: MongoDB inventory indexes or balances could not be initialized.',
+        );
       } else if (!inventory.transactionsSupported) {
         console.warn('Inventory writes disabled: MongoDB topology does not support transactions.');
       } else {
@@ -76,10 +82,16 @@ async function initializeDatabaseBackedServices(): Promise<void> {
         console.log('Order readiness ready; transaction-required writes enabled.');
         if (!shuttingDown) {
           const cleanup = () => {
-            void cleanupExpiredReturnEvidence().catch(() => console.warn('Return evidence cleanup unavailable.'));
-            void cleanupExpiredRefundEvidence().catch(() => console.warn('Refund evidence cleanup unavailable.'));
+            void cleanupExpiredReturnEvidence().catch(() =>
+              console.warn('Return evidence cleanup unavailable.'),
+            );
+            void cleanupExpiredRefundEvidence().catch(() =>
+              console.warn('Refund evidence cleanup unavailable.'),
+            );
           };
-          cleanup(); evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000); evidenceCleanupTimer.unref();
+          cleanup();
+          evidenceCleanupTimer = setInterval(cleanup, 6 * 60 * 60 * 1000);
+          evidenceCleanupTimer.unref();
           startOrderExpiryWorker();
           startPaymentRecoveryWorker({
             processor: createReceiptSettlementProcessor({ configuredAccountScope: null }),
@@ -103,9 +115,11 @@ async function initializeDatabaseBackedServices(): Promise<void> {
     }
     void initializeSession().then((sessionReady) => {
       if (!sessionReady) {
-        console.error(config.sessionConfigurationReady
-          ? 'Auth unavailable: MongoDB session store could not be initialized.'
-          : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.');
+        console.error(
+          config.sessionConfigurationReady
+            ? 'Auth unavailable: MongoDB session store could not be initialized.'
+            : 'Auth unavailable: run npm run setup:auth --workspace=server to configure distinct session secrets.',
+        );
       }
     });
   });
@@ -139,12 +153,14 @@ if (process.env.VERCEL) {
 
     void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
       server.close((error) => {
-        void closeSessionStore().then(() => closeDatabaseConnection()).then(() => {
-          if (error) {
-            console.error('Backend HTTP listener did not close cleanly.');
-            process.exitCode = 1;
-          }
-        });
+        void closeSessionStore()
+          .then(() => closeDatabaseConnection())
+          .then(() => {
+            if (error) {
+              console.error('Backend HTTP listener did not close cleanly.');
+              process.exitCode = 1;
+            }
+          });
       });
     });
   }

@@ -39,13 +39,34 @@ after(async () => {
 });
 
 test('cart DTO resolves current price/status and preserves unavailable lines without inventory writes', async () => {
-  const [priceChanged, zeroPrice, stockUnknown, shortage, inactive, discontinued, hiddenCategory, missingVariant, invalidPrice] = fixtureVariants;
-  assert.ok(priceChanged && zeroPrice && stockUnknown && shortage && inactive && discontinued && hiddenCategory && missingVariant && invalidPrice);
+  const [
+    priceChanged,
+    zeroPrice,
+    stockUnknown,
+    shortage,
+    inactive,
+    discontinued,
+    hiddenCategory,
+    missingVariant,
+    invalidPrice,
+  ] = fixtureVariants;
+  assert.ok(
+    priceChanged &&
+      zeroPrice &&
+      stockUnknown &&
+      shortage &&
+      inactive &&
+      discontinued &&
+      hiddenCategory &&
+      missingVariant &&
+      invalidPrice,
+  );
   const client = new CartTestClient();
   const initialResponse = await client.getCart();
   assert.equal(initialResponse.status, 200);
-  let cart = await initialResponse.json() as { cartId: string; version: number };
-  const hiddenProductName = (await Product.findById(hiddenCategory.productId).select('name').lean().exec())?.name;
+  let cart = (await initialResponse.json()) as { cartId: string; version: number };
+  const hiddenProductName = (await Product.findById(hiddenCategory.productId).select('name').lean().exec())
+    ?.name;
   assert.ok(hiddenProductName);
 
   for (const [fixture, quantity] of [
@@ -60,19 +81,29 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
     [invalidPrice, '1'],
   ] as const) {
     const added = await client.request(`/api/cart/items/${fixture.variantId}`, 'PUT', {
-      expectedOwner: 'GUEST', expectedCartId: cart.cartId, expectedVersion: cart.version, quantity,
+      expectedOwner: 'GUEST',
+      expectedCartId: cart.cartId,
+      expectedVersion: cart.version,
+      quantity,
     });
     assert.equal(added.status, 200);
-    cart = await added.json() as { cartId: string; version: number };
+    cart = (await added.json()) as { cartId: string; version: number };
   }
 
-  await setCartInventory(stockUnknown.variantId, { onHand: 0n, reserved: 0n, openingStatus: 'OPENING_PENDING' });
+  await setCartInventory(stockUnknown.variantId, {
+    onHand: 0n,
+    reserved: 0n,
+    openingStatus: 'OPENING_PENDING',
+  });
   await setCartInventory(shortage.variantId, { onHand: 1n, reserved: 0n });
   const inventoryBefore = await readCartInventorySnapshot(fixtureVariants.map((item) => item.variantId));
 
   await Variant.updateOne({ _id: priceChanged.variantId }, { $set: { priceVnd: 200n } }).exec();
   await Variant.updateOne({ _id: inactive.variantId }, { $set: { isActive: false } }).exec();
-  await Product.updateOne({ _id: discontinued.productId }, { $set: { businessStatus: 'DISCONTINUED' } }).exec();
+  await Product.updateOne(
+    { _id: discontinued.productId },
+    { $set: { businessStatus: 'DISCONTINUED' } },
+  ).exec();
   await Product.updateOne({ _id: hiddenCategory.productId }, { $set: { name: 'Tên mới bị ẩn' } }).exec();
   await Category.updateOne({ _id: hiddenCategory.categoryId }, { $set: { isActive: false } }).exec();
   await Variant.deleteOne({ _id: missingVariant.variantId }).exec();
@@ -82,7 +113,7 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
 
   const response = await client.getCart();
   assert.equal(response.status, 200);
-  const body = await response.json() as {
+  const body = (await response.json()) as {
     items: Array<{
       variantId: string;
       quantity: string;
@@ -130,7 +161,10 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
   assert.equal(hiddenLine?.image, null);
   assert.equal(byVariant.get(missingVariant.variantId)?.availability.state, 'VARIANT_MISSING');
   assert.equal(byVariant.get(missingVariant.variantId)?.unitPriceVnd, null);
-  assert.deepEqual(byVariant.get(missingVariant.variantId)?.variantAttributeLabels, { material: 'Chất liệu', size: 'Kích thước' });
+  assert.deepEqual(byVariant.get(missingVariant.variantId)?.variantAttributeLabels, {
+    material: 'Chất liệu',
+    size: 'Kích thước',
+  });
   const invalidPriceLine = byVariant.get(invalidPrice.variantId);
   assert.equal(invalidPriceLine?.unitPriceVnd, null);
   assert.equal(invalidPriceLine?.lineTotalVnd, null);
@@ -139,5 +173,8 @@ test('cart DTO resolves current price/status and preserves unavailable lines wit
 
   assert.equal(body.eligibleSubtotalVnd, '4500');
   assert.equal(body.excludedUnavailableCount, 5);
-  assert.deepEqual(await readCartInventorySnapshot(fixtureVariants.map((item) => item.variantId)), inventoryBefore);
+  assert.deepEqual(
+    await readCartInventorySnapshot(fixtureVariants.map((item) => item.variantId)),
+    inventoryBefore,
+  );
 });

@@ -9,7 +9,8 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const SHORT_TEXT = 100;
 
 function assertObject(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidCatalogInput('Dữ liệu đánh giá không hợp lệ.');
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw invalidCatalogInput('Dữ liệu đánh giá không hợp lệ.');
   return value as Record<string, unknown>;
 }
 
@@ -20,7 +21,8 @@ function assertAllowedKeys(input: Record<string, unknown>, allowed: readonly str
 }
 
 function readId(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw invalidCatalogInput(`${field} không hợp lệ.`);
+  if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value))
+    throw invalidCatalogInput(`${field} không hợp lệ.`);
   return value.toLowerCase();
 }
 
@@ -40,14 +42,16 @@ export function readReviewRating(value: unknown): number {
 
 export function readReviewTitle(value: unknown): string {
   if (value === undefined || value === null) return '';
-  if (typeof value !== 'string' || value.trim().length > 120) throw invalidCatalogInput('Tiêu đề đánh giá tối đa 120 ký tự.');
+  if (typeof value !== 'string' || value.trim().length > 120)
+    throw invalidCatalogInput('Tiêu đề đánh giá tối đa 120 ký tự.');
   return value.trim();
 }
 
 export function readReviewContent(value: unknown): string {
   if (typeof value !== 'string') throw invalidCatalogInput('Nội dung đánh giá không hợp lệ.');
   const content = value.trim();
-  if (content.length < 20 || content.length > 2000) throw invalidCatalogInput('Nội dung đánh giá phải có từ 20 đến 2000 ký tự.');
+  if (content.length < 20 || content.length > 2000)
+    throw invalidCatalogInput('Nội dung đánh giá phải có từ 20 đến 2000 ký tự.');
   return content;
 }
 
@@ -89,7 +93,15 @@ export function readReviewImageUrls(value: unknown): string[] {
 
 export function parseCreateReviewInput(raw: unknown): CreateReviewInput {
   const input = assertObject(raw);
-  assertAllowedKeys(input, ['orderId', 'orderItemId', 'idempotencyKey', 'rating', 'title', 'content', 'imageUrls']);
+  assertAllowedKeys(input, [
+    'orderId',
+    'orderItemId',
+    'idempotencyKey',
+    'rating',
+    'title',
+    'content',
+    'imageUrls',
+  ]);
   const result = {
     ...(input.orderId === undefined ? {} : { orderId: readId(input.orderId, 'Đơn hàng') }),
     orderItemId: readId(input.orderItemId, 'Dòng đơn hàng'),
@@ -100,14 +112,17 @@ export function parseCreateReviewInput(raw: unknown): CreateReviewInput {
     imageUrls: readReviewImageUrls(input.imageUrls),
   };
   // orderId is derived from the authenticated customer's order line, never trusted from the request.
-  return { ...result, requestFingerprint: fingerprint({
-    orderItemId: result.orderItemId,
-    idempotencyKey: result.idempotencyKey,
-    rating: result.rating,
-    title: result.title,
-    content: result.content,
-    imageUrls: result.imageUrls,
-  }) };
+  return {
+    ...result,
+    requestFingerprint: fingerprint({
+      orderItemId: result.orderItemId,
+      idempotencyKey: result.idempotencyKey,
+      rating: result.rating,
+      title: result.title,
+      content: result.content,
+      imageUrls: result.imageUrls,
+    }),
+  };
 }
 
 export interface UpdateReviewInput {
@@ -138,7 +153,11 @@ export interface ModerateReviewInput {
   requestFingerprint: string;
 }
 
-export function parseModerateReviewInput(raw: unknown, reviewId: string, actorId: string): ModerateReviewInput {
+export function parseModerateReviewInput(
+  raw: unknown,
+  reviewId: string,
+  actorId: string,
+): ModerateReviewInput {
   const input = assertObject(raw);
   assertAllowedKeys(input, ['decision', 'reason', 'expectedVersion', 'idempotencyKey']);
   if (input.decision !== 'APPROVE' && input.decision !== 'REJECT') {
@@ -146,10 +165,17 @@ export function parseModerateReviewInput(raw: unknown, reviewId: string, actorId
   }
   const decision = input.decision;
   const status: Exclude<ReviewStatus, 'PENDING'> = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-  const rejectionReason = input.reason === undefined || input.reason === null
-    ? ''
-    : typeof input.reason === 'string' ? input.reason.trim() : null;
-  if (rejectionReason === null || rejectionReason.length > 1000 || (status === 'REJECTED' && !rejectionReason)) {
+  const rejectionReason =
+    input.reason === undefined || input.reason === null
+      ? ''
+      : typeof input.reason === 'string'
+        ? input.reason.trim()
+        : null;
+  if (
+    rejectionReason === null ||
+    rejectionReason.length > 1000 ||
+    (status === 'REJECTED' && !rejectionReason)
+  ) {
     throw invalidCatalogInput('Từ chối đánh giá cần nêu lý do.');
   }
   const result = {
@@ -158,14 +184,17 @@ export function parseModerateReviewInput(raw: unknown, reviewId: string, actorId
     expectedVersion: readExpectedVersion(input.expectedVersion),
     idempotencyKey: readReviewIdempotencyKey(input.idempotencyKey),
   };
-  return { ...result, requestFingerprint: fingerprint({
-    reviewId,
-    actorId,
-    decision,
-    reason: rejectionReason,
-    expectedVersion: result.expectedVersion,
-    idempotencyKey: result.idempotencyKey,
-  }) };
+  return {
+    ...result,
+    requestFingerprint: fingerprint({
+      reviewId,
+      actorId,
+      decision,
+      reason: rejectionReason,
+      expectedVersion: result.expectedVersion,
+      idempotencyKey: result.idempotencyKey,
+    }),
+  };
 }
 
 export const REVIEW_SORTS = ['newest', 'oldest', 'highest', 'lowest', 'helpful'] as const;
@@ -184,21 +213,25 @@ export interface ReviewListQuery {
 
 function readQueryPage(value: unknown): number {
   if (value === undefined) return 1;
-  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) throw invalidCatalogInput('Trang phải là số nguyên dương.');
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))
+    throw invalidCatalogInput('Trang phải là số nguyên dương.');
   const page = Number(value);
-  if (!Number.isSafeInteger(page) || page > 1_000_000) throw invalidCatalogInput('Trang được yêu cầu quá lớn.');
+  if (!Number.isSafeInteger(page) || page > 1_000_000)
+    throw invalidCatalogInput('Trang được yêu cầu quá lớn.');
   return page;
 }
 
 function readQueryLimit(value: unknown, allowed: readonly string[], fallback: number): number {
   if (value === undefined) return fallback;
-  if (typeof value !== 'string' || !allowed.includes(value)) throw invalidCatalogInput('Số dòng mỗi trang không hợp lệ.');
+  if (typeof value !== 'string' || !allowed.includes(value))
+    throw invalidCatalogInput('Số dòng mỗi trang không hợp lệ.');
   return Number(value);
 }
 
 function readQueryText(value: unknown): string | undefined {
   if (value === undefined || value === '') return undefined;
-  if (typeof value !== 'string' || value.trim().length > SHORT_TEXT) throw invalidCatalogInput('Từ khóa tìm kiếm không hợp lệ.');
+  if (typeof value !== 'string' || value.trim().length > SHORT_TEXT)
+    throw invalidCatalogInput('Từ khóa tìm kiếm không hợp lệ.');
   return value.trim();
 }
 
@@ -240,7 +273,10 @@ export function parseAdminReviewQuery(query: Record<string, unknown>): ReviewLis
 }
 
 export function parseCustomerReviewQuery(query: Record<string, unknown>): ReviewListQuery {
-  const result: ReviewListQuery = { page: readQueryPage(query.page), pageSize: readQueryLimit(query.limit, ['10', '20', '50'], 10) };
+  const result: ReviewListQuery = {
+    page: readQueryPage(query.page),
+    pageSize: readQueryLimit(query.limit, ['10', '20', '50'], 10),
+  };
   if (query.productId !== undefined) result.productId = readId(query.productId, 'Sản phẩm');
   return result;
 }
@@ -256,7 +292,10 @@ export function normalizeReviewVariantAttributes(value: unknown): Record<string,
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Map) return {};
   const entries = Object.entries(value as Record<string, unknown>)
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0)
-    .map(([key, item]) => [key.trim().slice(0, SHORT_TEXT), item.trim().slice(0, SHORT_TEXT)] as [string, string])
+    .map(
+      ([key, item]) =>
+        [key.trim().slice(0, SHORT_TEXT), item.trim().slice(0, SHORT_TEXT)] as [string, string],
+    )
     .filter(([key]) => key.length > 0)
     .slice(0, 20);
   return Object.fromEntries(entries);

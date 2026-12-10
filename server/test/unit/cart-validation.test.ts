@@ -41,29 +41,33 @@ test('cart id parser accepts only ObjectId hex strings and canonicalizes case', 
 });
 
 test('cart line normalization combines duplicate variants, preserves order, and caps distinct lines', () => {
-  assert.deepEqual(normalizeCartLines([
-    { variantId: variantA, quantity: '2' },
-    { variantId: variantB, quantity: '1' },
-    { variantId: variantA, quantity: '3' },
-  ]), [
-    { variantId: variantA, quantity: 5n },
-    { variantId: variantB, quantity: 1n },
-  ]);
+  assert.deepEqual(
+    normalizeCartLines([
+      { variantId: variantA, quantity: '2' },
+      { variantId: variantB, quantity: '1' },
+      { variantId: variantA, quantity: '3' },
+    ]),
+    [
+      { variantId: variantA, quantity: 5n },
+      { variantId: variantB, quantity: 1n },
+    ],
+  );
 
   const hundredLines = Array.from({ length: 100 }, (_, index) => ({
     variantId: (index + 1).toString(16).padStart(24, '0'),
     quantity: '1',
   }));
   assert.equal(normalizeCartLines(hundredLines).length, 100);
-  assert.throws(() => normalizeCartLines([
-    ...hundredLines,
-    { variantId: '000000000000000000000101', quantity: '1' },
-  ]));
+  assert.throws(() =>
+    normalizeCartLines([...hundredLines, { variantId: '000000000000000000000101', quantity: '1' }]),
+  );
 });
 
 test('duplicate cart line quantity addition rejects signed int64 overflow', () => {
-  assert.throws(() => normalizeCartLines([
-    { variantId: variantA, quantity: maxInt64 },
-    { variantId: variantA, quantity: '1' },
-  ]));
+  assert.throws(() =>
+    normalizeCartLines([
+      { variantId: variantA, quantity: maxInt64 },
+      { variantId: variantA, quantity: '1' },
+    ]),
+  );
 });

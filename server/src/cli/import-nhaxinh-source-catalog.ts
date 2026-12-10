@@ -28,15 +28,7 @@ dotenv.config();
 
 const manifestPath = resolve(process.cwd(), '../docs/catalog-refresh-2026-11/products.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as SourceManifest;
-const allowedCategories = new Set([
-  'Sofa',
-  'Armchair',
-  'Bàn ăn',
-  'Ghế ăn',
-  'Giường',
-  'Tủ tivi',
-  'Bàn nước',
-]);
+const allowedCategories = new Set(['Sofa', 'Armchair', 'Bàn ăn', 'Ghế ăn', 'Giường', 'Tủ tivi', 'Bàn nước']);
 
 function fail(message: string): never {
   throw new Error(message);
@@ -58,7 +50,8 @@ function descriptionFor(item: SourceItem): string {
 }
 
 if (process.env.NODE_ENV !== 'development') fail('Import is limited to NODE_ENV=development.');
-if (manifest.source !== 'https://nhaxinh.com' || manifest.items.length !== 30) fail('Unexpected source manifest or product count.');
+if (manifest.source !== 'https://nhaxinh.com' || manifest.items.length !== 30)
+  fail('Unexpected source manifest or product count.');
 if (manifest.imageRights !== 'UNVERIFIED_NOT_IMPORTED') fail('Image-rights guard mismatch.');
 
 const codes = new Set<string>();
@@ -68,8 +61,13 @@ for (const item of manifest.items) {
   if (!/^https:\/\/nhaxinh\.com\/san-pham\/[a-z0-9-]+\/$/.test(`${manifest.source}/san-pham/${item.slug}/`)) {
     fail(`Invalid source slug: ${item.slug}`);
   }
-  if (!item.name.trim() || !/^\d+$/.test(item.priceVnd) || BigInt(item.priceVnd) <= 0n) fail(`Missing verified name/price: ${item.slug}`);
-  if (!item.facts.length || !item.images.length || item.images.some((url) => !url.startsWith('https://nhaxinh.com/wp-content/uploads/'))) {
+  if (!item.name.trim() || !/^\d+$/.test(item.priceVnd) || BigInt(item.priceVnd) <= 0n)
+    fail(`Missing verified name/price: ${item.slug}`);
+  if (
+    !item.facts.length ||
+    !item.images.length ||
+    item.images.some((url) => !url.startsWith('https://nhaxinh.com/wp-content/uploads/'))
+  ) {
     fail(`Incomplete source facts/image references: ${item.slug}`);
   }
   const code = productCodeFor(item);
@@ -83,10 +81,10 @@ if (!uri) fail('MONGODB_URI is required.');
 const parsedUri = new URL(uri);
 const dbName = decodeURIComponent(parsedUri.pathname.slice(1).split('/')[0] ?? '');
 if (
-  parsedUri.hostname !== '127.0.0.1'
-  || parsedUri.port !== '27017'
-  || parsedUri.searchParams.get('replicaSet') !== 'rs0'
-  || dbName !== 'furniture_dev'
+  parsedUri.hostname !== '127.0.0.1' ||
+  parsedUri.port !== '27017' ||
+  parsedUri.searchParams.get('replicaSet') !== 'rs0' ||
+  dbName !== 'furniture_dev'
 ) {
   fail('Refusing import: expected MongoDB loopback rs0 furniture_dev.');
 }
@@ -96,7 +94,8 @@ try {
   const db = mongoose.connection.db;
   if (!db) fail('MongoDB connection is unavailable.');
   const hello = await db.admin().command({ hello: 1 });
-  if (!hello.setName || hello.setName !== 'rs0' || !hello.isWritablePrimary) fail('Expected writable rs0 primary.');
+  if (!hello.setName || hello.setName !== 'rs0' || !hello.isWritablePrimary)
+    fail('Expected writable rs0 primary.');
 
   const [existingProducts, existingCategories, existingVariants, inventoryCount] = await Promise.all([
     Product.find().select('productCode slug').lean().exec(),
@@ -108,7 +107,11 @@ try {
   const allowedSlugs = new Set(manifest.items.map((item) => item.slug));
   const allowedSkus = new Set(manifest.items.map(skuFor));
   const categoryNames = new Set(manifest.items.map((item) => item.category));
-  if (existingProducts.some((product) => !allowedProductCodes.has(product.productCode) || !allowedSlugs.has(product.slug))) {
+  if (
+    existingProducts.some(
+      (product) => !allowedProductCodes.has(product.productCode) || !allowedSlugs.has(product.slug),
+    )
+  ) {
     fail('Unexpected existing product found; refusing to modify unrelated catalog data.');
   }
   if (existingVariants.some((variant) => !allowedSkus.has(variant.sku))) {
@@ -118,25 +121,37 @@ try {
     fail('Unexpected existing category found; refusing to modify unrelated catalog data.');
   }
   if (inventoryCount !== 0) fail('Inventory collection is not empty; refusing catalog import.');
-  if (existingProducts.length !== existingVariants.length) fail('Partial prior import detected; refusing automatic repair.');
+  if (existingProducts.length !== existingVariants.length)
+    fail('Partial prior import detected; refusing automatic repair.');
 
   const categoryIds = new Map<string, Types.ObjectId>();
-  const result = { productsInserted: 0, productsAlreadyImported: 0, variantsInserted: 0, categoriesInserted: 0 };
+  const result = {
+    productsInserted: 0,
+    productsAlreadyImported: 0,
+    variantsInserted: 0,
+    categoriesInserted: 0,
+  };
 
   await mongoose.connection.transaction(async (session) => {
     for (const name of categoryNames) {
       let category = await Category.findOne({ name, parentId: null }).session(session).exec();
       if (!category) {
-        [category] = await Category.create([{
-          name,
-          parentId: null,
-          isActive: false,
-          childCount: 0,
-          directProductCount: 0,
-        }], { session });
+        [category] = await Category.create(
+          [
+            {
+              name,
+              parentId: null,
+              isActive: false,
+              childCount: 0,
+              directProductCount: 0,
+            },
+          ],
+          { session },
+        );
         result.categoriesInserted += 1;
       }
-      if (category.isActive) fail(`Category ${name} is active; refusing to alter its storefront eligibility.`);
+      if (category.isActive)
+        fail(`Category ${name} is active; refusing to alter its storefront eligibility.`);
       categoryIds.set(name, category._id);
     }
 
@@ -153,15 +168,20 @@ try {
         }
         result.productsAlreadyImported += 1;
       } else {
-        [product] = await Product.create([{
-          productCode,
-          slug: item.slug,
-          categoryId,
-          name: item.name,
-          description: descriptionFor(item),
-          images: [],
-          businessStatus: 'ACTIVE',
-        }], { session });
+        [product] = await Product.create(
+          [
+            {
+              productCode,
+              slug: item.slug,
+              categoryId,
+              name: item.name,
+              description: descriptionFor(item),
+              images: [],
+              businessStatus: 'ACTIVE',
+            },
+          ],
+          { session },
+        );
         await Category.updateOne({ _id: categoryId }, { $inc: { directProductCount: 1 } }, { session });
         result.productsInserted += 1;
       }
@@ -170,14 +190,19 @@ try {
       if (existingVariant) {
         if (!existingVariant.productId.equals(product._id)) fail(`SKU ${sku} belongs to another product.`);
       } else {
-        await Variant.create([{
-          productId: product._id,
-          sku,
-          attributes: {},
-          priceVnd: BigInt(item.priceVnd),
-          isActive: false,
-          shippingGroupId: null,
-        }], { session });
+        await Variant.create(
+          [
+            {
+              productId: product._id,
+              sku,
+              attributes: {},
+              priceVnd: BigInt(item.priceVnd),
+              isActive: false,
+              shippingGroupId: null,
+            },
+          ],
+          { session },
+        );
         result.variantsInserted += 1;
       }
     }
@@ -190,31 +215,40 @@ try {
     Category.countDocuments(),
   ]);
   if (productsAfter !== 30 || variantsAfter !== 30 || inventoryAfter !== 0 || categoriesAfter !== 7) {
-    fail(`Post-import invariant failed: products=${productsAfter}, variants=${variantsAfter}, inventory=${inventoryAfter}, categories=${categoriesAfter}.`);
+    fail(
+      `Post-import invariant failed: products=${productsAfter}, variants=${variantsAfter}, inventory=${inventoryAfter}, categories=${categoriesAfter}.`,
+    );
   }
   const [adminCatalog, publicCatalog, publicCategories] = await Promise.all([
     listAdminProducts({ page: '1', limit: '50' }),
     listPublicProducts({ page: '1', sort: 'name', direction: 'asc' }),
     Category.find({ isActive: true }).countDocuments().exec(),
   ]);
-  if (adminCatalog.totalItems !== 30 || adminCatalog.items.length !== 30) fail('Admin catalog read did not return all 30 products.');
+  if (adminCatalog.totalItems !== 30 || adminCatalog.items.length !== 30)
+    fail('Admin catalog read did not return all 30 products.');
   if (publicCatalog.totalItems !== 0 || publicCatalog.items.length !== 0 || publicCategories !== 0) {
     fail('A product or category is unexpectedly exposed on the public storefront.');
   }
-  if (adminCatalog.items.some((item) => item.images.length !== 0 || item.variants.length !== 1 || item.variants[0]?.isActive)) {
+  if (
+    adminCatalog.items.some(
+      (item) => item.images.length !== 0 || item.variants.length !== 1 || item.variants[0]?.isActive,
+    )
+  ) {
     fail('Draft product guard failed: images or active variants were found.');
   }
-  console.log(JSON.stringify({
-    target: 'furniture_dev / loopback rs0 development',
-    ...result,
-    productsAfter,
-    variantsAfter,
-    inventoryAfter,
-    categoriesAfter,
-    adminCatalogVisible: adminCatalog.totalItems,
-    publicCatalogVisible: publicCatalog.totalItems,
-    activePublicCategories: publicCategories,
-  }));
+  console.log(
+    JSON.stringify({
+      target: 'furniture_dev / loopback rs0 development',
+      ...result,
+      productsAfter,
+      variantsAfter,
+      inventoryAfter,
+      categoriesAfter,
+      adminCatalogVisible: adminCatalog.totalItems,
+      publicCatalogVisible: publicCatalog.totalItems,
+      activePublicCategories: publicCategories,
+    }),
+  );
 } finally {
   await mongoose.disconnect();
 }

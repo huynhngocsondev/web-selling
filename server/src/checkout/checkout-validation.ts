@@ -39,12 +39,18 @@ export function parseCheckoutQuoteRequest(value: unknown): CheckoutQuoteRequest 
   const input = value as Record<string, unknown>;
   const extra = Object.keys(input).filter((key) => !allowedKeys.has(key));
   if (extra.length > 0) {
-    throw checkoutInvalid('Chỉ gửi giỏ hàng, người nhận, địa chỉ và tỉnh/thành cần báo giá.', { fields: extra });
+    throw checkoutInvalid('Chỉ gửi giỏ hàng, người nhận, địa chỉ và tỉnh/thành cần báo giá.', {
+      fields: extra,
+    });
   }
   if (typeof input.expectedCartId !== 'string' || !Types.ObjectId.isValid(input.expectedCartId)) {
     throw checkoutInvalid('Giỏ hàng cần báo giá không hợp lệ.');
   }
-  if (typeof input.expectedCartVersion !== 'number' || !Number.isSafeInteger(input.expectedCartVersion) || input.expectedCartVersion < 0) {
+  if (
+    typeof input.expectedCartVersion !== 'number' ||
+    !Number.isSafeInteger(input.expectedCartVersion) ||
+    input.expectedCartVersion < 0
+  ) {
     throw checkoutInvalid('Phiên bản giỏ hàng không hợp lệ.');
   }
   if (typeof input.localityId !== 'string' || !Types.ObjectId.isValid(input.localityId)) {

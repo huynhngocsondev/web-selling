@@ -33,7 +33,8 @@ async function ensurePendingBalance(variantId: Types.ObjectId): Promise<void> {
       { upsert: true, setDefaultsOnInsert: true },
     ).exec();
   } catch (error) {
-    const duplicateKey = typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+    const duplicateKey =
+      typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
     if (!duplicateKey || !(await InventoryBalance.exists({ variantId }))) throw error;
   }
 }
@@ -72,7 +73,9 @@ async function initialize(ensurePendingBalances: boolean): Promise<InventoryRead
 
 export function initializeInventoryReadiness(): Promise<InventoryReadiness> {
   if (initialization) return initialization;
-  initialization = initialize(true).finally(() => { initialization = undefined; });
+  initialization = initialize(true).finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 
@@ -83,7 +86,9 @@ export function initializeInventoryReadiness(): Promise<InventoryReadiness> {
  */
 export function initializeInventoryReadinessForDemoSeed(): Promise<InventoryReadiness> {
   if (initialization) return initialization;
-  initialization = initialize(false).finally(() => { initialization = undefined; });
+  initialization = initialize(false).finally(() => {
+    initialization = undefined;
+  });
   return initialization;
 }
 

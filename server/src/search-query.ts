@@ -13,7 +13,8 @@ function escapeRegex(value: string): string {
 }
 
 export function foldVietnameseSearch(value: string): string {
-  return value.normalize('NFD')
+  return value
+    .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase();
@@ -21,10 +22,12 @@ export function foldVietnameseSearch(value: string): string {
 
 export function diacriticInsensitiveRegex(value: string): RegExp {
   const folded = foldVietnameseSearch(value);
-  const pattern = Array.from(folded).map((character) => {
-    const group = accentGroups[character];
-    return group ? `[${group}][\u0300-\u036f]*` : escapeRegex(character);
-  }).join('');
+  const pattern = Array.from(folded)
+    .map((character) => {
+      const group = accentGroups[character];
+      return group ? `[${group}][\u0300-\u036f]*` : escapeRegex(character);
+    })
+    .join('');
   return new RegExp(pattern, 'i');
 }
 
@@ -45,9 +48,11 @@ export function parseDateRange(
 ): DateRange | undefined {
   const readDate = (value: unknown, label: string): Date | undefined => {
     if (value === undefined || value === '') return undefined;
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw invalid(`${label} không hợp lệ.`);
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+      throw invalid(`${label} không hợp lệ.`);
     const date = new Date(`${value}T00:00:00.000Z`);
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw invalid(`${label} không hợp lệ.`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+      throw invalid(`${label} không hợp lệ.`);
     return date;
   };
 
