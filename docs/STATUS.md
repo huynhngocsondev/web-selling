@@ -1,6 +1,8 @@
 
 # Trạng thái và việc tiếp theo
 
+- 15/12/2026 — Đẩy phần thay đổi còn lại lên `origin/main`: commit `a645f8b` gồm test lịch sử vừa xem, danh sách API, bản đối chiếu hồ sơ và cập nhật trạng thái. Trước push đã fetch `main` (0/0), kiểm đúng 4 file staged, `git diff --cached --check` đạt; client unit **147/147** đạt. Không có mã ứng dụng mới hoặc dữ liệu MongoDB/backup trong commit; không xác nhận Production đã deploy. Checkout integration ở lần chạy nền trước vẫn còn **10 lỗi/253 đạt/3 bỏ qua**, chưa điều tra hoặc sửa trong lượt push này. Bước kế tiếp: điều tra checkout trên `_test` riêng và kiểm trạng thái deploy nếu cần, không suy ra push là nghiệm thu.
+
 - 15/12/2026: đã bỏ đúng `noreturnrefundrequests` và `noreturnrefundobligations` trên local `furniture_dev`, kiểm cả hai có 0 bản ghi ngay trước khi bỏ và so danh sách sau đó (53 → 51, các collection khác giữ nguyên). Đối chiếu `PROJECT.md` và mã ứng dụng: còn tên trường tùy chọn trong `order-financial-summary.ts`, không phải truy vấn hai collection cũ. Giữ `returnrefundobligations`, `salesdeductiondecisions`, `reportscopeclassifications` vì còn phụ thuộc. Sau thay đổi: API health/database `connected`, catalog/products HTTP 200, unit `order-financial-summary` 15/15 đạt; chưa kiểm E2E trả hàng/hoàn tiền. Archive chuyển máy đã xuất trước lần dọn này.
 
 - Kết quả integration chạy nền 15/12/2026 trên DB `_test`: auth 8/8, catalog 12/12, inventory 13/13, cart 22/22, customer-products 19/19 đạt. Checkout: 253 đạt, 10 lỗi, 3 bỏ qua; có ca mong VNPAY không khả dụng nhưng nhận `true`, ca đặt đơn mong 503 nhưng nhận 201. Chưa kết luận nguyên nhân hoặc sửa checkout. Log: `%TEMP%\webselling-integration-20261215152002\checkout.log`.
