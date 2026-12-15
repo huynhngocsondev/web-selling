@@ -1,4 +1,7 @@
 # Website bán nội thất — mã nguồn và tài liệu dự án
+
+Chuyển máy chạy local bằng Docker: chép cả dự án và archive MongoDB ngoài Git, mở Docker Desktop rồi nhấp đúp `start-local-docker.cmd`. Xem [hướng dẫn và điều kiện an toàn](docs/DOCKER_TRANSFER.md). Cấu hình này không dùng cho Production.
+
 Bộ tài liệu này cung cấp nghiệp vụ và hướng dẫn làm việc cho OpenCode dùng mô hình GPT. Mục tiêu là xây website từng tính năng, có căn cứ kiểm tra và có lời giải thích để người làm đồ án hiểu mã nguồn.
 
 Đã chốt các quyết định thanh toán: khách có 15 phút từ lúc tạo đơn để khoản tiền được nhận; hệ thống có đúng 5 phút tiếp theo để xác minh khoản đã trả đúng hạn, trong thời gian này vẫn giữ hàng nhưng không thu thêm/đổi phương thức. `verificationEndsAt = paymentDueAt + 5 phút` được lưu cố định lúc tạo order, không cấu hình theo order hoặc tính lại từ cấu hình mới. Đơn chưa xác nhận tại `verificationEndsAt` bị hủy và release giữ một lần. Tiền nhận từ paymentDueAt trở đi không tự xác nhận; order đã hết thời gian xác minh vẫn hủy và tiền đi đối soát/hoàn thủ công. CUSTOMER có thể hủy khi chưa có PAID commit, kể cả attempt PENDING/UNKNOWN; nếu hủy thắng, receipt đến sau không mở lại order/giữ hàng. Phí giao hàng theo tỉnh/thành.

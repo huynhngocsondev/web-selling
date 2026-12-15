@@ -1,0 +1,74 @@
+# Local transfer stack only: no database or API ports are published to the host.
+services:
+  mongo:
+    image: mongo:8.0.34
+    command: ['mongod', '--replSet', 'rs0', '--bind_ip_all']
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'if (db.adminCommand({ ping: 1 }).ok !== 1) quit(1)']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  mongo-init:
+    image: mongo:8.0.34
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - ./docker/mongo-init.js:/opt/mongo-init.js:ro
+    entrypoint: ['mongosh', '--host', 'mongo', '--quiet', '/opt/mongo-init.js']
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      target: api
+    env_file:
+      - ./server/.env.docker
+    environment:
+      PORT: '3000'
+      NODE_ENV: development
+      CLIENT_ORIGIN: http://localhost:8080
+      MONGODB_URI: mongodb://127.0.0.1:27017/furniture_dev?replicaSet=rs0&directConnection=true
+      FEATURE_012_COST_STOCK_DEV: 'YES'
+      FEATURE_012_COST_STOCK_TEST: 'false'
+      LOCAL_PAYMENT_SIMULATOR_ENABLED: 'false'
+      VNPAY_SANDBOX_ENABLED: 'false'
+    # Real loopback rs0 without relaxing cost/payment safety gates.
+    network_mode: 'service:mongo'
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health/database').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8080:80'
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+  mongo-config:
