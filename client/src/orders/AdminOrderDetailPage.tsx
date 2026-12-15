@@ -38,7 +38,6 @@ import OrderProgress from './OrderProgress';
 import FailedDeliveryReturnPanel from './FailedDeliveryReturnPanel';
 import CodDeliveryReconciliationPanel from './CodDeliveryReconciliationPanel';
 import OrderInTransitPanel from './OrderInTransitPanel';
-import OrderDeductionDecisionPanel from '../reports/OrderDeductionDecisionPanel';
 
 interface AdminFinancialRowItem {
   label: string;
@@ -398,16 +397,6 @@ export default function AdminOrderDetailPage() {
             <OrderInTransitPanel order={order} onOrderChanged={reload} />
           )
         ))}
-      {!loading && order?.status === 'COMPLETED' && (
-        <OrderDeductionDecisionPanel
-          orderId={order.id}
-          orderVersion={order.version}
-          onDirtyChange={handlePanelDirty}
-          onOrderChanged={async () => {
-            await reload();
-          }}
-        />
-      )}
       {!loading && order?.deliveryFailure && (
         <FailedDeliveryReturnPanel order={order} onOrderChanged={reload} onDirtyChange={handlePanelDirty} />
       )}

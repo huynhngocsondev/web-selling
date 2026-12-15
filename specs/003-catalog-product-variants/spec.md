@@ -1,5 +1,9 @@
 # Feature Specification: Danh mục, sản phẩm và biến thể SKU
 
+**Lát dữ liệu local 12/12/2026 (R-02):** Chủ dự án cho phép tự chọn 2–3 biến thể và giá minh họa cho mỗi trong 100 Product của `furniture_dev`; đây không phải nguồn giá/thuộc tính được Nhà Xinh xác nhận. Không thay contract CRUD hay quyền ADMIN, không thêm ảnh SKU sai màu, giữ balance `OPENING_PENDING`/0 nên không mở mua hàng. Plan, backup và readback ở `docs/LOCAL_VARIANTS_100_PLAN.md`/`docs/STATUS.md`; Atlas/Production không thuộc phạm vi.
+
+**R-02 — mô tả giàu nội dung (11/12/2026):** ADMIN có thể định dạng mô tả và xen ảnh từ file đã kiểm tra; API chỉ nhận các node văn bản/tiêu đề/danh sách/ảnh catalog cho phép, giới hạn kích thước và attach ảnh trong transaction lưu product. Public render không chạy HTML từ người nhập. Mô tả cũ vẫn ở `description` dạng chữ và không bị mất; nội dung mới dùng `descriptionContent` kèm bản chữ để phục vụ tìm kiếm/SEO hiện tại. Thông số kỹ thuật giữ nguyên, không liên hệ ngầm với SKU. Tình huống: ảnh chưa attach 404, guest/STAFF không upload/lưu, nội dung lạ/XSS trả 400 không ghi DB, lưu thành công đọc lại ở trang khách, mô tả cũ không migration.
+
 **Feature Branch**: `003-catalog-product-variants`
 
 **Created**: 2026-10-18
@@ -31,6 +35,7 @@ Khách duyệt catalog sản phẩm nội thất, mở chi tiết một sản ph
 9. **Given** catalog dùng cây danh mục do chủ dự án cung cấp, **When** ADMIN và khách xem cây/lọc theo cha hoặc lá, **Then** các heading in đậm là 11 danh mục gốc, 56 nhãn phía dưới là danh mục con, 30 sản phẩm Nhà Xinh nằm ở đúng lá theo manifest taxonomy và danh mục chưa có hàng vẫn hiển thị.
 10. **Given** trang chi tiết có gallery ảnh sản phẩm và biến thể tùy chọn có ảnh riêng, **When** khách chọn biến thể, **Then** gallery ưu tiên ảnh đúng SKU đó; khi SKU không có ảnh riêng, gallery dùng ảnh sản phẩm. Card/list luôn dùng ảnh sản phẩm.
 11. **Given** sản phẩm có nhiều biến thể được mô tả bằng thuộc tính thật, **When** khách mở chi tiết, **Then** bộ chọn gom theo từng nhóm thuộc tính, mặc định chưa chọn và không hiện SKU của biến thể mặc định. Mọi lựa chọn của mọi nhóm luôn hiển thị theo thứ tự từ catalog; click lựa chọn chưa chọn thì chọn, click lại lựa chọn đang chọn thì bỏ chọn ngay chỉ trong nhóm đó, không làm đổi hoặc ẩn lựa chọn nhóm khác, không nút “Chọn lại”. Chọn đủ một tổ hợp hợp lệ mới cập nhật giá phía trên theo `priceVnd` của SKU đó và hiển thị ngay dưới bộ chọn một dòng gọn `SKU` + trạng thái (không card trùng thông tin); chỉ giá trị mà mọi biến thể mang nó đều inactive mới bị disable kèm lý do. Chưa đủ thuộc tính thì hiện hướng dẫn chọn đủ, không SKU, giá về mức “Từ …”; tổ hợp đủ nhưng không resolve thì báo không tồn tại thay vì SKU giả. Biến thể hết hàng/chưa xác nhận tồn vẫn chọn được để xem thông tin nhưng thao tác thêm giỏ bị chặn bằng thông báo dùng chung. Thao tác thêm giỏ, nếu hợp lệ, dùng đúng `variantId` đã chọn qua `cart.addItem` current; backend vẫn là nơi kiểm tra tồn.
+12. **Given** một lựa chọn thuộc tính chỉ còn phiên bản hết hàng, **When** khách xem selector chi tiết, **Then** ô đó có nền/chữ xám thay vì dòng chữ đỏ “Hết hàng” bên trong; vẫn có thể chọn, nhận focus, đọc tình trạng qua tooltip/tên truy cập và dòng SKU/trạng thái sau khi chọn; thêm giỏ vẫn bị chặn. Biến thể ngừng hoạt động và tồn chưa xác nhận giữ trạng thái riêng.
 
 ---
 
@@ -53,6 +58,8 @@ ADMIN quản lý cây danh mục tối đa hai cấp, sau đó tạo/cập nhậ
 7. **Given** ADMIN vô hiệu hóa danh mục cha, **When** khách mở catalog hoặc direct product URL trong nhánh đó, **Then** toàn bộ nhánh bị ẩn mà trạng thái riêng của con/sản phẩm không đổi. Khi bật lại cha, chỉ mục đủ điều kiện theo trạng thái riêng mới hiện.
 8. **Given** STAFF hoặc CUSTOMER thử ghi catalog, **When** họ thao tác qua giao diện hoặc gửi request trực tiếp, **Then** backend từ chối; chỉ ADMIN có quyền ghi.
 9. **Given** productCode hoặc product slug đã tồn tại, **When** ADMIN tạo sản phẩm khác với cùng giá trị, **Then** hệ thống từ chối và dữ liệu cũ không bị thay đổi.
+10. **Given** ADMIN có nhiều danh mục gốc hoặc nhiều con cùng cha, **When** tạo thêm danh mục, **Then** cây quản trị xếp mục mới trước các mục cùng cấp, giữ con dưới đúng cha; sửa mục cũ không đổi vị trí theo thời điểm sửa. Tạo gốc từ trang phân trang/tìm kiếm đưa về đầu danh sách không lọc. Thứ tự storefront không thay đổi.
+11. **Given** ADMIN đang xem danh sách sản phẩm phân trang hoặc có bộ lọc, **When** tạo sản phẩm mới, **Then** tab Sản phẩm sắp theo thời điểm tạo giảm dần (kể cả các trang và kết quả lọc), lưu xong quay về danh sách không lọc/trang đầu thấy sản phẩm mới. Sửa sản phẩm cũ không đẩy nó lên đầu; tab Đã lưu trữ và catalog khách giữ thứ tự cũ.
 
 ---
 

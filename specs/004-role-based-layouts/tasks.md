@@ -1,5 +1,13 @@
 # Tasks: Tách layout cửa hàng, xác thực và quản trị; điều hướng theo vai trò
 
+**Bổ sung 11/12/2026 (mở rộng footer):** [x] Thêm nhóm danh mục lấy từ cây công khai dùng chung, lịch sử vừa xem cho CUSTOMER và ghi chú mua hàng song ngữ. [x] Chrome fixture kiểm mở bộ lọc và active link, giới hạn bốn nhóm, vai trò, trạng thái rỗng, mobile 360px, tiếng Anh và giao diện Tối.
+
+**Bổ sung 11/12/2026 (header):** [x] Theo chỉ dẫn mới nhất, bỏ sticky header Storefront và khoảng đệm theo chiều cao của nó; giữ hành vi ban đầu của panel tóm tắt.
+
+**Bổ sung 11/12/2026 (footer):** [x] Thay ghi chú chân trang bằng footer dùng chung, có link theo vai trò và nhãn Việt/Anh. [x] Chrome fixture: guest/CUSTOMER/STAFF và chuyển hướng ADMIN; từ footer mở danh mục bằng Enter, kiểm trạng thái link và `returnTo`, tải lại ở 360px với tiếng Anh và giao diện Tối.
+
+**Bổ sung 11/12/2026 (R-02):** [x] Dùng API phân trang và lấy một thẻ/danh mục trên `/`, tối đa 8 thẻ/lượt. [x] Chrome với fixture HTTP: danh mục lặp ở dữ liệu đầu, đại diện từ trang API sau, 11 danh mục chia 8 + 3, đúng 8 không có mũi tên, rỗng, phím Enter giữ focus và chiều rộng 360px.
+
 **Input**: Design documents from `specs/004-role-based-layouts/`
 
 **Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/`, and `quickstart.md`.

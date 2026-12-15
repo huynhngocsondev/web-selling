@@ -1,5 +1,7 @@
 # Luồng xử lý và các tình huống biên
 
+**Chốt R-12 ngày 11/12/2026:** không còn đề xuất triển khai mới hai luồng quyết định giảm trừ không nhận hàng và hoàn không nhận lại hàng. Giữ dữ liệu/sự kiện lịch sử để báo cáo và đối soát; Return có nhận hàng thực tế và các hoàn tiền khác không đổi. Các đoạn cũ về hai luồng này chỉ là lịch sử đề xuất trước chốt mới.
+
 Các mục dưới đây đề xuất cách triển khai các yêu cầu đã xác nhận. Tên trường, trạng thái nội bộ bổ sung, cách khóa dữ liệu và ranh giới thời gian là thiết kế đề xuất, cần được ghi nhận trong bước lập kế hoạch. Chúng không phải toàn bộ nội dung đã được chủ dự án phê duyệt.
 
 ## 1 Tạo đơn, payment deadline và verification window

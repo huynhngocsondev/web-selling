@@ -17,6 +17,12 @@ coverage/
 
 # Local demo credentials and resumable seed manifest
 /server/.demo-seed/
+# Local-only research excerpts from the source site; only reviewed facts/URLs belong in Git.
+/docs/catalog-refresh-2026-12/source-candidates.json
+/docs/catalog-refresh-2026-12/review-thumbnails/
+/docs/catalog-refresh-2026-12/review.html
+/docs/catalog-refresh-2026-12/old-review-thumbnails/
+/docs/catalog-refresh-2026-12/old-review.html
 
 # Logs and temporary/editor files
 *.log

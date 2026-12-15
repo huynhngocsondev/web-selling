@@ -1,12 +1,15 @@
 import type { CatalogProductDetail } from '../api';
 import { useTranslation } from 'react-i18next';
+import ProductDescriptionContent from './ProductDescriptionContent';
 
 export default function ProductDetailsSection({ product }: { product: CatalogProductDetail }) {
   const { t } = useTranslation('catalog');
   const hasShortDescription = product.shortDescription.trim().length > 0;
   const hasHighlights = product.highlights.length > 0;
   const hasSpecifications = product.specifications.length > 0;
-  const hasDescription = product.description.trim().length > 0;
+  const hasDescription = Boolean(
+    product.description.trim() || product.descriptionContent?.content.some((node) => node.type === 'image'),
+  );
   const hasDetails = hasShortDescription || hasHighlights || hasSpecifications || hasDescription;
 
   return (
@@ -53,9 +56,13 @@ export default function ProductDetailsSection({ product }: { product: CatalogPro
       {hasDescription && (
         <div className="mt-7">
           <h3 className="text-sm font-semibold text-ink">{t('detailParts.description')}</h3>
-          <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-7 text-secondary-text">
-            {product.description}
-          </p>
+          {product.descriptionContent ? (
+            <ProductDescriptionContent document={product.descriptionContent} />
+          ) : (
+            <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-7 text-secondary-text">
+              {product.description}
+            </p>
+          )}
         </div>
       )}
 

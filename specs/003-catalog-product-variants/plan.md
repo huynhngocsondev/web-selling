@@ -1,5 +1,7 @@
 # Implementation Plan: Danh mục, sản phẩm và biến thể SKU
 
+**Bổ sung 11/12/2026 — R-02 mô tả chi tiết:** dùng Tiptap 3.35.2 (React/StarterKit/Image/pm) cho ADMIN, nạp văn bản cũ thành paragraph khi mở editor; dữ liệu mới là JSON giới hạn node/mark, ảnh URL nội bộ MongoDB và `alt`, server tự dẫn xuất `description` chữ cho API/SEO cũ. Upload ảnh dạng READY khi lưu form; cùng transaction Product attach tất cả ảnh đã chèn, lỗi lưu dọn ảnh READY, ảnh chưa gắn vẫn 404. React chỉ render các node đã kiểm bằng JSX, không dùng `dangerouslySetInnerHTML`; không migration/đổi thông số kỹ thuật. Editor tải theo chunk riêng để không đẩy Tiptap vào trang storefront. Hướng dẫn chính thức Tiptap React/Image đã đối chiếu ngày 11/12.
+
 **Branch**: `003-catalog-product-variants` | **Date**: 2026-10-18 | **Spec**: [spec.md](spec.md)
 
 **Input**: Owner-confirmed requirements in `specs/003-catalog-product-variants/spec.md`.

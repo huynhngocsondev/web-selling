@@ -196,7 +196,24 @@ async function readReportPayments(bounds: ReturnType<typeof vietnamDayBounds>, u
   return summarizeReportPayments(inputs);
 }
 
-/** Read only immutable ledger events. Legacy orders without SALE events are not retroactively inferred. */
+/** Approved line estimates supplement the original events without rewriting the stock issue. */
+async function readHistoricalCostEstimates(cogs: { _id: Types.ObjectId }[]) {
+  const estimates = new Map<string, bigint>();
+  if (!cogs.length) return estimates;
+  const rows = await BusinessEvent.db.collection<{
+    _id: Types.ObjectId;
+    saleEventId: Types.ObjectId;
+    amountVnd: number;
+  }>('historicalreportcostestimates').find({ _id: { $in: cogs.map(event => event._id) } }).toArray();
+  for (const row of rows) {
+    const amount = BigInt(row.amountVnd);
+    estimates.set(String(row._id), amount);
+    estimates.set(String(row.saleEventId), amount);
+  }
+  return estimates;
+}
+
+/** Legacy orders without SALE events are not retroactively inferred. */
 export async function readBusinessReport(query: Record<string, unknown>) {
   const filter = parseQuery(query);
   const events = await BusinessEvent.find({
@@ -207,6 +224,8 @@ export async function readBusinessReport(query: Record<string, unknown>) {
     .limit(MAX_REPORT_SOURCE_EVENTS + 1)
     .exec();
   requireCompleteReportSource(events.length);
+  const estimates = await readHistoricalCostEstimates(events.filter(event =>
+    event.kind === 'COGS' && event.costState === 'INCOMPLETE' && event.amountVnd == null));
   const orderIds = [
     ...new Set(
       events.map((event) => event.orderId && String(event.orderId)).filter((id): id is string => !!id),
@@ -257,13 +276,14 @@ export async function readBusinessReport(query: Record<string, unknown>) {
       ].some((value) => value && foldVietnameseSearch(value).includes(filter.q))
     )
       continue;
+    const estimate = event.costState === 'INCOMPLETE' ? estimates.get(String(event._id)) : undefined;
     const input: ReportEventInput = {
       kind: event.kind as ReportEventInput['kind'],
       orderId: event.orderId ? String(event.orderId) : null,
       orderItemId: event.orderItemId ? String(event.orderItemId) : null,
-      amountVnd: event.amountVnd ?? null,
-      costState: event.costState,
-      costSource: (event.costSource as 'GROUNDED' | 'ESTIMATED' | undefined) ?? 'GROUNDED',
+      amountVnd: event.kind === 'COGS' && estimate !== undefined ? estimate : event.amountVnd ?? null,
+      costState: estimate !== undefined ? 'KNOWN' : event.costState,
+      costSource: estimate !== undefined ? 'ESTIMATED' : event.costSource ?? 'GROUNDED',
     };
     selected.push(input);
     const period = reportPeriodLabel(event.effectiveAt, filter.chartGroupBy);
@@ -379,16 +399,18 @@ export async function readMissingCostOrders(query: Record<string, unknown>) {
   // The budget covers the combined SALE + matching COGS source, not each kind
   // independently. Otherwise a "complete" response may read twice the limit.
   requireCompleteReportSource(sales.length + cogs.length);
+  const estimates = await readHistoricalCostEstimates(cogs.filter(event =>
+    event.costState === 'INCOMPLETE' && event.amountVnd == null));
   const codes = new Map(orders.map((item) => [String(item._id), item.orderCode]));
   const knownCogs = new Set(
     cogs
-      .filter((event) => event.costState === 'KNOWN' && event.amountVnd !== null)
+      .filter((event) => (event.costState === 'KNOWN' && event.amountVnd !== null) || estimates.has(String(event._id)))
       .map((event) => `${event.orderId}:${event.orderItemId}`),
   );
   const filtered = sales.filter((event) => {
     const orderId = event.orderId ? String(event.orderId) : null;
     const missing =
-      event.costState !== 'KNOWN' ||
+      (event.costState !== 'KNOWN' && !estimates.has(String(event._id))) ||
       !orderId ||
       !event.orderItemId ||
       !knownCogs.has(`${orderId}:${event.orderItemId}`);

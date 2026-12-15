@@ -11,6 +11,7 @@ import {
   type DemoResponse,
 } from './api-response.js';
 import { isCartDto, type CartDto } from './cart/cart-state.js';
+import { isDescriptionDocument, type DescriptionDocument } from './catalog/product-description.js';
 import {
   isRecentlyViewedMergeResponseDto,
   isRecentlyViewedResponseDto,
@@ -390,6 +391,7 @@ export interface CatalogProduct extends CatalogProductSummary {
  * controlled inputs without inventing content.
  */
 export interface AdminCatalogProduct extends CatalogProduct {
+  descriptionContent: DescriptionDocument | null;
   shortDescription: string;
   highlights: string[];
   specifications: ProductSpecification[];
@@ -428,6 +430,7 @@ export interface BestSellerItem {
  * requires the expanded fields.
  */
 export interface CatalogProductDetail extends CatalogProduct {
+  descriptionContent: DescriptionDocument | null;
   shortDescription: string;
   highlights: string[];
   specifications: ProductSpecification[];
@@ -444,6 +447,7 @@ export interface CatalogProductReview {
   createdAt: string;
   reviewerLabel: string;
   reviewerName: string;
+  imageSource?: 'CATALOG' | 'CUSTOMER';
   variantAttributes: Record<string, string>;
   images: string[];
   helpfulCount: number;
@@ -1265,6 +1269,9 @@ export function isAdminCatalogProduct(value: unknown): value is AdminCatalogProd
   if (!isCatalogProduct(value)) return false;
   const product = value as unknown as Record<string, unknown>;
   return (
+    (product.descriptionContent === undefined ||
+      product.descriptionContent === null ||
+      isDescriptionDocument(product.descriptionContent)) &&
     (product.shortDescription === undefined || typeof product.shortDescription === 'string') &&
     isOptionalStringArray(product.highlights) &&
     isOptionalSpecifications(product.specifications)
@@ -1276,6 +1283,7 @@ function normalizeAdminCatalogProduct(value: unknown): AdminCatalogProduct | nul
   const product = value as AdminCatalogProduct & Record<string, unknown>;
   return {
     ...product,
+    descriptionContent: product.descriptionContent ?? null,
     shortDescription: product.shortDescription ?? '',
     highlights: product.highlights ?? [],
     specifications: product.specifications ?? [],
@@ -1363,9 +1371,12 @@ export function isCatalogProductReview(value: unknown): value is CatalogProductR
     typeof value.title === 'string' &&
     typeof value.content === 'string' &&
     isIsoDate(value.createdAt) &&
-    value.reviewerLabel === 'Khách hàng đã mua' &&
+    (value.reviewerLabel === 'Khách hàng đã mua' || value.reviewerLabel === 'Ý kiến về thiết kế') &&
     typeof value.reviewerName === 'string' &&
     value.reviewerName.length > 0 &&
+    (value.imageSource === undefined ||
+      value.imageSource === 'CATALOG' ||
+      value.imageSource === 'CUSTOMER') &&
     isStringRecord(value.variantAttributes) &&
     isSafeCount(value.helpfulCount) &&
     Array.isArray(value.images) &&
@@ -1412,6 +1423,9 @@ function isBestSellerItem(value: unknown): value is BestSellerItem {
 export function isCatalogProductDetail(value: unknown): value is CatalogProductDetail {
   if (!isCatalogProduct(value) || !isRecord(value)) return false;
   return (
+    (value.descriptionContent === undefined ||
+      value.descriptionContent === null ||
+      isDescriptionDocument(value.descriptionContent)) &&
     typeof value.shortDescription === 'string' &&
     Array.isArray(value.highlights) &&
     value.highlights.every(isNonEmptyText) &&
@@ -1439,6 +1453,7 @@ function normalizeCatalogProductDetail(body: unknown): CatalogProductDetail | nu
     Object.prototype.hasOwnProperty.call(product, key) ? product[key] : body[key];
   const detail = {
     ...product,
+    descriptionContent: pick('descriptionContent') ?? null,
     shortDescription: pick('shortDescription'),
     highlights: pick('highlights'),
     specifications: pick('specifications'),
@@ -1516,7 +1531,7 @@ export function isAdminReviewItem(value: unknown): value is AdminReviewItem {
     typeof value.content === 'string' &&
     (value.status === 'PENDING' || value.status === 'APPROVED' || value.status === 'REJECTED') &&
     typeof value.reviewerLabel === 'string' &&
-    value.reviewerLabel.length > 0 &&
+    (value.reviewerLabel === 'Khách hàng đã mua' || value.reviewerLabel === 'Ý kiến về thiết kế') &&
     typeof value.reviewerName === 'string' &&
     value.reviewerName.length > 0 &&
     typeof value.version === 'number' &&
@@ -4018,45 +4033,6 @@ export async function getMissingCostOrders(params: URLSearchParams) {
     totalPages: number;
     totalItems: number;
   }>(`/api/admin/reports/business/missing-cost?${params.toString()}`);
-}
-export interface SaleDeductionLineDto {
-  orderItemId: string;
-  sku: string | null;
-  saleAmountVnd: string;
-  otherDeductionsVnd: string;
-  decision: null | {
-    id: string;
-    version: number;
-    classification: 'SALES_DEDUCTION' | 'NOT_DEDUCTION';
-    amountVnd: string;
-    reason: string;
-    evidenceReference: string;
-    decidedAt: string;
-  };
-}
-export async function getSaleDeductionDecisions(orderId: string) {
-  return authRequest<{ orderId: string; eligible: boolean; items: SaleDeductionLineDto[] }>(
-    `/api/admin/reports/deduction-decisions?orderId=${encodeURIComponent(orderId)}`,
-  );
-}
-export async function decideSaleDeduction(input: {
-  orderId: string;
-  orderItemId: string;
-  expectedVersion: number;
-  classification: 'SALES_DEDUCTION' | 'NOT_DEDUCTION';
-  amountVnd: string;
-  reason: string;
-  evidenceReference: string;
-  idempotencyKey: string;
-}) {
-  return authRequest<{ id: string; version: number; eventId: string | null; idempotent: boolean }>(
-    '/api/admin/reports/deduction-decisions',
-    {
-      method: 'POST',
-      headers: { 'X-CSRF-Token': await ensureCsrfToken() },
-      body: JSON.stringify(input),
-    },
-  );
 }
 export async function getFailedDeliveryReturns(orderId: string) {
   return authRequest<{ batches: FailedDeliveryReturnBatchDto[] }>(

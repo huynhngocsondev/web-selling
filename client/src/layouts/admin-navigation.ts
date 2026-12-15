@@ -53,11 +53,18 @@ export const adminReviews: AdminNavItem = {
   descriptionKey: 'reviewsDesc',
 };
 
-export const adminSections: AdminNavItem[] = [
-  adminCategories,
-  adminProducts,
-  adminReviews,
-  { to: '/admin/inventory', labelKey: 'inventory', icon: Boxes, descriptionKey: 'inventoryDesc' },
+export const adminInventory: AdminNavItem = {
+  to: '/admin/inventory',
+  labelKey: 'inventory',
+  icon: Boxes,
+  descriptionKey: 'inventoryDesc',
+};
+
+export function isInventoryNavActive(pathname: string): boolean {
+  return pathname === adminInventory.to || pathname.startsWith(`${adminInventory.to}/`);
+}
+
+export const adminInventoryChildren: AdminNavItem[] = [
   { to: '/admin/inventory/returns', labelKey: 'returns', icon: PackageCheck, descriptionKey: 'returnsDesc' },
   {
     to: '/admin/inventory/in-transit',
@@ -66,6 +73,14 @@ export const adminSections: AdminNavItem[] = [
     descriptionKey: 'inTransitDesc',
   },
   { to: '/admin/inventory/costs', labelKey: 'costs', icon: CircleDollarSign, descriptionKey: 'costsDesc' },
+];
+
+export const adminSections: AdminNavItem[] = [
+  adminCategories,
+  adminProducts,
+  adminReviews,
+  adminInventory,
+  ...adminInventoryChildren,
   {
     to: '/admin/reports/business',
     labelKey: 'report',

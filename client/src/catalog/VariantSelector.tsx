@@ -1,3 +1,4 @@
+// @jsxRuntime automatic
 import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { catalogImageSrc } from '../api';
@@ -12,14 +13,12 @@ import {
   type VariantSelection,
 } from './variant-selection';
 
-function optionStatus(
-  option: VariantOption,
-): { key: 'variantInactive' | 'variantOutOfStock'; className: string } | null {
+function optionStatus(option: VariantOption): { key: 'variantInactive' | 'variantOutOfStock' } | null {
   if (option.disabledReason === 'INACTIVE') {
-    return { key: 'variantInactive', className: 'text-secondary-text' };
+    return { key: 'variantInactive' };
   }
   if (option.availability === 'OUT_OF_STOCK') {
-    return { key: 'variantOutOfStock', className: 'text-status-inactive-ink' };
+    return { key: 'variantOutOfStock' };
   }
   return null;
 }
@@ -64,6 +63,7 @@ export default function VariantSelector({
             <div className="mt-3 flex flex-wrap gap-2">
               {group.options.map((option, index) => {
                 const status = optionStatus(option);
+                const outOfStock = status?.key === 'variantOutOfStock';
                 const statusId = `variant-${group.key}-${index}-status`;
                 const checked = selection[group.key] === option.value;
                 return (
@@ -85,7 +85,9 @@ export default function VariantSelector({
                       onChange={() => onChange(group.key, option.value)}
                       className="peer sr-only"
                     />
-                    <span className="flex min-h-11 min-w-11 items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink motion-safe:transition-colors hover:border-line-hover hover:bg-surface-muted peer-checked:border-forest peer-checked:bg-surface-muted peer-checked:text-forest peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-focus-visible:border-forest peer-disabled:cursor-not-allowed peer-disabled:border-line peer-disabled:bg-surface-muted peer-disabled:text-secondary-text">
+                    <span
+                      className={`flex min-h-11 min-w-11 items-center gap-2 rounded-md border px-3 py-2 text-sm motion-safe:transition-colors hover:border-line-hover hover:bg-surface-muted peer-checked:border-forest peer-checked:bg-surface-muted peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-focus-visible:border-forest peer-disabled:cursor-not-allowed peer-disabled:border-line peer-disabled:bg-surface-muted peer-disabled:text-secondary-text ${outOfStock ? 'border-line bg-surface-muted text-secondary-text' : 'border-line bg-surface text-ink peer-checked:text-forest'}`}
+                    >
                       {option.image && (
                         <img
                           src={catalogImageSrc(option.image.url)}
@@ -97,7 +99,10 @@ export default function VariantSelector({
                       <span className="flex flex-col leading-tight">
                         <span className="font-medium">{option.label}</span>
                         {status && (
-                          <span id={statusId} className={`mt-0.5 text-xs ${status.className}`}>
+                          <span
+                            id={statusId}
+                            className={outOfStock ? 'sr-only' : 'mt-0.5 text-xs text-secondary-text'}
+                          >
                             {t(`detailParts.${status.key}`)}
                           </span>
                         )}

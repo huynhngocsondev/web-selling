@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, History, ImagePlus, Trash2, X } from 'lucide-react';
 import {
@@ -31,6 +31,7 @@ import {
 import { Input } from '../../components/ui/input';
 import { BrokenImageFallback, CatalogImage, CatalogLoading } from '../CatalogStates';
 import VariantEditor from './VariantEditor';
+import { descriptionPlainText, type DescriptionDocument } from '../product-description';
 import CatalogLifecycleHistoryDialog from './CatalogLifecycleHistoryDialog';
 import ProductCategoryPickerDialog from './ProductCategoryPickerDialog';
 import { suggestProductSlug } from './product-slug';
@@ -40,6 +41,8 @@ import {
   specificationsToLines,
   valuesToLines,
 } from './product-enrichment';
+
+const ProductDescriptionEditor = lazy(() => import('./ProductDescriptionEditor'));
 
 function findCategoryPath(categories: CatalogCategory[], categoryId: string, parentPath = ''): string | null {
   for (const category of categories) {
@@ -89,6 +92,7 @@ const emptyProduct: ProductForm = {
   startingPriceVnd: null,
   hasPriceRange: false,
   description: '',
+  descriptionContent: null,
   variants: [],
   shortDescription: '',
   highlights: [],
@@ -104,6 +108,7 @@ function productFormSnapshot(product: ProductForm, drafts: EnrichmentDrafts): st
     businessStatus: product.businessStatus,
     images: product.images,
     description: product.description,
+    descriptionContent: product.descriptionContent,
     drafts,
   });
 }
@@ -130,6 +135,8 @@ export default function ProductEditorPage() {
   const [confirmImageDiscard, setConfirmImageDiscard] = useState(false);
   const [imageError, setImageError] = useState('');
   const [variantDialogDirty, setVariantDialogDirty] = useState(false);
+  const [inlineImageDraftDirty, setInlineImageDraftDirty] = useState(false);
+  const [descriptionEditorVersion, setDescriptionEditorVersion] = useState(0);
   const imageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const categoryPickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -137,6 +144,7 @@ export default function ProductEditorPage() {
   const imageSectionRef = useRef<HTMLElement | null>(null);
   const imageInitialValuesRef = useRef<{ file: File | null; altText: string }>({ file: null, altText: '' });
   const pendingImageFilesRef = useRef(new Map<string, File>());
+  const pendingInlineImageFilesRef = useRef(new Map<string, File>());
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const initialProductSnapshotRef = useRef(productFormSnapshot(emptyProduct, emptyDrafts));
   const isProductDirty =
@@ -144,7 +152,8 @@ export default function ProductEditorPage() {
     (imageDialogOpen &&
       (imageFile !== imageInitialValuesRef.current.file ||
         imageAlt !== imageInitialValuesRef.current.altText)) ||
-    variantDialogDirty;
+    variantDialogDirty ||
+    inlineImageDraftDirty;
   const navigationGuard = useUnsavedNavigationGuard(isProductDirty);
 
   const load = useCallback(async () => {
@@ -178,6 +187,7 @@ export default function ProductEditorPage() {
   useEffect(
     () => () => {
       for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
+      for (const url of pendingInlineImageFilesRef.current.keys()) URL.revokeObjectURL(url);
     },
     [],
   );
@@ -231,12 +241,31 @@ export default function ProductEditorPage() {
         uploadedUrls.push(uploaded.url);
         images.push({ url: uploaded.url, altText: image.altText });
       }
+      const content: DescriptionDocument['content'] = [];
+      for (const node of product.descriptionContent?.content ?? []) {
+        if (node.type !== 'image') {
+          content.push(node);
+          continue;
+        }
+        const file = pendingInlineImageFilesRef.current.get(node.attrs.src);
+        if (!file) {
+          content.push(node);
+          continue;
+        }
+        const uploaded = await uploadAdminProductImage(file);
+        uploadedUrls.push(uploaded.url);
+        content.push({ ...node, attrs: { src: uploaded.url, alt: node.attrs.alt } });
+      }
+      const descriptionContent: DescriptionDocument | null = product.descriptionContent
+        ? { type: 'doc', content }
+        : null;
       const saved = await saveAdminProduct(
         {
           name: product.name,
           slug: product.slug,
           categoryId: product.categoryId,
           description: product.description,
+          descriptionContent,
           businessStatus: product.businessStatus,
           images,
           ...enrichment,
@@ -246,13 +275,22 @@ export default function ProductEditorPage() {
       uploadedUrls.length = 0;
       for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);
       pendingImageFilesRef.current.clear();
+      for (const url of pendingInlineImageFilesRef.current.keys()) URL.revokeObjectURL(url);
+      pendingInlineImageFilesRef.current.clear();
       const savedForm = saved as ProductForm;
       const savedDrafts = draftsFromProduct(savedForm);
       initialProductSnapshotRef.current = productFormSnapshot(savedForm, savedDrafts);
       setProduct(savedForm);
       setDrafts(savedDrafts);
+      setDescriptionEditorVersion((version) => version + 1);
       toast.success({ title: 'Thành công', message: 'Đã lưu thông tin sản phẩm.' });
-      if (isNew) navigate(`/admin/catalog/products/${saved.id}${location.search}`, { replace: true });
+      if (isNew) {
+        const nextSearch = new URLSearchParams(location.search);
+        for (const key of ['q', 'categoryId', 'businessStatus', 'variantActive', 'page'])
+          nextSearch.delete(key);
+        const suffix = nextSearch.toString();
+        navigate(`/admin/catalog/products/${saved.id}${suffix ? `?${suffix}` : ''}`, { replace: true });
+      }
     } catch (reason) {
       const cleanupResults = await Promise.allSettled(uploadedUrls.map(discardUnattachedAdminProductImage));
       const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
@@ -515,16 +553,36 @@ export default function ProductEditorPage() {
                 </select>
               </FormField>
             </div>
-            <FormField id="product-description" label="Mô tả">
-              <textarea
-                id="product-description"
-                rows={5}
-                value={product.description}
-                disabled={saving}
-                onChange={(event) => update('description', event.target.value)}
-                className="w-full rounded-md border border-input bg-surface px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              />
-            </FormField>
+            <div>
+              <p className="mb-2 text-sm font-medium text-ink">Mô tả chi tiết</p>
+              <Suspense
+                fallback={
+                  <p role="status" className="text-sm text-secondary-text">
+                    Đang mở trình soạn mô tả…
+                  </p>
+                }
+              >
+                <ProductDescriptionEditor
+                  key={`${product.id}-${reload}-${descriptionEditorVersion}`}
+                  document={product.descriptionContent}
+                  legacyText={product.description}
+                  disabled={saving}
+                  onDraftChange={setInlineImageDraftDirty}
+                  onInsertImage={(file) => {
+                    const url = URL.createObjectURL(file);
+                    pendingInlineImageFilesRef.current.set(url, file);
+                    return url;
+                  }}
+                  onChange={(document) =>
+                    setProduct((current) => ({
+                      ...current,
+                      descriptionContent: document,
+                      description: descriptionPlainText(document),
+                    }))
+                  }
+                />
+              </Suspense>
+            </div>
           </fieldset>
 
           <section aria-labelledby="product-enrichment-heading" className="border-t border-line pt-5">

@@ -189,7 +189,12 @@ export async function discardUnattachedProductImage(id: string): Promise<void> {
   }
 
   const url = `/api/catalog/images/${id.toLowerCase()}`;
-  if ((await Product.exists({ 'images.url': url })) || (await Variant.exists({ 'image.url': url }))) {
+  if (
+    (await Product.exists({
+      $or: [{ 'images.url': url }, { 'descriptionContent.content.attrs.src': url }],
+    })) ||
+    (await Variant.exists({ 'image.url': url }))
+  ) {
     await ProductImageAsset.updateOne(
       { _id: id, storageState: 'DELETING' },
       { $set: { storageState: 'ATTACHED' } },
@@ -232,7 +237,12 @@ export async function cleanupExpiredProductImages(now = new Date()): Promise<voi
     if (!claimed) continue;
 
     const url = `/api/catalog/images/${String(item._id)}`;
-    if ((await Product.exists({ 'images.url': url })) || (await Variant.exists({ 'image.url': url }))) {
+    if (
+      (await Product.exists({
+        $or: [{ 'images.url': url }, { 'descriptionContent.content.attrs.src': url }],
+      })) ||
+      (await Variant.exists({ 'image.url': url }))
+    ) {
       await ProductImageAsset.updateOne(
         { _id: item._id, storageState: 'DELETING' },
         { $set: { storageState: 'ATTACHED' } },

@@ -4,6 +4,7 @@ import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
 import User from '../../src/models/User.js';
+import Variant from '../../src/models/Variant.js';
 import { InventoryError } from '../../src/inventory/inventory-errors.js';
 import { listInventoryBalances, postOpeningBalance } from '../../src/inventory/inventory-service.js';
 import {
@@ -25,6 +26,7 @@ test('inventory list limits control server pages and reject invalid values', asy
   const session = await loginInventoryUser(admin.email);
   for (let index = 0; index < 13; index += 1)
     await createInventoryVariant({ sku: `PAGING-SKU-${String(index).padStart(2, '0')}` });
+  const seen: string[] = [];
   for (const [page, count] of [
     [1, 10],
     [2, 3],
@@ -37,7 +39,7 @@ test('inventory list limits control server pages and reject invalid values', asy
     );
     assert.equal(response.status, 200);
     const body = (await response.json()) as {
-      items: unknown[];
+      items: Array<{ sku: string }>;
       page: number;
       pageSize: number;
       totalItems: number;
@@ -46,7 +48,14 @@ test('inventory list limits control server pages and reject invalid values', asy
     assert.equal(body.page, page);
     assert.equal(body.pageSize, 10);
     assert.equal(body.totalItems, 13);
+    seen.push(...body.items.map((item) => item.sku));
   }
+  assert.deepEqual(
+    seen,
+    Array.from({ length: 13 }, (_, index) => `PAGING-SKU-${String(12 - index).padStart(2, '0')}`),
+  );
+  await Variant.updateOne({ sku: 'PAGING-SKU-00' }, { $set: { isActive: false } });
+  assert.equal((await listInventoryBalances({ q: 'PAGING-SKU', page: '1' })).items[0]?.sku, 'PAGING-SKU-12');
   for (const path of ['balances', 'movements', 'receipts', 'issues', 'opening-balances', 'adjustments']) {
     const invalid = await inventoryApiRequest(
       `/api/admin/inventory/${path}?limit=999`,

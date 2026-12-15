@@ -7,6 +7,7 @@ import InventoryCostBalance from '../../src/models/InventoryCostBalance.js';
 import InventoryCostEvent from '../../src/models/InventoryCostEvent.js';
 import CostValuationDeclaration from '../../src/models/CostValuationDeclaration.js';
 import User from '../../src/models/User.js';
+import Variant from '../../src/models/Variant.js';
 import { listReceipts } from '../../src/inventory/inventory-service.js';
 import {
   createInventoryUser,
@@ -173,6 +174,45 @@ test('012 valuation API: ADMIN only, all onHand including reserved, stale and re
 test.after(async () => {
   await stopInventoryApiTest();
   delete process.env.FEATURE_012_COST_STOCK_TEST;
+});
+
+test('cost balances show newest recorded SKU first, not newest stock edit or SKU alphabet', async () => {
+  const admin = await createInventoryUser('ADMIN');
+  const session = await loginInventoryUser(admin.email);
+  const older = await createInventoryVariant({ sku: 'COST-ORDER-Z' });
+  const newer = await createInventoryVariant({ sku: 'COST-ORDER-A' });
+  await createInventoryVariant({ sku: 'COST-ORDER-PENDING' });
+  await InventoryBalance.updateMany(
+    { variantId: { $in: [older.id, newer.id] } },
+    { $set: { openingStatus: 'OPENING_RECORDED', onHand: 1n } },
+  );
+
+  const read = async () => {
+    const response = await inventoryApiRequest(
+      '/api/admin/inventory/cost-balances?q=COST-ORDER-',
+      'GET',
+      undefined,
+      session,
+    );
+    assert.equal(response.status, 200);
+    return (await response.json()) as {
+      items: Array<{ sku: string; costState: string }>;
+      totalItems: number;
+    };
+  };
+  const first = await read();
+  assert.equal(first.totalItems, 2);
+  assert.deepEqual(
+    first.items.map((item) => item.sku),
+    [newer.sku, older.sku],
+  );
+  assert.ok(first.items.every((item) => item.costState === 'INCOMPLETE'));
+
+  await Variant.updateOne({ _id: older.id }, { $set: { isActive: false } });
+  assert.deepEqual(
+    (await read()).items.map((item) => item.sku),
+    [newer.sku, older.sku],
+  );
 });
 
 test('012 priced purchase: STAFF drafts/redaction, ADMIN approval, stale quantity, atomic post and replay', async () => {

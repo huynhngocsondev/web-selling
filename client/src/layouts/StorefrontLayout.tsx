@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Armchair, ChevronDown, Menu, Search, UserPlus, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,8 @@ import { createLoginRedirect, createRegisterRedirect } from '../routes/safeRetur
 import { Button } from '../components/ui/button';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeToggle from '../components/ThemeToggle';
+import StorefrontFooter from './StorefrontFooter';
+import BackToTopButton from './BackToTopButton';
 import {
   Dialog,
   DialogClose,
@@ -173,11 +175,13 @@ function StorefrontLayoutContent() {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [categoryError, setCategoryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const homeLinkRef = useRef<HTMLAnchorElement>(null);
   const isSignedIn = status === 'signed-in' && Boolean(user);
   const currentPath = `${location.pathname}${location.search}${location.hash}`;
   const accountLabel = isSignedIn ? t('storefront.account') : t('storefront.login');
   const currentAccountPath = isSignedIn ? '/account' : createLoginRedirect(currentPath);
   const currentRegisterPath = createRegisterRedirect(currentPath);
+
   useEffect(() => {
     let current = true;
     void getCatalogCategories()
@@ -254,10 +258,11 @@ function StorefrontLayoutContent() {
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex min-h-16 max-w-screen-xl flex-wrap items-center gap-2 px-4 sm:min-h-[72px] sm:gap-4 lg:flex-nowrap lg:px-8">
           <Link
+            ref={homeLinkRef}
             to="/"
             aria-label={t('storefront.homeAria')}
             title={t('storefront.homeTitle')}
@@ -436,14 +441,17 @@ function StorefrontLayoutContent() {
           )}
         </nav>
       </header>
-      <main>
+      <main className="flex-1">
         <Outlet />
       </main>
-      <footer className="mt-16 border-t border-border bg-surface">
-        <div className="mx-auto max-w-screen-xl px-4 py-6 text-sm text-secondary-text sm:px-6 lg:px-8">
-          {t('storefront.footer')}
-        </div>
-      </footer>
+      <StorefrontFooter
+        categories={categories}
+        accountPath={currentAccountPath}
+        registerPath={isSignedIn ? null : currentRegisterPath}
+        canShop={!isSignedIn || user?.role === 'CUSTOMER'}
+        isCustomer={isSignedIn && user?.role === 'CUSTOMER'}
+      />
+      <BackToTopButton focusTarget={homeLinkRef} />
       <CartDrawer />
     </div>
   );

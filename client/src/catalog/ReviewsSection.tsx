@@ -116,7 +116,11 @@ export default function ReviewsSection({
   const [helpfulIds, setHelpfulIds] = useState<Set<string>>(new Set());
   const [helpfulPending, setHelpfulPending] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: string[];
+    index: number;
+    imageSource?: 'CATALOG' | 'CUSTOMER';
+  } | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   // Uploaded review images stay READY (not public) until the review is saved, so the
   // server URL cannot be previewed yet. Keep a local blob URL per uploaded asset.
@@ -406,7 +410,7 @@ export default function ReviewsSection({
   return (
     <section aria-labelledby="reviews-heading" className="mt-12 border-t border-line-accent pt-8">
       <h2 id="reviews-heading" className="text-xl font-semibold tracking-tight text-ink">
-        Đánh giá từ khách hàng
+        Nhận xét về sản phẩm
       </h2>
 
       <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
@@ -597,6 +601,7 @@ export default function ReviewsSection({
                             </span>
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-ink">{review.reviewerName}</p>
+                              <p className="text-xs text-secondary-text">{review.reviewerLabel}</p>
                               <p className="text-xs text-secondary-text">
                                 {reviewDateLabel(review.createdAt)}
                               </p>
@@ -678,6 +683,9 @@ export default function ReviewsSection({
 
                         {review.images && review.images.length > 0 && (
                           <div className="mt-3 shrink-0 lg:mt-0 lg:w-28">
+                            {review.imageSource === 'CATALOG' && (
+                              <p className="mb-1 text-xs text-secondary-text">Ảnh sản phẩm</p>
+                            )}
                             <div className="flex flex-wrap gap-2">
                               {review.images.slice(0, 4).map((url, index) => {
                                 const remaining = review.images.length - 4;
@@ -688,13 +696,17 @@ export default function ReviewsSection({
                                     type="button"
                                     className="relative size-28 overflow-hidden rounded-md border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                     onClick={() =>
-                                      setLightbox({ images: review.images, index: isLast ? 3 : index })
+                                       setLightbox({
+                                         images: review.images,
+                                         index: isLast ? 3 : index,
+                                         imageSource: review.imageSource,
+                                       })
                                     }
-                                    aria-label={`Xem ảnh ${index + 1} của ${review.images.length}`}
+                                    aria-label={`Xem ${review.imageSource === 'CATALOG' ? 'ảnh sản phẩm' : 'ảnh đánh giá'} ${index + 1} của ${review.images.length}`}
                                   >
                                     <img
                                       src={catalogImageSrc(url)}
-                                      alt={`Ảnh đánh giá ${index + 1}`}
+                                      alt={`${review.imageSource === 'CATALOG' ? 'Ảnh sản phẩm' : 'Ảnh đánh giá'} ${index + 1}`}
                                       className="size-full object-cover"
                                       loading="lazy"
                                     />
@@ -1220,14 +1232,14 @@ export default function ReviewsSection({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Xem ảnh đánh giá"
+           aria-label={lightbox.imageSource === 'CATALOG' ? 'Xem ảnh sản phẩm' : 'Xem ảnh đánh giá'}
           className="fixed inset-0 z-50 grid place-items-center bg-scrim/80 p-4"
           onClick={() => setLightbox(null)}
         >
           <div className="relative max-h-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
             <img
               src={catalogImageSrc(lightbox.images[lightbox.index] ?? '')}
-              alt={`Ảnh đánh giá ${lightbox.index + 1}`}
+               alt={`${lightbox.imageSource === 'CATALOG' ? 'Ảnh sản phẩm' : 'Ảnh đánh giá'} ${lightbox.index + 1}`}
               className="max-h-[80vh] max-w-full rounded-md object-contain"
             />
             <div className="mt-3 flex items-center justify-between gap-3">

@@ -106,6 +106,11 @@ test('product review summary requires a real average only when reviews exist', (
 
 test('public review cards accept a real reviewer name with the fixed purchase label', () => {
   assert.equal(isCatalogProductReview(review), true);
+  assert.equal(
+    isCatalogProductReview({ ...review, reviewerLabel: 'Ý kiến về thiết kế', imageSource: 'CATALOG' }),
+    true,
+  );
+  assert.equal(isCatalogProductReview({ ...review, imageSource: 'UNKNOWN' }), false);
   assert.equal(isCatalogProductReview({ ...review, reviewerLabel: 'Khách ẩn danh' }), false);
   assert.equal(isCatalogProductReview({ ...review, reviewerName: 'Trần Hoàng Nam' }), true);
   assert.equal(isCatalogProductReview({ ...review, reviewerName: '' }), false);

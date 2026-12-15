@@ -186,7 +186,7 @@
     "transaction": "· Mã giao dịch {{reference}}",
     "viewEvidence": "Xem chứng từ",
     "cancelAction": "Yêu cầu hủy đơn",
-    "unsaved": "Yêu cầu hoàn không nhận lại hàng chưa được gửi.",
+    "unsaved": "Bạn có thay đổi chưa lưu trên đơn hàng.",
     "cancelTitle": "Yêu cầu hủy đơn?",
     "cancelDescription": "Bạn có thể yêu cầu hủy khi chưa có xác nhận thanh toán. Lượng hàng đang giữ sẽ được giải phóng.",
     "cancelImpact": "Tiền vẫn có thể đến sau khi hủy. Đơn sẽ không được mở lại; khoản tiền cần ADMIN đối soát hoặc hoàn. Nếu trạng thái đơn đã thay đổi, hãy tải lại trước khi thử lại.",

@@ -13,6 +13,7 @@ import {
 import CustomerReturnRequest from '../../src/models/CustomerReturnRequest.js';
 import Order from '../../src/models/Order.js';
 import ProductImageAsset from '../../src/models/ProductImageAsset.js';
+import ProductReview from '../../src/models/ProductReview.js';
 import SalesDeductionDecision from '../../src/models/SalesDeductionDecision.js';
 import {
   catalogApiRequest,
@@ -669,6 +670,55 @@ test('admin moderates with version CAS and replay protection; public reviews sho
   assert.equal(publicBody.items[0]?.email, undefined);
   assert.equal(publicBody.items[0]?.reviewerLabel, 'Khách hàng đã mua');
   assert.equal(publicBody.items[0]?.reviewerName, 'Catalog CUSTOMER');
+});
+
+test('presentation-only reviews never appear as verified or in public review counts outside local presentation', async () => {
+  const fixture = await ProductReview.create({
+    productId: new Types.ObjectId(mainProductId),
+    variantId: new Types.ObjectId(mainVariantId),
+    orderId: new Types.ObjectId(),
+    orderItemId: new Types.ObjectId(),
+    customerId: new Types.ObjectId(customerId),
+    reviewSlot: 1,
+    origin: 'LOCAL_PRESENTATION',
+    reviewerLabel: 'Ý kiến về thiết kế',
+    rating: 4,
+    content: 'Nhận xét về các đường nét trên ảnh catalog, không xác nhận đã mua hàng.',
+    status: 'APPROVED',
+    idempotencyKey: 'test-local-presentation-origin',
+    requestFingerprint: 'a'.repeat(64),
+  });
+  try {
+    const response = await catalogApiRequest(`/api/catalog/products/${mainSlug}/reviews`);
+    assert.equal(response.status, 200);
+    const body = await json<{ totalItems: number; summary: { count: number }; items: unknown[] }>(response);
+    assert.equal(body.totalItems, 1);
+    assert.equal(body.summary.count, 1);
+    assert.equal(body.items.length, 1);
+    const customerList = await catalogApiRequest(
+      '/api/customer/reviews',
+      'GET',
+      undefined,
+      customerSession,
+    );
+    assert.equal(customerList.status, 200);
+    const customerBody = await json<{ items: Array<{ id: string }> }>(customerList);
+    assert.equal(customerBody.items.some((item) => item.id === String(fixture._id)), false);
+    const admin = await catalogApiRequest(
+      '/api/admin/reviews?status=APPROVED',
+      'GET',
+      undefined,
+      adminSession,
+    );
+    assert.equal(admin.status, 200);
+    const adminBody = await json<{ items: Array<{ id: string; reviewerLabel: string }> }>(admin);
+    assert.equal(
+      adminBody.items.find((item) => item.id === String(fixture._id))?.reviewerLabel,
+      'Ý kiến về thiết kế',
+    );
+  } finally {
+    await ProductReview.deleteOne({ _id: fixture._id });
+  }
 });
 
 test('public detail and reviews expose enrichment and real-data sections only', async () => {

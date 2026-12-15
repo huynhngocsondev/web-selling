@@ -52,6 +52,12 @@ import {
 } from './catalog-lifecycle-service.js';
 import { getPublicProductReviewSummary } from '../reviews/review-service.js';
 import { startStage } from '../observability/instrumentation.js';
+import {
+  parseProductDescription,
+  descriptionImageUrls,
+  descriptionPlainText,
+  type ProductDescriptionDocument,
+} from './product-description.js';
 
 const PAGE_SIZE = 12;
 const MAX_QUERY_LENGTH = 100;
@@ -78,6 +84,7 @@ interface ProductInput extends ProductEnrichmentInput {
   slug: string;
   categoryId: string;
   description?: string;
+  descriptionContent?: ProductDescriptionDocument | null;
   businessStatus?: 'ACTIVE' | 'DISCONTINUED';
   images?: ImageInput[];
 }
@@ -131,6 +138,7 @@ interface ProductRecord {
   categoryId: Types.ObjectId;
   name: string;
   description: string;
+  descriptionContent?: ProductDescriptionDocument | null;
   shortDescription?: string;
   highlights?: string[];
   specifications?: SpecificationInput[];
@@ -283,6 +291,7 @@ function parseProductInput(value: unknown, excludeProductId?: string): ProductIn
     throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
   const name = readText(input.name, 'Tên sản phẩm');
   const rawSlug = typeof input.slug === 'string' && input.slug.trim() ? input.slug : name;
+  const descriptionContent = parseProductDescription(input.descriptionContent);
   return {
     name,
     ...(input.productCode === undefined
@@ -290,7 +299,10 @@ function parseProductInput(value: unknown, excludeProductId?: string): ProductIn
       : { productCode: readText(input.productCode, 'Mã sản phẩm', 100) }),
     slug: slugifyProductName(readText(rawSlug, 'Slug', 300)),
     categoryId: requireObjectId(input.categoryId, 'Danh mục').toHexString(),
-    description: readOptionalText(input.description, 'Mô tả'),
+    description: descriptionContent
+      ? descriptionPlainText(descriptionContent)
+      : readOptionalText(input.description, 'Mô tả'),
+    descriptionContent,
     businessStatus,
     images: readImages(input.images),
     ...parseProductEnrichmentInput(input, { excludeProductId }),
@@ -491,6 +503,7 @@ function summarizeAvailability(
 
 function productEnrichmentDto(product: ProductRecord) {
   return {
+    descriptionContent: product.descriptionContent ?? null,
     shortDescription: product.shortDescription ?? '',
     highlights: product.highlights ?? [],
     specifications: product.specifications ?? [],
@@ -1014,7 +1027,15 @@ export async function getPublicProductById(productIdValue: string) {
 }
 
 export async function listAdminCategories() {
-  const categories = (await loadCategories()).filter((category) => category.isArchived !== true);
+  // Keep the storefront taxonomy order independent from the management list.
+  // Tie-break by id so categories created in the same millisecond stay newest first.
+  const categories = (await loadCategories())
+    .filter((category) => category.isArchived !== true)
+    .sort(
+      (left, right) =>
+        (right.createdAt?.getTime() ?? 0) - (left.createdAt?.getTime() ?? 0) ||
+        String(right._id).localeCompare(String(left._id)),
+    );
   const byParent = new Map<string, CategoryRecord[]>();
   for (const category of categories) {
     const parent = category.parentId ? String(category.parentId) : 'root';
@@ -1266,7 +1287,7 @@ export async function listAdminProducts(query: Record<string, unknown>) {
   const totalItems = await Product.countDocuments(filter).exec();
   const page = clampPage(requestedPage, totalItems, pageSize);
   const products = await Product.find(filter)
-    .sort({ name: 1, _id: 1 })
+    .sort(view === 'active' ? { createdAt: -1, _id: -1 } : { name: 1, _id: 1 })
     .skip((page - 1) * pageSize)
     .limit(pageSize)
     .lean<ProductRecord[]>()
@@ -1323,7 +1344,13 @@ export async function createProduct(
           session,
         });
         const slug = await uniqueProductSlug(input.slug, session);
-        await attachProductImageAssets(input.images?.map((image) => image.url) ?? [], session);
+        await attachProductImageAssets(
+          [
+            ...(input.images?.map((image) => image.url) ?? []),
+            ...descriptionImageUrls(input.descriptionContent ?? null),
+          ],
+          session,
+        );
         assertConcurrentGuard(
           await Category.updateOne(
             { _id: categoryId, childCount: 0, isArchived: { $ne: true }, isActive: true },
@@ -1392,12 +1419,17 @@ export async function updateProduct(
     partial: true,
     excludeProductId: productId.toHexString(),
   });
+  const descriptionContent =
+    input.descriptionContent === undefined ? undefined : parseProductDescription(input.descriptionContent);
   await requireTransactionalWrite();
   let updated: ProductRecord | undefined;
 
   await mongoose.connection.transaction(async (session) => {
     const product = await Product.findById(productId).session(session).exec();
     if (!product) throw catalogNotFound();
+    const previousDescriptionImages = descriptionImageUrls(
+      product.descriptionContent as ProductDescriptionDocument | null,
+    );
     const sourceCategoryId = product.categoryId;
     const categoryChanged = targetCategoryId !== null && !targetCategoryId.equals(sourceCategoryId);
     const nextCategoryId = categoryChanged && targetCategoryId ? targetCategoryId : sourceCategoryId;
@@ -1432,7 +1464,15 @@ export async function updateProduct(
         );
       product.slug = newSlug;
     }
-    if (input.description !== undefined) product.description = readOptionalText(input.description, 'Mô tả');
+    if (descriptionContent !== undefined) {
+      product.set('descriptionContent', descriptionContent);
+      product.description = descriptionContent
+        ? descriptionPlainText(descriptionContent)
+        : readOptionalText(input.description, 'Mô tả');
+    } else if (input.description !== undefined) {
+      product.description = readOptionalText(input.description, 'Mô tả');
+      product.set('descriptionContent', null);
+    }
     if (enrichment.shortDescription !== undefined) product.shortDescription = enrichment.shortDescription;
     if (enrichment.highlights !== undefined) product.highlights = enrichment.highlights;
     if (enrichment.specifications !== undefined) product.set('specifications', enrichment.specifications);
@@ -1441,12 +1481,17 @@ export async function updateProduct(
         throw invalidCatalogInput('Trạng thái kinh doanh không hợp lệ.');
       product.businessStatus = input.businessStatus;
     }
-    if (normalizedImages !== undefined) {
+    if (normalizedImages !== undefined || descriptionContent !== undefined) {
       await attachProductImageAssets(
-        normalizedImages.map((image) => image.url),
+        [
+          ...(normalizedImages ?? product.images).map((image) => image.url),
+          ...descriptionImageUrls(product.descriptionContent as ProductDescriptionDocument | null),
+        ],
         session,
-        product.images.map((image) => image.url),
+        [...product.images.map((image) => image.url), ...previousDescriptionImages],
       );
+    }
+    if (normalizedImages !== undefined) {
       product.set('images', normalizedImages);
     }
 

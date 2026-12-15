@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   AuthApiError,
   getCatalogCategories,
   getCatalogProducts,
   type CatalogCategory,
-  type CatalogPage,
   type CatalogProductSummary,
 } from '../api';
 import { CatalogEmpty, CatalogError, CatalogLoading } from '../catalog/CatalogStates';
 import { Button } from '../components/ui/button';
 import ProductCard from '../catalog/ProductCard';
+import { clampCarouselPage } from '../catalog/product-carousel';
 
 const heroSlides = [
   { src: '/home-dining-room.webp', altKey: 'home.heroAlt1' },
@@ -20,11 +20,16 @@ const heroSlides = [
   { src: '/home-bedroom.webp', altKey: 'home.heroAlt3' },
 ] as const;
 const HOME_CATEGORY_LIMIT = 6;
+const PRODUCTS_PER_PAGE = 8;
 
 export default function StorefrontHomePage() {
   const { t } = useTranslation(['catalog', 'common']);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
-  const [products, setProducts] = useState<CatalogPage<CatalogProductSummary> | null>(null);
+  const [products, setProducts] = useState<CatalogProductSummary[]>([]);
+  const [productPage, setProductPage] = useState(0);
+  const productPageCount = Math.ceil(products.length / PRODUCTS_PER_PAGE);
+  const firstProductIndex = productPage * PRODUCTS_PER_PAGE;
+  const productsTitle = t('catalog:home.productsTitle');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -60,16 +65,45 @@ export default function StorefrontHomePage() {
     let active = true;
     setLoading(true);
     setError('');
-    void Promise.all([getCatalogCategories(), getCatalogProducts({ page: 1 })])
-      .then(([nextCategories, nextProducts]) => {
-        if (!active) return;
-        setCategories(nextCategories);
-        setProducts(nextProducts);
-      })
+
+    async function loadShowcase() {
+      const [nextCategories, firstPage] = await Promise.all([
+        getCatalogCategories(),
+        getCatalogProducts({ page: 1 }),
+      ]);
+      const categoryOrder = nextCategories.flatMap((root) =>
+        [root, ...root.children].map((category) => category.id),
+      );
+      const categoryIds = new Set(categoryOrder);
+      const representatives = new Map<string, CatalogProductSummary>();
+      let result = firstPage;
+      for (let page = 1; active; page += 1) {
+        for (const product of result.items) {
+          if (categoryIds.has(product.categoryId) && !representatives.has(product.categoryId)) {
+            representatives.set(product.categoryId, product);
+          }
+        }
+        if (result.page !== page || page >= result.totalPages || representatives.size === categoryIds.size) {
+          break;
+        }
+        result = await getCatalogProducts({ page: page + 1 });
+      }
+      if (!active) return;
+      setCategories(nextCategories);
+      setProductPage(0);
+      setProducts(
+        categoryOrder.flatMap((id) => {
+          const product = representatives.get(id);
+          return product ? [product] : [];
+        }),
+      );
+    }
+
+    void loadShowcase()
       .catch((reason: unknown) => {
         if (!active) return;
         setCategories([]);
-        setProducts(null);
+        setProducts([]);
         setError(reason instanceof AuthApiError ? reason.message : t('common:status.loadError'));
       })
       .finally(() => {
@@ -152,7 +186,7 @@ export default function StorefrontHomePage() {
       {loading ? (
         <section aria-labelledby="storefront-products-heading" className="mt-16">
           <h2 id="storefront-products-heading" className="text-3xl font-semibold tracking-tight text-ink">
-            {t('catalog:home.productsTitle')}
+            {productsTitle}
           </h2>
           <CatalogLoading>{t('catalog:home.loading')}</CatalogLoading>
         </section>
@@ -170,24 +204,66 @@ export default function StorefrontHomePage() {
                   id="storefront-products-heading"
                   className="mt-2 text-3xl font-semibold tracking-tight text-ink"
                 >
-                  {t('catalog:home.productsTitle')}
+                  {productsTitle}
                 </h2>
               </div>
-              <Link
-                to="/products"
-                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {t('catalog:home.viewAllProducts')} <ArrowUpRight aria-hidden="true" className="size-4" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Link
+                  to="/products"
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  {t('catalog:home.viewAllProducts')} <ArrowUpRight aria-hidden="true" className="size-4" />
+                </Link>
+                {productPageCount > 1 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={t('catalog:detailParts.carouselPreviousAria', { title: productsTitle })}
+                      aria-controls="storefront-product-cards"
+                      title={t('catalog:detailParts.carouselPrevious')}
+                      aria-disabled={productPage === 0}
+                      className="aria-disabled:opacity-50"
+                      onClick={() => setProductPage((page) => clampCarouselPage(page - 1, productPageCount))}
+                    >
+                      <ChevronLeft aria-hidden="true" />
+                    </Button>
+                    <span aria-hidden="true" className="text-sm tabular-nums text-secondary-text">
+                      {productPage + 1}/{productPageCount}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={t('catalog:detailParts.carouselNextAria', { title: productsTitle })}
+                      aria-controls="storefront-product-cards"
+                      title={t('catalog:detailParts.carouselNext')}
+                      aria-disabled={productPage === productPageCount - 1}
+                      className="aria-disabled:opacity-50"
+                      onClick={() => setProductPage((page) => clampCarouselPage(page + 1, productPageCount))}
+                    >
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                    <p role="status" className="sr-only">
+                      {t('catalog:detailParts.carouselPage', {
+                        title: productsTitle,
+                        page: productPage + 1,
+                        total: productPageCount,
+                      })}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {!products?.items.length ? (
+            {!products.length ? (
               <div className="mt-5">
                 <CatalogEmpty>{t('catalog:home.emptyProducts')}</CatalogEmpty>
               </div>
             ) : (
-              <ul className="product-card-grid mt-7">
-                {products.items.slice(0, 6).map((product) => (
+              <ul id="storefront-product-cards" className="product-card-grid mt-7">
+                {products.slice(firstProductIndex, firstProductIndex + PRODUCTS_PER_PAGE).map((product) => (
                   <ProductCard key={product.id} product={product} categories={categories} />
                 ))}
               </ul>

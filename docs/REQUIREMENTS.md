@@ -1,5 +1,25 @@
 # Yêu cầu nghiệp vụ website bán nội thất
 
+**Quyết định mới nhất R-07/R-14 — 12/12/2026:** Chủ dự án tự thao tác đơn trong ADMIN; hủy mọi kế hoạch AI tự tạo/chuyển đơn hoặc apply/duyệt hàng loạt nhận xét local. Không sửa UI/API, không ghi thêm dữ liệu hay xóa 100 đơn COD đã có. Các mục dự kiến tự động hóa bên dưới là lịch sử, không còn là việc cần làm.
+
+**Làm rõ dữ liệu local R-07/R-14 — 12/12/2026:** Chủ dự án muốn đơn có trạng thái đa dạng, giữ 100 COD gốc đủ 6 slot/Product nhưng **không sửa code giao diện hoặc thêm chức năng**. Không dùng trang xem trước đã đề xuất trước đó. Chỉ bổ sung/thao tác dữ liệu qua nghiệp vụ sẵn có với backup và đọc lại; COD `COMPLETED` vẫn có nghĩa đã thu và giao, không gán khi chưa diễn ra. Giữ quyền backend và D-06.
+
+**R-02 — ảnh trong mô tả (11/12/2026):** Theo chỉ dẫn mới, thu nhỏ riêng ảnh xen trong Mô tả sản phẩm; ảnh gallery và ảnh thẻ sản phẩm giữ kích cỡ hiện hành. Ảnh vẫn co vừa màn hình nhỏ và giữ văn bản thay thế.
+
+**R-04 — điều hướng trang dài cửa hàng (11/12/2026):** Thêm nút mũi tên cuộn lên đầu trang ở góc phải khi đã cuộn trên Storefront. Chỉ điều khiển vị trí cuộn, không đổi route, dữ liệu, phân quyền hay hành vi mua hàng.
+
+**R-02/R-14 — ô chọn phiên bản hết hàng (11/12/2026):** Trên chi tiết sản phẩm, ô thuộc tính của phiên bản hết hàng dùng nền/chữ xám thay dòng chữ đỏ “Hết hàng” trong ô. Vẫn chọn được để xem đúng SKU/giá/tình trạng và bị chặn thêm giỏ; trạng thái phải còn đọc được qua tên truy cập/tooltip và dòng trạng thái khi đã chọn. Không làm SKU chưa xác nhận tồn thành hết hàng, không đổi trạng thái API hoặc biến thể ngừng hoạt động.
+
+**R-03/R-12 — thứ tự danh sách Kho và Giá vốn (11/12/2026):** Danh sách số dư tồn kho của ADMIN/STAFF và danh sách giá vốn của ADMIN hiển thị SKU mới tạo trước, sắp xếp theo thời điểm tạo SKU trước khi phân trang; cập nhật tồn, giá vốn hoặc SKU cũ không đẩy bản ghi cũ lên đầu. Bộ lọc/tìm kiếm và điều kiện hiển thị giá vốn (đã ghi nhận tồn đầu kỳ) giữ nguyên. Không đổi thứ tự các danh sách chứng từ hay lịch sử kho.
+
+**R-02 — thứ tự sản phẩm quản trị (11/12/2026):** Tab Sản phẩm ở `/admin/catalog/products` hiển thị sản phẩm mới tạo trước trên toàn bộ các trang, kể cả khi tìm/lọc; sửa sản phẩm cũ không làm mục đó nhảy lên đầu. Sau khi tạo sản phẩm, quay lại danh sách sẽ về trang đầu không lọc. Không đổi thứ tự tab Đã lưu trữ hoặc catalog khách.
+
+**R-12 — chốt 11/12/2026:** Bỏ hai luồng **giảm trừ không nhận lại hàng** và **hoàn không nhận lại hàng**. Không tạo hoặc sửa quyết định/yêu cầu thuộc hai luồng này; không xóa dữ liệu lịch sử hoặc bỏ sự kiện đã ghi khỏi báo cáo. Return có hàng nhận thực tế, hoàn tiền ngoại lệ/đơn hủy và ghi nhận tiền đã chuyển thực tế vẫn có phạm vi riêng. Các đoạn R-12 cũ mô tả no-return ở dưới chỉ là lịch sử trước chốt này.
+
+**R-02 — thứ tự cây danh mục quản trị (11/12/2026):** Trong danh sách danh mục đang quản lý của ADMIN, danh mục mới tạo đứng trước các danh mục cùng cấp; danh mục con vẫn ở dưới đúng danh mục cha. Sửa tên không làm một danh mục cũ nhảy lên đầu. Thứ tự danh mục ở cửa hàng không đổi theo yêu cầu này.
+
+**R-02 — sản phẩm theo danh mục trên trang chủ (11/12/2026):** Mỗi danh mục có sản phẩm công khai đóng góp một thẻ vào cùng một khối; tối đa 8 thẻ mỗi lượt. Chỉ hiện mũi tên khi có hơn 8 danh mục có sản phẩm.
+
 **R-02 — đồng bộ mẫu màu (017, 10/12/2026):** Theo chỉ dẫn cuối, chỉ đồng bộ màu đã hiển thị vào `Product.colorSamples` trên `furniture_dev` local; giữ nguyên tên, thuộc tính, ảnh, ID SKU và mã ADMIN. Sau đối chiếu, runtime bỏ bảng tra tên cũ; thứ tự là mẫu đã lưu, thuộc tính HEX, ảnh SKU, rồi chưa xác định. Không cập nhật production. Xem `docs/STATUS.md`.
 
 **Làm rõ R-08/R-09 — 07/12/2026:** `CANCELLED` là trạng thái đơn, `PAID` là tiền đã thu, `REFUNDED` là khoản hoàn đã ghi nhận — không đồng nhất. ADMIN chỉ cần cảnh báo đối soát thanh toán khi receipt chưa gắn trên đơn hủy/cần đối soát hoặc hồ sơ đối soát còn mở; đơn hủy có receipt đã gắn và khoản hoàn đủ không được tự gắn “Cần đối soát” chỉ vì từng thu tiền. Hồ sơ hoàn thủ công theo dõi riêng, không tự cập nhật Payment thành chưa thu.
@@ -40,6 +60,12 @@ Việc ẩn nút trên giao diện không thay thế kiểm tra quyền ở back
 
 ## R-02 Sản phẩm và biến thể
 
+**Bổ sung 12/12/2026 — biến thể minh họa local:** Chủ dự án cho phép AI tự chọn **2 hoặc 3 biến thể và giá** cho mỗi trong 100 Product hiện có của `furniture_dev`. Các thuộc tính, SKU và mức giá này chỉ là dữ liệu trình bày local, không phải thông số/phiên bản/giá được Nhà Xinh xác nhận; không tự đưa lên Atlas/Production. Giữ biến thể khác nhau và SKU duy nhất, giá nguyên VND dương. Không tạo tồn thực tế, đơn, khoản thu hoặc đánh giá; balance `OPENING_PENDING` với số 0 chỉ là trạng thái chưa xác nhận tồn. Chi tiết phương án/kiểm tra ở `docs/LOCAL_VARIANTS_100_PLAN.md` và `docs/STATUS.md`. Quyết định mới này **cho phép đặt giá minh họa**, thay giới hạn “không tự thêm giá/SKU” riêng của lượt nhập 100 Product trước đó.
+
+**Catalog local — 12/12/2026:** Theo chỉ dẫn trực tiếp, hoàn thiện 100 Product trong `furniture_dev` với ảnh đúng mẫu và thông tin chi tiết/mô tả có ảnh xen đoạn. Chủ dự án cho phép thêm ảnh từ Nhà Xinh **chỉ trên local** ngoài 57 ảnh của lát đầu; không suy quyền đưa ảnh mới lên Atlas/Production. Thông số, vật liệu, kích thước và phụ kiện chỉ ghi khi có căn cứ theo mẫu; không chế SKU, giá, tồn hoặc giao dịch để đủ mục tiêu. Trạng thái nhập/kiểm tra xem `docs/STATUS.md`.
+
+**Chỉ dẫn 11/12/2026 — mô tả chi tiết:** ADMIN soạn mô tả bằng trình biên tập có tiêu đề, in đậm/nghiêng, danh sách và ảnh xen giữa các đoạn. Ảnh do ADMIN tải lên qua luồng catalog MongoDB, chỉ công khai sau khi lưu gắn với sản phẩm; không nhận HTML, ảnh bên ngoài hoặc script tùy ý. Mô tả văn bản cũ vẫn đọc/sửa được, không migration dữ liệu. **Thông số kỹ thuật giữ nguyên** theo chỉ dẫn trực tiếp, không tự suy từ SKU hoặc thêm thông số giả.
+
 **Picker màu SKU (10/12/2026):** ADMIN nhập tên và tùy chọn một mã màu ngay khi thêm/sửa từng SKU. Các SKU cùng giá trị màu trong một sản phẩm dùng chung mẫu hiển thị. Không dùng HEX làm danh tính, không thêm trang quản lý màu hoặc tạo nhiều màu trong một lượt.
 
 Nguồn: mục 2.
@@ -65,6 +91,8 @@ Nguồn: mục 2.
 Ví dụ gốc: Sofa Milano có biến thể Vải - Xám, SKU SOF-MIL-VAI-XAM, giá 8.000.000 VND và tồn 10; biến thể Da - Đen, SKU SOF-MIL-DA-DEN, giá 11.000.000 VND và tồn 5. Đây là dữ liệu minh họa, không phải danh mục bắt buộc.
 
 ## R-03 Kho
+
+**Tồn local 12/12/2026:** Chủ dự án chọn 10–20 đơn vị **tổng cộng cho mỗi Product**, chia giữa 2–3 SKU của nó, chỉ để trình bày `furniture_dev`. Không có kiểm kê hàng vật lý; không coi số liệu này là tồn thực tế. Chủ dự án không muốn chữ “demo”/“minh họa” ở giao diện: đổi nhãn biến thể local thành “Phối màu”, nhưng tài liệu và kiểm toán vẫn nêu rõ dữ liệu do AI phân bổ. Dùng phiếu tồn đầu kỳ/ghi sổ và lịch sử kho theo luồng hiện có, giữ giá vốn UNKNOWN/INCOMPLETE khi chưa có chứng từ, không gán giá vốn từ giá bán. Không đụng Atlas/Production, không tạo order/payment/review. Xem `docs/LOCAL_STOCK_100_PLAN.md`, hiện trạng ở `docs/STATUS.md`.
 
 Nguồn: mục 3 và 5.5.
 
@@ -98,6 +126,8 @@ Chủ dự án đã xác nhận guest được dùng giỏ; giỏ CUSTOMER đư�
 **Quyết định chủ dự án bổ sung 2026-10-27 cho Q-05**: Checkout feature 007 chỉ dành cho CUSTOMER đã đăng nhập và gửi toàn bộ cart; guest checkout và chọn một phần dòng cart không thuộc phạm vi 007. Cart guest vẫn được dùng trước khi đăng nhập theo R-04.
 
 ## R-05 Checkout và giá chính thức
+
+**Bổ sung dữ liệu local 12/12/2026:** Theo yêu cầu chủ dự án làm Khu vực giao hàng và Nhóm vận chuyển trước khi tạo đơn, đã nhập lại 34 tỉnh/thành từ Quyết định 19, cấu hình 34 phí nền và 3 nhóm/234 gán SKU trên `furniture_dev`. Mức 10k/20k/30k nền và 5k/15k/30k phụ phí là dữ liệu được phép phục vụ trình bày local, **không phải bảng phí kinh doanh được đơn vị vận chuyển xác nhận**; marker `demoOnly` nội bộ giữ provenance, tên nhóm trên giao diện không có chữ demo/minh họa theo chỉ dẫn mới. Không thay công thức phí D-05, không tạo order hoặc giả giao/thu tiền. Xem `docs/LOCAL_SHIPPING_100_PLAN.md` và `docs/STATUS.md`.
 
 Nguồn: mục 4.2; bổ sung D-04 và D-05.
 
@@ -270,3 +300,7 @@ Chủ dự án mở rộng `/products/:slug` thành trang chi tiết đầy đ�
 - **Phạm vi:** không video, share count, so sánh, policy mới, migration, seed, provider call, production, commit/push. Các chức năng COD, mã giảm giá, đặt nội thất theo yêu cầu, yêu cầu báo giá, nhiều kho và tích hợp đơn vị vận chuyển vẫn chỉ có phạm vi riêng đã chốt ở nơi khác.
 
 Đoạn cũ “đánh giá sản phẩm … chưa nằm trong phạm vi đã xác nhận” chỉ còn đúng với các feature trước; trong phạm vi R-14 nó bị thay bởi chỉ dẫn trên. Trạng thái triển khai/kiểm tra thực tế ghi tại `docs/STATUS.md`; bản thiết kế không tự động là mã đã hoàn tất.
+**Cập nhật 15/12/2026:** Chủ dự án cho phép hoàn tất lô 100 đơn COD trên local `furniture_dev` sau khi xác nhận đã giao và thu đủ. Quyết định ngày 12/12 bên dưới là lịch sử đối với lô này; không thay đổi nghiệp vụ ADMIN hoặc phạm vi nhận xét.
+
+**15/12/2026 — giá vốn local:** Chủ dự án yêu cầu khai báo giá vốn thấp hơn giá bán 30% cho tồn hiện tại. Thay chỉ dẫn giữ giá vốn chưa biết của lô local này; ghi `ESTIMATED`, không diễn giải là giá mua thực tế hoặc tính lại giá vốn đơn đã xuất.
+

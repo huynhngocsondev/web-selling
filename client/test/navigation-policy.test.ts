@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adminSections } from '../src/layouts/admin-navigation.ts';
+import {
+  adminInventory,
+  adminInventoryChildren,
+  adminSections,
+  isInventoryNavActive,
+} from '../src/layouts/admin-navigation.ts';
 import {
   canAccessPath,
   createLoginRedirect,
@@ -160,6 +165,31 @@ test('ADMIN navigation exposes the enabled COD cost and business report workspac
   const paths = adminSections.map((section) => section.to);
   assert.ok(paths.includes('/admin/inventory/costs'), `missing cost link: ${paths.join(',')}`);
   assert.ok(paths.includes('/admin/reports/business'), `missing report link: ${paths.join(',')}`);
+});
+
+test('ADMIN inventory keeps its landing and groups exactly the three requested pages', () => {
+  assert.equal(adminInventory.to, '/admin/inventory');
+  assert.deepEqual(
+    adminInventoryChildren.map((item) => item.to),
+    ['/admin/inventory/returns', '/admin/inventory/in-transit', '/admin/inventory/costs'],
+  );
+  for (const item of [adminInventory, ...adminInventoryChildren]) {
+    assert.ok(adminSections.includes(item));
+    assert.equal(getSafeReturnCandidate(item.to), item.to);
+    assert.equal(sanitizeReturnTo(item.to, 'ADMIN'), item.to);
+    assert.equal(canAccessPath(item.to, 'ADMIN'), true);
+    assert.equal(canAccessPath(item.to, 'STAFF'), false);
+    assert.equal(canAccessPath(item.to, 'CUSTOMER'), false);
+  }
+});
+
+test('inventory navigation is highlighted only while viewing inventory routes', () => {
+  for (const path of ['/admin/inventory', '/admin/inventory/returns', '/admin/inventory/costs']) {
+    assert.equal(isInventoryNavActive(path), true);
+  }
+  for (const path of ['/admin', '/admin/shipping', '/admin/reports/business', '/admin/inventory-extra']) {
+    assert.equal(isInventoryNavActive(path), false);
+  }
 });
 
 test('safe return retains query and hash for known permitted internal routes', () => {

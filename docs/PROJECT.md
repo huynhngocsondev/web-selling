@@ -1,5 +1,45 @@
 # Bối cảnh dự án website bán nội thất
 
+**15/12/2026 — đối chiếu báo cáo local:** Chủ dự án cho phép bổ sung giá vốn ước tính cho đúng 600 dòng đã bán của 100 đơn COD local theo 70% giá bán trên đơn. Lưu đối chiếu riêng để đọc báo cáo; không tính lại giá xuất hoặc sửa ledger lịch sử.
+
+**15/12/2026:** Chủ dự án xác nhận 100 đơn COD local đã giao và thu đủ, yêu cầu ghi nhận qua nghiệp vụ hiện có. Chỉ dẫn này thay quyết định tự xử lý ngày 12/12 cho riêng lô 100 đơn. Kết quả và backup xem `docs/STATUS.md`.
+
+## Dừng kế hoạch tự động làm đơn/nhận xét local — 12/12/2026
+
+Chủ dự án sẽ tự xử lý đơn hàng qua ADMIN bằng nghiệp vụ hiện có. Rút lại mọi bước dự kiến để AI tự tạo thêm đơn, chuyển trạng thái COD, mô phỏng thu/giao hoặc ghi 600 nhận xét; không chạy script apply/moderate. Kế hoạch đơn/nhận xét chưa thực hiện đã bỏ, nhưng **100 đơn COD đã tạo trước đó, 600 reservation và các bản backup vẫn giữ nguyên**, không xóa dữ liệu hoặc thay đổi nghiệp vụ. Các mục dưới ghi lại lịch sử; hiện trạng xem `docs/STATUS.md`. Thao tác `COMPLETED` COD trong ADMIN vẫn ghi nhận thu tiền và giao thành công vào dữ liệu/báo cáo, dù ở môi trường local; người thao tác cần tự cân nhắc ý nghĩa số liệu.
+
+## Chỉ thao tác dữ liệu đơn local — 12/12/2026
+
+Chủ dự án làm rõ **không đổi code giao diện hoặc thêm chức năng** để tạo trạng thái đơn; phương án trang xem trước riêng trước đó đã bị rút lại. Đề xuất trước đây là giữ 100 order COD gốc và dùng **order bổ sung** cho trạng thái khác; **đề xuất này đã bị hủy** vì chủ dự án chuyển sang tự thao tác trong ADMIN. COD `COMPLETED` hiện có nghĩa đã thu COD và giao thành công; không tự ghi hai sự kiện chưa diễn ra. Kết quả thực ở `docs/STATUS.md`.
+
+## Đơn COD local và nhận xét kiểu dáng — 12/12/2026
+
+Theo yêu cầu làm hành trình trình bày gần thực tế mà không gắn nhãn “demo/minh họa” trên UI, đã tạo 100 order COD của 5 CUSTOMER trên local `furniture_dev` qua backend, mỗi đơn 6 dòng; Payment vẫn `UNPAID`, chưa xuất/giao/ghi nhận thu COD và không tạo review xác thực đã mua. 600 reservation đang giữ hàng, onHand không đổi. Nhận xét kiểu dáng AI tự viết là nguồn riêng `LOCAL_PRESENTATION`, nhãn “Ý kiến về thiết kế”, không được nhận nhãn “Khách hàng đã mua”; ảnh tận dụng từ catalog được ghi “Ảnh sản phẩm”. Việc apply/duyệt nhận xét phải xem trạng thái thực trong `docs/STATUS.md`, không suy từ thiết kế này là đã có đánh giá. Không đưa dữ liệu này lên Atlas/Production.
+
+## Giao hàng trước đơn/đánh giá local — 12/12/2026
+
+Chủ dự án yêu cầu làm Khu vực giao hàng và Nhóm vận chuyển trước khi tạo nhiều đơn và khoảng 6 bình luận mỗi Product. Đã nhập 34 tỉnh/thành từ nguồn Quyết định 19, 34 phí nền/3 nhóm/234 gán SKU chỉ trên `furniture_dev`, dùng mức local được phép trước đây; đây không phải bảng giá giao hàng thực tế. **Chưa tạo order/payment/review hoặc ghi nhận giao/thu tiền.** Review đã mua chỉ sau đơn thực sự `COMPLETED`/giao thành công, chặn order mô phỏng; không ghi PAID/đã giao giả chỉ để mở review. Chi tiết kiểm chứng và các giới hạn trong `docs/STATUS.md`.
+
+## Bổ sung catalog local lên 100 mẫu — 11/12/2026
+
+Chủ dự án cho phép tìm thêm ảnh sản phẩm Nhà Xinh ngoài bộ 57 ảnh đã duyệt, **chỉ để bổ sung catalog local `furniture_dev`**. Không tự đưa ảnh mới lên Atlas/Production, không coi ảnh của mẫu khác hoặc ảnh gợi ý trên trang là ảnh đúng mẫu. Mục tiêu 100 Product có thông tin chi tiết và mô tả có ảnh xen đoạn **đã đạt ở local** qua 30 mẫu cũ và 70 mẫu mới sau rà nguồn/ảnh; hai ảnh phụ sai ở lát đầu đã gỡ khỏi Product nhưng giữ binary theo chính sách catalog. Có 93 mẫu có thông số có căn cứ và 7 mẫu cũ còn thiếu; chưa có giá, SKU, tồn, đơn, thanh toán hoặc đánh giá. Kiểm chứng hiện trạng/giới hạn ở `docs/STATUS.md`.
+
+**Bổ sung sau đó 12/12/2026:** Chủ dự án yêu cầu 2–3 biến thể cho **mỗi Product** và cho phép AI tự chọn giá/thuộc tính. Chỉ làm trên local `furniture_dev`; lựa chọn và giá là **minh họa, không phải dữ liệu xác nhận của Nhà Xinh**, không đồng bộ Production. Giữ 0 tồn chưa xác nhận và không tạo đơn/thu/đánh giá. Mục “chưa có giá/SKU” trên phản ánh thời điểm trước chỉ dẫn này; hiện trạng đọc `docs/STATUS.md`.
+
+**Bổ sung tồn sau đó 12/12/2026:** Chủ dự án chọn 10–20 đơn vị **tổng cho mỗi Product**, chia cho SKU, chỉ trên local để trình bày đồ án; không có bằng chứng kiểm kê vật lý. Không dùng chữ “demo” hoặc “minh họa” trên giao diện theo chỉ dẫn mới, nhưng tài liệu/ledger không được ghi nhầm đây là hàng thật hay suy ra giá vốn. Nhãn thuộc tính local **đã đổi** thành “Phối màu”, đã ghi sổ 1.483 đơn vị qua phiếu tồn đầu kỳ; giá vốn vẫn INCOMPLETE/không bịa giá. Không tự mở Atlas/Production hoặc tạo đơn/tiền/đánh giá. Mục “giữ 0 tồn” trước đó là lịch sử; tình trạng ghi sổ và kiểm tra xem `docs/STATUS.md`.
+
+## Làm mới dữ liệu local, giữ tài khoản — 11/12/2026
+
+Theo yêu cầu trực tiếp, đã làm trống mọi collection ngoài `users` của **local `furniture_dev`** sau khi backup toàn DB ngoài Git. Giữ nguyên 8 tài khoản (1 ADMIN, 2 STAFF, 5 CUSTOMER) kể cả hash mật khẩu, quyền, trạng thái và địa chỉ mặc định; xóa catalog, ảnh binary, kho, tỉnh/phí, đơn/thu/hoàn, sổ lịch sử và sessions. Không dựng dữ liệu mẫu hoặc thao tác Atlas/Production. Địa chỉ mặc định trên một User còn tham chiếu tỉnh đã bị xóa; cần nhập lại danh mục địa phương và cập nhật địa chỉ trước khi checkout. Chi tiết bằng chứng, backup và giới hạn tại `docs/STATUS.md` và `docs/LOCAL_DATA_RESET_PLAN.md`; các con số `furniture_dev` lịch sử bên dưới không phải hiện trạng sau reset.
+
+## Mô tả sản phẩm có trình soạn và ảnh xen đoạn — 11/12/2026
+
+Chủ dự án muốn làm lại mô tả theo gợi ý dùng rich text editor của giảng viên: ADMIN định dạng văn bản và chèn ảnh trong mô tả chi tiết. **Thông số kỹ thuật giữ nguyên** theo yêu cầu ngay trước đó. Implementation dùng tài liệu JSON cấu trúc cho phép, lưu `descriptionContent` trên Product và giữ `description` dạng chữ để tương thích mô tả cũ/SEO; không nhận HTML/script hoặc ảnh bên ngoài trong mô tả. Ảnh chèn dùng upload catalog MongoDB do ADMIN kiểm soát và attach khi lưu; không xóa/migrate dữ liệu cũ. Kiểm chứng thực tế xem `docs/STATUS.md`.
+
+## Bỏ hai nghiệp vụ không nhận lại hàng — 11/12/2026
+
+Chủ dự án yêu cầu bỏ cả **quyết định giảm trừ doanh thu không nhận hàng** và **yêu cầu hoàn không nhận lại hàng**. Không mở mới/điều chỉnh hai nghiệp vụ ở UI/API; luồng trả hàng có nhận/kiểm tra thực tế và hoàn tiền khác (gồm khoản thu muộn/đơn hủy) vẫn giữ. Không xóa quyết định, sự kiện doanh thu hay chứng từ đã ghi; báo cáo tiếp tục tính ledger lịch sử, không diễn giải khoản đã hoàn là chưa hoàn. Ở HEAD trước lượt bỏ, no-return refund chỉ còn mô tả lịch sử và một số field/enum tương thích, không có route/panel/model writer; quyết định giảm trừ vẫn có route/panel và được đóng trong lượt này. Các mục cũ bên dưới về mở hai luồng này là lịch sử trước chỉ dẫn mới.
+
 ## Quyền hiển thị ảnh catalog Nhà Xinh trên web công khai — 07/12/2026
 
 Chủ dự án xác nhận cho phép đưa **57 ảnh catalog Nhà Xinh đã lưu binary trong `furniture_dev` local** lên Atlas và phục vụ qua web Production `web-selling` để kiểm thử. Đây là xác nhận của chủ dự án, chưa phải thẩm định pháp lý độc lập. Quyết định này mở rộng **phạm vi sử dụng ảnh** so với chốt chỉ dùng local ngày 06/12; không tự cho phép dùng các ảnh hoặc tài sản khác ngoài tập đã nêu. Thực tế đồng bộ/deploy phải xem `docs/STATUS.md`, không suy từ quyết định này rằng Atlas đã có ảnh.

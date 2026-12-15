@@ -11,7 +11,6 @@ import ReportScopeClassification from '../../src/models/ReportScopeClassificatio
 import SalesDeductionDecision from '../../src/models/SalesDeductionDecision.js';
 import { readBusinessReport } from '../../src/reports/business-report-service.js';
 import Payment from '../../src/models/Payment.js';
-import RefundCase from '../../src/models/RefundCase.js';
 import Order from '../../src/models/Order.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
 import Variant from '../../src/models/Variant.js';
@@ -1411,19 +1410,16 @@ test('TC-23: VNPAY SHIPPING found stock compensates loss and receipt atomically 
   assert.equal((await Payment.findOne({ orderId: id }))?.status, 'PAID');
 });
 
-test('TC-10/24: no-goods-return decision and signed correction are sale-only, capped and idempotent', async () => {
+test('retired decision routes reject writes; historical SALE deduction still counts', async () => {
   const admin = reportAdminSession!;
   const customer = foundCustomerSession!;
-  const staff = foundStaffSession!;
   const variant = await createCheckoutVariant();
   assert.equal(
     (
       await checkoutApiRequest(
         `/api/admin/catalog/variants/${variant.variantId}`,
         'PATCH',
-        {
-          shippingGroupId: sharedShipping.shippingGroupId,
-        },
+        { shippingGroupId: sharedShipping.shippingGroupId },
         admin,
       )
     ).status,
@@ -1452,12 +1448,7 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
   const placed = await checkoutApiRequest(
     '/api/orders',
     'POST',
-    {
-      ...address,
-      quoteFingerprint,
-      method: 'COD',
-      idempotencyKey: 'TEST_COST_012_DECISION_ORDER',
-    },
+    { ...address, quoteFingerprint, method: 'COD', idempotencyKey: 'TEST_COST_012_RETIRED_ORDER' },
     customer,
   );
   assert.equal(placed.status, 201);
@@ -1474,10 +1465,7 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
         await checkoutApiRequest(
           `/api/admin/orders/${id}/status`,
           'PATCH',
-          {
-            expectedVersion: version,
-            toStatus,
-          },
+          { expectedVersion: version, toStatus },
           admin,
         )
       ).status,
@@ -1486,76 +1474,93 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
   }
   const order = await Order.findById(id);
   assert.ok(order);
-  const orderItemId = String(order.items[0]?._id);
+  const orderItemId = String(order.items[0]!._id);
   const sale = await BusinessEvent.findOne({ orderId: id, orderItemId, kind: 'SALE' });
   assert.ok(sale && typeof sale.amountVnd === 'bigint');
-  const linePaid = sale.amountVnd;
   const endpoint = '/api/admin/reports/deduction-decisions';
-  const readEndpoint = `${endpoint}?orderId=${id}`;
   const payload = {
     orderId: id,
     orderItemId,
     expectedVersion: 0,
     classification: 'SALES_DEDUCTION',
-    amountVnd: (linePaid / 2n).toString(),
-    reason: 'TEST_ONLY bù hàng thiếu không nhận lại',
-    evidenceReference: 'TEST_ONLY biên bản hỗ trợ khách',
-    idempotencyKey: 'TEST_COST_012_DECISION_ONE',
+    amountVnd: (sale.amountVnd / 2n).toString(),
+    reason: 'TEST_ONLY',
+    evidenceReference: 'TEST_ONLY',
+    idempotencyKey: 'TEST_COST_012_RETIRED_DECISION',
   };
-  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload, customer)).status, 403);
-  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload, staff)).status, 403);
-  assert.equal((await checkoutApiRequest(readEndpoint, 'GET', undefined, staff)).status, 403);
-  assert.equal((await checkoutApiRequest(readEndpoint, 'GET', undefined, customer)).status, 403);
-  assert.equal((await checkoutApiRequest(readEndpoint)).status, 401);
-  const before = await checkoutApiRequest(readEndpoint, 'GET', undefined, admin);
-  assert.equal(before.status, 200);
-  assert.equal(((await before.json()) as { items: Array<{ decision: unknown }> }).items[0]?.decision, null);
+  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload, admin)).status, 404);
+  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload, foundStaffSession!)).status, 403);
+  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload)).status, 401);
+  assert.equal((await checkoutApiRequest(`${endpoint}?orderId=${id}`, 'GET', undefined, admin)).status, 404);
   assert.equal(
-    (await checkoutApiRequest(endpoint, 'POST', { ...payload, amountVnd: (linePaid + 1n).toString() }, admin))
+    (await checkoutApiRequest(`/api/orders/${id}/no-return-refund-requests`, 'POST', payload, customer))
       .status,
-    409,
+    404,
   );
-  const first = await checkoutApiRequest(endpoint, 'POST', payload, admin);
-  assert.equal(first.status, 201);
-  const { id: decisionId } = (await first.json()) as { id: string };
-  assert.equal((await checkoutApiRequest(endpoint, 'POST', payload, admin)).status, 200);
-  assert.equal(
-    (await checkoutApiRequest(endpoint, 'POST', { ...payload, amountVnd: linePaid.toString() }, admin))
-      .status,
-    409,
-  );
-  assert.equal(
-    (
-      await checkoutApiRequest(
-        endpoint,
-        'POST',
-        {
-          ...payload,
-          idempotencyKey: 'TEST_COST_012_STALE_DECISION',
-        },
-        admin,
-      )
-    ).status,
-    409,
-  );
-  const firstEvent = await BusinessEvent.findOne({ decisionId, kind: 'SALES_DEDUCTION' });
-  assert.equal(firstEvent?.amountVnd, linePaid / 2n);
-  const afterDecision = await Order.findById(id);
-  assert.ok(afterDecision);
+  assert.equal(await SalesDeductionDecision.countDocuments({ orderId: id }), 0);
+  assert.equal(await BusinessEvent.countDocuments({ orderId: id, kind: 'SALES_DEDUCTION' }), 0);
+
+  // A legacy decision exists only in this disposable test database, not through the retired API.
+  const actor = await User.findOne({ role: 'ADMIN', isActive: true });
+  assert.ok(actor);
+  const decisionId = new Types.ObjectId();
+  const eventId = new Types.ObjectId();
+  await SalesDeductionDecision.create({
+    _id: decisionId,
+    orderId: order._id,
+    orderItemId: order.items[0]!._id,
+    currentAmountVnd: sale.amountVnd / 2n,
+    classification: 'SALES_DEDUCTION',
+    version: 1,
+    reason: 'TEST_ONLY historical decision',
+    evidenceReference: 'TEST_ONLY historical record',
+    decidedBy: actor._id,
+    decidedAt: new Date(),
+    lastEventId: eventId,
+  });
+  await BusinessEvent.create({
+    _id: eventId,
+    sourceKey: `test-retired-deduction:${decisionId}`,
+    sourceType: 'NO_GOODS_RETURN_DECISION',
+    sourceId: decisionId,
+    sourceLineId: order.items[0]!._id,
+    kind: 'SALES_DEDUCTION',
+    orderId: order._id,
+    orderItemId: order.items[0]!._id,
+    variantId: sale.variantId,
+    productIdSnapshot: sale.productIdSnapshot,
+    categoryIdSnapshot: sale.categoryIdSnapshot,
+    skuSnapshot: sale.skuSnapshot,
+    productNameSnapshot: sale.productNameSnapshot,
+    productCodeSnapshot: sale.productCodeSnapshot,
+    categoryNameSnapshot: sale.categoryNameSnapshot,
+    quantity: 0n,
+    amountVnd: sale.amountVnd / 2n,
+    costState: sale.costState,
+    costSource: sale.costSource,
+    scope: sale.scope,
+    effectiveAt: new Date(),
+    actorId: actor._id,
+    decisionId,
+    decisionVersion: 1,
+  });
+  const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const report = await readBusinessReport({ from: day, to: day });
+  assert.ok(BigInt(report.summary.allDeductionsVnd) >= sale.amountVnd / 2n);
   const request = await checkoutApiRequest(
     `/api/orders/${id}/return-requests`,
     'POST',
     {
       type: 'RETURN_DELIVERED',
-      expectedOrderVersion: afterDecision.version,
-      idempotencyKey: 'TEST_COST_012_DECISION_RETURN',
+      expectedOrderVersion: order.version,
+      idempotencyKey: 'TEST_COST_012_RETIRED_RETURN',
       lines: [
         {
           orderItemId,
           requestedQty: '2',
           reason: 'DEFECTIVE_PRODUCT',
           description: 'TEST_ONLY',
-          explanation: 'TEST_ONLY kiểm tra hàng',
+          explanation: 'TEST_ONLY',
           visibleDefect: false,
           evidenceIds: [],
         },
@@ -1572,7 +1577,7 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
         'POST',
         {
           expectedVersion: 0,
-          idempotencyKey: 'TEST_COST_012_DECISION_REVIEW',
+          idempotencyKey: 'TEST_COST_012_RETIRED_REVIEW',
           lines: [{ orderItemId, approvedQty: '2', decisionReason: '' }],
         },
         admin,
@@ -1580,112 +1585,26 @@ test('TC-10/24: no-goods-return decision and signed correction are sale-only, ca
     ).status,
     200,
   );
-  const inspection = {
-    expectedVersion: 1,
-    idempotencyKey: 'TEST_COST_012_DECISION_INSPECT',
-    lines: [{ orderItemId, receivedQty: '2', acceptedQty: '2', storeFault: true, inspectionReason: '' }],
-  };
   assert.equal(
     (
       await checkoutApiRequest(
         `/api/admin/return-requests/${returnRequestId}/inspect`,
-        'POST',
-        inspection,
-        admin,
-      )
-    ).status,
-    409,
-    'Return inspection must not exceed the same sale line cap while the no-goods decision stands',
-  );
-  assert.equal(
-    await BusinessEvent.countDocuments({
-      orderId: id,
-      orderItemId,
-      sourceType: 'RETURN_INSPECTION',
-      kind: 'SALES_DEDUCTION',
-    }),
-    0,
-  );
-  const originalStock = await InventoryBalance.findOne({ variantId: variant.variantId });
-  const originalCost = await InventoryCostBalance.findOne({ variantId: variant.variantId });
-  const correction = {
-    ...payload,
-    expectedVersion: 1,
-    classification: 'NOT_DEDUCTION',
-    amountVnd: '0',
-    reason: 'TEST_ONLY thu hồi quyết định có căn cứ',
-    evidenceReference: 'TEST_ONLY đối chiếu lại',
-    idempotencyKey: 'TEST_COST_012_DECISION_REVOKE',
-  };
-  assert.equal((await checkoutApiRequest(endpoint, 'POST', correction, admin)).status, 201);
-  assert.equal((await checkoutApiRequest(endpoint, 'POST', correction, admin)).status, 200);
-  const compensation = await BusinessEvent.findOne({ decisionId, kind: 'DEDUCTION_COMPENSATION' });
-  assert.equal(compensation?.amountVnd, -(linePaid / 2n));
-  assert.equal(String(compensation?.compensatesEventId), String(firstEvent?._id));
-  assert.equal((await SalesDeductionDecision.findById(decisionId))?.version, 2);
-  const readback = await checkoutApiRequest(readEndpoint, 'GET', undefined, admin);
-  assert.equal(readback.status, 200);
-  assert.equal(
-    ((await readback.json()) as { items: Array<{ decision: { version: number; amountVnd: string } }> })
-      .items[0]?.decision.version,
-    2,
-  );
-  assert.equal(
-    (
-      await checkoutApiRequest(
-        `/api/admin/return-requests/${returnRequestId}/inspect`,
-        'POST',
-        inspection,
-        admin,
-      )
-    ).status,
-    200,
-    'After an evidenced revocation, the ordinary return may own the sale line deduction',
-  );
-  assert.equal(
-    (await InventoryBalance.findOne({ variantId: variant.variantId }))?.onHand,
-    originalStock?.onHand,
-  );
-  assert.equal(
-    (await InventoryCostBalance.findOne({ variantId: variant.variantId }))?.onHandCostVnd,
-    originalCost?.onHandCostVnd,
-  );
-  assert.equal((await Payment.findOne({ orderId: id }))?.status, 'PAID');
-  const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-  const report = await readBusinessReport({ from: day, to: day });
-  assert.ok(BigInt(report.summary.allGoodsRevenueVnd) >= linePaid);
-  assert.equal(await BusinessEvent.countDocuments({ decisionId }), 2);
-  const paid = await Payment.findOne({ orderId: id });
-  assert.ok(paid);
-  const adminUser = await User.findOne({ role: 'ADMIN', isActive: true });
-  assert.ok(adminUser);
-  await RefundCase.create({
-    orderId: id,
-    paymentId: paid._id,
-    targetAmountVnd: 1n,
-    reason: 'PD05_SURPLUS',
-    createdBy: adminUser._id,
-    notes: 'TEST_ONLY exception unrelated to sale return',
-  });
-  const beforeRefusal = (await Order.findById(id))!.version;
-  assert.equal(
-    (
-      await checkoutApiRequest(
-        endpoint,
         'POST',
         {
-          ...payload,
-          expectedVersion: 2,
-          idempotencyKey: 'TEST_COST_012_SURPLUS_NOT_SALE',
+          expectedVersion: 1,
+          idempotencyKey: 'TEST_COST_012_RETIRED_INSPECT',
+          lines: [
+            { orderItemId, receivedQty: '2', acceptedQty: '2', storeFault: true, inspectionReason: '' },
+          ],
         },
         admin,
       )
     ).status,
     409,
-    'Exception refund cannot become a new sale deduction',
+    'Historical decision still caps Return deductions',
   );
-  assert.equal((await Order.findById(id))?.version, beforeRefusal);
-  assert.equal(await BusinessEvent.countDocuments({ decisionId }), 2);
+  assert.equal((await SalesDeductionDecision.findById(decisionId))?.version, 1);
+  assert.equal((await Payment.findOne({ orderId: id }))?.status, 'PAID');
 });
 
 test('TC-30: report flags an orphan known SALE as missing cost instead of inventing COGS', async () => {

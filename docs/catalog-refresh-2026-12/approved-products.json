@@ -1,0 +1,1580 @@
+{
+  "source": "https://nhaxinh.com",
+  "scope": "LOCAL_FURNITURE_DEV_ONLY",
+  "reviewedAt": "2026-12-11T17:00:52.996Z",
+  "reviewMethod": "First gallery image and product title/source page compared in local 72-item contact sheet; two conflicting sofas excluded. Facts paraphrased from product source, never seller policy.",
+  "excluded": {
+    "sofa-3-cho-vintage-mansion-xam": "The first gallery URL is named sofa-fern and the visible grey sofa does not match the floral Vintage Mansion image/details.",
+    "sofa-may-ii-2-cho-mau-xam": "The source calls this two seats, but the picture filename and description describe three/2.5 seats; the exact size is uncertain."
+  },
+  "items": [
+    {
+      "slug": "sofa-3-cho-moretti-ii-mau-nau",
+      "name": "Sofa 3 Chỗ Moretti II Màu Nâu",
+      "category": "Sofa băng",
+      "sourceCode": "3*120307",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-moretti-ii-mau-nau/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/sofa-moretti-nau-5.webp",
+      "imageReviewed": true,
+      "editorialNote": "Phần ngồi thấp kết hợp tựa lưng cao và đệm nhiều lớp; trang nguồn mô tả lớp bọc da cùng tay vịn gọn. Đây là phiên bản màu nâu trong dòng Moretti II.",
+      "specifications": [
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Tựa lưng",
+          "value": "Dáng cao"
+        },
+        {
+          "label": "Đệm ngồi",
+          "value": "Nhiều lớp"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-3-cho-moretti-ii-mau-xam",
+      "name": "Sofa 3 Chỗ Moretti II Màu Xám",
+      "category": "Sofa băng",
+      "sourceCode": "3*120306",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-moretti-ii-mau-xam/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/sofa-moretti-xam-nhat-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Thiết kế Moretti II có phần ngồi thấp, tựa lưng cao và đệm nhiều lớp. Trang nguồn mô tả bề mặt bọc da; mẫu này mang tên màu xám.",
+      "specifications": [
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Tựa lưng",
+          "value": "Dáng cao"
+        },
+        {
+          "label": "Đệm ngồi",
+          "value": "Nhiều lớp"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-3-cho-moretti-ii-titanium",
+      "name": "Sofa 3 Chỗ Moretti II Titanium",
+      "category": "Sofa băng",
+      "sourceCode": "3*120447",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-moretti-ii-titanium/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/sofa-moretti-xam-dam-4.webp",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Moretti II Titanium giữ phần lưng cao, đệm ngồi nhiều lớp và tay vịn gọn theo mô tả của dòng sản phẩm. Bề mặt được trang nguồn giới thiệu là bọc da.",
+      "specifications": [
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Tựa lưng",
+          "value": "Dáng cao"
+        },
+        {
+          "label": "Đệm ngồi",
+          "value": "Nhiều lớp"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-3-cho-vintage-mansion-hoa",
+      "name": "Sofa 3 Chỗ Vintage Mansion Hoa",
+      "category": "Sofa băng",
+      "sourceCode": "3*120273",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-3-cho-vintage-mansion-hoa/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/08/Sofa-3-Cho-Vintage-Mansion-Hoa-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bản họa tiết hoa văn có lớp bọc polyester và đi kèm bảy gối trang trí theo trang nguồn. Ba số đo dài, rộng, cao được nêu riêng để đối chiếu với diện tích phòng khách.",
+      "specifications": [
+        {
+          "label": "Sản phẩm bao gồm",
+          "value": "Ghế sofa kèm 7 gối trang trí"
+        },
+        {
+          "label": "Màu sắc",
+          "value": "Cam đỏ"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Bọc vải hoạ tiết hoa văn, 100% Polyester"
+        },
+        {
+          "label": "Dài",
+          "value": "2400 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "940 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "850 mm"
+        }
+      ],
+      "care": "Chỉ giặt khô, tránh đặt nơi ẩm thấp hoặc có ánh nắng trực tiếp."
+    },
+    {
+      "slug": "sofa-may-ii-2-5-cho-mau-nau",
+      "name": "Sofa Mây II 2.5 Chỗ Màu Nâu",
+      "category": "Sofa băng",
+      "sourceCode": "3*120131",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-may-ii-2-5-cho-mau-nau/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/sofa-may-3-cho-nau-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Khung gỗ beech uốn cong và mảng đan ở lưng là hai đặc điểm của dòng Mây II. Nệm ngồi được gắn vào khung, còn gối tựa lưng có thể tháo rời theo mô tả nguồn.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ beech uốn cong"
+        },
+        {
+          "label": "Chi tiết lưng",
+          "value": "Đan mắt cáo"
+        },
+        {
+          "label": "Nệm ngồi",
+          "value": "May cố định vào khung"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-victoria-ii-3-cho-mau-cream",
+      "name": "Sofa Victoria II 3 Chỗ Màu Cream",
+      "category": "Sofa băng",
+      "sourceCode": "3*120057",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-victoria-ii-3-cho-mau-cream/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/sofa-victoria-II-mau-beige.webp",
+      "imageReviewed": true,
+      "editorialNote": "Sofa Victoria II có các đường cong mềm và khung gỗ Ash tự nhiên theo giới thiệu của trang nguồn. Phiên bản mang tên màu cream phù hợp để đối chiếu cùng armchair trong bộ sưu tập.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ Ash tự nhiên"
+        },
+        {
+          "label": "Tạo dáng",
+          "value": "Đường cong mềm"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-valencia-goc-phai",
+      "name": "Sofa Valencia Góc Phải",
+      "category": "Sofa góc",
+      "sourceCode": "3*119748",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-valencia-goc-phai/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/09/Sofa-Valencia-GP-AB1356-2-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Valencia là sofa có góc phải, được nguồn ghi màu nâu cùng ba số đo tổng thể. Cần đặt phần góc đúng phía khi đối chiếu ảnh và hướng bố trí trong phòng.",
+      "specifications": [
+        {
+          "label": "Màu sắc",
+          "value": "Nâu"
+        },
+        {
+          "label": "Dài",
+          "value": "3150 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "950 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "750 mm"
+        }
+      ],
+      "care": "Chỉ giặt khô, tránh đặt nơi ẩm thấp hoặc có ánh nắng trực tiếp. Lau chân ghế bằng khăn ẩm; không dùng hóa chất tẩy rửa để tránh hỏng lớp hoàn thiện."
+    },
+    {
+      "slug": "sofa-valencia-goc-trai",
+      "name": "Sofa Valencia Góc Trái",
+      "category": "Sofa góc",
+      "sourceCode": "3*119825",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-valencia-goc-trai/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/09/Sofa-Valencia-Goc-Trai-AB1357-5-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Biến thể góc trái của Valencia được nguồn ghi màu nâu, với chiều dài, rộng và cao đã công bố. Hướng góc khác mẫu góc phải dù cùng số đo, nên cần kiểm vị trí kê.",
+      "specifications": [
+        {
+          "label": "Màu sắc",
+          "value": "Nâu"
+        },
+        {
+          "label": "Dài",
+          "value": "3150 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "950 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "750 mm"
+        }
+      ],
+      "care": "Chỉ giặt khô, tránh đặt nơi ẩm thấp hoặc có ánh nắng trực tiếp. Lau chân ghế bằng khăn ẩm; không dùng hóa chất tẩy rửa để tránh hỏng lớp hoàn thiện."
+    },
+    {
+      "slug": "sofa-dien-norma-goc-phai-da-taupe-d04",
+      "name": "Sofa Norma Góc Phải 2M8 (Taupe Leather D04)",
+      "category": "Sofa góc",
+      "sourceCode": "3*108491",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-dien-norma-goc-phai-da-taupe-d04/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/09/Sofa-dien-Norma-goc-phai-da-taupe-D04.webp",
+      "imageReviewed": true,
+      "editorialNote": "Norma góc phải có cơ chế ngả lưng và nâng chân bằng điện; tựa đầu chỉnh tay. Trang nguồn mô tả lớp bọc da và chân kim loại mảnh, không công bố kích thước trong phần đã đọc.",
+      "specifications": [
+        {
+          "label": "Cơ chế",
+          "value": "Ngả lưng, nâng chân điều khiển điện"
+        },
+        {
+          "label": "Tựa đầu",
+          "value": "Điều chỉnh tay"
+        },
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Chân",
+          "value": "Kim loại"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-dien-norma-goc-trai-da-nau-l01",
+      "name": "Sofa Norma Góc Trái 2M8 (Antelope Brown Leather L01)",
+      "category": "Sofa góc",
+      "sourceCode": "3*108102",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-dien-norma-goc-trai-da-nau-l01/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/09/Sofa-dien-Norma-goc-trai-da-nau-L01.webp",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Norma góc trái kết hợp phần ngả lưng, nâng chân điều khiển điện với tựa đầu chỉnh tay. Bề mặt bọc da và chân kim loại mảnh là các đặc điểm được trang nguồn nêu.",
+      "specifications": [
+        {
+          "label": "Cơ chế",
+          "value": "Ngả lưng, nâng chân điều khiển điện"
+        },
+        {
+          "label": "Tựa đầu",
+          "value": "Điều chỉnh tay"
+        },
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Chân",
+          "value": "Kim loại"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-queens-goc-trai-hien-dai-da-taupe",
+      "name": "Sofa Queens Góc Trái 2M9 (Taupe Leather D04)",
+      "category": "Sofa góc",
+      "sourceCode": "3*103151",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-queens-goc-trai-hien-dai-da-taupe/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Sofa-Queens-goc-trai-hien-dai-da-Taupe.webp",
+      "imageReviewed": true,
+      "editorialNote": "Sofa Queens góc trái có tay vịn đôi và chân gỗ tần bì mảnh theo phần mô tả nguồn. Hình dáng cong và cách chia phần đệm cần được đối chiếu với ảnh của chính mẫu này.",
+      "specifications": [
+        {
+          "label": "Tay vịn",
+          "value": "Tay vịn đôi"
+        },
+        {
+          "label": "Chân",
+          "value": "Gỗ tần bì"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "arrmchair-may-ii-mau-nau",
+      "name": "Arrmchair Mây II Màu Nâu",
+      "category": "Armchair",
+      "sourceCode": "3*120133",
+      "sourceUrl": "https://nhaxinh.com/san-pham/arrmchair-may-ii-mau-nau/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/armchair-may-nau-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Armchair Mây II có phần lưng nhấn bằng mây nhân tạo và đi kèm một gối trang trí theo trang nguồn. Kích thước thực tế chưa được nêu trong dữ liệu đã đối chiếu.",
+      "specifications": [
+        {
+          "label": "Chi tiết lưng",
+          "value": "Mây nhân tạo"
+        },
+        {
+          "label": "Phụ kiện theo nguồn",
+          "value": "Một gối trang trí"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "arrmchair-may-ii-mau-xam",
+      "name": "Arrmchair Mây II Màu Xám",
+      "category": "Armchair",
+      "sourceCode": "3*120445",
+      "sourceUrl": "https://nhaxinh.com/san-pham/arrmchair-may-ii-mau-xam/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/armchair-xam-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu armchair Mây II màu xám giữ chi tiết mây nhân tạo ở phần lưng và có một gối trang trí. Có thể phối cùng sofa dòng Mây II nhưng cần kiểm màu sắc dưới ánh sáng thực tế.",
+      "specifications": [
+        {
+          "label": "Chi tiết lưng",
+          "value": "Mây nhân tạo"
+        },
+        {
+          "label": "Phụ kiện theo nguồn",
+          "value": "Một gối trang trí"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "armchair-victoria-ii-mau-cream",
+      "name": "Armchair Victoria II Màu Cream",
+      "category": "Armchair",
+      "sourceCode": "3*120059",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-victoria-ii-mau-cream/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/Armchair-victoria-II-mau-beige.webp",
+      "imageReviewed": true,
+      "editorialNote": "Armchair Victoria II có tựa lưng cao, dáng ôm và bề mặt gỗ được hoàn thiện bằng phương pháp sơn lau theo trang nguồn. Đây là phiên bản mang tên màu cream.",
+      "specifications": [
+        {
+          "label": "Tựa lưng",
+          "value": "Dáng cao"
+        },
+        {
+          "label": "Hoàn thiện gỗ",
+          "value": "Sơn lau thủ công"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "armchair-victoria-ii-mau-rosy",
+      "name": "Armchair Victoria II Màu Rosy",
+      "category": "Armchair",
+      "sourceCode": "3*120058",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-victoria-ii-mau-rosy/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/Armchair-victoria-II-vai-linen-rosy-1-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Phần lưng cao và dáng ôm tạo hình cho armchair Victoria II; trang nguồn nêu bề mặt gỗ sơn lau thủ công. Mẫu này mang tên màu rosy.",
+      "specifications": [
+        {
+          "label": "Tựa lưng",
+          "value": "Dáng cao"
+        },
+        {
+          "label": "Hoàn thiện gỗ",
+          "value": "Sơn lau thủ công"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "armchair-eden-vai-xanh",
+      "name": "Armchair Eden Vải Xanh Mb La275/23",
+      "category": "Armchair",
+      "sourceCode": "3*104345",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-eden-vai-xanh/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/03/104345-armchair-eden-xanh.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Armchair Eden có phần chân kim loại sơn đen xoay được và đệm ngồi bọc vải. Tựa lưng cùng cạnh đệm được bo tròn; mẫu được giới thiệu với vải xanh.",
+      "specifications": [
+        {
+          "label": "Chân",
+          "value": "Kim loại sơn đen, xoay được"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "sofa-ona-him-1-cho-da-xanh-s4",
+      "name": "Sofa Ona Him 1 Chỗ (Da Teal S4, Kèm 1 Gối)",
+      "category": "Armchair",
+      "sourceCode": "3*111455",
+      "sourceUrl": "https://nhaxinh.com/san-pham/sofa-ona-him-1-cho-da-xanh-s4/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2023/08/sofa-1-cho-ona-him-da-xanh-4-1.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu một chỗ ONA HIM được trang nguồn mô tả với lớp da bọc ngoài và chân gỗ Oak thu nhỏ dần về phía dưới. Cần đối chiếu đúng sắc xanh S4 ở ảnh mẫu.",
+      "specifications": [
+        {
+          "label": "Bọc ghế",
+          "value": "Da"
+        },
+        {
+          "label": "Chân",
+          "value": "Gỗ Oak"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "armchair-don-cabo-pma42005-kd1092-12",
+      "name": "Armchair Cabo Kèm Đôn (Màu Emerald Green Kd1092-12)",
+      "category": "Armchair",
+      "sourceCode": "3*105354",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-don-cabo-pma42005-kd1092-12/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/08/ARMCHAIRDON-CABO-PMA42005-KD1092-12.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Trang nguồn giới thiệu armchair Cabo với khung gỗ walnut và nệm bọc vải, có thể sử dụng cùng đôn Cabo. Mã màu KD1092-12 nằm trong tên mẫu và cần so đúng ảnh.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ walnut"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "armchair-don-cabo-pma42005-kd1092-6",
+      "name": "Armchair Cabo Kèm Đôn (Màu Olive Green Kd1092-6)",
+      "category": "Armchair",
+      "sourceCode": "3*105352",
+      "sourceUrl": "https://nhaxinh.com/san-pham/armchair-don-cabo-pma42005-kd1092-6/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/08/ARMCHAIRDON-CABO-PMA42005-KD1092-6.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Khung gỗ walnut cùng phần nệm vải là hai chi tiết được mô tả cho armchair Cabo. Mẫu mang mã KD1092-6 trong tên và có thể đặt cạnh đôn cùng dòng.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ walnut"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-gala-da-taupe-d04",
+      "name": "Ghế Ăn Gala Da Taupe D04",
+      "category": "Ghế ăn",
+      "sourceCode": "3*103440",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-gala-da-taupe-d04/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/11/103440-ghe-gala-da-taupe-d04.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Ghế Gala có chân kim loại màu gold và phần ngồi bọc da theo giới thiệu của trang nguồn. Tên mẫu ghi rõ sắc Taupe D04, cần so ảnh với phiên bản tương ứng.",
+      "specifications": [
+        {
+          "label": "Chân",
+          "value": "Kim loại màu gold"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Da esprit"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-igloo-vai-forest-green-soh",
+      "name": "Ghế Ăn Igloo Vải Forest Green Soh",
+      "category": "Ghế ăn",
+      "sourceCode": "3*107668",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-igloo-vai-forest-green-soh/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/07/Ghe-Igloo-vai-forest-green-soh.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Ghế ăn Igloo kết hợp chân gỗ beech hoàn thiện màu walnut với nệm vải xanh theo trang nguồn. Phiên bản trong tên sử dụng nhãn Forest Green SOH.",
+      "specifications": [
+        {
+          "label": "Chân",
+          "value": "Gỗ beech màu walnut"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải xanh"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-love",
+      "name": "Ghế Ăn Love",
+      "category": "Ghế ăn",
+      "sourceCode": "3*97768",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-love/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/ghe-love.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu ghế ăn Love sử dụng lớp bọc vải và chân kim loại mạ vàng. Hình dáng ghế được giới thiệu theo hướng cổ điển; chưa có số đo tổng thể được lưu từ nguồn.",
+      "specifications": [
+        {
+          "label": "Bọc ghế",
+          "value": "Vải"
+        },
+        {
+          "label": "Chân",
+          "value": "Kim loại mạ vàng"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-an-co-tay-arch",
+      "name": "Ghế Ăn Có Tay Arch",
+      "category": "Ghế ăn",
+      "sourceCode": "3*118265",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-co-tay-arch/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/04/ghe-an-co-tay-arch-2-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Ghế ăn Arch có khung gỗ sồi, tựa lưng cong và đệm bọc vải Vico theo trang nguồn. Phần tay vịn là đặc điểm cần chú ý khi bố trí sát bàn ăn.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ sồi"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải Vico"
+        },
+        {
+          "label": "Tựa lưng",
+          "value": "Uốn cong"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-an-flow-2",
+      "name": "Ghế Ăn Flow 2",
+      "category": "Ghế ăn",
+      "sourceCode": "3*120103",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-flow-2/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/08/ghec-flow-2-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Flow 2 được nguồn ghi màu be, chân kim loại và bọc vải Tana Beige 902. Ba chiều dài, rộng, cao đã công bố có thể dùng để kiểm khoảng trống tại bàn.",
+      "specifications": [
+        {
+          "label": "Màu sắc",
+          "value": "Be"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Chân kim loại bọc vải Tana Beige 902"
+        },
+        {
+          "label": "Dài",
+          "value": "480 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "580 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "800 mm"
+        }
+      ],
+      "care": "Chỉ giặt khô, tránh đặt nơi ẩm thấp hoặc có ánh nắng trực tiếp. Lau chân ghế bằng khăn ẩm; không dùng hóa chất tẩy rửa để tránh hỏng lớp hoàn thiện."
+    },
+    {
+      "slug": "ghe-an-khong-tay-victoria-ii-mau-beige",
+      "name": "Ghế Ăn Không Tay Victoria II Màu Cream",
+      "category": "Ghế ăn",
+      "sourceCode": "3*120081",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-khong-tay-victoria-ii-mau-beige/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/Ghe-an-Victoria-II-Cream-1-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Ghế ăn Victoria II không tay có phần tựa mây nhân tạo đan mắt cáo theo trang nguồn. Dáng ghế gọn và tên mẫu màu beige giúp phân biệt với bản rosy.",
+      "specifications": [
+        {
+          "label": "Tựa lưng",
+          "value": "Mây nhân tạo đan mắt cáo"
+        },
+        {
+          "label": "Tay ghế",
+          "value": "Không tay"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-an-khong-tay-victoria-ii-mau-rosy",
+      "name": "Ghế Ăn Không Tay Victoria II Màu Rosy",
+      "category": "Ghế ăn",
+      "sourceCode": "3*84101",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-khong-tay-victoria-ii-mau-rosy/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/ghe-an-khong-tay-victoria-II-vai-linen-rosy-1-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Phần tựa đan mắt cáo bằng mây nhân tạo và thiết kế không tay là nét chính của ghế Victoria II. Tên màu rosy cần được đối chiếu với đúng ảnh phiên bản.",
+      "specifications": [
+        {
+          "label": "Tựa lưng",
+          "value": "Mây nhân tạo đan mắt cáo"
+        },
+        {
+          "label": "Tay ghế",
+          "value": "Không tay"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ghe-an-may-ii-mau-nau",
+      "name": "Ghế Ăn Mây II Màu Nâu",
+      "category": "Ghế ăn",
+      "sourceCode": "3*120139",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ghe-an-may-ii-mau-nau/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/ghe-an-may-II-nau-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Ghế ăn Mây II có khung gỗ beech và tựa lưng nhấn mảng đan mắt cáo. Trang nguồn mô tả đệm cùng tựa bọc vải được may cố định vào khung.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ beech"
+        },
+        {
+          "label": "Chi tiết lưng",
+          "value": "Đan mắt cáo"
+        },
+        {
+          "label": "Bọc đệm",
+          "value": "Vải may cố định"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-cameo-8-cho",
+      "name": "Bàn Ăn Cameo 8 Chỗ",
+      "category": "Bàn ăn",
+      "sourceCode": "3*115427",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-cameo-8-cho/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/09/ban-an-cameo-8-cho.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn ăn Cameo được trang nguồn ghi màu đen, dùng ceramic cùng kim loại và có ba số đo tổng thể. Số chỗ trong tên mẫu là tám; cần đo lối đi quanh bàn trước khi kê.",
+      "specifications": [
+        {
+          "label": "Màu sắc",
+          "value": "Đen"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Ceramic, kim loại."
+        },
+        {
+          "label": "Dài",
+          "value": "2000 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "1000 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "750 mm"
+        }
+      ],
+      "care": "Chỉ giặt khô, tránh đặt nơi ẩm thấp hoặc có ánh nắng trực tiếp. Lau chân ghế bằng khăn ẩm; không dùng hóa chất tẩy rửa để tránh hỏng lớp hoàn thiện."
+    },
+    {
+      "slug": "ban-an-mo-rong-park-2",
+      "name": "Bàn Ăn Park Kính Trắng (Mở Rộng 1,8M–2,3M-2,8M)",
+      "category": "Bàn ăn",
+      "sourceCode": "3*101966",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-mo-rong-park-2/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/BAN-An-MO-RONG-PARK-KINHGXW-WHITE.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Park kính trắng có phần chân dạng trụ và mặt bàn mở rộng. Trang nguồn mô tả khả năng kéo dài hoặc thu gọn để phù hợp với số người ngồi.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Kính trắng"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Mở rộng/thu gọn"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Dạng trụ"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-mo-rong-pentagon-ceramic-p17c",
+      "name": "Bàn Ăn Pentagon Ceramic P17C (Mở Rộng 1,6M–2,1M)",
+      "category": "Bàn ăn",
+      "sourceCode": "3*108118",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-mo-rong-pentagon-ceramic-p17c/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/08/Ban-an-mo-rong-Pentagon-ceramic-P17C-5.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Pentagon là bàn mở rộng với chân kim loại và mặt ceramic trắng mã P17C theo trang nguồn. Chưa có số đo chính xác trong đoạn thông tin đã đối chiếu.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Ceramic trắng P17C"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Kim loại"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Mở rộng"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-mo-rong-silhouette-1m9-white",
+      "name": "Bàn Ăn Silhouette 1M9 (Mở Rộng 1,3M–1,9M)",
+      "category": "Bàn ăn",
+      "sourceCode": "3*103161",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-mo-rong-silhouette-1m9-white/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/ban-an-mo-rong-silhouette-calligaris.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Silhouette có phần khung nhôm thanh mảnh, cạnh bo tròn và cơ chế mở rộng. Trang nguồn nhắc nhiều lựa chọn mặt bàn nên không gán một vật liệu mặt cụ thể khi chưa rõ phiên bản.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Nhôm"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Mở rộng/xếp gọn"
+        },
+        {
+          "label": "Cạnh bàn",
+          "value": "Bo tròn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-mo-rong-spiga-p87w",
+      "name": "Bàn Ăn Spiga P87W (Mở Rộng 2M–2,6M)",
+      "category": "Bàn ăn",
+      "sourceCode": "3*108122",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-mo-rong-spiga-p87w/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/08/BAN-AN-MO-RONG-SPIGA-P87W.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Spiga P87W dùng chân gỗ Ash hoàn thiện màu walnut; trang nguồn mô tả mặt bàn tông Ebony và cơ chế mở rộng hai phía.",
+      "specifications": [
+        {
+          "label": "Chân bàn",
+          "value": "Gỗ Ash màu walnut"
+        },
+        {
+          "label": "Mặt bàn",
+          "value": "Tông Ebony P87W/P15 theo nguồn"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Mở rộng hai phía"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-6-cho-coastal",
+      "name": "Bàn Ăn Coastal 6 Chỗ 1,6M",
+      "category": "Bàn ăn",
+      "sourceCode": "3*116396",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-6-cho-coastal/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2023/07/Ban-an-6-cho-Coastal.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Coastal sáu chỗ dùng gỗ Ash và có mặt bàn phẳng với các góc được bo mềm. Trang nguồn cũng nói tới bản tám chỗ, nhưng bản này mang tên sáu chỗ.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ Ash"
+        },
+        {
+          "label": "Cạnh bàn",
+          "value": "Bo tròn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-sunshine-fr200-ceramic-p2c",
+      "name": "Bàn Ăn Sunshine 8 Chỗ Fr200 Ceramic P2C 2M",
+      "category": "Bàn ăn",
+      "sourceCode": "3*108496",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-sunshine-fr200-ceramic-p2c/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/09/BAN-AN-SUNSHINE-FR200-CERAMIC-P2C.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Dòng bàn Sunshine mở rộng có phần chân kim loại tạo bởi những đường dạng U và L theo trang nguồn. Mã ceramic P2C nằm trong tên phiên bản; cần kiểm vật liệu chính xác trước khi đặt hàng.",
+      "specifications": [
+        {
+          "label": "Chân bàn",
+          "value": "Kim loại dạng U và L"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Mở rộng"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-an-8-cho-sunshine-ceramic",
+      "name": "Bàn Ăn Sunshine Ceramic 8 Chỗ 2M",
+      "category": "Bàn ăn",
+      "sourceCode": "3*104119",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-an-8-cho-sunshine-ceramic/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/01/Ban-an-8-cho-Sunshine-ceramic-5.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Sunshine tám chỗ được mô tả với chân kim loại trắng phối ánh gold và mặt ceramic kính cường lực trắng. Cơ chế thay đổi kích thước được nêu nhưng không có số đo cụ thể trong phần đã lưu.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Ceramic kính cường lực trắng"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Kim loại trắng phối màu gold"
+        },
+        {
+          "label": "Cơ chế",
+          "value": "Thay đổi kích thước"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-blum",
+      "name": "Bàn Nước Blum",
+      "category": "Bàn nước",
+      "sourceCode": "3*118855",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-blum/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/04/ban-nuoc-blum-chinh-dien-2.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn nước Blum có dáng bo góc, bề mặt vân đá xám trắng và một khoang lưu trữ mở theo trang nguồn. Vân đá là mô tả bề mặt, chưa đủ căn cứ khẳng định mặt làm bằng đá tự nhiên.",
+      "specifications": [
+        {
+          "label": "Bề mặt",
+          "value": "Vân đá xám trắng"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Khoang mở"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-may-ii-oval",
+      "name": "Bàn Nước Mây II Oval",
+      "category": "Bàn nước",
+      "sourceCode": "3*120135",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-may-ii-oval/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/ban-nuoc-dai-may-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn nước Mây II phiên bản oval có mặt dài, khác với mẫu mặt tròn cùng dòng. Trang nguồn gợi ý kết hợp với bàn bên Mây II; số đo chính xác vẫn cần kiểm thêm.",
+      "specifications": [
+        {
+          "label": "Dáng mặt bàn",
+          "value": "Oval thuôn dài"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-may-ii-tron",
+      "name": "Bàn Nước Mây II Tròn",
+      "category": "Bàn nước",
+      "sourceCode": "3*115657",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-may-ii-tron/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/ban-nuoc-tron-may-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Mây II mặt tròn có chi tiết đan mắt cáo ở phần chân. Mặt bàn được giới thiệu là gỗ beech phối MDF phủ veneer beech.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Beech phối MDF veneer beech"
+        },
+        {
+          "label": "Chi tiết chân",
+          "value": "Đan mắt cáo"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-moretti-ii",
+      "name": "Bàn Nước Moretti II",
+      "category": "Bàn nước",
+      "sourceCode": "3*120308",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-moretti-ii/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/ban-nuoc-moretti-3-2.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn nước Moretti II phối mặt ceramic với bề mặt gỗ theo trang nguồn. Dáng bàn được chỉnh lại tỷ lệ so với mẫu cùng dòng; chưa có số đo được lưu ở manifest.",
+      "specifications": [
+        {
+          "label": "Bề mặt",
+          "value": "Ceramic phối gỗ"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-victoria-ii",
+      "name": "Bàn Nước Victoria II",
+      "category": "Bàn nước",
+      "sourceCode": "3*120285",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-victoria-ii/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/ban-nuoc-victoria2-6.webp",
+      "imageReviewed": true,
+      "editorialNote": "Victoria II là bàn nước hai tầng, có phần chân chạm hoa văn và chất liệu gỗ tự nhiên theo trang nguồn. Tầng trên phù hợp đặt khay, tầng còn lại để đồ gọn hơn.",
+      "specifications": [
+        {
+          "label": "Kết cấu",
+          "value": "Hai tầng"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Gỗ tự nhiên, chạm hoa văn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-thin-trang",
+      "name": "Bàn Nước Thin Trắng",
+      "category": "Bàn nước",
+      "sourceCode": "3*99840",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-thin-trang/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/thin-1000.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Thin trắng sử dụng mặt ceramic vân uốn và khung kim loại mảnh. Tên mẫu cho biết sắc trắng, không suy thêm loại đá từ họa tiết mặt bàn.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Ceramic vân uốn"
+        },
+        {
+          "label": "Khung",
+          "value": "Kim loại mảnh"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-nuoc-bridge-mat-marble-trang-120cm",
+      "name": "Bàn Nước Bridge Mặt Marble Trắng 120Cm",
+      "category": "Bàn nước",
+      "sourceCode": "3*82523",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-nuoc-bridge-mat-marble-trang-120cm/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/82523-1000x666-1.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu Bridge có chân kính và mặt bàn hình chữ nhật theo trang nguồn; tên mẫu ghi 120 cm. Nguồn mô tả mặt ceramic trong khi tên nhắc marble, nên chưa khẳng định vật liệu chính xác.",
+      "specifications": [
+        {
+          "label": "Chân bàn",
+          "value": "Kính theo mô tả nguồn"
+        },
+        {
+          "label": "Dáng mặt bàn",
+          "value": "Hình chữ nhật"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-go-dixie-1m8-2-2",
+      "name": "Giường Dixie 1M8 Natural P27",
+      "category": "Giường",
+      "sourceCode": "3*111517",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-go-dixie-1m8-2-2/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2023/07/GIUONG-DIXIE-CS6045-XG-1M8-MAU-TU-NHIEN.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Giường Dixie 1m8 có phần đầu giường phủ veneer tạo dáng cong nhẹ, các cạnh bo tròn và chân thuôn nhọn theo phần mô tả nguồn.",
+      "specifications": [
+        {
+          "label": "Đầu giường",
+          "value": "Gỗ phủ veneer, uốn cong nhẹ"
+        },
+        {
+          "label": "Cạnh",
+          "value": "Bo tròn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-go-victoria-1m6",
+      "name": "Giường Victoria 1M6",
+      "category": "Giường",
+      "sourceCode": "3*025852",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-go-victoria-1m6/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2025/06/Giuong-ngu-go-mau-trang.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Giường Victoria 1m6 được giới thiệu với gỗ sồi kết hợp MDF sơn trắng. Không coi hình ảnh đệm và gối là cam kết phụ kiện đi kèm.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ sồi phối MDF sơn trắng"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-go-victoria-1m8",
+      "name": "Giường Victoria 1M8",
+      "category": "Giường",
+      "sourceCode": "3*01259",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-go-victoria-1m8/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/GIUONG-VICTORIA-1M8.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Victoria 1m8 màu trắng có các chi tiết chạm khắc và phần gỗ sồi được nêu trong mô tả nguồn. Cần đối chiếu độ rộng thực tế với khung phòng ngủ.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ sồi"
+        },
+        {
+          "label": "Hoàn thiện",
+          "value": "Chạm khắc theo mô tả nguồn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-hoc-keo-penny-1m6",
+      "name": "Giường Penny 1M6 Hộc Kéo",
+      "category": "Giường",
+      "sourceCode": "3*90506",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-hoc-keo-penny-1m6/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Giuong-hoc-keo-Penny-1m6.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Penny 1m6 có bốn hộc kéo tích hợp để cất vật dụng phòng ngủ theo trang nguồn. Dòng này còn có cỡ khác nhưng mẫu trong danh sách là 1m6.",
+      "specifications": [
+        {
+          "label": "Lưu trữ",
+          "value": "Bốn hộc kéo"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-miami-1m8-boc-vai-dolce-150",
+      "name": "Giường Miami 1M8 Bọc Vải Hooland 162",
+      "category": "Giường",
+      "sourceCode": "3*97764",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-miami-1m8-boc-vai-dolce-150/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/09/Giuong-Miami-1m8-Vai-Hooland-162.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Miami bọc vải được trang nguồn mô tả dùng gỗ sồi trắng kết hợp MDF chống ẩm. Tên hiển thị hiện tại ghi bề rộng 1m8 và nhãn vải Hooland 162.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ sồi trắng phối MDF chống ẩm"
+        },
+        {
+          "label": "Bọc giường",
+          "value": "Vải theo tên mẫu"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-go-maxine-1m6",
+      "name": "Giường Maxine 1M6",
+      "category": "Giường",
+      "sourceCode": "3*91088",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-go-maxine-1m6/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Giuong-ngu-go-Maxine-1m6.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Maxine 1m6 có khung MDF phủ veneer và chân kim loại màu đồng theo trang nguồn. Tên mẫu cho biết cỡ 1m6; cần kiểm số đo khung thực tế trước khi chọn nệm.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "MDF phủ veneer"
+        },
+        {
+          "label": "Chân",
+          "value": "Kim loại màu đồng"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-ngu-boc-vai-skagen-1m8-mau-80345",
+      "name": "Giường Skagen 1M8 Màu 80345",
+      "category": "Giường",
+      "sourceCode": "3*96500",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-ngu-boc-vai-skagen-1m8-mau-80345/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/11/Giuong-ngu-boc-vai-Skagen-1m8-mau-80345.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Skagen 1m8 có phần đầu giường bo cong và bọc vải theo trang nguồn. Mã màu 80345 trong tên là dấu hiệu phân biệt với những mẫu cùng dòng.",
+      "specifications": [
+        {
+          "label": "Đầu giường",
+          "value": "Bo cong, bọc vải"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "giuong-coastal-1m6-vang",
+      "name": "Giường Coastal Vàng 1M6",
+      "category": "Giường",
+      "sourceCode": "3*111275",
+      "sourceUrl": "https://nhaxinh.com/san-pham/giuong-coastal-1m6-vang/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2023/07/Giuong-Coastal-vang-1m6-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Giường Coastal 1m6 có đầu giường uốn cong và đường cắt tạo hình chữ V ở phần thân theo mô tả nguồn. Mẫu này mang tên màu vàng.",
+      "specifications": [
+        {
+          "label": "Đầu giường",
+          "value": "Dáng cong"
+        },
+        {
+          "label": "Chi tiết thân",
+          "value": "Tạo hình chữ V"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-tivi-maxine",
+      "name": "Tủ Tivi Maxine",
+      "category": "Tủ tivi",
+      "sourceCode": "3*86832",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tivi-maxine/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Tu-Tivi-Maxine.webp",
+      "imageReviewed": true,
+      "editorialNote": "Tủ tivi Maxine tông nâu trầm có tay nắm và chân kim loại màu đồng; trang nguồn giới thiệu cả ngăn kéo lưu trữ. Số ngăn chưa được nêu rõ nên cần xem ảnh chi tiết.",
+      "specifications": [
+        {
+          "label": "Tay nắm",
+          "value": "Kim loại màu đồng"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Ngăn kéo"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ke-tivi-kh-at",
+      "name": "Kệ Tivi Kh At",
+      "category": "Tủ tivi",
+      "sourceCode": "3*99702",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ke-tivi-kh-at/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Ke-tivi-KH-AT.webp",
+      "imageReviewed": true,
+      "editorialNote": "Kệ tivi KH-AT được trang nguồn mô tả dùng chủ yếu gỗ tự nhiên, kiểu dáng thiên về nội thất cổ điển. Chưa có số đo để đối chiếu độ rộng nơi kê tivi.",
+      "specifications": [
+        {
+          "label": "Vật liệu chủ yếu",
+          "value": "Gỗ tự nhiên"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-tv-lake-smoke-ceramic-bronze",
+      "name": "Tủ Tivi Lake Smoke Ceramic Bronze",
+      "category": "Tủ tivi",
+      "sourceCode": "3*103438",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tv-lake-smoke-ceramic-bronze/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/11/103438-tu-tv-lake-smoke-ceramic-bronze.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Tủ Lake Smoke có phần mặt ceramic và thân dáng bầu dục trên chân đế cao theo trang nguồn. Khoảng hở giữa mặt và cánh hỗ trợ thao tác mở tủ, ngăn kéo.",
+      "specifications": [
+        {
+          "label": "Mặt tủ",
+          "value": "Ceramic"
+        },
+        {
+          "label": "Dáng tủ",
+          "value": "Bầu dục"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Cánh tủ và ngăn kéo"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-tivi-moretti-ii",
+      "name": "Tủ Tivi Moretti II",
+      "category": "Tủ tivi",
+      "sourceCode": "3*120309",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tivi-moretti-ii/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/07/tu-tv-moretti-2-2.webp",
+      "imageReviewed": true,
+      "editorialNote": "Tủ tivi Moretti II kết hợp khoang mở với khoang lưu trữ kín và chân mảnh. Trang nguồn mô tả các đường nét được tinh giản so với dòng cũ.",
+      "specifications": [
+        {
+          "label": "Lưu trữ",
+          "value": "Khoang mở và khoang kín"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-tivi-natura",
+      "name": "Tủ Tivi Natura",
+      "category": "Tủ tivi",
+      "sourceCode": "3*87384",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-tivi-natura/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Tu-tivi-Natura.webp",
+      "imageReviewed": true,
+      "editorialNote": "Tủ tivi Natura được nguồn giới thiệu làm từ gỗ sồi phối MDF. Chưa có kích thước cụ thể trong dữ liệu thu thập nên cần đo vị trí kê và kiểm lại với bên bán.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ sồi kết hợp MDF"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-dau-giuong-bridge-go-soi",
+      "name": "Bàn Đầu Giường Bridge Gỗ Sồi",
+      "category": "Tủ đầu giường",
+      "sourceCode": "3*118930",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-dau-giuong-bridge-go-soi/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2025/10/Ban-dau-giuong-Bridge-mau-DB.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn đầu giường Bridge dùng gỗ sồi, có một ngăn kéo với tay nắm ẩn và các cạnh bo tròn. Trang nguồn còn mô tả bề mặt hoàn thiện dầu.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ sồi"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Một ngăn kéo tay nắm ẩn"
+        },
+        {
+          "label": "Hoàn thiện",
+          "value": "Bề mặt phủ dầu theo nguồn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-dau-giuong-may-ii",
+      "name": "Bàn Đầu Giường Mây II",
+      "category": "Tủ đầu giường",
+      "sourceCode": "3*118785",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-dau-giuong-may-ii/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/ban-dau-giuong-may-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Bàn đầu giường Mây II có chi tiết đan ở thân và dáng nhỏ gọn. Mặt bàn dùng để đặt đèn hoặc vật dụng thường cần với tới bên giường.",
+      "specifications": [
+        {
+          "label": "Chi tiết",
+          "value": "Đan mây ở thân"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-dau-giuong-trang-universal-cs6096-4a-p94",
+      "name": "Bàn Đầu Giường Trắng Universal Hiện Đại",
+      "category": "Tủ đầu giường",
+      "sourceCode": "3*108796",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-dau-giuong-trang-universal-cs6096-4a-p94/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/10/BAN-DAU-GIUONG-UNIVERSAL-CS6096-4A-P94-WHITE-3.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn đầu giường Universal mã CS6096-4A P94 được mô tả bằng gỗ sơn trắng, có hộc lưu trữ nhỏ. Chưa có số đo tổng thể để so với vị trí đặt đèn.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ sơn trắng"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Ngăn nhỏ"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-dau-giuong-victoria-ii",
+      "name": "Tủ Đầu Giường Victoria II",
+      "category": "Tủ đầu giường",
+      "sourceCode": "3*120304",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-dau-giuong-victoria-ii/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2026/05/ban-dau-giuong-victoria-II-1.webp",
+      "imageReviewed": true,
+      "editorialNote": "Tủ đầu giường Victoria II có hai ngăn kéo, khung gỗ Ash và tay nắm kim loại kiểu cổ theo trang nguồn. Chân tiện nhỏ giúp nhận diện bộ sưu tập.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ Ash"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Hai ngăn kéo"
+        },
+        {
+          "label": "Tay nắm",
+          "value": "Kim loại kiểu cổ"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-lam-viec-coastal",
+      "name": "Bàn Làm Việc Coastal",
+      "category": "Bàn làm việc",
+      "sourceCode": "3*106832",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-lam-viec-coastal/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2023/07/Ban-lam-viec-Coastal.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn làm việc Coastal có phần hộc kéo tạo dáng cong và dùng gỗ Ash theo trang nguồn. Kiểm khoảng trống chân bàn khi bố trí cùng ghế.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Gỗ Ash"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Hộc kéo dáng cong"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-lam-viec-match",
+      "name": "Bàn Làm Việc Match",
+      "category": "Bàn làm việc",
+      "sourceCode": "3*80436",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-lam-viec-match/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/ban-lam-viec-match-trang.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Mẫu bàn Match có mặt cong nhẹ, góc tròn và đường vát, với ngăn kéo mang sắc độ tương phản. Trang nguồn nhắc khả năng sử dụng ở góc làm việc tại nhà.",
+      "specifications": [
+        {
+          "label": "Mặt bàn",
+          "value": "Cong nhẹ, góc bo tròn"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Ngăn kéo"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-lam-viec-biblio",
+      "name": "Bàn Làm Việc Biblio",
+      "category": "Bàn làm việc",
+      "sourceCode": "3*90720",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-lam-viec-biblio/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/ban-lam-viec-biblio_2.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Biblio có phần bao quanh bọc da và chân kim loại theo trang nguồn. Viền bao giúp phân biệt mẫu này với bàn mặt phẳng thông thường.",
+      "specifications": [
+        {
+          "label": "Viền bàn",
+          "value": "Bọc da"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Kim loại"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ban-lam-viec-pio",
+      "name": "Bàn Làm Việc Pio",
+      "category": "Bàn làm việc",
+      "sourceCode": "3*92713",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ban-lam-viec-pio/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/ban_lam_viec_co_hoc_keo_bang_go_hien_dai_pio_92713.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Bàn Pio có hộc kéo lưu trữ cùng chân thon gọn. Đường cong và các chi tiết nhấn được trang nguồn nêu trong bộ sưu tập cùng tên.",
+      "specifications": [
+        {
+          "label": "Lưu trữ",
+          "value": "Hộc kéo"
+        },
+        {
+          "label": "Chân bàn",
+          "value": "Dáng thon"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ke-sach-taura-eponji",
+      "name": "Kệ Sách Taura Éponji",
+      "category": "Kệ trưng bày",
+      "sourceCode": "3*117905",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ke-sach-taura-eponji/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2025/06/ke-sach-taura.webp",
+      "imageReviewed": true,
+      "editorialNote": "Kệ sách Taura Eponji được mô tả dùng veneer beech và chân kim loại, có nhiều tầng cùng ngăn kéo nhỏ phía dưới. Chưa ghi nhận số đo chính xác.",
+      "specifications": [
+        {
+          "label": "Vật liệu",
+          "value": "Veneer beech, chân kim loại"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Nhiều tầng và ngăn kéo nhỏ"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ke-tu-ly-louis",
+      "name": "Kệ Tủ Ly Louis",
+      "category": "Tủ ly",
+      "categoryReason": "The source product title and image show a tall glass-front tủ ly rather than an open display shelf.",
+      "sourceCode": "3*115510",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ke-tu-ly-louis/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2025/06/Tu-Ly-Louis.webp",
+      "imageReviewed": true,
+      "editorialNote": "Kệ Louis sơn trắng có các tầng trưng bày và phần mái che trang trí theo trang nguồn. Các đợt kệ mở dành cho sách hoặc đồ trưng bày.",
+      "specifications": [
+        {
+          "label": "Hoàn thiện",
+          "value": "Sơn trắng"
+        },
+        {
+          "label": "Lưu trữ",
+          "value": "Các tầng kệ mở"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "ke-sach-maxine-4-tang-2-ngan-keo",
+      "name": "Kệ Sách Maxine – 4 Tầng/2 Ngăn Kéo",
+      "category": "Kệ trưng bày",
+      "sourceCode": "3*93711",
+      "sourceUrl": "https://nhaxinh.com/san-pham/ke-sach-maxine-4-tang-2-ngan-keo/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/3_93711_1.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Kệ sách Maxine mang tên bốn tầng, hai ngăn kéo; trang nguồn mô tả màu nâu trầm và khung kim loại ánh đồng. Không suy thêm kích thước từ số tầng.",
+      "specifications": [
+        {
+          "label": "Lưu trữ theo tên mẫu",
+          "value": "Bốn tầng, hai ngăn kéo"
+        },
+        {
+          "label": "Khung",
+          "value": "Kim loại ánh đồng theo nguồn"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-ly-skagen",
+      "name": "Tủ Ly Skagen",
+      "category": "Tủ ly",
+      "sourceCode": "3*91258",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-ly-skagen/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Tu-ly-Skagen.webp",
+      "imageReviewed": true,
+      "editorialNote": "Tủ ly Skagen được mô tả có khung gỗ walnut đặc, cánh tủ đóng mở và chân tháo rời được để di chuyển. Chưa có số đo tổng thể trong phần đã đối chiếu.",
+      "specifications": [
+        {
+          "label": "Khung",
+          "value": "Gỗ walnut đặc"
+        },
+        {
+          "label": "Chân",
+          "value": "Có thể tháo lắp"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-ruou-maxine",
+      "name": "Tủ Rượu Maxine",
+      "category": "Tủ rượu",
+      "categoryReason": "The product title and its own page say Tủ rượu; its Tủ ly listing is imprecise.",
+      "sourceCode": "3*86833",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-ruou-maxine/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/Tu-ruou-maxine.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Tủ rượu Maxine có cánh tủ cùng hộc kéo, tông gỗ nâu trầm và chân kim loại ánh kim theo trang nguồn. Bên trong dùng để cất ly, cốc hoặc bình rượu.",
+      "specifications": [
+        {
+          "label": "Lưu trữ",
+          "value": "Cánh tủ và hộc kéo"
+        },
+        {
+          "label": "Chân",
+          "value": "Kim loại ánh kim"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-ruou-trunk-bar-west-coast",
+      "name": "Tủ Rượu Trunk Bar West Coast",
+      "category": "Tủ rượu",
+      "sourceCode": "3*96444",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-ruou-trunk-bar-west-coast/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2021/10/tu-ruou-trunk-bar-west-coast.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Trunk Bar West Coast có các ngăn dành cho ly và xô đá theo mô tả nguồn. Cấu trúc tủ hướng tới việc cất và lấy dụng cụ phục vụ đồ uống trong cùng một khu vực.",
+      "specifications": [
+        {
+          "label": "Lưu trữ",
+          "value": "Ngăn cho ly và xô đá"
+        }
+      ],
+      "care": ""
+    },
+    {
+      "slug": "tu-ruou-gujilow-410071z",
+      "name": "Tủ Rượu Gujilow 410071Z",
+      "category": "Tủ rượu",
+      "sourceCode": "3*106554",
+      "sourceUrl": "https://nhaxinh.com/san-pham/tu-ruou-gujilow-410071z/",
+      "imageUrl": "https://nhaxinh.com/wp-content/uploads/2022/06/Tu-Ruou-Gujilow-410071Z.jpg",
+      "imageReviewed": true,
+      "editorialNote": "Tủ rượu Gujilow 410071Z có chân kim loại sơn đen phối MDF và mây tự nhiên theo dữ liệu trên trang sản phẩm. Số đo dài, rộng, cao đã được nguồn công bố.",
+      "specifications": [
+        {
+          "label": "Dài",
+          "value": "800 mm"
+        },
+        {
+          "label": "Rộng",
+          "value": "380 mm"
+        },
+        {
+          "label": "Cao",
+          "value": "1000 mm"
+        },
+        {
+          "label": "Chất liệu theo nguồn",
+          "value": "Chân kim loại sơn đen, MDF mây tự nhiên"
+        }
+      ],
+      "care": ""
+    }
+  ]
+}

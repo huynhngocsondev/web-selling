@@ -75,6 +75,20 @@ test('public catalog visibility is independent from stock and reports status wit
   assert.equal(adminFirst.pageSize, 10);
   assert.equal(adminSecond.items.length, 4);
   assert.equal(adminSecond.totalItems, 14);
+  assert.deepEqual(
+    adminFirst.items.map((product) => product.name),
+    Array.from({ length: 10 }, (_, index) => `Ghế thử ${12 - index}`),
+  );
+  assert.deepEqual(
+    adminSecond.items.map((product) => product.name),
+    ['Ghế thử 2', 'Ghế thử 1', 'Sofa cũ', 'Sofa Milano'],
+  );
+  assert.deepEqual(
+    (await listAdminProducts({ q: 'Ghế thử', limit: '10' })).items.map((product) => product.name),
+    Array.from({ length: 10 }, (_, index) => `Ghế thử ${12 - index}`),
+  );
+  await Product.updateOne({ _id: adminSecond.items.at(-1)?.id }, { $set: { name: 'Sofa Milano sửa' } });
+  assert.equal((await listAdminProducts({ limit: '10' })).items[0]?.name, 'Ghế thử 12');
   assert.equal((await listAdminProducts({})).pageSize, 12);
   await assert.rejects(() => listAdminProducts({ limit: '999' }));
 

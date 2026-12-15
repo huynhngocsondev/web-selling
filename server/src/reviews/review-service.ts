@@ -36,6 +36,7 @@ interface ReviewRecord {
   orderId: Types.ObjectId;
   orderItemId: Types.ObjectId;
   customerId: Types.ObjectId;
+  origin?: 'PURCHASE' | 'LOCAL_PRESENTATION';
   rating: number;
   title: string;
   content: string;
@@ -88,6 +89,30 @@ const ELIGIBILITY_MESSAGES: Record<ReviewEligibilityReason, string> = {
   RETURN_IN_PROGRESS: 'Dòng đơn đang có yêu cầu trả hàng.',
   SALE_DEDUCTED: 'Dòng đơn đã được phân loại giảm trừ doanh thu.',
 };
+
+export function mayShowLocalPresentationReviews(input: {
+  nodeEnv: string | undefined;
+  databaseName: string | undefined;
+  host: string | undefined;
+  port: number | undefined;
+}): boolean {
+  return (
+    input.nodeEnv === 'development' &&
+    input.databaseName === 'furniture_dev' &&
+    ['localhost', '127.0.0.1'].includes(input.host ?? '') &&
+    input.port === 27017
+  );
+}
+
+function publicReviewOriginFilter(): Record<string, unknown> {
+  const local = mayShowLocalPresentationReviews({
+    nodeEnv: process.env.NODE_ENV,
+    databaseName: mongoose.connection.name,
+    host: mongoose.connection.host,
+    port: mongoose.connection.port,
+  });
+  return local ? {} : { origin: { $ne: 'LOCAL_PRESENTATION' } };
+}
 
 async function ensureReviewIndexes(): Promise<void> {
   try {
@@ -272,6 +297,7 @@ function customerReviewDto(review: ReviewRecord, context?: Map<string, ReviewDis
     images: Array.isArray(review.imageAssetIds)
       ? review.imageAssetIds.map((id) => `/api/catalog/images/${String(id)}`)
       : [],
+    imageSource: review.origin === 'LOCAL_PRESENTATION' ? 'CATALOG' : 'CUSTOMER',
     submittedAt: review.submittedAt.toISOString(),
     createdAt: review.createdAt.toISOString(),
   };
@@ -295,6 +321,7 @@ export function publicReviewDto(review: ReviewRecord, reviewerName = 'Khách hà
     images: Array.isArray(review.imageAssetIds)
       ? review.imageAssetIds.map((id) => `/api/catalog/images/${String(id)}`)
       : [],
+    imageSource: review.origin === 'LOCAL_PRESENTATION' ? 'CATALOG' : 'CUSTOMER',
     helpfulCount:
       typeof review.helpfulCount === 'number' &&
       Number.isSafeInteger(review.helpfulCount) &&
@@ -460,7 +487,8 @@ export async function updateCustomerReview(actorId: string, reviewIdValue: unkno
   const reviewId = requireObjectId(reviewIdValue, 'Đánh giá');
   const input = parseUpdateReviewInput(raw);
   const existing = await ProductReview.findById(reviewId).lean<ReviewRecord | null>().exec();
-  if (!existing || String(existing.customerId) !== actorId) throw reviewNotFound();
+  if (!existing || existing.origin === 'LOCAL_PRESENTATION' || String(existing.customerId) !== actorId)
+    throw reviewNotFound();
   if (existing.status !== 'PENDING') throw reviewConflict('Chỉ có thể sửa đánh giá đang chờ duyệt.');
 
   const { order, line } = await loadOrderLine(String(existing.orderId), String(existing.orderItemId));
@@ -516,7 +544,10 @@ export async function updateCustomerReview(actorId: string, reviewIdValue: unkno
 export async function listCustomerReviews(actorId: string, query: Record<string, unknown>) {
   await requireActiveRole(actorId, 'CUSTOMER');
   const parsed = parseCustomerReviewQuery(query);
-  const filter: Record<string, unknown> = { customerId: new Types.ObjectId(actorId) };
+  const filter: Record<string, unknown> = {
+    customerId: new Types.ObjectId(actorId),
+    origin: { $ne: 'LOCAL_PRESENTATION' },
+  };
   if (parsed.productId) filter.productId = new Types.ObjectId(parsed.productId);
   const totalItems = await ProductReview.countDocuments(filter).exec();
   const reviews = await ProductReview.find(filter)
@@ -697,18 +728,20 @@ export async function listAdminReviews(query: Record<string, unknown>) {
 }
 
 export async function getPublicProductReviewSummary(productId: Types.ObjectId) {
+  const visible = publicReviewOriginFilter();
   const [ratings, helpfulAggregate, imagesCount] = await Promise.all([
-    ProductReview.find({ productId, status: 'APPROVED' })
+    ProductReview.find({ productId, status: 'APPROVED', ...visible })
       .select('rating helpfulCount')
       .lean<Array<{ rating: number; helpfulCount?: number }>>()
       .exec(),
     ProductReview.aggregate<{ total: number }>([
-      { $match: { productId, status: 'APPROVED' } },
+      { $match: { productId, status: 'APPROVED', ...visible } },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$helpfulCount', 0] } } } },
     ]).exec(),
     ProductReview.countDocuments({
       productId,
       status: 'APPROVED',
+      ...visible,
       imageAssetIds: { $exists: true, $ne: [] },
     }).exec(),
   ]);
@@ -775,7 +808,7 @@ export async function listCustomerHelpfulReviews(
 
 export async function listPublicProductReviews(productId: Types.ObjectId, query: Record<string, unknown>) {
   const parsed = parsePublicReviewQuery(query);
-  const approved = { productId, status: 'APPROVED' as const };
+  const approved = { productId, status: 'APPROVED' as const, ...publicReviewOriginFilter() };
   const filtered: Record<string, unknown> = {
     ...approved,
     ...(parsed.rating === undefined ? {} : { rating: parsed.rating }),
@@ -805,12 +838,13 @@ export async function listPublicProductReviews(productId: Types.ObjectId, query:
       .lean<ReviewRecord[]>()
       .exec(),
     ProductReview.aggregate<{ total: number }>([
-      { $match: { productId, status: 'APPROVED' } },
+      { $match: approved },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$helpfulCount', 0] } } } },
     ]).exec(),
     ProductReview.countDocuments({
       productId,
       status: 'APPROVED',
+      ...publicReviewOriginFilter(),
       imageAssetIds: { $exists: true, $ne: [] },
     }).exec(),
   ]);

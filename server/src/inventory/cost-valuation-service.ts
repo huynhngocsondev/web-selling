@@ -218,11 +218,12 @@ export async function declareCurrentCost(
               costState: 'KNOWN',
               onHandCostVnd: input.totalCostVnd,
               costSource: input.costSource,
-              lastEventId: eventId,
-            },
-            $inc: { version: 1 },
-          },
-          { session },
+               lastEventId: eventId,
+             },
+             $inc: { version: 1 },
+           },
+          // This first valuation supplies the source for a previously unvalued balance.
+          { session, overwriteImmutable: true },
         ).exec();
         if (updated.modifiedCount !== 1) throw inventoryConflict('Giá vốn đã thay đổi.');
       } else {

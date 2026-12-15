@@ -1,5 +1,60 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
+
+**Nhận xét local 12/12/2026:** Nếu có `LOCAL_PRESENTATION` trên `furniture_dev`, nhãn hiển thị “Ý kiến về thiết kế”, không nhận badge “Khách hàng đã mua”; ảnh từ catalog ghi “Ảnh sản phẩm” và alt tương ứng. Review từ đơn giao thật giữ nhãn xác thực. Không trình bày ảnh catalog như ảnh khách chụp; tại thời điểm ghi quy tắc này chưa apply nhận xét.
+
+**Dữ liệu tồn local 12/12/2026:** Sau khi ghi phiếu tồn đầu kỳ cho 100 Product, các trạng thái SKU dùng sẵn API hiện có; không giữ thông báo tồn chưa xác nhận cho balance `OPENING_RECORDED` có số lượng. Nhãn chọn local là “Phối màu”, không có chữ demo/minh họa trên giao diện theo yêu cầu mới. Không suy từ dữ liệu trình bày local rằng đã kiểm kê hàng thật, không thay kho/checkout backend. Chi tiết readback tại `docs/STATUS.md`.
+
+## Catalog chưa có SKU/giá — 11/12/2026
+
+- Thẻ sản phẩm vẫn dẫn đến chi tiết, ảnh và Xem nhanh khi chưa có SKU/giá; hiển thị “Chưa có giá”, không hiện nút chọn tùy chọn mua. Chi tiết giữ thông báo chưa có phiên bản và nội dung mô tả, nhưng không hiện số lượng hay Thêm vào giỏ. Khi ADMIN thêm SKU hợp lệ, các điều khiển hiện theo logic tồn/giá hiện có; không tạo giá 0 để thay chỗ giá chưa biết.
+- **Dữ liệu local mới 12/12/2026:** `furniture_dev` đã có 2–3 SKU/giá minh họa cho mỗi Product, nên các màn hình này dùng trạng thái **có giá nhưng tồn chưa xác nhận**, bộ chọn hiện lựa chọn “Phối màu (minh họa)”; không suy 0 tồn đã ghi nhận thành hết hàng và không mở nút thêm giỏ. Quy tắc “Chưa có giá” trên vẫn áp dụng cho sản phẩm thực sự không có SKU, không phải mô tả hiện trạng 100 mẫu local.
+
+## Nút cuộn lên đầu trang — 11/12/2026
+
+- Trên các route dùng StorefrontLayout, chỉ hiện nút mũi tên lên ở góc dưới bên phải khi trang đã cuộn quá 320px; không chen vào header hay điều hướng. Nút tròn 44px có nền/viền theo token, nhãn và tooltip Việt/Anh, focus rõ; khi bấm chuyển focus về link trang chủ trên đầu trang và cuộn lên. Tôn trọng reduced motion. Trên chi tiết sản phẩm mobile đặt nút cao hơn thanh mua hàng cố định; dialog/drawer có lớp cao hơn nút. Không thêm vào Auth/Admin.
+
+## Mô tả chi tiết có ảnh — 11/12/2026
+
+- Editor ADMIN dùng các nút có nhãn truy cập/`aria-pressed`: tiêu đề, đậm, nghiêng, danh sách và chèn ảnh. Chọn file JPEG/PNG/WebP tối đa 5 MiB và bắt buộc mô tả ảnh, tối đa 10 ảnh trong nội dung; ảnh tạm chỉ thành công khai sau khi lưu sản phẩm. Nội dung đọc công khai render bằng JSX từ cấu trúc cho phép, không dùng raw HTML; ảnh có `alt`, co theo viewport. Giữ các ảnh gallery, mô tả ngắn, điểm nổi bật và **bảng thông số kỹ thuật không đổi**. Chưa coi việc typecheck là kiểm keyboard/screen reader thực tế.
+- Ảnh xen đoạn trong Mô tả chỉ rộng tối đa 320px và cao tối đa 240px khi màn hình đủ rộng; trên màn nhỏ co theo vùng chứa, không tràn ngang. Editor ADMIN dùng cùng giới hạn để preview gần với trang khách; **không thu nhỏ ảnh gallery hoặc ảnh card**.
+
+## Header cửa hàng khi cuộn — 11/12/2026
+
+- Header Storefront cuộn cùng nội dung trên desktop và mobile. Panel tóm tắt trong checkout và chi tiết đơn giữ điểm dừng riêng.
+
+## Ô phiên bản hết hàng — 11/12/2026
+
+- Trên selector thuộc tính của chi tiết sản phẩm (không phải swatch màu), ô hết hàng dùng `surface-muted`/`secondary-text` và viền `line` ở trạng thái thường; bỏ dòng chữ đỏ “Hết hàng” chiếm chiều cao trong ô. Ô vẫn bấm/focus được để xem giá, SKU và trạng thái phía dưới; trạng thái “Hết hàng” còn trong title và tên truy cập, còn chữ trong ô chỉ dành cho trình đọc màn hình. Khi được chọn, viền focus/chọn vẫn rõ. Ô ngừng hoạt động giữ hành vi disabled và chữ riêng; tồn chưa xác nhận không bị tô như hết hàng. Không đổi token hoặc cơ chế mua.
+
+## Footer cửa hàng — 11/12/2026
+
+- Footer dùng chung `StorefrontLayout`: nhận diện cạnh ba nhóm Danh mục, Khám phá và Tài khoản trên desktop. Trên mobile nhận diện ở trên, Danh mục chia hai cột, sau đó tới hai nhóm còn lại. Hai ghi chú giá/tồn và phí giao ở hàng dưới có vạch phân cách. Màu lấy từ token Sáng/Tối; link luôn gạch chân, có focus-visible và chiều cao bấm tối thiểu 44px. Nhãn theo Việt/Anh, tên danh mục từ API, link theo vai trò. Khi không có nhánh danh mục để liên kết, bỏ nhóm Danh mục.
+
+## Nhóm Kho trong điều hướng ADMIN — 11/12/2026
+
+- “Kho” giữ link riêng tới tồn kho; nút chevron kế bên có nhãn mở/thu, `aria-expanded`, điều khiển đúng ba link con Hàng trả / Hàng đang đối chiếu / Giá vốn. Link và chevron nằm trên **cùng một hàng**, không viền/ô nút tách riêng như bản đầu; vẫn là hai vùng bấm độc lập để giữ đường vào trang Kho. Nền/nhãn active chỉ áp dụng khi URL thuộc Kho, không giữ nền tô khi chuyển sang Vận chuyển hoặc mục khác; mở danh sách khi ở trang khác cũng không làm Kho thành mục active. Mở mặc định khi URL thuộc Kho (kể cả tải lại hoặc Back); nhóm khác giữ vị trí cũ. Desktop/mobile dùng chung danh sách, link con thụt vào và chỉ link trang hiện tại mang `aria-current`; nút 44px, focus rõ, không cần hover để khám phá. Không đổi STAFF menu, route hoặc quyền backend.
+
+## Danh sách Kho và Giá vốn — 11/12/2026
+
+- Giữ bộ lọc, bảng/thẻ và phân trang hiện có; hai danh sách số dư hiển thị SKU mới tạo trước, không đảo vị trí theo lần sửa tồn hay giá. Trang Giá vốn vẫn chỉ hiện SKU đã ghi nhận tồn đầu kỳ; không dùng một dòng giả để đại diện sản phẩm chưa có SKU hoặc chưa ghi tồn.
+
+## Sản phẩm mới ở đầu danh sách quản trị — 11/12/2026
+
+- Tab Sản phẩm ở `/admin/catalog/products` hiển thị sản phẩm mới trước, phân trang sau khi sắp xếp; tạo mới từ trang sau hoặc khi đang lọc vẫn cho phép quay về danh sách không lọc/trang đầu qua link trên chi tiết. Giữ nguyên bố cục bảng/thẻ responsive, bộ lọc và tab Đã lưu trữ; không thêm badge hoặc điều khiển giả.
+
+## Bỏ hai panel không nhận lại hàng — 11/12/2026
+
+- Chi tiết đơn ADMIN không còn panel phân loại “Giảm trừ không nhận lại hàng”; CUSTOMER/ADMIN không còn lối gửi/duyệt yêu cầu “Hoàn không nhận lại hàng”. Không thay layout, token, hành trình Return có hàng nhận thực tế hay khu vực hoàn tiền khác. Thông báo rời trang của chi tiết đơn dùng lời chung thay vì nhắc form đã bỏ. Mô tả no-return/decision trong ghi chú 012 phía dưới là lịch sử trước thay đổi này.
+
+## Danh mục mới ở đầu cây quản trị — 11/12/2026
+
+- Danh sách chính ở `/admin/catalog/categories` vẫn là cây hai cấp: gốc mới ở đầu trang đầu, con mới đứng đầu nhóm con dưới cha sau khi mở nhóm. Tạo gốc khi đang lọc hoặc ở trang sau đưa về danh sách không lọc, trang đầu. Giữ tab Đã lưu trữ, thứ tự cửa hàng và cách trình bày bảng hiện có; không thêm điều khiển sắp xếp hay thay đổi giao diện.
+
+## Sản phẩm theo danh mục trên trang chủ — 11/12/2026
+
+- Mục “Khám phá sản phẩm theo danh mục” dùng một `ProductCard` cho mỗi danh mục có sản phẩm. Giữ lưới responsive của thẻ, tối đa 8 thẻ mỗi lượt. Khi có lượt tiếp theo, đặt hai nút mũi tên có viền, nhãn truy cập và chỉ báo trang cạnh link “Xem tất cả sản phẩm”. Nút ở đầu/cuối hiển thị trạng thái không khả dụng; không cuộn vòng hay tự chuyển. Thao tác giữ focus và thông báo trang mới. Khi có tối đa 8 danh mục có sản phẩm, không hiện điều khiển phân trang.
+
 ## Thẻ sản phẩm — 10/12/2026
 
 - Vùng ảnh thật trên thẻ dùng tỷ lệ 4:3, nền trắng từ token `art-ink`, không padding, `object-contain` căn giữa cho cả ảnh chính/phụ. Nút Xem nhanh nằm giữa mép dưới. Wishlist cách mép 12px, 40px trên desktop con trỏ chính xác, mặc định 44px. Tên chỉ gạch chân khi hover/focus. Swatch có vòng ngoài 30px, vòng trong 24px đồng tâm, cách nhau 8px giữa các nút, tooltip tên màu đầy đủ và viền chọn; khi thiếu màu/ảnh xác thực dùng vòng rỗng nét đứt, không dùng chữ viết tắt. Giá trên thẻ và trong Quick View dùng dạng `19.530.000₫` ở cả hai ngôn ngữ.
@@ -46,6 +101,8 @@
 - Trước đổi: CUSTOMER detail chỉ có text dòng hàng; ADMIN detail đã có thumbnail riêng. Sau đổi cần kiểm order nhiều dòng, màn 360px và ảnh lỗi; không coi kiểm tra code là browser accessibility/screen reader.
 
 ## Carousel “Sản phẩm bán chạy” — 01/12/2026
+
+- Cập nhật 15/12: “Sản phẩm liên quan” cũng dùng cùng carousel một hàng trên trang chi tiết, giữ `ProductCard` và ẩn cả mục khi không có gợi ý. Số cột theo chiều rộng vùng danh sách như quy tắc cập nhật phía trên.
 
 - Trang chi tiết dùng `ProductCarousel` cho riêng section “Sản phẩm bán chạy”; dãy “Sản phẩm vừa xem” đã được bỏ khỏi trang chi tiết theo chỉ dẫn tiếp cùng ngày, còn `/recently-viewed` là trang riêng. Mỗi “trang” là một grid full-width: desktop ≥1024px 4 cột, tablet 768–1023px 3 cột, 640–767px 2 cột, mobile <640px 1 cột. Card giữ nguyên kích thước và component `BestSellerCard`; không ép xuống hàng thứ hai trên desktop.
 - Nút Previous/Next là icon-only 44×44px, chevron Lucide, icon trắng, nền đen bán trong suốt bo tròn, có `aria-label`/`title`, focus-visible và hiệu ứng hover nhẹ. Nút đặt đè lên vùng carousel, chính giữa chiều dọc, sát mép trái/phải; không nằm trên hàng tiêu đề. Chỉ render nút khi có nhiều hơn một trang; ẩn Previous ở đầu và Next ở cuối. Desktop hiển thị khi hover/vào focus vùng carousel; tablet/mobile luôn hiển thị khi cần. Mỗi lần bấm cuộn đúng một trang bằng `scrollTo`, `behavior: smooth` trừ khi `prefers-reduced-motion: reduce`; không reload, không lặp cuối và không tạo slide trống.

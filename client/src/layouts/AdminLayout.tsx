@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Armchair, LogOut, Menu } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { Armchair, ChevronDown, LogOut, Menu } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthProvider';
@@ -7,7 +7,13 @@ import { Button } from '../components/ui/button';
 import FormMessage from '../components/FormMessage';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeToggle from '../components/ThemeToggle';
-import { adminNavigation } from './admin-navigation';
+import {
+  adminInventory,
+  adminInventoryChildren,
+  adminNavigation,
+  isInventoryNavActive,
+  type AdminNavItem,
+} from './admin-navigation';
 import {
   Dialog,
   DialogClose,
@@ -156,48 +162,88 @@ function routeBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
 function NavigationItems({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
   const location = useLocation();
   const { t } = useTranslation('layout');
+  const inventoryActive = isInventoryNavActive(location.pathname);
+  const [inventoryOpen, setInventoryOpen] = useState(() => isInventoryNavActive(location.pathname));
+  const inventoryGroupId = useId();
+
+  useEffect(() => {
+    setInventoryOpen(isInventoryNavActive(location.pathname));
+  }, [location.pathname]);
+
+  function navLink(item: AdminNavItem, nested = false) {
+    const isInventoryParent = item === adminInventory;
+    const isCurrent =
+      location.pathname === item.to ||
+      (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products/')) ||
+      (isInventoryParent &&
+        location.pathname.startsWith('/admin/inventory/') &&
+        !adminInventoryChildren.some(
+          (child) => location.pathname === child.to || location.pathname.startsWith(`${child.to}/`),
+        )) ||
+      (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders/')) ||
+      (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments/')) ||
+      (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds/'));
+    const isHighlighted = isCurrent || (isInventoryParent && inventoryActive);
+    const link = (
+      <NavLink
+        to={item.to}
+        end={item.end ?? isInventoryParent}
+        aria-current={isCurrent ? 'page' : undefined}
+        onClick={() => {
+          if (isInventoryParent) setInventoryOpen(true);
+          onNavigate?.();
+        }}
+        className={`flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${nested ? 'flex-1 pl-8' : isInventoryParent ? 'min-w-0 flex-1' : ''} ${isInventoryParent ? `hover:text-forest ${isHighlighted ? 'font-semibold text-forest' : 'text-ink'}` : isHighlighted ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`}
+      >
+        <item.icon aria-hidden="true" className={nested ? 'size-4 shrink-0' : 'size-5 shrink-0'} />
+        <span>{t(`admin.nav.${item.labelKey}` as never)}</span>
+      </NavLink>
+    );
+    return mobile ? (
+      <DialogClose asChild key={item.to}>
+        {link}
+      </DialogClose>
+    ) : (
+      link
+    );
+  }
 
   return (
     <nav aria-label={mobile ? t('admin.mobileNavLabel') : t('admin.navLabel')} className="grid gap-1">
       {adminNavigation.map((item) => {
-        const link = (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            aria-current={
-              !adminNavigation.some(
-                (other) =>
-                  other !== item &&
-                  other.to !== '/admin' &&
-                  (other.to === location.pathname || location.pathname.startsWith(`${other.to}/`)),
-              ) &&
-              (location.pathname === item.to ||
-                (item.to === '/admin/catalog/products' &&
-                  location.pathname.startsWith('/admin/catalog/products')) ||
-                (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) ||
-                (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) ||
-                (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) ||
-                (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')))
-                ? 'page'
-                : undefined
-            }
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive || (item.to === '/admin/catalog/products' && location.pathname.startsWith('/admin/catalog/products')) || (item.to === '/admin/inventory' && location.pathname.startsWith('/admin/inventory')) || (item.to === '/admin/orders' && location.pathname.startsWith('/admin/orders')) || (item.to === '/admin/payments' && location.pathname.startsWith('/admin/payments')) || (item.to === '/admin/refunds' && location.pathname.startsWith('/admin/refunds')) ? 'bg-surface-muted font-semibold text-forest' : 'text-ink hover:bg-surface-muted'}`
-            }
-          >
-            <item.icon aria-hidden="true" className="size-5" />
-            <span>{t(`admin.nav.${item.labelKey}` as never)}</span>
-          </NavLink>
-        );
-        return mobile ? (
-          <DialogClose asChild key={item.to}>
-            {link}
-          </DialogClose>
-        ) : (
-          link
-        );
+        if (adminInventoryChildren.includes(item)) return null;
+        if (item === adminInventory)
+          return (
+            <div key={item.to} className="grid gap-1">
+              <div
+                className={`flex items-center rounded-sm ${inventoryActive ? 'bg-surface-muted' : 'hover:bg-surface-muted'}`}
+              >
+                {navLink(item)}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="min-h-11 min-w-11 shrink-0 rounded-none border-0 bg-transparent text-forest hover:border-transparent hover:bg-transparent active:bg-transparent aria-expanded:border-transparent aria-expanded:bg-transparent"
+                  aria-label={t(`admin.nav.${inventoryOpen ? 'collapseInventory' : 'expandInventory'}`)}
+                  title={t(`admin.nav.${inventoryOpen ? 'collapseInventory' : 'expandInventory'}`)}
+                  aria-expanded={inventoryOpen}
+                  aria-controls={inventoryGroupId}
+                  onClick={() => setInventoryOpen((open) => !open)}
+                >
+                  <ChevronDown aria-hidden="true" className={`size-4 ${inventoryOpen ? 'rotate-180' : ''}`} />
+                </Button>
+              </div>
+              <div
+                id={inventoryGroupId}
+                className={`${inventoryOpen ? 'grid' : 'hidden'} ml-5 gap-1 border-l border-line`}
+              >
+                {adminInventoryChildren.map((child) => (
+                  <div key={child.to}>{navLink(child, true)}</div>
+                ))}
+              </div>
+            </div>
+          );
+        return <div key={item.to}>{navLink(item)}</div>;
       })}
     </nav>
   );

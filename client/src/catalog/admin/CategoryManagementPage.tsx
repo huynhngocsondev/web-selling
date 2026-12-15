@@ -357,6 +357,8 @@ export default function CategoryManagementPage() {
         : { kind: 'root' };
     } else {
       focusReturnRef.current = { kind: 'root' };
+      setFilterDraft({ q: '' });
+      patchListQuery(setSearchParams, { q: undefined, page: undefined }, null);
     }
     toast.success({
       title: 'Thành công',

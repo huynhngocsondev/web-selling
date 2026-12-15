@@ -50,3 +50,14 @@ Không chạy migration tự ghi giá; source/movement/đơn lịch sử bất b
 - **Kiểm soát khởi tạo implicit:** import model cost vào service hiện hành sẽ đăng ký schema ngay cả khi feature gate tắt. Sáu schema 012 tắt `autoCreate/autoIndex` trừ khi `NODE_ENV=test` + `AUTH_TEST_DATABASE` đúng guard inventory/checkout `_test`; mở runtime tương lai phải lập index bằng cutover có backup/readiness riêng, không chỉ bật feature flag. `in-transit-projection.ts` và reader ADMIN `_test` chiếu issue/COD failed-return từ record có sẵn; không suy `DELIVERY_LOSS` do hàng *đã nhận nhưng hỏng* thành mất *chưa nhận*, không sinh sale khi chỉ SHIPPING. Tại thời điểm đó chưa nối GET route, confirmed-lost/found hoặc phân trang đầy đủ; sau rollout 28/11 route in-transit/report COD chạy trên dev gate, nhưng confirmed-lost/found và luồng hoàn thực tế vẫn chưa nghiệm thu.
 
 **Rủi ro kỹ thuật trước khi bật implementation:** xem [research.md](research.md) và các bất biến ở [spec.md](spec.md). Chủ dự án đã cho phép sửa source/test; riêng migration ghi dữ liệu hiện có chưa được phê duyệt. Service valuation hiện từ chối mọi DB ngoài `_test` cho đến khi mọi stock writer có cost transaction và gate được nghiệm thu.
+# Chốt phạm vi 11/12/2026 — bỏ hai luồng không nhận lại hàng
+
+Chủ dự án yêu cầu bỏ cả (1) quyết định giảm trừ SALE không nhận hàng và (2) yêu cầu hoàn không nhận lại hàng. Phần trước mục này là lịch sử thiết kế trước chốt mới.
+
+**Kế hoạch kỹ thuật trước thay đổi thanh toán/báo cáo:**
+
+1. Rà mã và dữ liệu read-only: không có route/model/panel no-return refund đang hoạt động ở HEAD; chỉ còn một số field/enum đọc lịch sử. DB local có một `SalesDeductionDecision` và một `SALES_DEDUCTION` event; không xóa/migrate/sửa dữ liệu hoặc chứng từ.
+2. Gỡ panel quyết định ADMIN, DTO/API client và hai endpoint quyết định (GET/POST). Endpoint cũ không thể tạo hoặc chỉnh quyết định nữa; giữ model/index và phép tính report, cap Return, điều kiện đánh giá/bán chạy theo quyết định cũ để dữ liệu đã ghi không bị diễn giải lại.
+3. Không tạo API hoàn không nhận hàng mới. Giữ mã enum/nhánh tổng hợp chỉ-đọc cho bản ghi hoàn lịch sử nếu có; gỡ nhãn giao diện không dùng. Luồng Return có hàng về, refund thủ công và tiền về muộn vẫn giữ nguyên.
+4. Đổi test tích hợp từ ghi quyết định mới sang guard endpoint cũ + fixture quyết định lịch sử, kiểm report/cap/stock/refund/role không regression. Typecheck/build, unit, focused integration trên DB `_test`, rà route/UI/refs; không thử refund/stock trên production.
+5. Cập nhật R-12, spec 012, acceptance, blueprint, UI guideline và STATUS, đánh dấu mô tả cũ là lịch sử; không đổi các edit trang chủ 11/12 đang có trong working tree. Không commit/push/deploy nếu không được yêu cầu riêng.

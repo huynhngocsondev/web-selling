@@ -186,7 +186,7 @@
     "transaction": "· Transaction reference {{reference}}",
     "viewEvidence": "View evidence",
     "cancelAction": "Request cancellation",
-    "unsaved": "The no-return refund request has not been submitted.",
+    "unsaved": "You have unsaved changes on this order.",
     "cancelTitle": "Request cancellation?",
     "cancelDescription": "You can request cancellation before payment is confirmed. Reserved goods will be released.",
     "cancelImpact": "Payment may still arrive after cancellation. The order will not reopen; ADMIN must reconcile or refund any received payment. If the order has changed, reload before trying again.",

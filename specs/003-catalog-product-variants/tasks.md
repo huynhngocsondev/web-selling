@@ -1,5 +1,7 @@
 # Tasks: Danh mục, sản phẩm và biến thể SKU
 
+**Bổ sung R-02 ngày 11/12/2026:** [x] editor định dạng + ảnh xen đoạn, [x] server lưu/validate JSON và attach ảnh MongoDB, [x] giữ mô tả chữ cũ và bảng thông số, [x] test unit + tích hợp tập trung, [ ] browser ADMIN edit/save/reload + guest detail desktop/mobile, keyboard/focus/screen reader. Bằng chứng và giới hạn tại `docs/STATUS.md`, không đánh dấu hoàn tất browser nếu chưa chạy.
+
 **Input**: `specs/003-catalog-product-variants/` (spec, plan, research, data model, API/UI contracts, quickstart)
 
 **Tests**: Included because `plan.md` explicitly requires unit, API, transaction/concurrency and browser validation.

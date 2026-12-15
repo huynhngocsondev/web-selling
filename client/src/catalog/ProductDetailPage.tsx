@@ -135,6 +135,7 @@ export default function ProductDetailPage() {
   const canShowPurchase = Boolean(
     product?.businessStatus === 'ACTIVE' &&
     product?.isArchived !== true &&
+    product?.variants.some((variant) => variant.isActive) &&
     (authStatus === 'signed-out' || (authStatus === 'signed-in' && user?.role === 'CUSTOMER')),
   );
   const isCustomer = authStatus === 'signed-in' && user?.role === 'CUSTOMER';

@@ -7,6 +7,7 @@
     "searchPlaceholder": "Search products",
     "searchButton": "Search products",
     "searchSubmit": "Search",
+    "backToTop": "Back to top",
     "account": "Account",
     "login": "Sign in",
     "register": "Sign up",
@@ -22,7 +23,17 @@
     "categoryLoadError": "Categories could not be loaded; you can still view all products.",
     "categoryLoadErrorShort": "Categories could not be loaded.",
     "theme": "Theme",
-    "footer": "Product information and prices are updated for each variant."
+    "footer": {
+      "description": "Find furniture for your living room, dining room, and bedroom.",
+      "navLabel": "Store footer links",
+      "explore": "Explore the store",
+      "home": "Home",
+      "cart": "Shopping cart",
+      "productHeading": "Price and availability",
+      "productNote": "Select a variant on the product page to see its price and availability.",
+      "shippingHeading": "Delivery fees",
+      "shippingNote": "Delivery fees depend on your province or city and the products in your order. You can review the fee before ordering."
+    }
   },
   "admin": {
     "area": "ADMIN AREA",
@@ -48,6 +59,8 @@
       "reviewsDesc": "Review feedback from delivered orders and approve content before publishing.",
       "inventory": "Inventory",
       "inventoryDesc": "Check stock by SKU, create vouchers, and view inventory history.",
+      "expandInventory": "Show inventory pages",
+      "collapseInventory": "Hide inventory pages",
       "returns": "Returns",
       "returnsDesc": "Record received returns and classify them for resale.",
       "inTransit": "In transit",

@@ -133,6 +133,7 @@ export default function ProductCard({
   const purchase =
     (auth.status === 'signed-out' || (auth.status === 'signed-in' && auth.user?.role === 'CUSTOMER')) &&
     !source.isArchived &&
+    source.startingPriceVnd !== null &&
     source.businessStatus !== 'DISCONTINUED';
   const stockBlocked = !!detail && (card.inactive || availability !== 'AVAILABLE' || !card.displayVariant);
   const status = selectedVariant

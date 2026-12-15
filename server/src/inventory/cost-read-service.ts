@@ -41,7 +41,7 @@ export async function listCostBalances(query: Record<string, unknown>) {
     query.q ? { sku: diacriticInsensitiveRegex(String(query.q).trim()) } : {},
   )
     .select('_id sku')
-    .sort({ sku: 1, _id: 1 })
+    .sort({ createdAt: -1, _id: -1 })
     .exec();
   const ids = matching.map((variant) => variant._id);
   const [balances, costs] = await Promise.all([

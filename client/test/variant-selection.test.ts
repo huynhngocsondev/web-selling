@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { CatalogVariant } from '../src/api.js';
 import { cardVariants } from '../src/catalog/card-variants.js';
 import { isConfiguredColorHex, resolveSwatch } from '../src/catalog/swatch-color.js';
+import VariantSelector from '../src/catalog/VariantSelector.js';
 import {
   BASE_VARIANT_GROUP_KEY,
   BASE_VARIANT_VALUE,
@@ -23,6 +26,34 @@ function variant(input: Partial<CatalogVariant> & Pick<CatalogVariant, 'id' | 's
     ...input,
   };
 }
+
+test('out-of-stock attribute options are muted without visible warning text but remain selectable', () => {
+  const variants = [
+    variant({ id: 'oos', sku: 'OOS', attributes: { material: 'Gỗ' }, availability: 'OUT_OF_STOCK' }),
+    variant({ id: 'ready', sku: 'READY', attributes: { material: 'Sắt' } }),
+    variant({
+      id: 'unknown',
+      sku: 'UNKNOWN',
+      attributes: { material: 'Mây' },
+      availability: 'STOCK_NOT_CONFIRMED',
+    }),
+    variant({ id: 'inactive', sku: 'INACTIVE', attributes: { material: 'Nhựa' }, isActive: false }),
+  ];
+  const groups = buildVariantGroups(variants);
+  assert.equal(groups[0].options[0].disabled, false);
+  assert.equal(groups[0].options[2].availability, 'STOCK_NOT_CONFIRMED');
+  const markup = renderToStaticMarkup(
+    createElement(VariantSelector, { groups, selection: {}, onChange: () => {} }),
+  );
+  const out = markup.match(/<label[^>]*title="Hết hàng"[\s\S]*?<\/label>/)?.[0];
+  assert.ok(out);
+  assert.match(out, /aria-describedby="variant-material-0-status"/);
+  assert.doesNotMatch(out, /<input[^>]*disabled/);
+  assert.match(out, /border-line bg-surface-muted text-secondary-text/);
+  assert.match(out, /<span id="variant-material-0-status" class="sr-only">Hết hàng<\/span>/);
+  assert.match(markup, /title="Ngừng hoạt động"[\s\S]*?>Ngừng hoạt động<\/span>/);
+  assert.doesNotMatch(markup, /title="Chưa ghi nhận tồn kho"/);
+});
 
 test('a configured display color overrides legacy samples without combining distinct names', () => {
   const colorHex = '#382E14';

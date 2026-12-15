@@ -216,7 +216,7 @@ const payment = await db
   .findOne({ orderId: new (await import('mongoose')).default.Types.ObjectId(orderId) });
 expect(payment?.status === 'PAID', 'COD payment must be PAID after COMPLETED');
 
-// 4. Giảm trừ theo quyết định rồi thu hồi bằng event bù; không còn phân loại nguồn đơn.
+// 4. Luồng giảm trừ không nhận hàng đã đóng; báo cáo COD vẫn đọc SALE/COGS.
 const decision = {
   orderId,
   orderItemId,
@@ -229,32 +229,17 @@ const decision = {
 };
 expect(
   (await request('/api/admin/reports/deduction-decisions', 'POST', decision, s)).status === 403,
-  'STAFF decision must be denied',
+  'STAFF decision route retired',
 );
-const firstDecision = await request('/api/admin/reports/deduction-decisions', 'POST', decision, a);
-expect(firstDecision.status === 201, `deduction ${firstDecision.status}: ${firstDecision.text}`);
-const revoke = {
-  ...decision,
-  expectedVersion: 1,
-  classification: 'NOT_DEDUCTION',
-  amountVnd: '0',
-  reason: 'TEST_ONLY thu hồi sau đối chiếu',
-  evidenceReference: 'TEST_ONLY biên bản đối chiếu',
-  idempotencyKey: 'TEST_ONLY_JOURNEY_REVOKE',
-};
 expect(
-  (await request('/api/admin/reports/deduction-decisions', 'POST', revoke, a)).status === 201,
-  'ADMIN revoke decision',
+  (await request('/api/admin/reports/deduction-decisions', 'POST', decision, a)).status === 404,
+  'ADMIN decision route retired',
 );
-const decisions = await request(
-  `/api/admin/reports/deduction-decisions?orderId=${orderId}`,
-  'GET',
-  undefined,
-  a,
+expect(
+  (await request(`/api/admin/reports/deduction-decisions?orderId=${orderId}`, 'GET', undefined, a)).status ===
+    404,
+  'Decision read route retired',
 );
-expect(decisions.status === 200, `decision readback ${decisions.status}`);
-const current = (decisions.body!.items as Array<{ decision: { version: number } }>)[0]?.decision;
-expect(current?.version === 2, 'decision version 2 after revoke');
 const reportUrl = `/api/admin/reports/business?from=${reportDay}&to=${reportDay}&groupBy=sku&q=CHECKOUT&page=1&limit=10`;
 expect((await request(reportUrl, 'GET', undefined, s)).status === 403, 'STAFF report must be denied');
 const reportResponse = await request(reportUrl, 'GET', undefined, a);

@@ -7,6 +7,7 @@
     "searchPlaceholder": "Tìm sản phẩm",
     "searchButton": "Tìm kiếm sản phẩm",
     "searchSubmit": "Tìm kiếm",
+    "backToTop": "Cuộn lên đầu trang",
     "account": "Tài khoản",
     "login": "Đăng nhập",
     "register": "Đăng ký",
@@ -22,7 +23,17 @@
     "categoryLoadError": "Danh mục chưa tải được; bạn vẫn có thể xem tất cả sản phẩm.",
     "categoryLoadErrorShort": "Danh mục chưa tải được.",
     "theme": "Giao diện",
-    "footer": "Thông tin sản phẩm và giá được cập nhật theo từng biến thể."
+    "footer": {
+      "description": "Tìm nội thất cho phòng khách, phòng ăn và phòng ngủ.",
+      "navLabel": "Liên kết cuối trang cửa hàng",
+      "explore": "Khám phá cửa hàng",
+      "home": "Trang chủ",
+      "cart": "Giỏ hàng",
+      "productHeading": "Giá và tình trạng hàng",
+      "productNote": "Chọn phiên bản trên trang sản phẩm để xem giá và tình trạng còn hàng.",
+      "shippingHeading": "Phí giao hàng",
+      "shippingNote": "Phí giao phụ thuộc tỉnh, thành phố và sản phẩm trong đơn. Bạn có thể xem phí trước khi đặt hàng."
+    }
   },
   "admin": {
     "area": "KHU QUẢN TRỊ",
@@ -48,6 +59,8 @@
       "reviewsDesc": "Xem đánh giá từ đơn đã giao và duyệt nội dung trước khi hiển thị.",
       "inventory": "Kho",
       "inventoryDesc": "Tra cứu tồn theo SKU, lập phiếu và xem lịch sử kho.",
+      "expandInventory": "Mở danh sách trong Kho",
+      "collapseInventory": "Thu gọn danh sách trong Kho",
       "returns": "Hàng trả",
       "returnsDesc": "Ghi nhận hàng trả thực nhận và phân loại theo khả năng bán lại.",
       "inTransit": "Hàng đang đối chiếu",

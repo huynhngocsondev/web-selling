@@ -15,6 +15,8 @@ const adminPaths = new Set([
   '/admin/catalog/categories',
   '/admin/catalog/products',
   '/admin/catalog/products/new',
+  '/admin/inventory',
+  '/admin/inventory/returns',
   '/admin/inventory/costs',
   '/admin/inventory/in-transit',
   '/admin/inventory/opening',

@@ -9,6 +9,14 @@ const productReviewSchema = new Schema(
     orderItemId: { type: Schema.Types.ObjectId, required: true, immutable: true },
     reviewSlot: { type: Number, required: true, min: 1, immutable: true, validate: Number.isSafeInteger },
     customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+    // Local presentation content is not evidence of a delivered sale or a real customer endorsement.
+    origin: {
+      type: String,
+      enum: ['PURCHASE', 'LOCAL_PRESENTATION'],
+      required: true,
+      default: 'PURCHASE',
+      immutable: true,
+    },
     rating: {
       type: Number,
       required: true,
@@ -21,11 +29,16 @@ const productReviewSchema = new Schema(
     status: { type: String, enum: REVIEW_STATUSES, required: true, default: 'PENDING' },
     reviewerLabel: {
       type: String,
-      required: true,
-      default: REVIEWER_LABEL,
+      default: function (this: { origin: string }) {
+        return this.origin === 'LOCAL_PRESENTATION' ? 'Ý kiến về thiết kế' : REVIEWER_LABEL;
+      },
       immutable: true,
       validate: {
-        validator: (value: string) => value === REVIEWER_LABEL,
+        validator: function (this: { origin: string }, value: string) {
+          return this.origin === 'LOCAL_PRESENTATION'
+            ? value === 'Ý kiến về thiết kế'
+            : value === REVIEWER_LABEL;
+        },
         message: 'Nhãn người đánh giá do hệ thống tạo.',
       },
     },

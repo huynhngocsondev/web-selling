@@ -337,7 +337,10 @@ export default function AdminReviewModerationPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <Rating value={review.rating} />
                             <span className="text-xs text-secondary-text">
-                              {review.reviewerName} · Đã mua hàng
+                              {review.reviewerName}
+                              {review.reviewerLabel === 'Khách hàng đã mua'
+                                ? ' · Đã mua hàng'
+                                : ' · Ý kiến về thiết kế'}
                             </span>
                           </div>
                           <p className="m-0 mt-1 font-medium text-ink">
@@ -407,7 +410,9 @@ export default function AdminReviewModerationPage() {
                         </div>
                         <div>
                           <dt className="text-xs font-medium text-secondary-text">Người gửi</dt>
-                          <dd className="m-0 text-ink">{review.reviewerName}</dd>
+                          <dd className="m-0 text-ink">
+                            {review.reviewerName} · {review.reviewerLabel}
+                          </dd>
                         </div>
                         <div>
                           <dt className="text-xs font-medium text-secondary-text">Thời điểm gửi</dt>

@@ -1,5 +1,15 @@
 # Feature Specification: Tách layout cửa hàng, xác thực và quản trị; điều hướng theo vai trò
 
+**11/12/2026 — nút lên đầu trang:** StorefrontLayout có nút mũi tên góc dưới bên phải sau khi cuộn; bấm cuộn về đầu cùng route, focus về đầu trang, giảm chuyển động khi được yêu cầu. Mobile chi tiết sản phẩm không che thanh mua. Auth/Admin/Staff Inventory không đổi.
+
+**11/12/2026 — header Storefront:** theo chỉ dẫn mới nhất, header cửa hàng cuộn cùng nội dung trên desktop/mobile. Auth/Admin/Staff Inventory giữ layout hiện có.
+
+**11/12/2026 — footer Storefront:** dùng chung trên route cửa hàng, có nhận diện, lối tắt tới tối đa bốn danh mục gốc có nhánh con và các link duyệt/tài khoản phù hợp guest/CUSTOMER/STAFF. Footer có ghi chú thực tế về giá, khả dụng và phí giao. Tái sử dụng URL đăng nhập/đăng ký quay lại an toàn, hỗ trợ Việt/Anh, Sáng/Tối, bàn phím/mobile. Không thêm footer này vào Auth/Admin/Staff Inventory hoặc tạo route mới.
+
+**11/12/2026 — nhóm Kho ADMIN (R-03):** Điều hướng ADMIN desktop/mobile cho “Kho” là link `/admin/inventory` kèm nút mở/thu ba trang con Hàng trả, Hàng đang đối chiếu và Giá vốn. Vào trực tiếp/tải lại route kho mở nhóm để nhận biết vị trí, link con giữ URL cũ, menu STAFF không đổi. Kiểm tra bàn phím, trạng thái mở, active link, Back/Forward và quyền theo role; không thay API hoặc nghiệp vụ kho.
+
+**11/12/2026 — cập nhật phần sản phẩm trang chủ (R-02):** thay nhóm sáu sản phẩm đầu bằng một khối “Khám phá sản phẩm theo danh mục”. Dùng một sản phẩm đầu tiên theo thứ tự catalog hiện hành cho mỗi `categoryId` có sản phẩm, hiển thị theo cây danh mục API; không tạo thẻ cho nhóm rỗng. Có tối đa 8 thẻ mỗi trang và nút trước/sau khi có hơn 8 thẻ. Dùng lại API catalog công khai, thẻ, lưới responsive và URL; mục liên kết tối đa 6 danh mục gốc bên dưới giữ nguyên.
+
 **Bổ sung giao diện 09/12/2026:** guest/CUSTOMER, ADMIN và STAFF dùng chung nút chuyển trực tiếp **Sáng ↔ Tối**, mặc định sáng kể cả khi hệ điều hành đang tối. Lựa chọn được giữ qua tải lại, đổi route hoặc đăng xuất trong cùng trình duyệt. Nút có thao tác bàn phím, tên truy cập và trạng thái bật/tắt; palette áp dụng tới dialog/toast và không đổi ảnh, auth, quyền hoặc API. Kiểm tra trang sản phẩm, Auth, ADMIN chi tiết đơn và STAFF tồn kho ở desktop/mobile.
 
 **Chốt trình bày bổ sung 07/12/2026:** danh mục trên `/` giới hạn sáu nhóm gốc đầu tiên theo API; không hiển thị nhóm con trên trang chủ, không tự mở dài khi thêm nhiều nhóm. Link tới `/products` đưa khách tới cây danh mục đầy đủ có điều khiển mở/thu gọn. Phần “mục lục đầy đủ” của mốc làm mới bên dưới đã bị thay; không đổi API hoặc lọc category.

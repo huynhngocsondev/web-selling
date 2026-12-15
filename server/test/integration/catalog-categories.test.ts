@@ -5,6 +5,7 @@ import Product from '../../src/models/Product.js';
 import {
   createCategory,
   createProduct,
+  listAdminCategories,
   updateCategory,
   updateProduct,
 } from '../../src/catalog/catalog-service.js';
@@ -13,6 +14,35 @@ import { catalogApiRequest, startCatalogApiTest, stopCatalogApiTest } from '../h
 
 test.before(startCatalogApiTest);
 test.after(stopCatalogApiTest);
+
+test('admin category tree lists newest roots and siblings first without moving children outside their parent', async () => {
+  const olderRoot = await createCategory({ name: 'Gốc cũ' });
+  const olderChild = await createCategory({ name: 'Con cũ', parentId: olderRoot.id });
+  const newerRoot = await createCategory({ name: 'Gốc mới' });
+  const newerChild = await createCategory({ name: 'Con mới', parentId: olderRoot.id });
+
+  const roots = await listAdminCategories();
+  assert.deepEqual(
+    roots.map((root) => root.id),
+    [newerRoot.id, olderRoot.id],
+  );
+  assert.deepEqual(
+    roots.find((root) => root.id === olderRoot.id)?.children.map((child) => child.id),
+    [newerChild.id, olderChild.id],
+  );
+
+  await updateCategory(olderRoot.id, { name: 'Gốc cũ đã sửa' });
+  await updateCategory(olderChild.id, { name: 'Con cũ đã sửa' });
+  const afterEdit = await listAdminCategories();
+  assert.deepEqual(
+    afterEdit.map((root) => root.id),
+    [newerRoot.id, olderRoot.id],
+  );
+  assert.deepEqual(
+    afterEdit.find((root) => root.id === olderRoot.id)?.children.map((child) => child.id),
+    [newerChild.id, olderChild.id],
+  );
+});
 
 test('category/product mutations enforce leaf guards, reparent counters and atomic rollback', async () => {
   const rootWithProduct = await createCategory({ name: 'Bàn' });

@@ -166,7 +166,7 @@ export async function listInventoryBalances(query: BalanceQuery) {
   const totalItems = await Variant.countDocuments(filter);
   const page = clampPage(requestedPage, totalItems, pageSize);
   const variants = await Variant.find(filter)
-    .sort({ sku: 1, _id: 1 })
+    .sort({ createdAt: -1, _id: -1 })
     .skip((page - 1) * pageSize)
     .limit(pageSize)
     .exec();

@@ -82,6 +82,7 @@ const productSchema = new Schema(
       type: String,
       default: '',
     },
+    descriptionContent: { type: Schema.Types.Mixed, default: null },
     shortDescription: {
       type: String,
       default: '',
