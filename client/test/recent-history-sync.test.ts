@@ -86,11 +86,13 @@ test('only matching attempt, server target, and original login generation acknow
   assert.equal(getPendingGuestHistoryForCustomer(storage, customerA)?.syncAttemptId, snapshot.syncAttemptId);
 });
 
-test('acknowledging old snapshot preserves new guest views and allows a separate follow-up attempt', () => {
+test('acknowledging old snapshot preserves new guest views and allows a separate follow-up attempt', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() });
   const storage = new MemoryStorage();
-  recordGuestView(storage, productA, now, now);
-  const oldSnapshot = beginGuestHistorySync(storage, customerA, now)!;
-  recordGuestView(storage, productB, new Date(now.getTime() + 1_000), new Date(now.getTime() + 1_000));
+  recordGuestView(storage, productA);
+  const oldSnapshot = beginGuestHistorySync(storage, customerA)!;
+  t.mock.timers.tick(1_000);
+  recordGuestView(storage, productB);
   const captured = { status: 'signed-in' as const, customerId: customerA, generation: 9 };
 
   assert.equal(
@@ -98,10 +100,10 @@ test('acknowledging old snapshot preserves new guest views and allows a separate
     true,
   );
   assert.deepEqual(
-    getActiveGuestHistory(storage, new Date(now.getTime() + 1_000)).map((item) => item.productId),
+    getActiveGuestHistory(storage).map((item) => item.productId),
     [productB],
   );
-  const followUp = beginGuestHistorySync(storage, customerA, new Date(now.getTime() + 1_000));
+  const followUp = beginGuestHistorySync(storage, customerA);
   assert.ok(followUp);
   assert.notEqual(followUp?.syncAttemptId, oldSnapshot.syncAttemptId);
   assert.deepEqual(

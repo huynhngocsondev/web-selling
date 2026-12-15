@@ -1,6 +1,16 @@
 
 # Trạng thái và việc tiếp theo
 
+- 15/12/2026: đã bỏ đúng `noreturnrefundrequests` và `noreturnrefundobligations` trên local `furniture_dev`, kiểm cả hai có 0 bản ghi ngay trước khi bỏ và so danh sách sau đó (53 → 51, các collection khác giữ nguyên). Đối chiếu `PROJECT.md` và mã ứng dụng: còn tên trường tùy chọn trong `order-financial-summary.ts`, không phải truy vấn hai collection cũ. Giữ `returnrefundobligations`, `salesdeductiondecisions`, `reportscopeclassifications` vì còn phụ thuộc. Sau thay đổi: API health/database `connected`, catalog/products HTTP 200, unit `order-financial-summary` 15/15 đạt; chưa kiểm E2E trả hàng/hoàn tiền. Archive chuyển máy đã xuất trước lần dọn này.
+
+- Kết quả integration chạy nền 15/12/2026 trên DB `_test`: auth 8/8, catalog 12/12, inventory 13/13, cart 22/22, customer-products 19/19 đạt. Checkout: 253 đạt, 10 lỗi, 3 bỏ qua; có ca mong VNPAY không khả dụng nhưng nhận `true`, ca đặt đơn mong 503 nhưng nhận 201. Chưa kết luận nguyên nhân hoặc sửa checkout. Log: `%TEMP%\webselling-integration-20261215152002\checkout.log`.
+
+- 15/12/2026: xuất [danh sách API](API_ENDPOINTS.md) từ bảng route Express: 175 cặp method/đường dẫn trong 27 nhóm, đối chiếu từng router với nguồn mount. Không gọi endpoint hoặc thay đổi dữ liệu.
+
+- 15/12/2026 — Đối chiếu 8 tài liệu Word với mã và nhật ký tại [bản rà soát](DOI_CHIEU_TLCN_2026-12-15.md). Đếm lại 87 ca trong Word. Chạy Node trực tiếp, server unit 271/271 một lượt, client 146/147 trước khi tệp test lịch sử được cập nhật trong workspace và 147/147 sau cập nhật. Chưa chạy lại integration, đo coverage, kiểm tra Production hoặc nghiệm thu. Cần bổ sung bằng chứng và tách kết quả theo môi trường trước khi nộp. Giữ nguyên file Word.
+
+- 15/12/2026: sửa test đồng bộ lịch sử vừa xem bằng đồng hồ giả lập trong phạm vi bài test; lượt xem mới đến sau snapshot 1 giây, không phụ thuộc ngày chạy. `npm test --workspace=client`: 147/147 đạt. Không thay đổi logic ứng dụng hoặc thời hạn lưu lịch sử 30 ngày.
+
 - Bàn giao mã nguồn 15/12/2026: giữ các bộ test client/server trong repo theo yêu cầu. File MongoDB chuyển máy vẫn nằm ngoài Git. Không chạy lại toàn bộ test trong lượt đóng gói.
 
 ## File dữ liệu chuyển máy local — 15/12/2026
