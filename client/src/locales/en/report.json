@@ -2,6 +2,22 @@
   "title": "Business report",
   "description": "Reporting periods use Vietnam time (Asia/Ho_Chi_Minh). Revenue, cash collected/refunded and cost of goods are separate activities.",
   "costComparisonLink": "Review inventory cost",
+  "export": {
+    "action": "Export report",
+    "preview": "Preview report",
+    "previewTitle": "Preview business report",
+    "previewDescription": "Use the PDF viewer toolbar to download or print. To export table data, choose Download CSV below.",
+    "rendering": "Preparing preview…",
+    "renderError": "Could not prepare the preview",
+    "renderErrorDetail": "Could not create the PDF. Try again.",
+    "retry": "Try again",
+    "downloadError": "Could not download the CSV. Try again.",
+    "close": "Close",
+    "csv": "Download CSV",
+    "working": "Preparing file…",
+    "errorTitle": "Could not export report",
+    "error": "Could not export report. Try again."
+  },
   "filters": {
     "title": "Report filters",
     "summaryEmpty": "Choose a period and search",

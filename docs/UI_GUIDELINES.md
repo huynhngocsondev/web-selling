@@ -1,5 +1,19 @@
 # Hướng dẫn giao diện — cửa hàng nội thất
 
+## PDF nhúng ADMIN — feature 019 (15/12/2026, thay viewer PDF.js)
+
+- Tại hai entry point ADMIN giữ Button “Xuất báo cáo” / “Xuất phiếu bán hàng”, không thay bộ lọc/biểu đồ/route. Modal Radix có header gọn: tiêu đề, kỳ/mã đơn, Đóng (icon có `aria-label`/`title`, target/focus-visible) và Tải CSV **chỉ cho báo cáo**. Không lặp In/Tải PDF bên ngoài, không còn toolbar PDF.js.
+- PDF được nhúng bằng `iframe` có `title` và URL Blob; thanh công cụ PDF, zoom/in/tải tùy trình duyệt. Không tự tuyên bố render/in/tải thành công chỉ vì `iframe` đã được gắn. Khung desktop khoảng 60% viewport, mobile trừ lề an toàn; không ép zoom PDF. Giữ token màu/chữ của website cho header/trạng thái, không tùy biến vùng toolbar native.
+- Modal có trạng thái chuẩn bị PDF, lỗi/thử lại; lỗi CSV tách riêng. Escape/Đóng trả focus; URL thu hồi khi đóng. Trình duyệt không hỗ trợ PDF nhúng hoặc tool tích hợp có thể không hiện nội dung/toolbar: cần thử Chrome/Edge thật và mobile trước nghiệm thu. Các ghi chú PDF.js/toolbar riêng và ảnh cũ trong STATUS là lịch sử đã bị thay; những mục “tải báo cáo” bên dưới mô tả các phiên bản trước.
+- **Bố cục trang PDF (điều chỉnh theo ảnh phiếu):** giữ A4/Be Vietnam Pro và nội dung nguồn; bảng có header nền nhạt, tên sản phẩm và SKU tách hai cấp chữ, số lượng giữa cột và VND căn phải có dấu chấm phân nhóm. Đường kẻ chỉ ở khoảng trống giữa các dòng, cao hàng tính theo số dòng thật và header lặp khi sang trang. Phiếu đặt tổng tiền **sau** sản phẩm và làm nổi tổng phải thu; báo cáo giữ chỉ số trước bảng. Không định dạng số điện thoại như tiền, không đổi giá trị CSV.
+
+## Tải báo cáo và phiếu bán hàng — 15/12/2026
+
+- Đặt hai `Button` viền (CSV/PDF) tại header trang báo cáo và chi tiết đơn ADMIN, wrap trên mobile; dùng token, nhãn rõ ngay khi chưa hover, icon tải chỉ phụ trợ. Khóa khi trang chưa nạp hoặc đang tạo file; trạng thái xử lý có `role=status`, lỗi giữ trong `FormMessage`. Không thêm action vào badge hay bỏ lối quay lại.
+- PDF dùng font Be Vietnam Pro nhúng hỗ trợ tiếng Việt, giấy A4, bảng sang trang và ghi chú nguồn số liệu. Phiếu ghi rõ không phải hóa đơn điện tử/chứng từ thuế; báo cáo phân biệt doanh thu, tiền thu/hoàn, giá vốn ước tính và ô thiếu dữ liệu. Chưa có bằng chứng kiểm trình duyệt/screen reader trực tiếp ở lượt bổ sung này.
+- **Điều chỉnh xem trước cùng ngày:** Header chỉ còn nút viền “Xem trước…” có icon mắt, thay hai nút tải trực tiếp ở mô tả trên. Dùng `Dialog` chung rộng vừa đủ PDF, giới hạn theo viewport, nút đóng và Escape/focus theo primitive, `iframe` có tên truy cập, thông báo trạng thái/lỗi. Chỉ sau khi dựng PDF mới hiện ba lựa chọn tải CSV, tải PDF, mở PDF để in bằng viewer ở tab mới. Không tự in, không tải khi vừa bấm xem trước; CSV và PDF dùng cùng snapshot đã đọc. Chưa xác minh trực tiếp browser/mobile/keyboard/print ở lượt này.
+- **Điều chỉnh theo ảnh mới nhất:** Thanh công cụ PDF đã có Tải và In, nên dialog không lặp lại hai nút PDF/In ở cuối; footer chỉ có `Tải CSV` và `Đóng`. Mô tả hướng dùng thanh công cụ PDF, không tạo nút tải/in giả. Ba lựa chọn footer ở dòng trên là trạng thái trước điều chỉnh này; cần thử trên mobile/trình duyệt không hiện thanh công cụ.
+
 
 **Nhận xét local 12/12/2026:** Nếu có `LOCAL_PRESENTATION` trên `furniture_dev`, nhãn hiển thị “Ý kiến về thiết kế”, không nhận badge “Khách hàng đã mua”; ảnh từ catalog ghi “Ảnh sản phẩm” và alt tương ứng. Review từ đơn giao thật giữ nhãn xác thực. Không trình bày ảnh catalog như ảnh khách chụp; tại thời điểm ghi quy tắc này chưa apply nhận xét.
 

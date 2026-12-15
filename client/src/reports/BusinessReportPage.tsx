@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ChartNoAxesCombined } from 'lucide-react';
+import { ChartNoAxesCombined, FileDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   AuthApiError,
@@ -24,6 +24,9 @@ import BusinessReportChart from './BusinessReportChart';
 import ReportFilterPickerDialog from './ReportFilterPickerDialog';
 import { formatDateTime } from '../lib/format';
 import i18n from '../i18n';
+import { reportDocument } from '../exports/document-data';
+import DocumentPreviewDialog from '../exports/DocumentPreviewDialog';
+import { loadReportForExport } from '../exports/report-export';
 
 const groupOptions = ['day', 'product', 'category', 'sku'] as const;
 const chartOptions = ['day', 'month', 'year'] as const;
@@ -79,6 +82,7 @@ export default function BusinessReportPage() {
   const categoryTriggerRef = useRef<HTMLButtonElement | null>(null);
   const productTriggerRef = useRef<HTMLButtonElement | null>(null);
   const skuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const reportFilterFallbackRef = useRef<HTMLFormElement | null>(null);
   const [catalog, setCatalog] = useState<{ categories: CatalogCategory[]; products: CatalogProduct[] }>({
     categories: [],
@@ -91,6 +95,14 @@ export default function BusinessReportPage() {
   const [sourceTooLarge, setSourceTooLarge] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [preparingPreview, setPreparingPreview] = useState(false);
+  const [preview, setPreview] = useState<{
+    document: ReturnType<typeof reportDocument>;
+    filenameBase: string;
+  } | null>(null);
+  const previewRequestVersion = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const [exportError, setExportError] = useState('');
 
   const categoryOptions = useMemo(() => flattenCategories(catalog.categories), [catalog.categories]);
   const productOptions = useMemo(() => {
@@ -131,6 +143,14 @@ export default function BusinessReportPage() {
   useEffect(() => {
     setDraft({ from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q });
   }, [from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q]);
+
+  useEffect(() => {
+    previewRequestVersion.current += 1;
+    previewAbortRef.current?.abort();
+    setPreview(null);
+    setPreparingPreview(false);
+    return () => previewAbortRef.current?.abort();
+  }, [from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q, refresh]);
 
   useEffect(() => {
     if (search.get('page') === page && search.get('missingPage') === missingPage && !search.has('scope'))
@@ -251,6 +271,31 @@ export default function BusinessReportPage() {
     setSearch(params);
   }
 
+  async function previewReport() {
+    if (loading || !report || preparingPreview) return;
+    const requestVersion = ++previewRequestVersion.current;
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+    setPreparingPreview(true);
+    setExportError('');
+    try {
+      const latest = await loadReportForExport(reportParams('1'), getBusinessReport, controller.signal);
+      if (requestVersion === previewRequestVersion.current)
+        setPreview({
+          document: reportDocument(latest),
+          filenameBase: `bao-cao-kinh-doanh_${latest.from}_${latest.to}`,
+        });
+    } catch (reason) {
+      if (requestVersion === previewRequestVersion.current)
+        setExportError(reason instanceof Error ? reason.message : t('export.error'));
+    } finally {
+      if (requestVersion === previewRequestVersion.current) {
+        setPreparingPreview(false);
+        previewAbortRef.current = null;
+      }
+    }
+  }
+
   const total = report?.summary;
   const applied = report?.appliedFilters;
   const appliedName = (kind: 'category' | 'product' | 'sku', id: string | null) => {
@@ -283,13 +328,48 @@ export default function BusinessReportPage() {
           title={t('title')}
           description={t('description')}
         />
-        <Link
-          to="/admin/inventory/costs"
-          className="inline-flex min-h-11 items-center text-sm text-forest underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          {t('costComparisonLink')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admin/inventory/costs"
+            className="mr-auto inline-flex min-h-11 items-center text-sm text-forest underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t('costComparisonLink')}
+          </Link>
+          <Button
+            ref={previewTriggerRef}
+            type="button"
+            variant="outline"
+            disabled={loading || !report || preparingPreview}
+            onClick={() => void previewReport()}
+          >
+            <FileDown aria-hidden="true" className="size-4" />
+            {preparingPreview ? t('export.working') : t('export.action')}
+          </Button>
+        </div>
       </header>
+      {preparingPreview && (
+        <p role="status" className="text-sm text-secondary-text">
+          {t('export.working')}
+        </p>
+      )}
+      {exportError && <FormMessage variant="error" title={t('export.errorTitle')} message={exportError} />}
+      <DocumentPreviewDialog
+        data={preview?.document ?? null}
+        filenameBase={preview?.filenameBase ?? ''}
+        onClose={() => setPreview(null)}
+        returnFocusRef={previewTriggerRef}
+        allowCsv
+        labels={{
+          title: t('export.previewTitle'),
+          preparing: t('export.rendering'),
+          error: t('export.renderError'),
+          errorDetail: t('export.renderErrorDetail'),
+          csv: t('export.csv'),
+          close: t('export.close'),
+          retry: t('export.retry'),
+          downloadError: t('export.downloadError'),
+        }}
+      />
       <details className="group border border-line bg-surface" open>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span>{t('filters.title')}</span>

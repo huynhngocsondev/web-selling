@@ -2,6 +2,22 @@
   "title": "Báo cáo kinh doanh",
   "description": "Kỳ báo cáo theo giờ Việt Nam (Asia/Ho_Chi_Minh). Doanh thu, tiền thu/hoàn và giá vốn là các nghiệp vụ riêng.",
   "costComparisonLink": "Đối chiếu giá vốn tồn",
+  "export": {
+    "action": "Xuất báo cáo",
+    "preview": "Xem trước báo cáo",
+    "previewTitle": "Xem trước báo cáo kinh doanh",
+    "previewDescription": "Dùng thanh công cụ của trình xem PDF để tải hoặc in. Muốn lấy dữ liệu bảng, chọn Tải CSV bên dưới.",
+    "rendering": "Đang dựng bản xem trước…",
+    "renderError": "Không tạo được bản xem trước",
+    "renderErrorDetail": "Chưa thể tạo PDF. Hãy thử lại.",
+    "retry": "Thử lại",
+    "downloadError": "Không tải được CSV. Hãy thử lại.",
+    "close": "Đóng",
+    "csv": "Tải CSV",
+    "working": "Đang chuẩn bị file…",
+    "errorTitle": "Chưa xuất được báo cáo",
+    "error": "Chưa xuất được báo cáo. Hãy thử lại."
+  },
   "filters": {
     "title": "Bộ lọc báo cáo",
     "summaryEmpty": "Chọn kỳ rồi tìm kiếm",

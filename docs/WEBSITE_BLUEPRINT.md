@@ -1,5 +1,11 @@
 # Website blueprint — cửa hàng nội thất
 
+**Feature 019 — PDF nhúng trong ADMIN (15/12/2026, R-10/R-12; thay viewer PDF.js):** `/admin/reports/business` giữ sidebar/bộ lọc/biểu đồ và nút “Xuất báo cáo”; `/admin/orders/:id` giữ navigation/panel/role và nút “Xuất phiếu bán hàng”. Cả hai mở modal chung với `iframe` PDF và thanh native của trình duyệt (nếu hỗ trợ); header chỉ có tiêu đề/kỳ, Đóng, và Tải CSV dành riêng cho báo cáo. Không còn toolbar trang/zoom/thumbnail/fullscreen tùy chỉnh hoặc In/Tải PDF trùng. Khung ngoài rộng 60% viewport từ `lg`, mobile trừ lề; không ép zoom PDF. Không mở route/API mới, backend vẫn kiểm quyền. Fixture `TEST_ONLY` mới chỉ xác nhận iframe/blob; PDF chưa hiện trang đầy đủ trong browser tích hợp, hành trình ADMIN thật còn chờ nghiệm thu. Ba đoạn “xuất file” bên dưới mô tả phiên bản trước.
+
+**Xuất file ADMIN — 15/12/2026 (R-10/R-12):** Giữ route/sidebar và quyền hiện hành. `/admin/reports/business` có nút tải CSV/PDF cạnh lối “Đối chiếu giá vốn tồn”; chỉ cho tải khi báo cáo đã nạp, lấy lại dữ liệu từ API theo kỳ/lọc đang áp dụng, gom hết trang bảng. `/admin/orders/:id` có hai nút tải phiếu bán hàng cạnh lối quay lại danh sách; phiếu không phải hóa đơn điện tử hoặc chứng từ thuế. Tải lỗi/đang xử lý hiển thị ngay trang; không thêm route, không đổi nghiệp vụ hay quyền backend. Browser/role journey sau thay đổi xem `STATUS.md`, không suy đây là nghiệm thu màn hình.
+**Điều chỉnh mới nhất cùng ngày:** Thay các nút tải trực tiếp ở hai trang bằng một nút “Xem trước” tại chính vị trí đó. Dialog chung hiển thị PDF và chứa tải CSV, tải PDF, “Mở PDF để in” (tab mới); điều hướng/sidebar/role vẫn không đổi. Mô tả “nút tải CSV/PDF” ngay trên là lịch sử trước điều chỉnh xem trước.
+**Điều chỉnh tiếp theo ảnh chủ dự án:** PDF được tải/in từ thanh công cụ trình xem PDF nhúng; footer dialog chỉ còn `Tải CSV` và `Đóng`, không lặp nút PDF/In. Mô tả footer ba lựa chọn ngay trên là lịch sử trước điều chỉnh này.
+
 
 **Nhận xét local 12/12/2026:** `/products/:slug` có thể hiện nhận xét kiểu dáng nguồn riêng chỉ trên development `furniture_dev`; ảnh catalog trong nhận xét ghi “Ảnh sản phẩm”. CUSTOMER review sau mua vẫn đòi order `COMPLETED`/giao hợp lệ và nhãn “Khách hàng đã mua”; COD chưa thu/giao không mở form đánh giá. Không đưa nhận xét trình bày vào Production.
 

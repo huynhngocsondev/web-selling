@@ -1,5 +1,9 @@
 # Feature Specification: Giá vốn SKU và báo cáo kinh doanh
 
+**Bổ sung R-12 ngày 15/12/2026 — file báo cáo:** ADMIN có thể tải CSV/PDF của kỳ và bộ lọc đã áp dụng từ `/admin/reports/business`, lấy lại dữ liệu từ API report chỉ-đọc. Gom toàn bộ nhóm bảng, không chỉ trang đang mở; giới hạn tối đa 500 nhóm và báo lỗi khi vượt giới hạn hoặc phân trang không nhất quán. Giữ `null` là thiếu dữ liệu, không giả thành 0, ghi nhãn giá vốn ước tính, tồn là snapshot hiện tại và tiền thu theo sự kiện riêng. Client tạo file, quyền ADMIN tiếp tục được kiểm tra ở API; không thay ledger/payment/stock.
+**Điều chỉnh tiếp R-12 cùng ngày:** Một nút “Xem trước báo cáo” dựng PDF để xem trước; chỉ trong hộp thoại đã có PDF mới hiện lựa chọn tải CSV/PDF hoặc mở PDF ở tab mới để dùng lệnh In. Đổi kỳ/bộ lọc khi đang nạp phải vô hiệu bản cũ.
+**Điều chỉnh UI mới nhất:** Thanh công cụ PDF nhúng cung cấp Tải/In, header dialog có `Tải CSV` và `Đóng`; thiết kế ba lựa chọn footer phía trên đã được thay.
+
 **Bổ sung R-12 ngày 11/12/2026:** Danh sách giá vốn ADMIN xếp các SKU **đã ghi nhận tồn đầu kỳ** theo thời điểm tạo SKU mới nhất trước khi phân trang, sau khi lọc. Ghi nhận tồn/khai báo giá vốn sau này không đẩy SKU cũ lên đầu; không đưa SKU chưa ghi tồn vào trang giá vốn, không đổi thứ tự lịch sử khai báo/chứng từ.
 
 **Owner decision 11/12/2026 — R-12:** Bỏ cả quyết định giảm trừ không nhận hàng và hoàn không nhận lại hàng (không UI/API tạo mới). Giữ model/index quyết định và sự kiện ledger lịch sử cho báo cáo, cap Return/review liên quan; giữ field/enum hoàn lịch sử chỉ-đọc. Không xóa dữ liệu hoặc thay tiền đã hoàn. Test hiện hành kiểm endpoint cũ bị đóng và lịch sử đọc đúng; các đoạn no-return ở dưới là lịch sử, không còn acceptance cần triển khai. Xem plan.md mục chốt 11/12.

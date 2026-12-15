@@ -1,5 +1,9 @@
 # Feature Specification: Checkout và đơn hàng
 
+**Bổ sung R-10 ngày 15/12/2026 — phiếu bán hàng ADMIN:** Ở `/admin/orders/:id`, tải CSV/PDF chỉ để lưu/in từ snapshot đơn và tóm tắt tài chính API ADMIN tại lúc xuất. Giữ giá chính thức đã lưu, phí/giảm giá/tổng; ghi trạng thái thanh toán và khoản hoàn riêng. Không gọi là hóa đơn điện tử/VAT, không phát sinh ghi order/payment, từ chối xuất nếu dữ liệu tiền thiếu hoặc không khớp. Không thay quyền truy cập chi tiết đơn.
+**Điều chỉnh tiếp R-10 cùng ngày:** ADMIN bấm “Xem trước phiếu bán hàng” để dựng và xem PDF, sau đó mới chọn CSV/PDF hoặc mở PDF trong tab mới để in; không tải hoặc in tự động khi mở xem trước.
+**Điều chỉnh UI mới nhất:** PDF tải/in từ thanh công cụ trình xem nhúng; header phiếu chỉ có Đóng, không có CSV hay hai nút PDF/In lặp lại. Mô tả CSV của phiếu ở các dòng trên là lịch sử.
+
 **Feature Branch**: `007-checkout-orders`
 
 **Created**: 2026-10-27

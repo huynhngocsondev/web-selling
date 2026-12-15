@@ -3756,8 +3756,8 @@ export async function getAdminDashboard(
   return body as unknown as AdminDashboardData;
 }
 
-export async function getAdminOrder(orderId: string): Promise<AdminOrderDetailSnapshot> {
-  const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`);
+export async function getAdminOrder(orderId: string, signal?: AbortSignal): Promise<AdminOrderDetailSnapshot> {
+  const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { signal });
   if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order))
     throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');
   return body.order;
@@ -4016,8 +4016,8 @@ export interface BusinessReportDto {
   totalItems: number;
   totalPages: number;
 }
-export async function getBusinessReport(params: URLSearchParams) {
-  return authRequest<BusinessReportDto>(`/api/admin/reports/business?${params.toString()}`);
+export async function getBusinessReport(params: URLSearchParams, signal?: AbortSignal) {
+  return authRequest<BusinessReportDto>(`/api/admin/reports/business?${params.toString()}`, { signal });
 }
 export async function getMissingCostOrders(params: URLSearchParams) {
   return authRequest<{

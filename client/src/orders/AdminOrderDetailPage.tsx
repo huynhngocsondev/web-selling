@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ReceiptText } from 'lucide-react';
+import { ArrowLeft, FileDown, ReceiptText } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import {
   AuthApiError,
@@ -38,6 +38,8 @@ import OrderProgress from './OrderProgress';
 import FailedDeliveryReturnPanel from './FailedDeliveryReturnPanel';
 import CodDeliveryReconciliationPanel from './CodDeliveryReconciliationPanel';
 import OrderInTransitPanel from './OrderInTransitPanel';
+import { salesSlipDocument } from '../exports/document-data';
+import DocumentPreviewDialog from '../exports/DocumentPreviewDialog';
 
 interface AdminFinancialRowItem {
   label: string;
@@ -72,12 +74,21 @@ export default function AdminOrderDetailPage() {
   const [error, setError] = useState('');
   const [pendingStatus, setPendingStatus] = useState<'PROCESSING' | 'SHIPPING' | 'COMPLETED' | null>(null);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [preparingPreview, setPreparingPreview] = useState(false);
+  const [preview, setPreview] = useState<{
+    document: ReturnType<typeof salesSlipDocument>;
+    orderCode: string;
+  } | null>(null);
+  const previewRequestVersion = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const [exportError, setExportError] = useState('');
   const [failureOpen, setFailureOpen] = useState(false);
   const [failureReason, setFailureReason] = useState('');
   const [failureError, setFailureError] = useState('');
   const failureKey = useRef<string | null>(null);
   const detailRequestVersion = useRef(0);
   const statusTriggerRef = useRef<HTMLElement | null>(null);
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const detailHeadingRef = useRef<HTMLDivElement>(null);
   const [dirtyPanels, setDirtyPanels] = useState<Record<string, boolean>>({});
   const failureDirty = failureOpen && failureReason !== '';
@@ -151,6 +162,14 @@ export default function AdminOrderDetailPage() {
     };
   }, [reload]);
 
+  useEffect(() => {
+    previewRequestVersion.current += 1;
+    previewAbortRef.current?.abort();
+    setPreview(null);
+    setPreparingPreview(false);
+    return () => previewAbortRef.current?.abort();
+  }, [orderId, order?.version]);
+
   async function confirmStatusChange() {
     if (!order || !pendingStatus || savingStatus) return;
     setSavingStatus(true);
@@ -190,6 +209,28 @@ export default function AdminOrderDetailPage() {
       setFailureError(reason instanceof Error ? reason.message : 'Chưa ghi nhận được trạng thái giao hàng.');
     } finally {
       setSavingStatus(false);
+    }
+  }
+
+  async function previewSalesSlip() {
+    if (!order || loading || preparingPreview) return;
+    const requestVersion = ++previewRequestVersion.current;
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+    setPreparingPreview(true);
+    setExportError('');
+    try {
+      const fresh = await getAdminOrder(order.id, controller.signal);
+      if (requestVersion === previewRequestVersion.current)
+        setPreview({ document: salesSlipDocument(fresh), orderCode: fresh.orderCode });
+    } catch (reason) {
+      if (requestVersion === previewRequestVersion.current)
+        setExportError(reason instanceof Error ? reason.message : 'Chưa dựng được phiếu bán hàng.');
+    } finally {
+      if (requestVersion === previewRequestVersion.current) {
+        setPreparingPreview(false);
+        previewAbortRef.current = null;
+      }
     }
   }
 
@@ -276,14 +317,31 @@ export default function AdminOrderDetailPage() {
             level="h1"
             className="mb-0"
           />
-          <Link
-            to={`/admin/orders${location.search}`}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Quản lý đơn hàng
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {order && (
+                <Button ref={previewTriggerRef} type="button" variant="outline" disabled={loading || preparingPreview} onClick={() => void previewSalesSlip()}>
+                  <FileDown aria-hidden="true" className="size-4" />
+                  {preparingPreview ? 'Đang chuẩn bị…' : 'Xuất phiếu bán hàng'}
+                </Button>
+            )}
+            <Link
+              to={`/admin/orders${location.search}`}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm text-sm font-medium text-forest underline decoration-line-accent underline-offset-4 hover:decoration-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              Quản lý đơn hàng
+            </Link>
+          </div>
         </div>
+        {order && <p className="m-0 text-xs text-secondary-text">Phiếu bán hàng để lưu/in, không phải hóa đơn điện tử hoặc chứng từ thuế.</p>}
+        {preparingPreview && <p role="status" className="text-sm text-secondary-text">Đang chuẩn bị bản xem trước…</p>}
+        {exportError && <FormMessage title="Chưa dựng được phiếu bán hàng" message={exportError} variant="error" />}
+        <DocumentPreviewDialog
+          data={preview?.document ?? null}
+          filenameBase={preview ? `phieu-ban-hang_${preview.orderCode.replace(/[^a-zA-Z0-9_-]/gu, '-')}` : ''}
+          onClose={() => setPreview(null)}
+          returnFocusRef={previewTriggerRef}
+        />
         {!loading && order && (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div
