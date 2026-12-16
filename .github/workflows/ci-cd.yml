@@ -1,0 +1,75 @@
+name: CI/CD - Web Selling
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  ci:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017/webselling_ci_test?replicaSet=rs0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test --workspace=client
+      - name: Start isolated MongoDB replica set
+        run: |
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          for i in {1..20}; do
+            if docker exec mongo mongosh --quiet --eval 'db.adminCommand({ping:1})'; then break; fi
+            sleep 2
+          done
+          docker exec mongo mongosh --quiet --eval '
+            rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})
+            assert.soon(() => db.hello().isWritablePrimary, "No primary", 60000)'
+      - name: Server unit tests
+        working-directory: server
+        run: node --import tsx --import ./test/helpers/setup-env.ts --test "test/unit/*.test.ts"
+      - run: npm run test:integration:inventory --workspace=server
+      - run: npm run build
+
+  production:
+    name: Verify Vercel production
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Wait for Vercel on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..65}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" --jq '.statuses[] | select(.context=="Vercel") | .state')
+            echo "Vercel $GITHUB_SHA: $state"
+            case "$state" in
+              success) exit 0 ;;
+              failure|error) exit 1 ;;
+            esac
+            sleep 10
+          done
+          exit 1
+      - name: Check public storefront and product data
+        run: |
+          base=https://web-selling.vercel.app
+          curl -fsS --retry 3 --max-time 60 "$base/products" -o storefront.html
+          grep -q 'id="root"' storefront.html
+          curl -fsS --retry 3 --max-time 60 "$base/api/catalog/products" -o products.json
+          jq -e '.items | type == "array" and length > 0' products.json
+          echo "[$base/products]($base/products) — $(jq '.items | length' products.json) products returned." >> "$GITHUB_STEP_SUMMARY"
