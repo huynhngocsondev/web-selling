@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
-import { resolveCostIndexTarget } from '../../src/cli/cost-index-target.js';
+import { backupDirectoryForNow, resolveCostIndexTarget } from '../../src/cli/cost-index-target.js';
 
 const uri = 'mongodb://127.0.0.1:27017/furniture_dev?replicaSet=rs0';
 const base = { uri, nodeEnv: 'development', args: ['--dry-run'] };
@@ -28,8 +29,7 @@ test('apply and rollback require explicit confirmation and a local backup manife
   const apply = { ...base, args: ['--apply'] };
   assert.equal(resolveCostIndexTarget(apply).mode, 'DISABLED');
   assert.equal(resolveCostIndexTarget({ ...apply, applyFlag: 'YES' }).mode, 'APPLY');
-  const rollbackPath =
-    'C:\\Users\\huynh\\AppData\\Local\\Webselling\\Backups\\cost-index-cutover-2026-11-28\\apply-manifest.json';
+  const rollbackPath = join(backupDirectoryForNow(), 'apply-manifest.json');
   assert.equal(resolveCostIndexTarget({ ...base, args: ['--rollback', rollbackPath] }).mode, 'DISABLED');
   assert.equal(
     resolveCostIndexTarget({ ...base, args: ['--rollback', rollbackPath], rollbackFlag: 'YES' }).mode,
@@ -39,7 +39,7 @@ test('apply and rollback require explicit confirmation and a local backup manife
     () =>
       resolveCostIndexTarget({
         ...base,
-        args: ['--rollback', 'C:\\temp\\manifest.json'],
+        args: ['--rollback', join(backupDirectoryForNow(), '..', '..', 'apply-manifest.json')],
         rollbackFlag: 'YES',
       }),
     /backup/,

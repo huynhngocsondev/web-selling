@@ -11,9 +11,12 @@ if (VERCEL_ENV === 'production' && sha) {
     return res.json();
   }
   async function waitForCI() {
+    let run;
     for (let i = 0; i < 30; i++) {
-      const runs = await read(`/workflows/ci-cd.yml/runs?branch=main&event=push&head_sha=${sha}&per_page=1`);
-      const run = runs.workflow_runs[0];
+      if (!run) {
+        const runs = await read(`/workflows/ci-cd.yml/runs?branch=main&event=push&head_sha=${sha}&per_page=1`);
+        run = runs.workflow_runs[0];
+      }
       if (run) {
         const { jobs } = await read(`/runs/${run.id}/jobs`);
         const ci = jobs.find(job => job.name === 'Build and test');
