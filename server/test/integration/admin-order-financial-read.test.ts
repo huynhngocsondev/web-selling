@@ -28,7 +28,6 @@ let adminSession: CheckoutTestSession;
 let adminId = '';
 let unpaidOrderId = '';
 let paidOrderId = '';
-let paidPaymentId = '';
 let emptyOrderId = '';
 let returnOrderId = '';
 let overlapOrderId = '';
@@ -172,7 +171,6 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     const missingHistory = await createFixtureOrder({ orderCode: 'FINANCE-HISTORY-MISSING' });
     unpaidOrderId = String(unpaid.order._id);
     paidOrderId = String(paid.order._id);
-    paidPaymentId = String(paid.payment._id);
     emptyOrderId = String(empty.order._id);
     returnOrderId = String(returned.order._id);
     overlapOrderId = String(overlap.order._id);
@@ -305,7 +303,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       sku: overlap.order.items[0]!.sku,
       amountVnd: 400n,
     });
-    const overlapObligation = await ReturnRefundObligation.create({
+    await ReturnRefundObligation.create({
       requestId: overlapRequest._id,
       orderId: overlap.order._id,
       paymentId: overlap.payment._id,
@@ -386,7 +384,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(unpaidResponse.status, 200);
-    const unpaidBody = (await unpaidResponse.json()) as { order: Record<string, any> };
+    const unpaidBody = (await unpaidResponse.json()) as { order: AdminOrder };
     assert.equal(unpaidBody.order.financialSummary.collection.method, 'COD');
     assert.equal(unpaidBody.order.financialSummary.collection.status, 'UNPAID');
     assert.equal(unpaidBody.order.financialSummary.collection.receivedAmountVnd, '0');
@@ -398,7 +396,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(paidResponse.status, 200);
-    const paidBody = (await paidResponse.json()) as { order: Record<string, any> };
+    const paidBody = (await paidResponse.json()) as { order: AdminOrder };
     assert.equal(paidBody.order.financialSummary.receivable.subtotalVnd, '1000');
     assert.equal(paidBody.order.financialSummary.receivable.shippingFeeVnd, '100');
     assert.equal(paidBody.order.financialSummary.receivable.totalVnd, '1100');
@@ -419,7 +417,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(returnResponse.status, 200);
-    const returnBody = (await returnResponse.json()) as { order: Record<string, any> };
+    const returnBody = (await returnResponse.json()) as { order: AdminOrder };
     assert.equal(returnBody.order.financialSummary.refund.targetAmountVnd, '300');
     assert.equal(returnBody.order.financialSummary.refund.refundedAmountVnd, '300');
     assert.equal(returnBody.order.financialSummary.refund.remainingAmountVnd, '0');
@@ -433,7 +431,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(overlapResponse.status, 200);
-    const overlapBody = (await overlapResponse.json()) as { order: Record<string, any> };
+    const overlapBody = (await overlapResponse.json()) as { order: AdminOrder };
     assert.equal(overlapBody.order.financialSummary.refund.targetAmountVnd, '400');
     assert.equal(overlapBody.order.financialSummary.refund.refundedAmountVnd, '100');
     assert.equal(overlapBody.order.financialSummary.refund.records.length, 2);
@@ -446,7 +444,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     );
     assert.equal(refundRecordsResponse.status, 200);
     const refundRecordsBody = (await refundRecordsResponse.json()) as {
-      refunds: Array<Record<string, any>>;
+      refunds: RefundRecords;
       page: number;
       totalItems: number;
     };
@@ -461,7 +459,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     const listedReturnObligation = refundRecordsBody.refunds.find(
       (record) => record.kind === 'RETURN' && record.requestId === String(returnRequest._id),
     );
-    assert.ok(listedReturnObligation);
+    assert.ok(listedReturnObligation?.order);
     assert.equal(listedReturnObligation.order.orderCode, 'TEST_ONLY-FINANCE-RETURN-REFUND');
     assert.equal(listedReturnObligation.customerName, returned.customer.displayName);
     const incompleteCase = refundRecordsBody.refunds.find(
@@ -509,7 +507,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     );
     assert.equal(byCustomerName.status, 200);
     const byCustomerBody = (await byCustomerName.json()) as {
-      refunds: Array<Record<string, any>>;
+      refunds: RefundRecords;
       totalItems: number;
     };
     assert.equal(byCustomerBody.totalItems, 1);
@@ -545,7 +543,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     );
     assert.equal(workspaceResponse.status, 200);
     const workspaceBody = (await workspaceResponse.json()) as {
-      records: Array<Record<string, any>>;
+      records: WorkspaceRecords;
       totalItems: number;
     };
     const unifiedReturn = workspaceBody.records.filter(
@@ -575,9 +573,15 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(orphanDetailResponse.status, 200);
-    const orphanDetail = (await orphanDetailResponse.json()) as { obligation: Record<string, any> };
+    const orphanDetail = (await orphanDetailResponse.json()) as {
+      obligation: Awaited<
+        ReturnType<
+          typeof import('../../src/payments/refund-workspace-query.js').getAdminUnlinkedRefundObligation
+        >
+      >;
+    };
     assert.deepEqual(
-      orphanDetail.obligation.workflowStages.slice(0, 3).map((step: any) => step.state),
+      orphanDetail.obligation.workflowStages.slice(0, 3).map((step) => step.state),
       ['missing', 'missing', 'missing'],
     );
     assert.equal(
@@ -614,7 +618,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     );
     assert.equal(workspaceReturnsResponse.status, 200);
     const workspaceReturns = (await workspaceReturnsResponse.json()) as {
-      records: Array<Record<string, any>>;
+      records: WorkspaceRecords;
     };
     assert.ok(workspaceReturns.records.every((record) => record.kind !== 'CASE'));
     const workspaceSearchResponse = await checkoutApiRequest(
@@ -626,7 +630,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     assert.equal(workspaceSearchResponse.status, 200);
     const workspaceSearch = (await workspaceSearchResponse.json()) as {
       totalItems: number;
-      records: Array<Record<string, any>>;
+      records: WorkspaceRecords;
     };
     assert.equal(workspaceSearch.totalItems, 1);
     assert.equal(workspaceSearch.records[0]?.requestId, String(returnRequest._id));
@@ -643,7 +647,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       assert.equal(byRecordId.status, 200);
       const byRecordIdBody = (await byRecordId.json()) as {
         totalItems: number;
-        records: Array<Record<string, any>>;
+        records: WorkspaceRecords;
       };
       assert.equal(byRecordIdBody.totalItems, 1, `search by record ID finds ${expectedKind}`);
       assert.equal(byRecordIdBody.records[0]?.kind, expectedKind);
@@ -654,7 +658,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       undefined,
       adminSession,
     );
-    const unifiedPage1Body = (await unifiedPage1.json()) as { records: Array<Record<string, any>> };
+    const unifiedPage1Body = (await unifiedPage1.json()) as { records: WorkspaceRecords };
     assert.equal(
       new Set(unifiedPage1Body.records.map((record) => `${record.kind}:${record.id}`)).size,
       unifiedPage1Body.records.length,
@@ -667,8 +671,8 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
         receiptEventIds: [],
         targetAmountVnd: 100n,
         amountRefundedVnd: 0n,
-        reason: 'PD05_SURPLUS',
-        status: 'PENDING_REVIEW',
+        reason: 'PD05_SURPLUS' as const,
+        status: 'PENDING_REVIEW' as const,
         createdBy: admin._id,
         eventIds: [],
         version: 0,
@@ -690,11 +694,11 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
     assert.equal(unifiedPageOneResponse.status, 200);
     assert.equal(unifiedPageTwoResponse.status, 200);
     const unifiedPageOne = (await unifiedPageOneResponse.json()) as {
-      records: Array<Record<string, any>>;
+      records: WorkspaceRecords;
       totalItems: number;
     };
     const unifiedPageTwo = (await unifiedPageTwoResponse.json()) as {
-      records: Array<Record<string, any>>;
+      records: WorkspaceRecords;
       totalItems: number;
     };
     assert.equal(unifiedPageOne.totalItems, unifiedPageTwo.totalItems);
@@ -715,7 +719,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(emptyResponse.status, 200);
-    const emptyBody = (await emptyResponse.json()) as { order: Record<string, any> };
+    const emptyBody = (await emptyResponse.json()) as { order: AdminOrder };
     assert.deepEqual(emptyBody.order.financialSummary.refund, {
       dataState: 'NONE',
       targetAmountVnd: '0',
@@ -731,7 +735,7 @@ test('Admin order financial read distinguishes COD collection, both refund sourc
       adminSession,
     );
     assert.equal(missingHistoryResponse.status, 200);
-    const missingHistoryBody = (await missingHistoryResponse.json()) as { order: Record<string, any> };
+    const missingHistoryBody = (await missingHistoryResponse.json()) as { order: AdminOrder };
     assert.equal(missingHistoryBody.order.financialSummary.receivable.subtotalVnd, null);
     assert.equal(missingHistoryBody.order.financialSummary.receivable.shippingFeeVnd, '100');
     assert.equal(missingHistoryBody.order.financialSummary.refund.targetAmountVnd, null);
@@ -761,8 +765,9 @@ test('a required refund-source query failure is an API error, never a successful
     shippingFixture = await seedTestOnlyShippingFixture({ actorId: adminId });
     adminSession = await loginCheckoutUser(admin.email);
     const orderFixture = await createFixtureOrder({ orderCode: 'FINANCE-QUERY-FAIL' });
-    const originalFind = ReturnRefundObligation.find;
-    (ReturnRefundObligation as any).find = () => {
+    const obligationModel: { find: unknown } = ReturnRefundObligation;
+    const originalFind = obligationModel.find;
+    obligationModel.find = () => {
       throw new Error('List projection must not query ReturnRefundObligation.');
     };
     try {
@@ -777,9 +782,9 @@ test('a required refund-source query failure is an API error, never a successful
       assert.equal(listBody.orders.length, 1);
       assert.equal('financialSummary' in listBody.orders[0]!, false);
     } finally {
-      (ReturnRefundObligation as any).find = originalFind;
+      obligationModel.find = originalFind;
     }
-    (ReturnRefundObligation as any).find = () => ({
+    obligationModel.find = () => ({
       sort() {
         return this;
       },
@@ -801,9 +806,17 @@ test('a required refund-source query failure is an API error, never a successful
       const body = (await response.json()) as { error: { code: string } };
       assert.equal(body.error.code, 'ORDERING_UNAVAILABLE');
     } finally {
-      (ReturnRefundObligation as any).find = originalFind;
+      obligationModel.find = originalFind;
     }
   } finally {
     await stopCheckoutApiTest();
   }
 });
+
+type AdminOrder = Awaited<ReturnType<typeof import('../../src/orders/order-query-service.js').getAdminOrder>>;
+type RefundRecords = Awaited<
+  ReturnType<typeof import('../../src/payments/payment-admin-service.js').listAdminRefundRecords>
+>['refunds'];
+type WorkspaceRecords = Awaited<
+  ReturnType<typeof import('../../src/payments/refund-workspace-query.js').listAdminRefundWorkspace>
+>['records'];

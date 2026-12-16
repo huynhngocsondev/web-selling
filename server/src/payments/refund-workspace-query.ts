@@ -140,7 +140,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
       .select('_id orderCode status customerId demoOnly')
       .lean()
       .exec(),
-    Order.find({ _id: { $in: unlinkedObligations.map((item: any) => item.orderId) } })
+    Order.find({ _id: { $in: unlinkedObligations.map((item) => item.orderId) } })
       .select('_id orderCode status customerId demoOnly')
       .lean()
       .exec(),
@@ -155,7 +155,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
     .exec();
   const orderById = new Map(allOrders.map((order) => [String(order._id), order]));
   const customerById = new Map(customerUsers.map((user) => [String(user._id), user.displayName]));
-  const rows: any[] = [
+  const rows = [
     ...requests.map((request) => {
       const order = orderById.get(String(request.orderId));
       const obligation = obligationByRequest.get(String(request._id));
@@ -210,7 +210,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
             : null,
       };
     }),
-    ...unlinkedObligations.map((item: any) => {
+    ...unlinkedObligations.map((item) => {
       const order = orderById.get(String(item.orderId));
       return {
         kind: 'UNLINKED_RETURN_OBLIGATION',

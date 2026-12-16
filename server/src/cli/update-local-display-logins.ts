@@ -139,7 +139,8 @@ try {
   } catch (error) {
     if (!updated) throw error;
     file = await readRecord(credentialsPath, currentAccountPlan);
-    if (!staged) throw new Error('DB updated but staged credentials missing; manual recovery needed.');
+    if (!staged)
+      throw new Error('DB updated but staged credentials missing; manual recovery needed.', { cause: error });
   }
   if (updated && !fileUpdated && !staged) throw new Error('Missing staged credentials.');
   if (!updated && fileUpdated) throw new Error('Credential file and DB are out of sync.');

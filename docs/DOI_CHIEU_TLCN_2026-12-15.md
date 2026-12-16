@@ -49,11 +49,11 @@ Dùng trình kiểm thử tích hợp của Node.js (node:test), node:assert và
 
 **Đoạn thay thế cho 2.1 và 3.1**
 
-> Dự án cấu hình hai dịch vụ trên Vercel. Giao diện dùng Vite, API dùng Express với điểm vào server/api/index.mts. Các yêu cầu /api/* được chuyển tới dịch vụ máy chủ trên cùng tên miền. Nhật ký triển khai ghi nhận MongoDB Atlas. VNPAY Sandbox chỉ được bật trong môi trường development hoặc test khi đủ cấu hình. Bản Production không hỗ trợ bật Sandbox.
+> Cập nhật 16/12: dự án chạy local bằng Vite/Express hoặc Docker Compose. Bản trình diễn trước đây không còn là mục tiêu triển khai của repo.
 
-Căn cứ gồm [vercel.json](../vercel.json), [cấu hình VNPAY](../server/src/payments/providers/vnpay-configuration.ts) và [nhật ký triển khai](STATUS.md). Có thể ghi địa chỉ cơ sở API theo cấu hình là `https://web-selling.vercel.app/api`. Chưa xác nhận khả năng truy cập hiện tại hoặc ba tài khoản ở bảng 10.5.
+Xem [hướng dẫn chạy local](../README.md), [cấu hình VNPAY](../server/src/payments/providers/vnpay-configuration.ts) và [nhật ký kiểm tra trước đây](STATUS.md). API local mặc định: `http://localhost:3000/api`.
 
-Bảng 10.2 đang mô tả quy trình đề xuất. Chưa thấy workflow chứng minh lint, quét secret và test tự động chặn deploy. Mục 08 cũng ghi công cụ chạy tay. Tách lịch sử deploy Vercel khỏi lịch sử CI, chỉ ghi lần thành công khi có log. Bảng 10.6 cần nhật ký 7 ngày. Mục 5 cần ghi rõ quay lại phiên bản ứng dụng không tự khôi phục dữ liệu đã thay đổi. Không dùng kết quả local của 100 đơn COD để kết luận Production đã hết lỗi.
+Bảng 10.2 đang mô tả quy trình đề xuất. Chưa thấy workflow chứng minh lint, quét secret và test tự động chặn deploy. Mục 08 cũng ghi công cụ chạy tay. Tách lịch sử bản trình diễn khỏi lịch sử CI, chỉ ghi lần thành công khi có log. Bảng 10.6 cần nhật ký 7 ngày. Mục 5 cần ghi rõ quay lại phiên bản ứng dụng không tự khôi phục dữ liệu đã thay đổi. Không dùng kết quả local của 100 đơn COD để kết luận Production đã hết lỗi.
 
 ## 11 — Thực nghiệm người dùng
 

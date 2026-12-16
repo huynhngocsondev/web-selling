@@ -70,7 +70,7 @@ const userSchema = new Schema<UserRecord>(
       trim: true,
       minlength: 1,
       maxlength: 100,
-      match: /^[^\u0000-\u001F\u007F]+$/,
+      match: /^[\u0020-\u007e\u0080-\uffff]+$/,
     },
     defaultShippingAddress: {
       type: defaultShippingAddressSchema,

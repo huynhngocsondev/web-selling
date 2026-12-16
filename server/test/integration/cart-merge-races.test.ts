@@ -63,7 +63,7 @@ after(async () => {
   await stopCartApiTest();
 });
 
-async function prepareRace(owner: OwnerKind, operation: MutationKind) {
+async function prepareRace(owner: OwnerKind) {
   const customer = await createCartUser('CUSTOMER');
   const guest = await getGuestCart(undefined);
   const guestAdded = await putGuestCartItem(guest.cookie!.token, {
@@ -144,7 +144,7 @@ test('mutation-first PUT/DELETE for guest and CUSTOMER is incorporated by the la
   ];
 
   for (const scenario of cases) {
-    const state = await prepareRace(scenario.owner, scenario.operation);
+    const state = await prepareRace(scenario.owner);
     const mergeBarrier = createBarrier();
     const restore = setCartServiceTestHooks({ beforeMerge: () => mergeBarrier.wait() });
     try {
@@ -194,7 +194,7 @@ test('merge-first PUT/DELETE for guest and CUSTOMER rejects stale writes without
   ];
 
   for (const scenario of cases) {
-    const state = await prepareRace(scenario.owner, scenario.operation);
+    const state = await prepareRace(scenario.owner);
     const mutationBarrier = createBarrier();
     const operation = `${scenario.owner}_${scenario.operation}` as CartMutationOperation;
     const restore = setCartServiceTestHooks({

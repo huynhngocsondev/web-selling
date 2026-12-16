@@ -31,7 +31,6 @@ coverage/
 .DS_Store
 Thumbs.db
 .idea/
-.vercel
 .env*
 !server/.env.docker.example
 /server/.docker-transfer-state.json

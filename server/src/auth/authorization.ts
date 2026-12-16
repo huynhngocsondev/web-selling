@@ -3,11 +3,9 @@ import { config } from '../config.js';
 import User, { type UserDocument, type UserRole } from '../models/User.js';
 import { clearSessionCookie, destroySession } from './session.js';
 
-declare global {
-  namespace Express {
-    interface Request {
-      authUser?: UserDocument;
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    authUser?: UserDocument;
   }
 }
 

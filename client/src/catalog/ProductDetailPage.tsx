@@ -79,11 +79,11 @@ export default function ProductDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, reload]);
+  }, [slug]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reload]);
 
   useEffect(() => {
     if (!product || authStatus === 'loading' || authStatus === 'error') return;

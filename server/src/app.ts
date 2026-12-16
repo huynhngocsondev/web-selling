@@ -14,9 +14,6 @@ export function createApp(
   const origins = new Set(allowedOrigins);
   origins.add(clientOrigin);
   app.disable('x-powered-by');
-  if (process.env.VERCEL) {
-    app.set('trust proxy', 1);
-  }
 
   // Passive observer: không đổi thứ tự middleware hiện có. Khi flag tắt, đây là passthrough.
   app.use(createRequestTimingMiddleware());
@@ -81,7 +78,9 @@ export function createApp(
     });
   });
 
-  app.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
+  app.use((error: unknown, request: Request, response: Response, next: NextFunction) => {
+    // Express identifies error middleware by its four arguments.
+    void next;
     const apiPath = request.path;
     if (error instanceof CatalogError) {
       sendCatalogError(response, error);

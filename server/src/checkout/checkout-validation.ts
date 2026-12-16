@@ -26,7 +26,7 @@ const allowedKeys = new Set([
 function readText(value: unknown, field: string, maxLength: number): string {
   if (typeof value !== 'string') throw checkoutInvalid(`${field} không hợp lệ.`);
   const text = value.trim();
-  if (text.length < 1 || text.length > maxLength || /[\u0000-\u001f\u007f]/.test(text)) {
+  if (text.length < 1 || text.length > maxLength || /[^\u0020-\u007e\u0080-\uffff]/.test(text)) {
     throw checkoutInvalid(`${field} phải có từ 1 đến ${maxLength} ký tự.`);
   }
   return text;

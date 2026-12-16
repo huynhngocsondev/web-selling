@@ -260,7 +260,7 @@ export default function AdminDashboardPage() {
     return () => {
       current = false;
     };
-  }, [appliedFrom, appliedTo]);
+  }, [t, appliedFrom, appliedTo]);
 
   return (
     <section aria-labelledby="admin-dashboard-heading" className="grid min-w-0 gap-6">

@@ -375,7 +375,6 @@ client/src/styles/typography.css
 client/test/admin-catalog-lifecycle.test.ts
 client/test/admin-order-financial-summary.test.ts
 client/test/admin-product-enrichment.test.ts
-client/test/api-auth-vercel-protection.test.ts
 client/test/api-response.test.ts
 client/test/cart-state.test.ts
 client/test/category-tree-pagination.test.ts
@@ -856,5 +855,4 @@ server/test/unit/vnpay-line-resolution.test.ts
 server/test/unit/voucher-discount.test.ts
 server/tsconfig.build.json
 server/tsconfig.json
-vercel.json
 ```

@@ -200,7 +200,7 @@ function StorefrontLayoutContent() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [t]);
 
   const categoryTarget = useCallback(
     (categoryId: string) => {

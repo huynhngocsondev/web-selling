@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import {
   AuthApiError,
   getAdminCatalogLifecycleEvents,
@@ -92,7 +92,7 @@ export default function CatalogLifecycleHistoryDialog({
       new Date(event.occurredAt),
     );
 
-  function restoreFocus() {
+  const restoreFocus = useCallback(() => {
     const labeledTrigger = focusReturnLabel
       ? Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
           (button) =>
@@ -113,7 +113,7 @@ export default function CatalogLifecycleHistoryDialog({
       if (document.activeElement === target) return;
     }
     fallbackFocusRef.current?.focus();
-  }
+  }, [triggerRef, fallbackFocusRef, focusReturnLabel]);
 
   function closeDialog() {
     onClose();
@@ -122,7 +122,7 @@ export default function CatalogLifecycleHistoryDialog({
   useEffect(() => {
     if (wasOpenRef.current && !open) window.setTimeout(restoreFocus, 0);
     wasOpenRef.current = open;
-  }, [open]);
+  }, [open, restoreFocus]);
 
   return (
     <Dialog

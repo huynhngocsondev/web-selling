@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import mongoose from 'mongoose';
+
 import sharp from 'sharp';
 import BusinessEvent from '../../src/models/BusinessEvent.js';
 import DeliveryLossBatch from '../../src/models/DeliveryLossBatch.js';

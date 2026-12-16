@@ -3,7 +3,6 @@ import {
   isApiHealthResponse,
   isDatabaseReadinessResponse,
   isDemoResponse,
-  isVercelProtectedResponse,
   type ApiResponseValidator,
   type ApiHealthResponse,
   type ApiResult,
@@ -693,14 +692,10 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new AuthApiError(i18n.t('common:api.network'), 0, 'NETWORK_ERROR');
   }
 
-  const protectionCheck = isVercelProtectedResponse(response);
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    if (await protectionCheck) {
-      throw new AuthApiError(i18n.t('common:api.vercelProtection'), response.status, 'VERCEL_PROTECTION');
-    }
     if (response.status === 204) return undefined as T;
     throw new AuthApiError(i18n.t('common:api.invalidResponse'), response.status, 'INVALID_RESPONSE');
   }

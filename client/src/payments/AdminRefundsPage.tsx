@@ -172,6 +172,7 @@ export default function AdminRefundsPage() {
       to: searchParams.get(refundKeys.to) ?? '',
     });
   }, [
+    setSearchParams,
     searchParams,
     refundKeys.from,
     refundKeys.q,

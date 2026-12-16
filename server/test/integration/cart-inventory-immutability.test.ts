@@ -37,7 +37,7 @@ test('guest/CUSTOMER item writes, merge, replay and removal never mutate invento
 
   const customerClient = new CartTestClient();
   assert.equal((await customerClient.login(customer.email)).response.status, 200);
-  let customerResponse = await customerClient.getCart();
+  const customerResponse = await customerClient.getCart();
   let customerCart = (await customerResponse.json()) as { cartId: string; version: number };
   const customerSofa = await customerClient.request(`/api/cart/items/${sofaVariant}`, 'PUT', {
     expectedOwner: 'CUSTOMER',

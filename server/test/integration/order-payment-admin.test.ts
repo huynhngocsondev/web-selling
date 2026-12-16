@@ -150,7 +150,7 @@ test('ADMIN payment queue/detail are protected and return paginated independent 
   );
   assert.equal(response.status, 200);
   const body = (await response.json()) as {
-    payments: Array<Record<string, any>>;
+    payments: Array<PaymentDetail>;
     page: number;
     limit: number;
     totalItems: number;
@@ -164,7 +164,7 @@ test('ADMIN payment queue/detail are protected and return paginated independent 
 
   const detail = await checkoutApiRequest(`/api/admin/payments/${paymentId}`, 'GET', undefined, adminSession);
   assert.equal(detail.status, 200);
-  const detailBody = (await detail.json()) as { payment: Record<string, any> };
+  const detailBody = (await detail.json()) as { payment: PaymentDetail };
   assert.equal(detailBody.payment.id, paymentId);
   assert.equal(detailBody.payment.receipts[0].amountVnd, '100');
   assert.equal(detailBody.payment.order.status, 'PENDING_PAYMENT');
@@ -185,7 +185,7 @@ test('ADMIN refund list/detail apply validated status/reason/page and remain rol
   );
   assert.equal(list.status, 200);
   const listBody = (await list.json()) as {
-    refunds: Array<Record<string, any>>;
+    refunds: Array<RefundDetail>;
     page: number;
     limit: number;
     totalItems: number;
@@ -202,7 +202,7 @@ test('ADMIN refund list/detail apply validated status/reason/page and remain rol
     adminSession,
   );
   assert.equal(detail.status, 200);
-  const detailBody = (await detail.json()) as { refund: Record<string, any> };
+  const detailBody = (await detail.json()) as { refund: RefundDetail };
   assert.equal(detailBody.refund.status, 'PENDING_REVIEW');
   assert.equal(detailBody.refund.transfers.length, 0);
 });
@@ -254,3 +254,11 @@ test('ADMIN refund event write is CSRF-protected; duplicate/idempotent and stale
   );
   assert.equal((await Order.findById(orderId).lean().exec())?.status, 'PENDING_PAYMENT');
 });
+
+type PaymentDetail = Awaited<
+  ReturnType<typeof import('../../src/payments/payment-admin-service.js').getAdminPayment>
+>;
+
+type RefundDetail = Awaited<
+  ReturnType<typeof import('../../src/payments/payment-admin-service.js').getAdminRefund>
+>;

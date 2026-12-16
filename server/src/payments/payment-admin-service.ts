@@ -16,7 +16,9 @@ import {
   parseAdminRefundSearch,
 } from './payment-search.js';
 
-function eventDto(event: any) {
+function eventDto(
+  event: import('mongoose').Require_id<import('mongoose').InferSchemaType<typeof PaymentEvent.schema>>,
+) {
   return {
     id: String(event._id),
     eventKind: event.eventKind,
@@ -51,7 +53,9 @@ function eventDto(event: any) {
   };
 }
 
-async function paymentAdminDto(payment: any) {
+async function paymentAdminDto(
+  payment: import('mongoose').Require_id<import('mongoose').InferSchemaType<typeof Payment.schema>>,
+) {
   const order = await Order.findById(payment.orderId).lean().exec();
   if (!order) throw orderNotFound();
   const [attempts, reconciliations, refunds, events] = await Promise.all([
@@ -197,7 +201,9 @@ export async function getAdminPayment(paymentId: string) {
   return paymentAdminDto(payment);
 }
 
-async function refundAdminDto(refundCase: any) {
+async function refundAdminDto(
+  refundCase: import('mongoose').Require_id<import('mongoose').InferSchemaType<typeof RefundCase.schema>>,
+) {
   const [order, payment, transfers] = await Promise.all([
     Order.findById(refundCase.orderId).lean().exec(),
     Payment.findById(refundCase.paymentId).lean().exec(),
@@ -368,9 +374,7 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
       .exec(),
     CustomerReturnRequest.find({
       _id: {
-        $in: merged
-          .filter((entry) => entry.kind === 'RETURN')
-          .map((entry) => (entry.source as any).requestId),
+        $in: merged.filter((entry) => entry.kind === 'RETURN').map((entry) => entry.source.requestId),
       },
     })
       .select('_id type reason lines')
@@ -388,7 +392,7 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
   const customerById = new Map(pageCustomers.map((user) => [String(user._id), user.displayName]));
   const requestById = new Map(pageRequests.map((request) => [String(request._id), request]));
   const refunds = merged.map((entry) => {
-    const source = entry.source as any;
+    const source = entry.source;
     const order = orderById.get(String(source.orderId));
     const targetAmount =
       typeof source.targetAmountVnd === 'bigint' && source.targetAmountVnd >= 0n
@@ -398,21 +402,21 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
       typeof source.amountRefundedVnd === 'bigint' && source.amountRefundedVnd >= 0n
         ? source.amountRefundedVnd
         : null;
-    const request = entry.kind === 'RETURN' ? requestById.get(String(source.requestId)) : null;
+    const request = entry.kind === 'RETURN' ? requestById.get(String(entry.source.requestId)) : null;
     const reason =
       entry.kind === 'CASE'
-        ? source.reason
+        ? entry.source.reason
         : request?.type === 'CANCEL_PAID_BEFORE_SHIPPING'
           ? `Hủy đơn đã thanh toán${request.reason ? `: ${request.reason}` : ''}`
           : request?.type === 'RETURN_DELIVERED'
-            ? [...new Set((request.lines ?? []).map((line: any) => line.reason))].join(', ')
+            ? [...new Set((request.lines ?? []).map((line) => line.reason))].join(', ')
             : 'Chưa có dữ liệu';
     return {
       kind: entry.kind,
       id: String(source._id),
       status: source.status,
       reason,
-      demoOnly: source.demoOnly === true || order?.demoOnly === true,
+      demoOnly: ('demoOnly' in source && source.demoOnly === true) || order?.demoOnly === true,
       targetAmountVnd: targetAmount?.toString() ?? null,
       amountRefundedVnd: amountRefunded?.toString() ?? null,
       remainingAmountVnd:
@@ -422,7 +426,7 @@ export async function listAdminRefundRecords(query: Record<string, unknown> = {}
       createdAt: source.createdAt?.toISOString?.() ?? null,
       order: order ? { id: String(order._id), orderCode: order.orderCode, status: order.status } : null,
       customerName: order ? (customerById.get(String(order.customerId)) ?? null) : null,
-      requestId: entry.kind === 'RETURN' ? String(source.requestId) : null,
+      requestId: entry.kind === 'RETURN' ? String(entry.source.requestId) : null,
     };
   });
   return { refunds, page, limit: parsed.limit, totalItems, totalPages };

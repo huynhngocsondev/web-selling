@@ -9,7 +9,7 @@ import Order from '../../src/models/Order.js';
 import Payment from '../../src/models/Payment.js';
 import PaymentAttempt from '../../src/models/PaymentAttempt.js';
 import ShippingRate from '../../src/models/ShippingRate.js';
-import Variant from '../../src/models/Variant.js';
+
 import {
   addCheckoutCartLine,
   checkoutApiRequest,

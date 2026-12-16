@@ -85,7 +85,7 @@ export default function CustomerCatalogPage() {
     return () => {
       current = false;
     };
-  }, [query, categoryId, sort, direction, page, reload, setSearchParams]);
+  }, [t, query, categoryId, sort, direction, page, reload, setSearchParams]);
 
   const categoryTarget = useCallback(
     (id: string) => {

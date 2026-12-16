@@ -17,7 +17,6 @@ import { cleanupExpiredRefundEvidence } from './payments/refund-evidence-service
 import { cleanupExpiredProductImages } from './catalog/product-image-service.js';
 
 const app = createApp(config.clientOrigin);
-export default app;
 let shuttingDown = false;
 let evidenceCleanupTimer: NodeJS.Timeout | undefined;
 let productImageCleanupTimer: NodeJS.Timeout | undefined;
@@ -125,46 +124,41 @@ async function initializeDatabaseBackedServices(): Promise<void> {
   });
 }
 
-if (process.env.VERCEL) {
-  // Vercel serverless: export app for the runtime and initialize DB/services on cold start.
+const server = app.listen(config.port, () => {
+  console.log(`Backend API listening at http://localhost:${config.port}`);
   void initializeDatabaseBackedServices();
-} else {
-  const server = app.listen(config.port, () => {
-    console.log(`Backend API listening at http://localhost:${config.port}`);
-    void initializeDatabaseBackedServices();
-  });
+});
 
-  server.on('error', (error: NodeJS.ErrnoException) => {
-    console.error(`Backend HTTP listener failed (${error.code ?? 'UNKNOWN'}).`);
-    process.exitCode = 1;
-  });
+server.on('error', (error: NodeJS.ErrnoException) => {
+  console.error(`Backend HTTP listener failed (${error.code ?? 'UNKNOWN'}).`);
+  process.exitCode = 1;
+});
 
-  function shutdown(): void {
-    if (shuttingDown) {
-      return;
-    }
-
-    shuttingDown = true;
-    shutdownController.abort();
-    stopOrderExpiryWorker();
-    if (evidenceCleanupTimer) clearInterval(evidenceCleanupTimer);
-    if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
-    console.log('Received shutdown signal; closing backend resources.');
-
-    void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
-      server.close((error) => {
-        void closeSessionStore()
-          .then(() => closeDatabaseConnection())
-          .then(() => {
-            if (error) {
-              console.error('Backend HTTP listener did not close cleanly.');
-              process.exitCode = 1;
-            }
-          });
-      });
-    });
+function shutdown(): void {
+  if (shuttingDown) {
+    return;
   }
 
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  shuttingDown = true;
+  shutdownController.abort();
+  stopOrderExpiryWorker();
+  if (evidenceCleanupTimer) clearInterval(evidenceCleanupTimer);
+  if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
+  console.log('Received shutdown signal; closing backend resources.');
+
+  void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
+    server.close((error) => {
+      void closeSessionStore()
+        .then(() => closeDatabaseConnection())
+        .then(() => {
+          if (error) {
+            console.error('Backend HTTP listener did not close cleanly.');
+            process.exitCode = 1;
+          }
+        });
+    });
+  });
 }
+
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);

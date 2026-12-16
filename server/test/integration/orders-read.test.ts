@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import mongoose from 'mongoose';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
-import InventoryReservation from '../../src/models/InventoryReservation.js';
+
 import Order from '../../src/models/Order.js';
 import Payment from '../../src/models/Payment.js';
 import PaymentAttempt from '../../src/models/PaymentAttempt.js';
@@ -26,12 +26,10 @@ let customerSession: CheckoutTestSession;
 let otherSession: CheckoutTestSession;
 let staffSession: CheckoutTestSession;
 let adminId = '';
-let adminSession: CheckoutTestSession;
 let shippingFixture: Awaited<ReturnType<typeof seedTestOnlyShippingFixture>>;
 let orderId = '';
 let legacyOrderId = '';
 let variantId = '';
-let paymentId = '';
 let attemptId = '';
 let receiptEventId = '';
 
@@ -46,7 +44,7 @@ before(async () => {
   customerId = String(customer._id);
   otherCustomerId = String(other._id);
   adminId = String(admin._id);
-  [customerSession, otherSession, staffSession, adminSession] = await Promise.all([
+  [customerSession, otherSession, staffSession] = await Promise.all([
     loginCheckoutUser(customer.email),
     loginCheckoutUser(other.email),
     loginCheckoutUser(staff.email),
@@ -101,7 +99,6 @@ before(async () => {
     verificationEndsAt,
     version: 1,
   });
-  paymentId = String(payment._id);
   const attempt = await PaymentAttempt.create({
     paymentId: payment._id,
     orderId: order._id,
@@ -201,7 +198,9 @@ test('CUSTOMER cancels with UNKNOWN attempt while payment and late receipt/refun
   assert.equal(cancel.status, 200);
   const response = await checkoutApiRequest(`/api/orders/${orderId}`, 'GET', undefined, customerSession);
   assert.equal(response.status, 200);
-  const body = (await response.json()) as { order: Record<string, any> };
+  const body = (await response.json()) as {
+    order: Awaited<ReturnType<typeof import('../../src/orders/order-query-service.js').getCustomerOrder>>;
+  };
   assert.equal(body.order.status, 'CANCELLED');
   assert.equal(body.order.paymentSummary?.status, 'PENDING');
   assert.equal(body.order.paymentSummary?.amountDueVnd, '100');
@@ -223,7 +222,11 @@ test('order reads remain customer-owned and legacy orders do not get fabricated 
   assert.equal(foreign.status, 404);
   const legacy = await checkoutApiRequest(`/api/orders/${legacyOrderId}`, 'GET', undefined, otherSession);
   assert.equal(legacy.status, 200);
-  const dto = ((await legacy.json()) as { order: Record<string, any> }).order;
+  const dto = (
+    (await legacy.json()) as {
+      order: Awaited<ReturnType<typeof import('../../src/orders/order-query-service.js').getCustomerOrder>>;
+    }
+  ).order;
   assert.equal(dto.deadlinePolicyVersion, null);
   assert.equal(dto.paymentDueAt, null);
   assert.equal(dto.verificationEndsAt, null);

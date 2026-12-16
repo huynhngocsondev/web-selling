@@ -16,7 +16,7 @@ Tài liệu này chỉ mô tả dữ liệu runtime/configuration cho nền tả
 |---|---|---|---|
 | `PORT` | `server/.env` | Integer | Optional, default `3000`; phải là port hợp lệ. |
 | `MONGODB_URI` | `server/.env` | URI string | Optional cho việc chạy API; nếu trống database state là `not_configured`. Chỉ server đọc. Không ghi URI có credentials thật vào repo/log/response. |
-| `CLIENT_ORIGIN` | `server/.env` | Origin URL (có thể nhiều origin cách dấu phẩy) | Default `http://localhost:5173`; local chỉ cho phép origin này. Mở rộng 30/11/2026: danh sách origin và các URL deployment do Vercel cung cấp được phép, origin lạ vẫn bị từ chối. |
+| `CLIENT_ORIGIN` | `server/.env` | Origin URL (có thể nhiều origin cách dấu phẩy) | Default `http://localhost:5173`; chỉ các origin được cấu hình rõ ràng được phép. |
 | `NODE_ENV` | `server/.env` | Enum string | Optional, default `development`; dùng phân biệt môi trường/logging. |
 
 Các giá trị này nằm trong process environment, không lưu vào MongoDB. Repo chỉ chứa `.env.example`; `.env` thật bị bỏ qua bởi Git.

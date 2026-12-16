@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import mongoose from 'mongoose';
 import { resolvePaymentDemoSeedTarget } from '../../src/cli/payment-demo-seed-guard.ts';
 import Payment from '../../src/models/Payment.ts';
-import PaymentAttempt from '../../src/models/PaymentAttempt.ts';
+
 import InventoryBalance from '../../src/models/InventoryBalance.ts';
 import InventoryReservation from '../../src/models/InventoryReservation.ts';
 import { connectCatalogChrome } from './catalog-browser-cdp.mjs';

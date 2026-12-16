@@ -64,13 +64,15 @@ function safeVnd(value: unknown): string | null {
   return null;
 }
 
-function isValidIsoTimestamp(value: unknown): boolean {
+function isValidIsoTimestamp(value: unknown): value is string {
   return (
     typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
   );
 }
 
-function isSerializablePaymentSummary(value: any): boolean {
+function isSerializablePaymentSummary(
+  value: Awaited<ReturnType<typeof orderDto>>['paymentSummary'],
+): boolean {
   const paymentStatuses = ['UNPAID', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'];
   const methods = ['BANK_TRANSFER', 'LOCAL_SIMULATOR', 'ADMIN_DEMO_FIXTURE', 'COD', 'VNPAY'];
   const attemptStatuses = [
@@ -127,7 +129,7 @@ function isSerializablePaymentSummary(value: any): boolean {
     return false;
   return (
     value.attempts.every(
-      (attempt: any) =>
+      (attempt) =>
         attempt &&
         typeof attempt.id === 'string' &&
         typeof attempt.attemptId === 'string' &&
@@ -142,7 +144,7 @@ function isSerializablePaymentSummary(value: any): boolean {
         (attempt.failureCode === null || typeof attempt.failureCode === 'string'),
     ) &&
     value.receipts.every(
-      (receipt: any) =>
+      (receipt) =>
         receipt &&
         typeof receipt.id === 'string' &&
         receipt.currency === 'VND' &&
@@ -155,7 +157,7 @@ function isSerializablePaymentSummary(value: any): boolean {
         (receipt.demoOnly === undefined || typeof receipt.demoOnly === 'boolean'),
     ) &&
     value.reconciliations.every(
-      (entry: any) =>
+      (entry) =>
         entry &&
         typeof entry.id === 'string' &&
         typeof entry.status === 'string' &&
@@ -168,7 +170,7 @@ function isSerializablePaymentSummary(value: any): boolean {
 }
 
 async function orderDto(
-  order: any,
+  order: InstanceType<typeof Order>,
   options: {
     includeRefundSummary?: boolean;
     tolerateMissingFinancialData?: boolean;
@@ -383,8 +385,8 @@ async function orderDto(
         : null,
     simulationProviderId: order.simulationProviderId ?? null,
     paymentExpiresAt: isV1DeadlinePolicy ? null : (order.paymentExpiresAt?.toISOString() ?? null),
-    paymentDueAt: isV1DeadlinePolicy ? order.paymentDueAt.toISOString() : null,
-    verificationEndsAt: isV1DeadlinePolicy ? order.verificationEndsAt.toISOString() : null,
+    paymentDueAt: isV1DeadlinePolicy ? order.paymentDueAt!.toISOString() : null,
+    verificationEndsAt: isV1DeadlinePolicy ? order.verificationEndsAt!.toISOString() : null,
     subtotalVnd: tolerateMissingFinancialData ? safeVnd(order.subtotalVnd) : String(order.subtotalVnd),
     shippingFeeVnd: tolerateMissingFinancialData
       ? safeVnd(order.shippingFeeVnd)
@@ -438,7 +440,7 @@ async function orderDto(
         const variantIds = [
           ...new Set(
             order.items
-              .map((item: any) => String(item.variantId))
+              .map((item) => String(item.variantId))
               .filter((id: string) => Types.ObjectId.isValid(id)),
           ),
         ];
@@ -474,7 +476,7 @@ async function orderDto(
             imageUrl: product.images?.[0]?.url ?? null,
           });
       }
-      return order.items.map((item: any) => {
+      return order.items.map((item) => {
         const variant = variantProducts.get(String(item.variantId));
         const productId = variant?.productId ?? '';
         const product = productDetails.get(productId);
@@ -501,7 +503,7 @@ async function orderDto(
         };
       });
     })(),
-    statusHistory: order.statusHistory.map((entry: any) => ({
+    statusHistory: order.statusHistory.map((entry) => ({
       status: entry.status,
       at: entry.at.toISOString(),
       actorId: entry.actorId ? String(entry.actorId) : null,
@@ -513,19 +515,19 @@ async function orderDto(
   };
 }
 
-function hasPaymentConfirmedProcessingHistory(order: any): boolean {
+function hasPaymentConfirmedProcessingHistory(order: InstanceType<typeof Order>): boolean {
   let confirmedIndex = -1;
   for (let index = 0; index < order.statusHistory.length; index += 1) {
     if (order.statusHistory[index]?.status === 'CONFIRMED') confirmedIndex = index;
   }
   return (
     confirmedIndex >= 0 &&
-    order.statusHistory.slice(confirmedIndex + 1).some((entry: any) => entry.status === 'PROCESSING')
+    order.statusHistory.slice(confirmedIndex + 1).some((entry) => entry.status === 'PROCESSING')
   );
 }
 
 async function adminOrderProjection(
-  order: any,
+  order: InstanceType<typeof Order>,
   options: { detailFinancial?: boolean; listProjection?: boolean } = {},
 ) {
   const reservations = await InventoryReservation.find({ orderId: order._id }).exec();
@@ -544,7 +546,7 @@ async function adminOrderProjection(
     order.status === 'PROCESSING' &&
     hasPaymentConfirmedProcessingHistory(order) &&
     reservations.length === order.items.length &&
-    order.items.every((item: any) => {
+    order.items.every((item) => {
       const reservation = reservationsByLine.get(String(item._id));
       return (
         reservation?.status === 'ALLOCATED' &&
@@ -572,7 +574,7 @@ async function adminOrderProjection(
   };
 }
 
-async function adminOrderFinancialSummary(order: any) {
+async function adminOrderFinancialSummary(order: InstanceType<typeof Order>) {
   const payment = await Payment.findOne({ orderId: order._id }).lean().exec();
   const [refundCases, obligations, receipts] = await Promise.all([
     RefundCase.find({ orderId: order._id }).sort({ createdAt: 1, _id: 1 }).lean().exec(),
@@ -681,13 +683,13 @@ async function adminOrderFinancialSummary(order: any) {
   });
 }
 
-async function adminOrderDto(order: any) {
+async function adminOrderDto(order: InstanceType<typeof Order>) {
   // List is intentionally a lightweight projection. Refund-source failure must not
   // take the whole queue down; detail still requires and validates those sources.
   return adminOrderProjection(order, { listProjection: true });
 }
 
-async function adminOrderDetailDto(order: any) {
+async function adminOrderDetailDto(order: InstanceType<typeof Order>) {
   const [base, financialSummary] = await Promise.all([
     adminOrderProjection(order, { detailFinancial: true }),
     adminOrderFinancialSummary(order),

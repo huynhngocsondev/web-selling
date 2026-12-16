@@ -20,11 +20,9 @@ import {
 } from '../cart/cart-service.js';
 import { parseCartVariantId } from '../cart/cart-validation.js';
 
-declare global {
-  namespace Express {
-    interface Request {
-      cartOwnerType?: 'GUEST' | 'CUSTOMER';
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    cartOwnerType?: 'GUEST' | 'CUSTOMER';
   }
 }
 

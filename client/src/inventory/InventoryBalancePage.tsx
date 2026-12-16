@@ -83,7 +83,13 @@ export default function InventoryBalancePage() {
       setLoading(true);
       setError('');
       try {
-        const query = { ...filters, page, limit: isAdmin ? pageSize : undefined };
+        const query = {
+          q: filters.q,
+          openingStatus: filters.openingStatus,
+          variantActive: filters.variantActive,
+          page,
+          limit: isAdmin ? pageSize : undefined,
+        };
         const result = isAdmin
           ? await getAdminInventoryBalances(query)
           : await getStaffInventoryBalances(query);

@@ -33,11 +33,12 @@ export default function FavoriteButton({
   const [loginOpen, setLoginOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const fallbackRef = useRef<HTMLDivElement>(null);
+  const { ensureProduct, releaseProduct } = wishlist;
   useEffect(() => {
     if (authStatus !== 'signed-in' || user?.role !== 'CUSTOMER') return;
-    wishlist.ensureProduct(productId);
-    return () => wishlist.releaseProduct(productId);
-  }, [authStatus, user?.id, user?.role, productId, wishlist.ensureProduct, wishlist.releaseProduct]);
+    ensureProduct(productId);
+    return () => releaseProduct(productId);
+  }, [authStatus, user?.id, user?.role, productId, ensureProduct, releaseProduct]);
 
   if (authStatus === 'signed-in' && user?.role !== 'CUSTOMER') return null;
 

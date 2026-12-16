@@ -49,18 +49,7 @@ const {
   startInventoryApiTest,
   stopInventoryApiTest,
 } = helpers;
-const { connectCatalogChrome } = (await import('./catalog-browser-cdp.mjs')) as {
-  connectCatalogChrome(
-    applicationUrl: string,
-    exactTargetUrl: string,
-  ): Promise<{
-    command(method: string, params?: Record<string, unknown>): Promise<any>;
-    evaluate(expression: string): Promise<any>;
-    waitFor(expression: string, label: string): Promise<void>;
-    on(method: string, handler: (params: any) => void): void;
-    close(): void;
-  }>;
-};
+const { connectCatalogChrome } = await import('./catalog-browser-cdp.mjs');
 
 let apiStarted = false;
 let vite: ChildProcess | undefined;

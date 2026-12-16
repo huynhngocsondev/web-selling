@@ -1243,7 +1243,7 @@ async function findPostedSourceMovement(
       'Dòng xuất đã gắn đơn hàng; cần chứng từ bù được duyệt trước khi đảo.',
     );
   }
-  let posted = false;
+  let posted: boolean;
   if (movement.referenceType === 'OPENING_BALANCE' || movement.referenceType === 'RECEIPT') {
     let query = InventoryReceipt.exists({ _id: voucherId, status: 'POSTED' });
     if (session) query = query.session(session);

@@ -124,7 +124,7 @@ async function openSecondTab(url) {
     socket.addEventListener('open', resolve, { once: true });
     socket.addEventListener('error', reject, { once: true });
   });
-  const target = await new Promise((resolve, reject) => {
+  await new Promise((resolve, reject) => {
     const timeout = setTimeout(
       () => reject(new Error('Timed out creating a second isolated cart tab.')),
       10_000,

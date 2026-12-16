@@ -13,5 +13,4 @@
 /server/**/*.json text eol=lf
 /package.json text eol=lf
 /opencode.json text eol=lf
-/vercel.json text eol=lf
 /.prettierrc.json text eol=lf

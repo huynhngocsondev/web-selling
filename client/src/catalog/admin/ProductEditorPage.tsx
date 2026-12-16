@@ -179,11 +179,11 @@ export default function ProductEditorPage() {
     } finally {
       setLoading(false);
     }
-  }, [isNew, productId, reload]);
+  }, [isNew, productId]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reload]);
   useEffect(
     () => () => {
       for (const url of pendingImageFilesRef.current.keys()) URL.revokeObjectURL(url);

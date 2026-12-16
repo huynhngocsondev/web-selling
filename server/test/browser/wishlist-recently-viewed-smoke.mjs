@@ -229,7 +229,12 @@ const stub = createServer(async (request, response) => {
       response,
       200,
       {
-        items: products.map(({ variants, description, ...summary }) => summary),
+        items: products.map((item) => {
+          const summary = { ...item };
+          delete summary.description;
+          delete summary.variants;
+          return summary;
+        }),
         page: 1,
         pageSize: 12,
         totalItems: products.length,
@@ -526,6 +531,7 @@ try {
   } catch (error) {
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}; seen API requests: ${JSON.stringify(seenRequests)}; favorite buttons: ${await browser.evaluate('JSON.stringify(Array.from(document.querySelectorAll("button")).map(button => ({ label: button.getAttribute("aria-label"), text: button.innerText, disabled: button.disabled })))')}`,
+      { cause: error },
     );
   }
   console.log('Customer-products browser smoke: favorite membership loaded.');
@@ -618,6 +624,7 @@ try {
   } catch (error) {
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}; seen API requests: ${JSON.stringify(seenRequests.slice(-20))}; body: ${await browser.evaluate('document.body.innerText')}`,
+      { cause: error },
     );
   }
   const ordersBody = await browser.evaluate('document.body.innerText');

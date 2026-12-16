@@ -52,7 +52,9 @@ function toIdArray(value: unknown, field: string): Types.ObjectId[] {
   return (value as string[]).map((id) => new Types.ObjectId(id));
 }
 
-function toVoucherDto(voucher: any) {
+function toVoucherDto(
+  voucher: import('mongoose').Require_id<import('mongoose').InferSchemaType<typeof Voucher.schema>>,
+) {
   return {
     id: String(voucher._id),
     code: voucher.code,
@@ -189,10 +191,12 @@ export async function createVoucher(body: unknown, actorId: string) {
             discountType,
             discountValue,
             maxDiscountVnd,
-            applicability: String(applicability),
+            applicability: String(applicability) as import('../models/Voucher.js').VoucherApplicability,
             categoryIds,
             productIds,
-            customerEligibility: String(customerEligibility),
+            customerEligibility: String(
+              customerEligibility,
+            ) as import('../models/Voucher.js').VoucherCustomerEligibility,
             customerIds,
             minOrderVnd,
             usageLimit,
@@ -203,7 +207,7 @@ export async function createVoucher(body: unknown, actorId: string) {
             createdBy: new Types.ObjectId(actorId),
             version: 0,
           },
-        ] as any,
+        ],
         { session },
       );
       voucherId = String(voucher[0]._id);

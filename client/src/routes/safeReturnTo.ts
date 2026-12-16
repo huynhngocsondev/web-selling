@@ -77,7 +77,7 @@ export function canAccessPath(pathname: string, role: AppRole): boolean {
 export function getSafeReturnCandidate(candidate: string | null | undefined): string | null {
   if (!candidate || candidate.length > 2048) return null;
   if (!candidate.startsWith('/') || candidate.startsWith('//')) return null;
-  if (/[\\\u0000-\u001f\u007f]/.test(candidate)) return null;
+  if (/\\|[^\u0020-\u007e\u0080-\uffff]/.test(candidate)) return null;
   if (/%(?![0-9a-f]{2})/i.test(candidate)) return null;
 
   const rawPath = candidate.split(/[?#]/, 1)[0];

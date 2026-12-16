@@ -22,7 +22,7 @@ function readAddressText(value: unknown, field: string, maxLength: number): stri
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng kiểm tra lại địa chỉ giao hàng.');
   }
   const text = value.trim();
-  if (!text || text.length > maxLength || /[\u0000-\u001f\u007f]/.test(text)) {
+  if (!text || text.length > maxLength || /[^\u0020-\u007e\u0080-\uffff]/.test(text)) {
     throw new AuthError(400, 'INVALID_INPUT', `${field} phải có từ 1 đến ${maxLength} ký tự.`);
   }
   return text;

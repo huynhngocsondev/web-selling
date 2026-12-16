@@ -364,23 +364,30 @@ export async function createCheckoutQuote(
       shippingGroupRevisions: Object.fromEntries(groups.map((group) => [String(group._id), group.revision])),
       catalogLifecycle: lifecycleFences,
     };
-    const responseLines = merchandiseLines.map(
-      ({ _quantity: _quantity, _unitPriceVnd: _unitPriceVnd, groupId, ...line }) => {
-        const feeLine = calculation.lines.find((fee) => fee.lineId === line.lineId)!;
-        return {
-          ...line,
-          shippingGroup: {
-            id: feeLine.groupId,
-            code: feeLine.groupCode,
-            name: feeLine.groupName,
-            demoOnly: groupById.get(feeLine.groupId)?.demoOnly === true,
-            perUnitSurchargeVnd: feeLine.perUnitSurchargeVnd.toString(),
-            quantityCharged: feeLine.quantity.toString(),
-            surchargeTotalVnd: feeLine.surchargeTotalVnd.toString(),
-          },
-        };
-      },
-    );
+    const responseLines = merchandiseLines.map((line) => {
+      const feeLine = calculation.lines.find((fee) => fee.lineId === line.lineId)!;
+      return {
+        lineId: line.lineId,
+        variantId: line.variantId,
+        sku: line.sku,
+        productName: line.productName,
+        productSlug: line.productSlug,
+        attributes: line.attributes,
+        quantity: line.quantity,
+        unitPriceVnd: line.unitPriceVnd,
+        lineTotalVnd: line.lineTotalVnd,
+        availableQuantity: line.availableQuantity,
+        shippingGroup: {
+          id: feeLine.groupId,
+          code: feeLine.groupCode,
+          name: feeLine.groupName,
+          demoOnly: groupById.get(feeLine.groupId)?.demoOnly === true,
+          perUnitSurchargeVnd: feeLine.perUnitSurchargeVnd.toString(),
+          quantityCharged: feeLine.quantity.toString(),
+          surchargeTotalVnd: feeLine.surchargeTotalVnd.toString(),
+        },
+      };
+    });
     let voucherId: string | undefined;
     let voucherCode: string | undefined;
     let voucherType: string | undefined;

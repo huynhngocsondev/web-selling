@@ -3,7 +3,7 @@
 ## Mốc so sánh
 
 - Kiểm kê **1.128 đường dẫn** trong Git index, gồm **666** tệp JS/TS ở client/server được quét quan hệ import và **711** tệp source/config trong phạm vi formatter sau cleanup. Baseline có đủ 18 thay đổi đã stage của 016/017. Index `30ccd02e4ff8aae712209c0aa3d113a72a28bcf3` được chụp trước khi sửa.
-- Đối chiếu Constitution, yêu cầu R-02/R-06–R-10, các điểm vào Vite/Express/Vercel, import động, khai báo kiểu tự nạp, lệnh CLI, test runner, npm scripts, cấu hình và tài liệu. Dùng workflow Spec Kit 1.1.3 đã cài, với script PowerShell kiểm tra đường dẫn, tạo plan/tasks từ template và kiểm tra prerequisites.
+- Đối chiếu Constitution, yêu cầu R-02/R-06–R-10, các điểm vào Vite/Express, import động, khai báo kiểu tự nạp, lệnh CLI, test runner, npm scripts, cấu hình và tài liệu. Dùng workflow Spec Kit 1.1.3 đã cài, với script PowerShell kiểm tra đường dẫn, tạo plan/tasks từ template và kiểm tra prerequisites.
 - Analyze: FR-018-01 có pha formatter và T003; FR-018-02 có baseline/index và quyết định SAFE ở T001–T002; FR-018-03 có kiểm hai mốc tại T001/T003–T004 và bằng chứng tại T005. Quy tắc không ghi vào ứng dụng thật, không đổi quyền/hợp đồng hay spec lịch sử nhất quán qua spec/plan/tasks. Mục chưa xác minh là nghiệm thu của các smoke, không phải thiếu yêu cầu triển khai cleanup.
 
 ## Kết quả phân loại
@@ -100,7 +100,6 @@ client/src/locales/vi/shipping.json
 client/src/main.tsx
 client/src/orders/payment-method-label.ts
 client/src/theme/ThemeProvider.tsx
-server/api/index.mts
 server/src/cli/local-display-account-plan.ts
 server/src/cli/seed-local-variant-color-samples.ts
 server/src/orders/order-item-image.ts
@@ -115,7 +114,6 @@ server/test/unit/order-item-image.test.ts
 server/test/unit/report-eligible-orders.test.ts
 server/test/unit/report-period-grouping.test.ts
 server/test/unit/report-scope.test.ts
-server/test/unit/vercel-entrypoint.test.ts
 ```
 
 </details>

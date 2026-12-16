@@ -49,7 +49,7 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
     if (
       !values.displayName.trim() ||
       values.displayName.trim().length > 100 ||
-      /[\u0000-\u001F\u007F]/.test(values.displayName)
+      /[^\u0020-\u007e\u0080-\uffff]/.test(values.displayName)
     ) {
       errors.displayName = t('register.nameInvalid');
     }

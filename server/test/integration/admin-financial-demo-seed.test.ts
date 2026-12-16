@@ -3,7 +3,6 @@ import mongoose from 'mongoose';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { Types } from 'mongoose';
 
 const checkoutApi = await import('../helpers/checkout-api.js');
 const User = (await import('../../src/models/User.js')).default;

@@ -25,7 +25,7 @@ export interface PaymentProvider {
   submit(input: PaymentProviderSubmission): Promise<unknown>;
 }
 
-let testProviderOverrides = new Map<PaymentMethod, PaymentProvider>();
+const testProviderOverrides = new Map<PaymentMethod, PaymentProvider>();
 
 /** Test-only provider seam; it cannot be activated outside a guarded checkout `_test` database. */
 export function setPaymentProviderTestOverride(

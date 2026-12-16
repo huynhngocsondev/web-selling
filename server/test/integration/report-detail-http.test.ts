@@ -29,7 +29,13 @@ const categoryA = new Types.ObjectId();
 const categoryB = new Types.ObjectId();
 let admin: CheckoutTestSession;
 
-async function request(path: string): Promise<{ status: number; body: any; raw: string }> {
+async function request(path: string): Promise<{
+  status: number;
+  body: Awaited<
+    ReturnType<typeof import('../../src/reports/business-report-service.js').readBusinessReport>
+  > & { scope?: unknown; error?: { code: string } };
+  raw: string;
+}> {
   const response = await checkoutApiRequest(path, 'GET', undefined, admin);
   const raw = await response.text();
   return { status: response.status, body: JSON.parse(raw), raw };
@@ -76,100 +82,94 @@ before(async () => {
     effectiveAt,
     quantity: 1n,
   };
-  await BusinessEvent.insertMany(
-    [
-      {
-        ...base,
-        sourceKey: 'detail:sim:sale',
-        sourceId: simulatorOrderId,
-        orderId: simulatorOrderId,
-        sourceLineId: new Types.ObjectId(),
-        orderItemId: new Types.ObjectId(),
-        kind: 'SALE',
-        amountVnd: 99_999n,
-        costState: 'KNOWN',
-        scope: 'REAL',
-      },
-      {
-        ...base,
-        sourceKey: 'detail:sale:a',
-        sourceLineId: lineA,
-        orderItemId: lineA,
-        variantId: variantA,
-        productIdSnapshot: productA,
-        categoryIdSnapshot: categoryA,
-        skuSnapshot: 'TEST_ONLY-A',
-        productNameSnapshot: 'Ghế ăn',
-        categoryNameSnapshot: 'GHẾ',
-        productCodeSnapshot: 'NX-A',
-        kind: 'SALE',
-        amountVnd: 1_000n,
-        costState: 'KNOWN',
-      },
-      {
-        ...base,
-        sourceKey: 'detail:cogs:a',
-        sourceLineId: lineA,
-        orderItemId: lineA,
-        variantId: variantA,
-        productIdSnapshot: productA,
-        categoryIdSnapshot: categoryA,
-        skuSnapshot: 'TEST_ONLY-A',
-        productNameSnapshot: 'Ghế ăn',
-        categoryNameSnapshot: 'GHẾ',
-        kind: 'COGS',
-        amountVnd: 400n,
-        costState: 'KNOWN',
-      },
-      {
-        ...base,
-        sourceKey: 'detail:cogs:a:estimated',
-        sourceLineId: lineA,
-        orderItemId: lineA,
-        variantId: variantA,
-        productIdSnapshot: productA,
-        categoryIdSnapshot: categoryA,
-        skuSnapshot: 'TEST_ONLY-A',
-        productNameSnapshot: 'Ghế ăn',
-        categoryNameSnapshot: 'GHẾ',
-        kind: 'COGS',
-        amountVnd: 150n,
-        costState: 'KNOWN',
-        costSource: 'ESTIMATED',
-      },
-      {
-        ...base,
-        sourceKey: 'detail:sale:b',
-        sourceLineId: lineB,
-        orderItemId: lineB,
-        variantId: variantB,
-        productIdSnapshot: productB,
-        categoryIdSnapshot: categoryB,
-        skuSnapshot: 'TEST_ONLY-B',
-        productNameSnapshot: 'Bàn nước',
-        categoryNameSnapshot: 'BÀN',
-        kind: 'SALE',
-        amountVnd: 2_000n,
-        costState: 'INCOMPLETE',
-        amountVndOverride: undefined,
-      },
-      {
-        ...base,
-        sourceKey: 'detail:deduction:unattributed',
-        sourceLineId: null,
-        orderItemId: null,
-        variantId: null,
-        productIdSnapshot: null,
-        categoryIdSnapshot: null,
-        kind: 'SALES_DEDUCTION',
-        amountVnd: 100n,
-        costState: 'NOT_APPLICABLE',
-      },
-    ].map(({ amountVndOverride, ...row }) => ({
-      ...row,
-      amountVnd: amountVndOverride === undefined ? row.amountVnd : null,
-    })),
-  );
+  await BusinessEvent.insertMany([
+    {
+      ...base,
+      sourceKey: 'detail:sim:sale',
+      sourceId: simulatorOrderId,
+      orderId: simulatorOrderId,
+      sourceLineId: new Types.ObjectId(),
+      orderItemId: new Types.ObjectId(),
+      kind: 'SALE',
+      amountVnd: 99_999n,
+      costState: 'KNOWN',
+      scope: 'REAL',
+    },
+    {
+      ...base,
+      sourceKey: 'detail:sale:a',
+      sourceLineId: lineA,
+      orderItemId: lineA,
+      variantId: variantA,
+      productIdSnapshot: productA,
+      categoryIdSnapshot: categoryA,
+      skuSnapshot: 'TEST_ONLY-A',
+      productNameSnapshot: 'Ghế ăn',
+      categoryNameSnapshot: 'GHẾ',
+      productCodeSnapshot: 'NX-A',
+      kind: 'SALE',
+      amountVnd: 1_000n,
+      costState: 'KNOWN',
+    },
+    {
+      ...base,
+      sourceKey: 'detail:cogs:a',
+      sourceLineId: lineA,
+      orderItemId: lineA,
+      variantId: variantA,
+      productIdSnapshot: productA,
+      categoryIdSnapshot: categoryA,
+      skuSnapshot: 'TEST_ONLY-A',
+      productNameSnapshot: 'Ghế ăn',
+      categoryNameSnapshot: 'GHẾ',
+      kind: 'COGS',
+      amountVnd: 400n,
+      costState: 'KNOWN',
+    },
+    {
+      ...base,
+      sourceKey: 'detail:cogs:a:estimated',
+      sourceLineId: lineA,
+      orderItemId: lineA,
+      variantId: variantA,
+      productIdSnapshot: productA,
+      categoryIdSnapshot: categoryA,
+      skuSnapshot: 'TEST_ONLY-A',
+      productNameSnapshot: 'Ghế ăn',
+      categoryNameSnapshot: 'GHẾ',
+      kind: 'COGS',
+      amountVnd: 150n,
+      costState: 'KNOWN',
+      costSource: 'ESTIMATED',
+    },
+    {
+      ...base,
+      sourceKey: 'detail:sale:b',
+      sourceLineId: lineB,
+      orderItemId: lineB,
+      variantId: variantB,
+      productIdSnapshot: productB,
+      categoryIdSnapshot: categoryB,
+      skuSnapshot: 'TEST_ONLY-B',
+      productNameSnapshot: 'Bàn nước',
+      categoryNameSnapshot: 'BÀN',
+      kind: 'SALE',
+      amountVnd: 2_000n,
+      costState: 'INCOMPLETE',
+    },
+    {
+      ...base,
+      sourceKey: 'detail:deduction:unattributed',
+      sourceLineId: null,
+      orderItemId: null,
+      variantId: null,
+      productIdSnapshot: null,
+      categoryIdSnapshot: null,
+      kind: 'SALES_DEDUCTION',
+      amountVnd: 100n,
+      costState: 'NOT_APPLICABLE',
+    },
+  ]);
 
   await PaymentEvent.insertMany([
     {
@@ -280,7 +280,7 @@ test('HTTP: category, product and SKU filters do not duplicate revenue across gr
   assert.equal(all.status, 200, all.raw);
   assert.equal(all.body.items.length, 3, 'two SKUs plus the explicit UNATTRIBUTED deduction bucket');
   assert.equal(
-    all.body.items.reduce((sum: number, item: any) => sum + Number(item.allGoodsRevenueVnd), 0),
+    all.body.items.reduce((sum: number, item) => sum + Number(item.allGoodsRevenueVnd), 0),
     3000,
   );
   assert.equal(all.body.summary.allGoodsRevenueVnd, '3000');

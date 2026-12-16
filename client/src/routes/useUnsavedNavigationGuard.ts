@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 type PendingNavigation = { kind: 'link'; to: string } | { kind: 'history'; delta: number };
@@ -126,7 +126,7 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
     };
   }, [isDirty, navigate, pendingNavigation]);
 
-  function proceedHistory(delta: number) {
+  const proceedHistory = useCallback((delta: number) => {
     proceedingThroughHistory = true;
     const resetProceeding = () => {
       proceedingThroughHistory = false;
@@ -134,22 +134,25 @@ export default function useUnsavedNavigationGuard(isDirty: boolean) {
     window.addEventListener('popstate', resetProceeding, { capture: true, once: true });
     window.history.go(delta);
     window.setTimeout(resetProceeding, 2000);
-  }
+  }, []);
 
-  function followNavigation(requestedNavigation: PendingNavigation) {
-    confirmedNavigation = true;
-    window.setTimeout(() => {
-      confirmedNavigation = false;
-    }, 2000);
-    if (requestedNavigation.kind === 'link') navigate(requestedNavigation.to);
-    else proceedHistory(requestedNavigation.delta);
-  }
+  const followNavigation = useCallback(
+    (requestedNavigation: PendingNavigation) => {
+      confirmedNavigation = true;
+      window.setTimeout(() => {
+        confirmedNavigation = false;
+      }, 2000);
+      if (requestedNavigation.kind === 'link') navigate(requestedNavigation.to);
+      else proceedHistory(requestedNavigation.delta);
+    },
+    [navigate, proceedHistory],
+  );
 
   useEffect(() => {
     if (isDirty || !pendingNavigation) return;
     setPendingNavigation(null);
     followNavigation(pendingNavigation);
-  }, [isDirty, navigate, pendingNavigation]);
+  }, [isDirty, followNavigation, pendingNavigation]);
 
   useEffect(() => {
     if (!isDirty) return;

@@ -127,35 +127,31 @@ export async function mergeCustomerRecentlyViewed(customerIdValue: string, value
 
   if (beforeMergeTransactionForTests) await beforeMergeTransactionForTests();
 
-  try {
-    await mongoose.connection.transaction(async (session) => {
-      const attempt = await RecentlyViewedMergeAttempt.findOne({ syncAttemptId: input.syncAttemptId })
-        .session(session)
-        .exec();
-      if (
-        !attempt ||
-        !attempt.customerId.equals(authenticatedCustomerId) ||
-        attempt.payloadFingerprint !== input.fingerprint
-      ) {
-        throw mergeConflict('Lần đồng bộ không khớp dữ liệu đã gắn.');
-      }
-      if (attempt.status === 'COMPLETED') return;
-      const current = await readCustomerRecentlyViewedForMerge(authenticatedCustomerId, session);
-      const resultVersion = await applyMergedRecentlyViewed(
-        authenticatedCustomerId,
-        current.items,
-        input.items,
-        new Date(),
-        session,
-      );
-      attempt.status = 'COMPLETED';
-      attempt.committedAt = new Date();
-      attempt.resultVersion = resultVersion;
-      await attempt.save({ session });
-    });
-  } catch (error) {
-    throw error;
-  }
+  await mongoose.connection.transaction(async (session) => {
+    const attempt = await RecentlyViewedMergeAttempt.findOne({ syncAttemptId: input.syncAttemptId })
+      .session(session)
+      .exec();
+    if (
+      !attempt ||
+      !attempt.customerId.equals(authenticatedCustomerId) ||
+      attempt.payloadFingerprint !== input.fingerprint
+    ) {
+      throw mergeConflict('Lần đồng bộ không khớp dữ liệu đã gắn.');
+    }
+    if (attempt.status === 'COMPLETED') return;
+    const current = await readCustomerRecentlyViewedForMerge(authenticatedCustomerId, session);
+    const resultVersion = await applyMergedRecentlyViewed(
+      authenticatedCustomerId,
+      current.items,
+      input.items,
+      new Date(),
+      session,
+    );
+    attempt.status = 'COMPLETED';
+    attempt.committedAt = new Date();
+    attempt.resultVersion = resultVersion;
+    await attempt.save({ session });
+  });
   const result = await responseForMerge(authenticatedCustomerId);
   return {
     ...result,

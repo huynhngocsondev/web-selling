@@ -74,7 +74,7 @@ function percentChange(current: number, previous: number): { change: string; pos
   return { change: `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%`, positive: delta >= 0 };
 }
 
-function summarizeOrders(orders: any[]) {
+function summarizeOrders(orders: { status: string; totalVnd: bigint; items: { quantity: bigint }[] }[]) {
   const totalOrders = orders.length;
   const revenue = orders
     .filter((order) => order.status === 'COMPLETED')
@@ -83,7 +83,7 @@ function summarizeOrders(orders: any[]) {
     .filter((order) => order.status === 'COMPLETED')
     .reduce(
       (sum, order) =>
-        sum + (order.items ?? []).reduce((lineSum: bigint, item: any) => lineSum + BigInt(item.quantity), 0n),
+        sum + (order.items ?? []).reduce((lineSum: bigint, item) => lineSum + BigInt(item.quantity), 0n),
       0n,
     );
   return { totalOrders, revenue, productsSold };
@@ -194,7 +194,7 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
   const orderChange = percentChange(current.totalOrders, previous.totalOrders);
   const revenueChange = percentChange(Number(current.revenue), Number(previous.revenue));
   const customerChange = percentChange(newCustomers, previousCustomers);
-  const productChange = percentChange(current.productsSold, previous.productsSold);
+  const productChange = percentChange(Number(current.productsSold), Number(previous.productsSold));
 
   return {
     kpis: [

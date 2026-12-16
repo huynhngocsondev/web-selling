@@ -84,24 +84,13 @@ process.env.FEATURE_012_COST_STOCK_TEST = 'YES';
 
 const urls = { appUrl, apiUrl, devtoolsUrl, orderUrl: '', adminOrdersUrl: `${appUrl}/admin/orders` };
 
-let apiStarted = false;
+let stopApi: (() => Promise<void>) | undefined;
 let vite: ChildProcess | undefined;
 let chrome: ChildProcess | undefined;
 let browser: Awaited<ReturnType<typeof connectCatalogChrome>> | undefined;
 
 async function connectCatalogChrome(applicationUrl: string, exactTargetUrl: string) {
-  const { connectCatalogChrome: connect } = (await import('./catalog-browser-cdp.mjs')) as {
-    connectCatalogChrome(
-      applicationUrl: string,
-      exactTargetUrl: string,
-    ): Promise<{
-      command(method: string, params?: Record<string, unknown>): Promise<any>;
-      evaluate(expression: string): Promise<any>;
-      waitFor(expression: string, label: string): Promise<void>;
-      on(method: string, handler: (params: any) => void): void;
-      close(): void;
-    }>;
-  };
+  const { connectCatalogChrome: connect } = await import('./catalog-browser-cdp.mjs');
   return connect(applicationUrl, exactTargetUrl);
 }
 
@@ -222,10 +211,12 @@ async function readPanel() {
   };
 }
 
-function capturePost(event: any): void {
+function capturePost(
+  event: import('./catalog-browser-cdp.mjs').ChromeEvents['Network.requestWillBeSent'],
+): void {
   const request = event.request;
   if (!request || request.method !== 'POST' || typeof request.url !== 'string') return;
-  let pathname = '';
+  let pathname: string;
   try {
     pathname = new URL(request.url).pathname;
   } catch {
@@ -240,10 +231,12 @@ function capturePost(event: any): void {
   }
 }
 
-function captureResponse(event: any): void {
+function captureResponse(
+  event: import('./catalog-browser-cdp.mjs').ChromeEvents['Network.responseReceived'],
+): void {
   const response = event.response;
   if (!response || typeof response.url !== 'string') return;
-  let pathname = '';
+  let pathname: string;
   try {
     pathname = new URL(response.url).pathname;
   } catch {
@@ -259,7 +252,7 @@ function lastPost(pathSuffix: string): { path: string; payload: Record<string, u
   return found;
 }
 
-let output: Record<string, unknown> = { ok: false, database, urls, consoleErrors };
+let output: Record<string, unknown>;
 let failure: unknown;
 
 try {
@@ -286,7 +279,7 @@ try {
   };
 
   await startCheckoutApiTest();
-  apiStarted = true;
+  stopApi = stopCheckoutApiTest;
   const modelImports = await Promise.all([
     import('../../src/models/BusinessEvent.js'),
     import('../../src/models/DeliveryLossBatch.js'),
@@ -454,18 +447,18 @@ try {
   browser = await connectCatalogChrome(appUrl, 'about:blank');
   browser.on('Network.requestWillBeSent', capturePost);
   browser.on('Network.responseReceived', captureResponse);
-  browser.on('Runtime.consoleAPICalled', (event: any) => {
+  browser.on('Runtime.consoleAPICalled', (event) => {
     if (event.type === 'error')
       consoleErrors.push(
-        `console.error: ${event.args?.map((arg: any) => arg.value ?? arg.description).join(' ')}`,
+        `console.error: ${event.args?.map((arg) => arg.value ?? arg.description).join(' ')}`,
       );
   });
-  browser.on('Runtime.exceptionThrown', (event: any) => {
+  browser.on('Runtime.exceptionThrown', (event) => {
     consoleErrors.push(
       `exception: ${event.exceptionDetails?.exception?.description ?? event.exceptionDetails?.text}`,
     );
   });
-  browser.on('Log.entryAdded', (event: any) => {
+  browser.on('Log.entryAdded', (event) => {
     if (event.entry?.level !== 'error') return;
     const resourceUrl = event.entry.url ?? '';
     if (/\/favicon\.ico(?:\?|$)/.test(resourceUrl)) return;
@@ -502,7 +495,7 @@ try {
   await typeRealInput('#cod-loss-quantity', '1', 'draft loss quantity');
   await typeRealInput('#cod-loss-reason', draftReason, 'draft reason');
   await typeRealInput('#cod-loss-evidence', 'TEST_ONLY biên bản nháp', 'draft evidence');
-  const draftBeforeGuard = await browser.evaluate(`JSON.stringify({
+  const draftBeforeGuard = await browser.evaluate<string>(`JSON.stringify({
     quantity: document.getElementById('cod-loss-quantity')?.value,
     reason: document.getElementById('cod-loss-reason')?.value,
   })`);
@@ -594,6 +587,7 @@ try {
   assert.equal(lossRead.items[0].losses[0].evidenceReference, lossEvidence);
 
   const lossPost = lastPost('/cod-delivery-loss');
+  assert.ok(Array.isArray(lossPost.payload.lines));
   assert.equal(lossPost.payload.lines[0].quantity, '1');
   assert.match(String(lossPost.payload.lines[0].reason), /^TEST_ONLY/);
   const lossReplay = await checkoutApiRequest(lossPost.path, 'POST', lossPost.payload, admin);
@@ -647,6 +641,7 @@ try {
   assert.equal(foundRead.foundBatches[0].lines[0].sellableQty, '1');
 
   const foundPost = lastPost('/cod-delivery-found');
+  assert.ok(Array.isArray(foundPost.payload.lines));
   assert.equal(foundPost.payload.lines[0].foundLossEventId, foundLossEventId);
   const foundReplay = await checkoutApiRequest(foundPost.path, 'POST', foundPost.payload, admin);
   assert.equal(foundReplay.status, 200, 'Replaying the exact found payload must be idempotent.');
@@ -833,9 +828,9 @@ try {
   browser?.close();
   await stopOwnedChild(chrome);
   await stopOwnedChild(vite);
-  if (apiStarted) {
+  if (stopApi) {
     try {
-      await stopCheckoutApiTest();
+      await stopApi();
     } catch {
       /* cleanup must not mask the assertion result */
     }

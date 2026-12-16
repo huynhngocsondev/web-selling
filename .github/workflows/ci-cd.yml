@@ -1,16 +1,60 @@
-name: CI/CD - Web Selling
+name: CI - Web Selling
 on:
   push:
-    branches: [main]
+    branches: [main, codex/ci-quality]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  statuses: read
 
 jobs:
+  secrets:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and install Gitleaks 8.30.1
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o scanner.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  scanner.tar.gz' | sha256sum --check
+          tar -xzf scanner.tar.gz gitleaks
+          ./gitleaks version
+      - name: Scan checked-out files and incoming commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          scan() {
+            "$RUNNER_TEMP/gitleaks" "$@" --config .github/gitleaks-ci.toml --redact=100 --no-banner --exit-code 1
+          }
+          scan dir .
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git merge-base origin/main HEAD)
+            if [[ "$BASE" == "$GITHUB_SHA" ]]; then BASE=$(git rev-parse HEAD^); fi
+          fi
+          scan git . --log-opts="$BASE..$GITHUB_SHA"
+
+  lint:
+    name: ESLint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run lint -- --max-warnings 0
+
   ci:
     name: Build and test
     runs-on: ubuntu-24.04
@@ -48,33 +92,3 @@ jobs:
         run: node --import tsx --import ./test/helpers/setup-env.ts --test "test/unit/*.test.ts"
       - run: npm run test:integration:inventory --workspace=server
       - run: npm run build
-
-  production:
-    name: Verify Vercel production
-    needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Wait for Vercel on this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in {1..65}; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" --jq '.statuses[] | select(.context=="Vercel") | .state')
-            echo "Vercel $GITHUB_SHA: $state"
-            case "$state" in
-              success) exit 0 ;;
-              failure|error) exit 1 ;;
-            esac
-            sleep 10
-          done
-          exit 1
-      - name: Check public storefront and product data
-        run: |
-          base=https://web-selling.vercel.app
-          curl -fsS --retry 3 --max-time 60 "$base/products" -o storefront.html
-          grep -q 'id="root"' storefront.html
-          curl -fsS --retry 3 --max-time 60 "$base/api/catalog/products" -o products.json
-          jq -e '.items | type == "array" and length > 0' products.json
-          echo "[$base/products]($base/products) — $(jq '.items | length' products.json) products returned." >> "$GITHUB_STEP_SUMMARY"
