@@ -1,4 +1,20 @@
 {
+  "titles": {
+    "brand": "Furniture",
+    "home": "Home",
+    "products": "Products",
+    "cart": "Cart",
+    "account": "Account",
+    "checkout": "Checkout",
+    "orders": "Orders",
+    "wishlist": "Wishlist",
+    "recently-viewed": "Recently viewed",
+    "admin": "Admin",
+    "staff": "Inventory",
+    "login": "Sign in",
+    "register": "Register",
+    "payments": "Payments"
+  },
   "storefront": {
     "skipToContent": "Skip to content",
     "homeAria": "Furniture — home page",
@@ -36,6 +52,7 @@
     }
   },
   "admin": {
+    "storefrontDenied": "Admin accounts cannot open the storefront. You have been redirected to the admin area.",
     "area": "ADMIN AREA",
     "homeAria": "Furniture — admin overview",
     "navLabel": "Admin navigation",

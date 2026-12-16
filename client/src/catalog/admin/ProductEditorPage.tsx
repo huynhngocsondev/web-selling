@@ -121,6 +121,7 @@ export default function ProductEditorPage() {
   const location = useLocation();
   const [product, setProduct] = useState<ProductForm>(emptyProduct);
   const [drafts, setDrafts] = useState<EnrichmentDrafts>(emptyDrafts);
+  const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
@@ -212,6 +213,8 @@ export default function ProductEditorPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
+    setAttempted(true);
+    if (!product.name.trim() || !product.categoryId || !event.currentTarget.reportValidity()) return;
     setSaving(true);
     setError('');
     let enrichment: ProductEnrichmentFields;
@@ -467,13 +470,19 @@ export default function ProductEditorPage() {
         </div>
       )}
       <section aria-label="Thông tin sản phẩm" className="mt-6 border border-border bg-surface p-4 sm:p-6">
-        <form onSubmit={(event) => void submit(event)} className="grid gap-5" aria-busy={saving}>
+        <form noValidate onSubmit={(event) => void submit(event)} className="grid gap-5" aria-busy={saving}>
           <fieldset className="grid gap-5 border-b border-line pb-5">
             <legend className="px-1 text-lg font-semibold text-ink">Thông tin sản phẩm</legend>
             <div className="grid items-start gap-5 sm:grid-cols-2">
-              <FormField id="product-name" label="Tên sản phẩm">
+              <FormField
+                error={attempted && !product.name.trim() ? 'Nhập tên sản phẩm.' : undefined}
+                id="product-name"
+                label="Tên sản phẩm"
+              >
                 <Input
                   id="product-name"
+                  aria-invalid={attempted && !product.name.trim()}
+                  aria-describedby={attempted && !product.name.trim() ? 'product-name-error' : undefined}
                   required
                   value={product.name}
                   disabled={saving}
@@ -512,7 +521,11 @@ export default function ProductEditorPage() {
                       : 'Slug hiện tại được giữ khi đổi tên; chỉ thay đổi khi bạn sửa trường này.'}
                 </p>
               </FormField>
-              <FormField id="product-category-trigger" label="Danh mục">
+              <FormField
+                error={attempted && !product.categoryId ? 'Chọn danh mục cho sản phẩm.' : undefined}
+                id="product-category-trigger"
+                label="Danh mục"
+              >
                 <div className="grid gap-2">
                   <p
                     className="m-0 min-h-12 border border-line bg-surface-muted px-3 py-3 text-sm text-ink"
@@ -525,6 +538,10 @@ export default function ProductEditorPage() {
                   </p>
                   <Button
                     id="product-category-trigger"
+                    aria-invalid={attempted && !product.categoryId}
+                    aria-describedby={
+                      attempted && !product.categoryId ? 'product-category-trigger-error' : undefined
+                    }
                     type="button"
                     variant="outline"
                     disabled={saving}
@@ -757,7 +774,7 @@ export default function ProductEditorPage() {
             </Button>
           </section>
           <div className="flex flex-wrap gap-2 border-t border-line pt-5">
-            <Button type="submit" disabled={saving || !product.categoryId} className="min-h-11">
+            <Button type="submit" disabled={saving} className="min-h-11">
               {saving ? 'Đang lưu…' : 'Lưu sản phẩm'}
             </Button>
             <Button asChild type="button" variant="outline" className="min-h-11">

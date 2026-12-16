@@ -65,7 +65,7 @@
     "wardNotListed": "The saved ward/commune is no longer in the list. Please select it again before updating the address.",
     "streetAddress": "Street address",
     "recipientNameError": "Enter a recipient name (up to 100 characters).",
-    "phoneError": "Enter a contact phone number (up to 40 characters).",
+    "phoneError": "Enter a phone number with 9 to 15 digits.",
     "streetAddressError": "Enter a street address (up to 300 characters).",
     "localityError": "Select a province/city from the list.",
     "wardError": "Select a ward/commune from the list.",

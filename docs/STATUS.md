@@ -1,7 +1,56 @@
 
 # Trạng thái và việc tiếp theo
 
+## Chốt mã nguồn trên main cục bộ — 16/12/2026
+
+- Chủ dự án chọn lưu toàn bộ thay đổi ở main trên máy. Không push, không thay đổi bản trình diễn, tạm dừng cập nhật Word mục 10. Kết quả Actions #4 bên dưới chỉ áp dụng cho nhánh riêng tại 47b8c78.
+- Đã kiểm tra ESLint với ngưỡng 0 cảnh báo, TypeScript client và server đều đạt. Ba tệp unit manual-regressions, admin-dashboard-kpi và voucher-admin-validation đạt 27/27. Chưa chạy toàn bộ bộ kiểm thử hoặc CI trên phiên bản này. Trước khi đẩy main cần xem lại ảnh hưởng tới bản trình diễn.
+
+## Liên kết trình diễn mục 10 — 16/12/2026
+
+- Đã tạo https://tinyurl.com/2a2jvp4w cho danh mục công khai. Kiểm tra HTTP theo chuyển hướng trả 200. Chrome phiên khách đi qua trang trung gian của TinyURL rồi tự mở danh mục 33 sản phẩm. Bổ sung ảnh 10.5 và liên kết vào bản Word TinyURL riêng. Không thay đổi mã ứng dụng, main, bản trình diễn hoặc chạy lại CI. Nên mở lại liên kết trước buổi trình bày vì phụ thuộc dịch vụ rút gọn và website đang hoạt động.
+
+## Kiểm tra CI trên nhánh riêng ngày 16/12/2026
+
+- Theo lựa chọn của chủ dự án, đã đẩy bản dọn mã và sửa lint lên `codex/ci-quality` tại `47b8c78`, giữ nguyên main và bản demo. [GitHub Actions #4](https://github.com/huynhngocsondev/web-selling/actions/runs/49754970967) thành công trong 1 phút 30 giây. Gitleaks 9 giây, ESLint 30 giây với ngưỡng 0 cảnh báo, Build and test 1 phút 25 giây gồm typecheck, client, unit server, tích hợp kho và build. Không phát hành trên nhánh này.
+- Gitleaks 8.30.1 quét bản mã và các commit mới. Đối chứng local trên bản đưa lên Git có 24 kết quả khớp mã giả ở 7 tệp kiểm thử, còn 0 khi dùng .github/gitleaks-ci.toml. Thử chuỗi ngẫu nhiên mới trong bản sao tệp kiểm thử cho kết quả 1 phát hiện và mã thoát 1. Chưa xử lý toàn bộ lịch sử Git cũ. Lệnh scan:secrets kiểm tra lịch sử riêng vẫn giữ nguyên.
+- Đã cập nhật bản Word mục 10 riêng với 4 ảnh và 8 liên kết, chỉ mô tả CI và môi trường local. Các thay đổi phát sinh sau khi chụp bản mã chưa nằm trong lần chạy này. Tiếp theo chạy lại CI sau khi đồng bộ các sửa đổi mới, chỉ hợp nhất khi chủ dự án quyết định.
+
+## Chạy local thay cho bản trình diễn trực tuyến — 16/12/2026
+
+- Đã gỡ tích hợp Vercel trong repo và liên kết CLI local. Các mục triển khai bên dưới chỉ là nhật ký lịch sử. GitHub Actions giữ job build/test; backend chạy bằng Node/Express, trình duyệt chỉ được phép gọi từ origin cấu hình. Dùng npm hoặc Docker Compose theo README. Không thao tác tài khoản hosting hoặc dữ liệu từ xa.
+- Hai callback Sandbox trong `server/.env` trỏ tới host cũ đã được làm trống. Checkout local chỉ có COD cho tới khi cấu hình URL Return và IPN HTTPS hợp lệ, IPN truy cập được từ nhà cung cấp.
+- Đã build client/server, client test 152/152, server unit 294/294 và lượt checkout unit 49/49. Khởi động bản build Express trên cổng riêng, GET `/api/health` 200 với CORS local. Chưa chạy lại integration hoặc dựng lại Docker trong lượt này.
+
+## Kiểm tra lại 87 ca giao diện ngày 16/12/2026
+
+- Chủ dự án chọn local cô lập, cho phép tạo CUSTOMER, STAFF thử và xác nhận đơn thử tại đây. Đã thao tác qua trình duyệt tích hợp trên 87 ca theo Word, MongoDB rs0 riêng, tắt VNPAY. Tài khoản, đơn, đánh giá, chứng từ và giá vốn thử chỉ dùng để đối chiếu giao diện. Đã dừng hai máy chủ thử và xác minh cơ sở dữ liệu thử đã được dọn. Không sửa mã ứng dụng trong tác vụ này.
+- Bản Word ngoài repo cập nhật 9.3–9.7, 9.11 và tổng kết. K 17/22 đạt, C 15/20, S 15/15, A 26/30. Tổng 73 đạt, 13 không đạt (K-01/03/14/20/22, C-09/10/14/16, A-11/19/23/27), C-04 cần đối chiếu tiêu chí với spec 009 về gộp lịch sử khách. Nhóm 24 ca tình huống lỗi có 16 đạt, 8 không đạt. Đối chiếu 28 mục cũ và 4 mới. A-23 thiếu tiền ở danh sách dù chi tiết đã có chứng từ, A-11 thiếu 30/11.
+- Giới hạn: mã trong workspace thay đổi đồng thời khi chạy, gồm phép tính KPI. A-10/A-14 kiểm tra lại trên máy chủ khởi động sau với FEATURE_012_COST_STOCK_TEST=YES. A-25 đối chiếu bốn đơn mẫu có sự kiện bán và giá vốn giả lập, chưa đủ giá vốn tồn cho 234 SKU. C-12 chỉ COD sau khi bổ sung dữ liệu phiên bản cấu hình giao hàng. Vercel chỉ kiểm tra sơ bộ một số ca khách, K-10 vẫn có đèn trong danh mục Bàn ăn. Không kết luận đã sửa trên Vercel. Tiếp theo kiểm tra lại các mục trên cùng bản ổn định sau khi sửa và đối chiếu 8 kịch bản nghiệm thu. Các báo cáo kiểm thử tự động và độ phủ dưới đây thuộc lần chạy trước.
+
+## CI/CD và minh chứng mục 10 — 16/12/2026
+
+- Đã đẩy ba commit lên main. [Lần 1](https://github.com/huynhngocsondev/web-selling/actions/runs/49751760448) dừng ở MongoDB, log Vercel báo CI did not pass. [Lần 2](https://github.com/huynhngocsondev/web-selling/actions/runs/49752199016) qua MongoDB sau khi đổi cách chờ primary, dừng tại unit server. Sửa đường dẫn Windows cố định trong test cost-cutover-index, 2/2 đạt local. Không thay nghiệp vụ.
+- [Lần 3](https://github.com/huynhngocsondev/web-selling/actions/runs/49752683692) tại `9029497` đạt cả hai job trong 2 phút 28 giây. Workflow `.github/workflows/ci-cd.yml` kiểm tra Node 24, npm ci, typecheck, client, unit server, tích hợp kho với MongoDB 8.0 rs0 riêng và build. PR vào main và chạy thủ công chỉ kiểm tra CI. Khi push main, Vercel Git tự khởi động, prebuild client chờ CI đúng SHA qua API GitHub công khai tối đa khoảng 10 phút. Nếu CI lỗi, API giới hạn lượt hoặc quá hạn, kiểm tra log và triển khai lại sau khi xử lý. Không có rollback tự động sau khi phát hành.
+- [Vercel](https://vercel.com/huynhngocsondev/web-selling/Hd1ZkvCDAoWzvFEzkiGpUewRG4rT) thành công. Kiểm tra từ GitHub và Chrome phiên khách trên https://web-selling.vercel.app/products, HTTP 200, hiển thị 33 sản phẩm. API /api/catalog/products trả 200 và 12 mục trang đầu. Đã tạo bản Word mục 10 kèm ảnh và liên kết. Chưa đưa lint/quét secret đang sửa riêng vào pipeline, chưa chạy toàn bộ integration hay giao dịch thật. Tiếp theo đối chiếu lần push mới tại https://github.com/huynhngocsondev/web-selling/actions và mở rộng kiểm tra khi cấu hình liên quan đã sẵn sàng.
+
+## Đối chiếu mục 10 ngày 16/12/2026
+
+- Kiểm tra HTTP không đăng nhập trên https://web-selling.vercel.app/products và `/api/catalog/products` đều trả 200, API có sản phẩm. Chưa kiểm tra bằng trình duyệt trong lần này.
+- Repo có `vercel.json`, chưa có workflow GitHub Actions trong Git. API GitHub Actions công khai trả 0 lượt chạy. Chưa thay đổi pipeline, chạy test hay triển khai lại. Bước đề xuất tiếp theo là thêm workflow CI và kiểm tra lần triển khai Vercel tương ứng với commit đạt CI.
+
+## Báo cáo kiểm thử 16/12/2026 — Bảng 9.9 và 9.10
+
+- **Đo lại sau khi bổ sung test Feature 013:** thêm 21 ca trong `server/test/unit/voucher-admin-validation.test.ts` cho dữ liệu tạo/sửa voucher, không đổi mã nghiệp vụ. Prettier và 26/26 unit voucher đạt. Chạy Node trực tiếp với danh sách client 154/154, server unit 292/292 (gồm 21 ca mới), tích hợp kho 13/13, checkout 263/266 trong 46 nhóm, 3 bỏ qua do quyền symlink và hai ca nhập PDF không bật. Tổng 722 đạt, 0 lỗi, 3 bỏ qua trên 725 ca. MongoDB rs0 local, VNPAY_SANDBOX_ENABLED=false. c8 10.1.3 --all với thư mục dữ liệu mới và cùng 77 tệp, chỉ tính server. Voucher 686/736 dòng (93,21%), 234/302 nhánh (77,48%, trước 65,07%). Cả 5 nhóm đạt 80% dòng và 70% nhánh. Cập nhật bản Word ngoài repo, Bảng 9.1, 9.8–9.10, tổng kết và báo cáo c8. Chưa chạy lại 87 ca thủ công, chưa xác nhận Production hay nghiệm thu. Tiếp theo kiểm tra lại 28 mục ở Bảng 9.11 sau khi sửa và đối chiếu 8 kịch bản nghiệm thu.
+
+### Trước khi bổ sung 21 ca voucher
+
+- Đã điền bản sao Word ngoài repo, kiểm tra bố cục bằng Word và xuất báo cáo c8 10.1.3. Giữ mốc 06/12 của Bảng 9.8. Ngày 16/12 tại 50da8cc, Node 24.24.0, MongoDB rs0 local riêng cho test, VNPAY_SANDBOX_ENABLED=false, chạy server unit một lượt 271/271, tích hợp kho 13/13, checkout 263 đạt, 0 lỗi, 3 bỏ qua (symlink và hai ca PDF Quyết định 19). Không chạy lại client hay kiểm thử Production.
+- Đối chiếu đủ 77 tệp TS trong server/src/{checkout,orders,inventory,vouchers,payments} với c8 --all. Bốn nhóm đạt cả hai ngưỡng. Voucher đạt 90,90% dòng và 65,07% nhánh. Bước tiếp theo là bổ sung ca cho nhánh voucher chưa chạy và đo lại theo cùng phạm vi.
+
 ## Feature 019 — PDF nhúng ADMIN (R-10/R-12) — 15/12/2026, **chưa nghiệm thu**
+
+- **Đã push riêng phần xuất file:** commit `d9be13a` lên `origin/main` (26 file thuộc PDF/CSV, font, test, spec/tài liệu và ảnh `TEST_ONLY`); trước push fetch xác nhận `main` đồng bộ, staged diff-check PASS, client **154/154** test và build/typecheck PASS. Sau push `HEAD...origin/main = 0/0`. Không đưa `.dockerignore`, `Dockerfile`, `compose.yaml`, `docker/`, launcher, README, `.gitignore` hoặc phần Docker trong `docs/STATUS.md` vào commit. Các file Docker và phần trạng thái Docker vẫn là thay đổi local chưa commit. Push không đồng nghĩa đã nghiệm thu in/tải trên Chrome/Edge hoặc deploy.
 
 - **Chỉ dẫn mới nhất — phạm vi đẩy mã:** chủ dự án cho phép commit/push riêng phần xuất và xem trước PDF/CSV cùng tài liệu Feature 019. Không đưa Docker, launcher, README, `.gitignore` hoặc phần trạng thái Docker vào commit này; các mục “Không commit/push” phía dưới ghi lại giới hạn ở thời điểm kiểm trước đó. Chưa xác nhận hành trình ADMIN thật hay in từ trình duyệt thường.
 
@@ -3273,3 +3322,27 @@ Giữ thông tin ngắn, đúng trạng thái thực tế và đủ để một 
 - Redesign ReviewsSection theo brief: t?ng quan di?m trung b�nh/5 sao/s? lu?ng/5 d�ng ph�n b? click d? l?c; chip l?c T?t c?, 5 sao...1 sao; s?p x?p M?i nh?t/Cu nh?t/�i?m cao nh?t/�i?m th?p nh?t/H?u �ch nh?t; card c� avatar/nh�n Kh�ch h�ng d� mua, badge �� mua h�ng, ng�y, sao, bi?n th?, n?i dung clamp + Xem th�m, n�t H?u �ch + s? lu?t, ph�n trang s? trang. Empty state d�ng ti�u d?/n?i dung; skeleton/loading, l?i retry, kh�ng reload to�n trang. Responsive, filter strip cu?n trong ch�nh n� tr�n mobile. Kh�ng th�m ?nh/video/tr? l?i v� backend chua h? tr?.
 - Backend: th�m helpfulBy/helpfulCount tr�n ProductReview, index s?p x?p theo h?u �ch; query sort tr�n public reviews; endpoint POST /api/customer/reviews/:reviewId/helpful toggle c� dedupe theo user; GET /api/customer/reviews/helpful; summary th�m helpfulCount. Client types/guards/wrappers fail-closed c?p nh?t.
 - Ki?m tra: server typecheck PASS, test:unit 252/252 PASS, checkout 47/47 PASS, integration review 4/4 PASS; client typecheck PASS, test 115/115 PASS, build PASS; diff-check PASS. Kh�ng commit/push/reset/stash/deploy, kh�ng ghi furniture_dev.
+
+## Hồ sơ tiểu luận — Mục 12 (16/12/2026)
+
+Đã tạo bản Word riêng, điền 8 trường tham khảo theo research feature 008 và 6 trang đã mở ngày 16/12. Đã đọc lại DOCX, kiểm tra đủ 19 vị trí và không còn highlight. Chưa xem được bố cục do thiếu LibreOffice. 11 ô bảng 12.1–12.2 đang ghi trạng thái chờ. Cần đối chiếu PDF kiểm tra báo cáo và đề cương, ngưỡng của Khoa và cách nhóm xử lý từng đoạn trước khi nộp. Không thay đổi ứng dụng.
+
+## Hồ sơ tiểu luận — Mục 8 (16/12/2026)
+
+- Đã thêm cấu hình ESLint 10.17.0, typescript-eslint 8.76.0, React Hooks 7.1.1, lệnh lint và scan:secrets, scripts/scan-secrets.mjs và docs/CODING_CONVENTION.md. Chỉ thêm phụ thuộc phát triển. npm cài bằng Node 26 có cảnh báo engine, kiểm tra thực tế dùng Node 24.24.0. Đối chiếu lockfile không đổi phiên bản gói cũ. Không sửa mã nghiệp vụ hoặc tự sửa vi phạm. Không chạy lại bộ test chức năng.
+- HEAD 50da8cc68cf0 và thay đổi cục bộ. TypeScript 6.0.3 client và server đều mã 0. ESLint mã 1, 713 tệp, 175 lỗi và 20 cảnh báo ở 80 tệp. Prettier 3.10.2 mã 1 với 5 tệp client và 5 server. Hai tệp cấu hình/script mới và package.json đạt kiểm tra định dạng riêng.
+- Gitleaks 8.30.1 đã đối chiếu SHA-256, đặt cục bộ trong node_modules/.bin. Cài mới npm ci cần cung cấp lại Gitleaks qua PATH hoặc GITLEAKS_BIN. Script trả 1 do phát hiện. 24 lượt trong 1.031 tệp hiện tại đều là khóa chống xử lý lặp của test. Lịch sử 178 commit trên các ref cục bộ có 66 lượt tương tự và 44 lượt hồ sơ trình duyệt cũ chưa xác minh. Không cộng hai phạm vi. Chưa quét .env bị bỏ qua hoặc giải nén.
+- Đã xuất bản sao Word và ZIP minh chứng đã loại giá trị khớp vào C:/Word, kiểm tra 5 trang qua Word PDF, 4 bảng, 11 tệp trong ZIP và đối chiếu SHA-256 bản sao. Tiếp theo rà soát riêng hồ sơ trình duyệt trước khi công khai repo, xem xét no-unsafe-finally, phụ thuộc Hook và các vi phạm còn lại trong tác vụ riêng.
+
+## Mục 8 — sửa ESLint và kiểm tra lại 16/12/2026
+
+- 713 tệp ban đầu có 175 lỗi, 20 cảnh báo tại 80 tệp. Đã sửa kiểu Mongoose/DTO, React Hooks, biểu thức chính quy, lỗi và biến thừa, thêm khai báo CDP và 4 ca KPI. Không đổi cấu hình ESLint hoặc thêm chỉ thị bỏ qua. Không thay đổi quy tắc giá, kho, thanh toán. KPI sản phẩm bán ra chuyển bigint sang number ở phép tính % để tránh lỗi trộn kiểu. Kiểm tra 7 cặp regex trên 65.536 đơn vị mã UTF-16 đơn lẻ mỗi cặp đạt.
+- ESLint --max-warnings 0 đạt 0 lỗi, 0 cảnh báo trên 716 tệp, bao gồm cả 713 tệp cũ. TypeScript client/server và kiểm tra riêng các test TS đã sửa đạt. Sau thay đổi triển khai đồng thời gỡ 4 tệp Vercel, đã đo lại trên 712 tệp, ESLint và TypeScript client/server vẫn đạt. Không chạy lại toàn bộ chức năng sau thay đổi triển khai.
+- Đợt trước khi gỡ Vercel, kiểm thử Node/tsx và MongoDB rs0 cô lập đạt 793/796, 3 bỏ qua (symlink, 2 ca PDF). Giỏ hàng từng treo, dừng tiến trình và chạy lại 2 tiến trình đạt 22/22. Một lượt kiểm tra quyền STAFF kho khớp chuỗi 250 trong JSON, chưa xác định trường. Chạy lại đạt 13/13 và 3 lượt riêng 4/4. Không chạy browser thật hay thanh toán thật. Prettier lúc đo còn 10 tệp. Gitleaks 24 lượt khóa chống lặp test và 110 lượt lịch sử, 44 lượt hồ sơ trình duyệt cần xem xét riêng.
+- Đã kiểm tra 6 trang Word, 5 bảng và ZIP 14 tệp, lưu bản cap-nhat trong C:/Word và đối chiếu SHA-256. Tiếp theo kiểm tra hành trình trình duyệt, xác minh trường khớp nếu kiểm thử STAFF tái diễn và đo lại sau khi hoàn tất thay đổi triển khai.
+
+## Mục 8 — Prettier và Gitleaks ngày 16/12/2026
+
+- Đo lại bản làm việc, Prettier 3.10.2 từ 12 tệp chưa đạt về 0. Chỉ định dạng mã ứng dụng, không đổi nghiệp vụ. ESLint 716 tệp với --max-warnings 0 đạt 0 lỗi, 0 cảnh báo. TypeScript 6.0.3 client/server đạt.
+- Gitleaks 8.30.1 mặc định có 24 lượt hiện tại (1.032 tệp), 110 lượt lịch sử (182 commit). Script local dùng .github/gitleaks-ci.toml, bổ sung ngoại lệ mã thử cũ tại hai commit. Sau kiểm tra 1.037 tệp, current 0, history ngoài danh sách 0, historicalProfile 44. Kiểm tra đối chứng 3 mẫu, vẫn bắt 2 mẫu ngoài ngoại lệ. Chế độ thường trả 0, chế độ --strict trả 1. Mỗi commit trong 4 commit hồ sơ trình duyệt cũ có 11 lượt. Chưa xác nhận hiệu lực, không xóa lịch sử hay thu hồi thông tin xác thực. Cần đánh giá riêng trước khi chia sẻ lịch sử. Hướng dẫn tại docs/CODING_CONVENTION.md.
+- Chạy 500/500 ca đạt gồm client 152, unit server 294, tích hợp 54. Ba tệp có guard inventory bị chặn khi cấu hình checkout, đổi sang inventory cô lập đạt 18/18 (đã tính trong 54). Không chạy trình duyệt thật, thanh toán thật hoặc triển khai. Đã kiểm tra 7 trang Word, ZIP 18 tệp và đối chiếu SHA-256 sau khi lưu bản hoan-thien trong C:/Word.

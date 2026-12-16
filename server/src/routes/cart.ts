@@ -2,10 +2,11 @@ import { Router, type RequestHandler } from 'express';
 import { requireAuth } from '../auth/authorization.js';
 import { requireCsrf } from '../auth/csrf.js';
 import { config } from '../config.js';
-import { cartUnavailable, sendCartError } from '../cart/cart-errors.js';
+import { CartError, cartUnavailable, sendCartError } from '../cart/cart-errors.js';
 import { cartWriteUnavailable, ensureCartReadiness } from '../cart/readiness.js';
 import { clearGuestCartCookie, readGuestCartToken, setGuestCartCookie } from '../cart/guest-cookie.js';
 import {
+  assertCanIncreaseCartLine,
   deleteGuestCartItem,
   deleteCustomerCartItem,
   getCustomerCart,
@@ -18,7 +19,7 @@ import {
   validateDeleteBody,
   validateMutationBody,
 } from '../cart/cart-service.js';
-import { parseCartVariantId } from '../cart/cart-validation.js';
+import { parseCartQuantity, parseCartVariantId } from '../cart/cart-validation.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -80,6 +81,23 @@ function sendGuestCartFailure(response: Parameters<RequestHandler>[1], error: un
 const cartRouter = Router();
 
 cartRouter.use(resolveCartOwner, requireCartReady);
+
+// Read-only preview. The write path always validates the actual cart and stock again.
+cartRouter.get('/items/:variantId/can-add', async (request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    const variantId = parseCartVariantId(request.params.variantId);
+    const quantity = parseCartQuantity(request.query.quantity);
+    await assertCanIncreaseCartLine(variantId, 0n, quantity);
+    response.json({ allowed: true });
+  } catch (error) {
+    if (error instanceof CartError && error.status === 409) {
+      response.json({ allowed: false });
+      return;
+    }
+    sendCartError(response, error);
+  }
+});
 
 cartRouter.get('/', async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');

@@ -94,7 +94,7 @@ export async function readAdminDashboard(query: Record<string, unknown>): Promis
   const to = parseDay(query.to ?? from.toISOString().slice(0, 10), 'Ngày kết thúc');
   if (to < from) throw inventoryInvalid('Khoảng ngày báo cáo không hợp lệ.');
   const end = addDays(to, 1);
-  const length = dayDiff(from, to);
+  const length = dayDiff(from, end);
   const prevStart = addDays(from, -length);
   const prevEnd = from;
 

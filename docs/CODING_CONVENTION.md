@@ -28,4 +28,12 @@ Dùng Node.js 24, Git và Gitleaks 8.30.1 từ bản phát hành chính thức. 
 | npm run typecheck | Chạy cấu hình TypeScript của hai workspace. |
 | npm run scan:secrets | Đọc bản vá Git trên mọi ref cục bộ và bản sao tệp thường do git ls-files liệt kê, gồm tệp mới chưa bị bỏ qua. Không quét .env bị Git bỏ qua hoặc giải nén tệp. |
 
-Đặt gitleaks trong PATH hoặc trỏ GITLEAKS_BIN tới tệp thực thi. Để lưu JSON dùng `node scripts/scan-secrets.mjs > scan.json` với đường dẫn đầu ra ngoài repo. Khi có phát hiện, lệnh trả mã 1 kèm JSON chỉ chứa thông tin định vị và thống kê. Nếu lệnh lỗi hoặc thiếu JSON, cần kiểm tra công cụ trước khi kết luận. Không đưa dữ liệu khớp vào báo cáo.
+Đặt Gitleaks trong PATH hoặc trỏ GITLEAKS_BIN tới tệp thực thi. Khi lưu JSON, đặt tệp đầu ra ngoài repo. Không đưa dữ liệu khớp vào báo cáo.
+
+### Phân loại kết quả quét
+
+- `.github/gitleaks-ci.toml` kế thừa bộ quy tắc mặc định. Ngoại lệ cho `generic-api-key` yêu cầu đồng thời đúng tệp kiểm thử và đúng giá trị khóa chống xử lý lặp. Các mã đã ngừng dùng chỉ áp dụng ở hai commit tương ứng.
+- `npm run scan:secrets` trả mã 1 nếu có phát hiện trong bản hiện tại (`current`) hoặc ngoài danh sách lịch sử đã ghi nhận (`history`). Mã 0 vẫn có thể kèm `historicalProfile`. Cần xem trường này trước khi công bố kho mã.
+- `npm run scan:secrets -- --strict` trả mã 1 cả khi chỉ còn dữ liệu hồ sơ trình duyệt cũ. Dùng chế độ này khi rà soát toàn lịch sử. Danh sách riêng chỉ khớp đúng mã quy tắc, commit, đường dẫn, dòng và cột. Tệp hiện tại hoặc commit mới không được hưởng ngoại lệ này.
+- Hồ sơ trình duyệt cũ từng chứa dữ liệu mã hóa cục bộ, thông tin tiện ích và bộ nhớ đệm. Việc phân loại không xóa dữ liệu hay xác nhận các giá trị đã hết hiệu lực. Trước khi chia sẻ lịch sử, chủ dự án cần đánh giá phạm vi truy cập, thu hồi thông tin xác thực còn hiệu lực nếu có và quyết định cách xử lý lịch sử cùng những người dùng chung repo.
+- Nếu không có JSON hợp lệ, kiểm tra tình trạng công cụ trước khi kết luận. Không bỏ qua toàn bộ thư mục kiểm thử hay hồ sơ trình duyệt trong các lần quét mới.

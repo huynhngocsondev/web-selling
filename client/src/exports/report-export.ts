@@ -52,7 +52,10 @@ export async function loadReportForExport(
     params.set('page', '1');
     const check = await read(params, signal);
     signal?.throwIfAborted();
-    if (fingerprint(check) !== initialFingerprint || JSON.stringify(check.items) !== JSON.stringify(first.items)) {
+    if (
+      fingerprint(check) !== initialFingerprint ||
+      JSON.stringify(check.items) !== JSON.stringify(first.items)
+    ) {
       throw new Error('Báo cáo thay đổi trong lúc xuất. Hãy tải lại và thử lại.');
     }
   }

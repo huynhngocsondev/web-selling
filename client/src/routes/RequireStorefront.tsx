@@ -8,7 +8,7 @@ export default function RequireStorefront() {
   if (status === 'loading') return <AuthRoutePending />;
   if (status === 'error') return <AuthRouteUnavailable message={message} />;
   if (status === 'signed-in' && user?.role === 'ADMIN') {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to="/admin" replace state={{ storefrontDenied: true }} />;
   }
 
   return <Outlet />;

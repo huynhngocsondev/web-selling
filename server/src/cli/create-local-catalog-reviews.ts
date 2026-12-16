@@ -220,10 +220,7 @@ async function main() {
       catalogGallerySizes: Object.fromEntries(
         [...new Set(products.map((product) => product.images?.length ?? 0))]
           .sort((a, b) => a - b)
-          .map((size) => [
-            size,
-            products.filter((product) => (product.images?.length ?? 0) === size).length,
-          ]),
+          .map((size) => [size, products.filter((product) => (product.images?.length ?? 0) === size).length]),
       ),
       attachedAssets: attached,
       existingReviews: reviewsCount,
@@ -238,7 +235,9 @@ async function main() {
   if (mode === '--verify') {
     if (reviewsCount !== 600) throw new Error('Expected exactly 600 reviews.');
     const stored = await ProductReview.find()
-      .select('productId orderId orderItemId variantId origin reviewerLabel status idempotencyKey imageAssetIds')
+      .select(
+        'productId orderId orderItemId variantId origin reviewerLabel status idempotencyKey imageAssetIds',
+      )
       .lean()
       .exec();
     const expected = new Map(documents.map((document) => [document.idempotencyKey, document]));
@@ -256,8 +255,11 @@ async function main() {
         String(review.orderId) !== String(planned.orderId) ||
         String(review.orderItemId) !== String(planned.orderItemId) ||
         review.imageAssetIds.length !== planned.imageAssetIds.length ||
-        review.imageAssetIds.some((imageId, index) => String(imageId) !== String(planned.imageAssetIds[index]))
-      ) throw new Error(`Review readback mismatch at ${review.idempotencyKey}.`);
+        review.imageAssetIds.some(
+          (imageId, index) => String(imageId) !== String(planned.imageAssetIds[index]),
+        )
+      )
+        throw new Error(`Review readback mismatch at ${review.idempotencyKey}.`);
       const key = String(review.productId);
       countByProduct.set(key, (countByProduct.get(key) ?? 0) + 1);
       photoCount += review.imageAssetIds.length;
@@ -266,7 +268,8 @@ async function main() {
       countByProduct.size !== 100 ||
       [...countByProduct.values()].some((count) => count !== 6) ||
       photoCount !== 100
-    ) throw new Error('Product/photo distribution mismatch.');
+    )
+      throw new Error('Product/photo distribution mismatch.');
     const firstId = new mongoose.Types.ObjectId(plan[0]!.lines[0]!.productId);
     const [summary, page] = await Promise.all([
       getPublicProductReviewSummary(firstId),
@@ -277,19 +280,22 @@ async function main() {
       summary.reviewsWithImages !== 1 ||
       page.totalItems !== 6 ||
       page.items.some((review) => review.reviewerLabel !== 'Ý kiến về thiết kế')
-    ) throw new Error('Local public visibility readback failed.');
-    console.log(JSON.stringify({
-      complete: true,
-      approved: stored.length,
-      products: countByProduct.size,
-      reviewsPerProduct: 6,
-      photosFromCatalog: photoCount,
-      unpaidPayments: payments.length,
-      allocatedReservations: reservations,
-      onHand: 1483,
-      reserved: 600,
-      publicSample: summary.count,
-    }));
+    )
+      throw new Error('Local public visibility readback failed.');
+    console.log(
+      JSON.stringify({
+        complete: true,
+        approved: stored.length,
+        products: countByProduct.size,
+        reviewsPerProduct: 6,
+        photosFromCatalog: photoCount,
+        unpaidPayments: payments.length,
+        allocatedReservations: reservations,
+        onHand: 1483,
+        reserved: 600,
+        publicSample: summary.count,
+      }),
+    );
     return;
   }
   if (process.env.APPLY_LOCAL_REVIEWS_600 !== 'YES' || process.env.LOCAL_REVIEW_PLAN_SHA256 !== planSha256) {

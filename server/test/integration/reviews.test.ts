@@ -695,15 +695,13 @@ test('presentation-only reviews never appear as verified or in public review cou
     assert.equal(body.totalItems, 1);
     assert.equal(body.summary.count, 1);
     assert.equal(body.items.length, 1);
-    const customerList = await catalogApiRequest(
-      '/api/customer/reviews',
-      'GET',
-      undefined,
-      customerSession,
-    );
+    const customerList = await catalogApiRequest('/api/customer/reviews', 'GET', undefined, customerSession);
     assert.equal(customerList.status, 200);
     const customerBody = await json<{ items: Array<{ id: string }> }>(customerList);
-    assert.equal(customerBody.items.some((item) => item.id === String(fixture._id)), false);
+    assert.equal(
+      customerBody.items.some((item) => item.id === String(fixture._id)),
+      false,
+    );
     const admin = await catalogApiRequest(
       '/api/admin/reviews?status=APPROVED',
       'GET',

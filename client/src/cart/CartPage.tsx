@@ -17,7 +17,8 @@ import { formatVnd } from '../lib/format';
 export default function CartPage() {
   const { t } = useTranslation('cart');
   const { status: authStatus, user } = useAuth();
-  const { status, cart, error, lineErrors, savingVariants, reload, saveItems, removeItem } = useCart();
+  const { status, cart, error, lineErrors, clearLineError, savingVariants, reload, saveItems, removeItem } =
+    useCart();
   const canCheckout = authStatus === 'signed-in' && user?.role === 'CUSTOMER';
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loginOpen, setLoginOpen] = useState(false);
@@ -59,6 +60,7 @@ export default function CartPage() {
   }, [cart?.version, cart?.cartId]);
 
   function setDraftQuantity(variantId: string, quantity: string) {
+    clearLineError(variantId);
     setDrafts((current) => {
       const saved = savedByVariant.get(variantId);
       if (quantity === saved) {

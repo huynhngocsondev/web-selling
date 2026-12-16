@@ -17,6 +17,7 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
   const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [message, setMessage] = useState('');
   const [messageCode, setMessageCode] = useState('');
@@ -27,15 +28,11 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
     setMessage('');
     setMessageCode('');
     const normalizedEmail = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setEmailError(t('login.emailInvalid'));
-      return;
-    }
-    setEmailError('');
-    if (!password || new TextEncoder().encode(password).length > 1024) {
-      setMessage(t('login.incomplete'));
-      return;
-    }
+    const invalidEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+    const invalidPassword = !password || new TextEncoder().encode(password).length > 1024;
+    setEmailError(invalidEmail ? t('login.emailInvalid') : '');
+    setPasswordError(invalidPassword ? t('login.passwordInvalid') : '');
+    if (invalidEmail || invalidPassword) return;
 
     setIsSubmitting(true);
     try {
@@ -82,14 +79,17 @@ export default function LoginForm({ onLogin, onNavigateRegister }: LoginFormProp
         />
       </FormField>
 
-      <FormField id="login-password" label={t('login.password')}>
+      <FormField id="login-password" label={t('login.password')} error={passwordError}>
         <PasswordInput
           id="login-password"
           name="password"
           autoComplete="current-password"
           value={password}
+          aria-invalid={Boolean(passwordError)}
+          aria-describedby={passwordError ? 'login-password-error' : undefined}
           onChange={(event) => {
             setPassword(event.target.value);
+            setPasswordError('');
             setMessage('');
           }}
           disabled={isSubmitting}

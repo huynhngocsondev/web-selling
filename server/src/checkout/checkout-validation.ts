@@ -1,3 +1,4 @@
+import { isContactPhone } from '../shipping/contact-phone.js';
 import { Types } from 'mongoose';
 import { checkoutInvalid } from './checkout-errors.js';
 
@@ -68,11 +69,13 @@ export function parseCheckoutQuoteRequest(value: unknown): CheckoutQuoteRequest 
     }
     voucherCode = trimmed || undefined;
   }
+  const phone = readText(input.phone, 'Số liên hệ', 40);
+  if (!isContactPhone(phone)) throw checkoutInvalid('Số liên hệ cần có từ 9 đến 15 chữ số.');
   return {
     expectedCartId: new Types.ObjectId(input.expectedCartId).toHexString(),
     expectedCartVersion: input.expectedCartVersion,
     recipientName: readText(input.recipientName, 'Tên người nhận', 100),
-    phone: readText(input.phone, 'Số liên hệ', 40),
+    phone,
     streetAddress: readText(input.streetAddress, 'Địa chỉ', 300),
     localityId: new Types.ObjectId(input.localityId).toHexString(),
     wardCode: input.wardCode,

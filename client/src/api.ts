@@ -764,6 +764,14 @@ async function cartResponse(path: string, init: RequestInit = {}): Promise<CartD
   return body;
 }
 
+export async function canAddCartQuantity(variantId: string, quantity: bigint, signal: AbortSignal) {
+  const result = await authRequest<{ allowed: boolean }>(
+    `/api/cart/items/${encodeURIComponent(variantId)}/can-add?quantity=${quantity}`,
+    { signal },
+  );
+  return result.allowed === true;
+}
+
 export function getCart(): Promise<CartDto> {
   return cartResponse('/api/cart');
 }
@@ -3751,7 +3759,10 @@ export async function getAdminDashboard(
   return body as unknown as AdminDashboardData;
 }
 
-export async function getAdminOrder(orderId: string, signal?: AbortSignal): Promise<AdminOrderDetailSnapshot> {
+export async function getAdminOrder(
+  orderId: string,
+  signal?: AbortSignal,
+): Promise<AdminOrderDetailSnapshot> {
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { signal });
   if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order))
     throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');

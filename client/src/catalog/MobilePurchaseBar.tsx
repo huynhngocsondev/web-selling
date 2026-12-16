@@ -12,6 +12,7 @@ export default function MobilePurchaseBar({
   availabilityLabel,
   quantity,
   quantityError,
+  incrementDisabled,
   onQuantityChange,
   onStep,
   selectionHint,
@@ -28,6 +29,7 @@ export default function MobilePurchaseBar({
   availabilityLabel: string;
   quantity: string;
   quantityError: string;
+  incrementDisabled: boolean;
   onQuantityChange: (value: string) => void;
   onStep: (direction: -1 | 1) => void;
   selectionHint: string;
@@ -61,6 +63,7 @@ export default function MobilePurchaseBar({
         <QuantityStepper
           id="mobile-product-cart-quantity"
           value={quantity}
+          incrementDisabled={incrementDisabled}
           disabled={!canBuy}
           invalid={Boolean(quantityError)}
           describedBy={quantityError ? 'mobile-product-cart-quantity-error' : undefined}

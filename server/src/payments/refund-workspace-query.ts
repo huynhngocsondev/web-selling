@@ -116,16 +116,24 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
       .limit(candidateLimit)
       .lean()
       .exec(),
-    RefundCase.find(caseFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateLimit).lean().exec(),
+    RefundCase.find(caseFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(candidateLimit)
+      .setOptions({ useBigInt64: true })
+      .lean()
+      .exec(),
     ReturnRefundObligation.aggregate([
       ...orphanPipeline,
       { $sort: { createdAt: -1, _id: -1 } },
       { $limit: candidateLimit },
-    ]).exec(),
+    ])
+      .option({ useBigInt64: true })
+      .exec(),
   ]);
   const linkedObligations = await ReturnRefundObligation.find({
     requestId: { $in: requests.map((request) => request._id) },
   })
+    .setOptions({ useBigInt64: true })
     .lean()
     .exec();
   const obligationByRequest = new Map(
@@ -246,7 +254,10 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
 
 export async function getAdminUnlinkedRefundObligation(id: string) {
   if (!Types.ObjectId.isValid(id)) throw orderNotFound();
-  const obligation = await ReturnRefundObligation.findById(id).lean().exec();
+  const obligation = await ReturnRefundObligation.findById(id)
+    .setOptions({ useBigInt64: true })
+    .lean()
+    .exec();
   if (!obligation || (await CustomerReturnRequest.exists({ _id: obligation.requestId })))
     throw orderNotFound();
   const order = await Order.findById(obligation.orderId)

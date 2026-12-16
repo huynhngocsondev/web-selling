@@ -65,7 +65,7 @@
     "wardNotListed": "Phường/xã đã lưu không còn trong danh sách. Hãy chọn lại trước khi cập nhật địa chỉ.",
     "streetAddress": "Địa chỉ cụ thể",
     "recipientNameError": "Nhập tên người nhận (tối đa 100 ký tự).",
-    "phoneError": "Nhập số điện thoại liên hệ (tối đa 40 ký tự).",
+    "phoneError": "Nhập số điện thoại có từ 9 đến 15 chữ số.",
     "streetAddressError": "Nhập địa chỉ cụ thể (tối đa 300 ký tự).",
     "localityError": "Chọn tỉnh/thành trong danh sách.",
     "wardError": "Chọn phường/xã trong danh sách.",

@@ -20,14 +20,7 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import i18n from '../i18n';
 
-type AddressDraft = {
-  recipientName: string;
-  phone: string;
-  streetAddress: string;
-  localityId: string;
-  wardCode: string;
-};
-
+import { validateAddress, type AddressDraft } from '../checkout/address-validation';
 type AddressField = keyof AddressDraft;
 
 const emptyAddress: AddressDraft = {
@@ -135,29 +128,9 @@ export default function CustomerAddressPanel() {
     }));
   }
 
-  function validateAddress(): Partial<Record<AddressField, string>> {
-    const errors: Partial<Record<AddressField, string>> = {};
-    if (!address.recipientName.trim() || address.recipientName.trim().length > 100) {
-      errors.recipientName = t('address.recipientNameError');
-    }
-    if (!address.phone.trim() || address.phone.trim().length > 40) {
-      errors.phone = t('address.phoneError');
-    }
-    if (!address.streetAddress.trim() || address.streetAddress.trim().length > 300) {
-      errors.streetAddress = t('address.streetAddressError');
-    }
-    if (!address.localityId || !localities.some((locality) => locality.id === address.localityId)) {
-      errors.localityId = t('address.localityError');
-    }
-    if (!address.wardCode || !wards.some((ward) => ward.code === address.wardCode)) {
-      errors.wardCode = t('address.wardError');
-    }
-    return errors;
-  }
-
   async function submitAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const errors = validateAddress();
+    const errors = validateAddress(address, localities, wards, t);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -375,7 +348,7 @@ export default function CustomerAddressPanel() {
             />
           </FormField>
           <div className="sm:col-span-2">
-            <Button type="submit" disabled={saving || wardState !== 'ready' || savedWardNoLongerListed}>
+            <Button type="submit" disabled={saving || wardState === 'loading'}>
               {saving ? t('address.saving') : t('address.save')}
             </Button>
           </div>
