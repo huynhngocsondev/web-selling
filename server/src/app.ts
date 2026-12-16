@@ -14,6 +14,7 @@ export function createApp(
   const origins = new Set(allowedOrigins);
   origins.add(clientOrigin);
   app.disable('x-powered-by');
+  if (process.env.VERCEL === '1') app.set('trust proxy', 1);
 
   // Passive observer: không đổi thứ tự middleware hiện có. Khi flag tắt, đây là passthrough.
   app.use(createRequestTimingMiddleware());

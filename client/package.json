@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host localhost --strictPort",
+    "prebuild": "node wait-for-ci.mjs",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "node --import tsx --test test/i18n-cart.test.ts test/api-response.test.ts test/navigation-policy.test.ts test/cart-state.test.ts test/recently-viewed-storage.test.ts test/recent-history-sync.test.ts test/admin-order-financial-summary.test.ts test/payment-review.test.ts test/return-request-validation.test.ts test/admin-catalog-lifecycle.test.ts test/category-tree-pagination.test.ts test/inventory-movement-dto.test.ts test/report-defaults.test.ts test/document-export.test.ts test/voucher-forms.test.ts test/toast-core.test.ts test/variant-selection.test.ts test/product-carousel.test.ts test/review-dto-guards.test.ts test/review-api-wrappers.test.ts test/review-display.test.ts test/product-seo.test.ts test/admin-product-enrichment.test.ts test/product-enrichment-form.test.ts test/product-description.test.ts",

@@ -16,3 +16,4 @@ server/test
 client/test
 docs
 specs
+.vercel

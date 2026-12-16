@@ -17,6 +17,9 @@ import { cleanupExpiredRefundEvidence } from './payments/refund-evidence-service
 import { cleanupExpiredProductImages } from './catalog/product-image-service.js';
 
 const app = createApp(config.clientOrigin);
+export default app;
+// Preview may share the demo database. Only production and local servers run background work.
+const runWorkers = process.env.VERCEL_ENV !== 'preview';
 let shuttingDown = false;
 let evidenceCleanupTimer: NodeJS.Timeout | undefined;
 let productImageCleanupTimer: NodeJS.Timeout | undefined;
@@ -44,7 +47,7 @@ async function initializeDatabaseBackedServices(): Promise<void> {
         'Catalog transaction-required writes disabled: MongoDB topology does not support transactions.',
       );
     }
-    if (catalog.indexesReady) {
+    if (catalog.indexesReady && runWorkers) {
       const cleanup = () => {
         void cleanupExpiredProductImages().catch(() => console.warn('Product image cleanup unavailable.'));
       };
@@ -79,7 +82,7 @@ async function initializeDatabaseBackedServices(): Promise<void> {
         console.warn('Order writes disabled: MongoDB must be a writable rs0 primary.');
       } else {
         console.log('Order readiness ready; transaction-required writes enabled.');
-        if (!shuttingDown) {
+        if (runWorkers && !shuttingDown) {
           const cleanup = () => {
             void cleanupExpiredReturnEvidence().catch(() =>
               console.warn('Return evidence cleanup unavailable.'),
@@ -124,41 +127,46 @@ async function initializeDatabaseBackedServices(): Promise<void> {
   });
 }
 
-const server = app.listen(config.port, () => {
-  console.log(`Backend API listening at http://localhost:${config.port}`);
+if (process.env.VERCEL) {
+  // Vercel serverless: export app for the runtime and initialize DB/services on cold start.
   void initializeDatabaseBackedServices();
-});
+} else {
+  const server = app.listen(config.port, () => {
+    console.log(`Backend API listening at http://localhost:${config.port}`);
+    void initializeDatabaseBackedServices();
+  });
 
-server.on('error', (error: NodeJS.ErrnoException) => {
-  console.error(`Backend HTTP listener failed (${error.code ?? 'UNKNOWN'}).`);
-  process.exitCode = 1;
-});
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    console.error(`Backend HTTP listener failed (${error.code ?? 'UNKNOWN'}).`);
+    process.exitCode = 1;
+  });
 
-function shutdown(): void {
-  if (shuttingDown) {
-    return;
+  function shutdown(): void {
+    if (shuttingDown) {
+      return;
+    }
+
+    shuttingDown = true;
+    shutdownController.abort();
+    stopOrderExpiryWorker();
+    if (evidenceCleanupTimer) clearInterval(evidenceCleanupTimer);
+    if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
+    console.log('Received shutdown signal; closing backend resources.');
+
+    void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
+      server.close((error) => {
+        void closeSessionStore()
+          .then(() => closeDatabaseConnection())
+          .then(() => {
+            if (error) {
+              console.error('Backend HTTP listener did not close cleanly.');
+              process.exitCode = 1;
+            }
+          });
+      });
+    });
   }
 
-  shuttingDown = true;
-  shutdownController.abort();
-  stopOrderExpiryWorker();
-  if (evidenceCleanupTimer) clearInterval(evidenceCleanupTimer);
-  if (productImageCleanupTimer) clearInterval(productImageCleanupTimer);
-  console.log('Received shutdown signal; closing backend resources.');
-
-  void Promise.all([stopPaymentRecoveryWorker()]).then(() => {
-    server.close((error) => {
-      void closeSessionStore()
-        .then(() => closeDatabaseConnection())
-        .then(() => {
-          if (error) {
-            console.error('Backend HTTP listener did not close cleanly.');
-            process.exitCode = 1;
-          }
-        });
-    });
-  });
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
-
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);

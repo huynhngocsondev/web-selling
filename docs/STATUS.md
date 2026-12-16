@@ -1,6 +1,16 @@
 
 # Trạng thái và việc tiếp theo
 
+## Khôi phục triển khai Git — 16/12/2026
+
+- Chủ dự án giữ kết nối Git, kiểm tra Preview trước khi cập nhật demo tại cùng địa chỉ. Khôi phục định tuyến dịch vụ, điểm khởi động Express, cookie HTTPS và origin của bản triển khai. Preview không chạy các tác vụ nền dọn tệp, hết hạn đơn và phục hồi thanh toán. Khi build Production từ Git, client chờ toàn bộ workflow CI của đúng commit trên main.
+- TypeScript server, ESLint trên tệp sửa và 6/6 kiểm thử origin, entrypoint đã đạt tại máy. Bước tiếp theo kiểm tra Preview, CI, sau đó kiểm tra lại alias và TinyURL khi phát hành.
+
+## Kết quả sau khi đẩy main — 16/12/2026
+
+- GitHub main đã nhận 58d0f4b. [Actions #6](https://github.com/huynhngocsondev/web-selling/actions/runs/49763768420) thành công trong 1 phút 31 giây, Gitleaks 7 giây, ESLint 32 giây, Build and test 1 phút 26 giây. Đã cập nhật Word mục 10 riêng với 5 ảnh và 11 liên kết.
+- Tích hợp triển khai ngoài Actions báo MISSING_SERVICES do dự án vẫn đặt framework services trong khi mã đã gỡ cấu hình. Không thay đổi thiết lập hosting. TinyURL vẫn mở bản demo trước đó, Chrome phiên khách thấy 33 sản phẩm. Nếu cần phát hành bản mới, phải đồng bộ cấu hình triển khai trước.
+
 ## Đưa bản đã kiểm tra lên main — 16/12/2026
 
 - Chủ dự án chọn đưa toàn bộ mã nguồn lên nhánh chính. Git xác nhận 53da206 chứa cả 972efcf và lịch sử CI, không có khác biệt nội dung giữa hai bản. Giữ bản Word ngoài Git. Kiểm tra lần chạy trên main tại [GitHub Actions](https://github.com/huynhngocsondev/web-selling/actions?query=branch%3Amain) và đối chiếu danh mục qua liên kết trình diễn riêng sau khi đẩy.

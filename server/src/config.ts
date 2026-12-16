@@ -16,7 +16,7 @@ export interface AppConfig {
   port: number;
   /** First configured origin; preserved for callers that expect one origin. */
   clientOrigin: string;
-  /** Every origin allowed to call the API (explicit CLIENT_ORIGIN entries). */
+  /** Explicit client origins and the current deployment's own HTTPS aliases. */
   clientOrigins: readonly string[];
   nodeEnv: string;
   mongoUri?: string;
@@ -102,15 +102,23 @@ export interface ClientOriginsConfiguration {
   cookieSecure: boolean;
 }
 
-export function resolveClientOrigins(rawClientOrigin: string | undefined): ClientOriginsConfiguration {
+export function resolveClientOrigins(
+  rawClientOrigin: string | undefined,
+  env: NodeJS.ProcessEnv = {},
+): ClientOriginsConfiguration {
   const configured = (rawClientOrigin ?? '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean)
     .map(readClientOrigin);
+  if (env.VERCEL === '1') {
+    for (const host of [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]) {
+      if (host && /^[a-z0-9.-]+$/i.test(host)) configured.push(readClientOrigin(`https://${host}`));
+    }
+  }
   const allowed = [...new Set(configured)];
   const primary = allowed[0] ?? readClientOrigin(undefined);
-  return { primary, allowed, cookieSecure: new URL(primary).protocol === 'https:' };
+  return { primary, allowed, cookieSecure: env.VERCEL === '1' || new URL(primary).protocol === 'https:' };
 }
 
 function readSessionSecret(rawSecret: string | undefined): string | undefined {
@@ -147,7 +155,7 @@ const localPaymentSimulator = resolveLocalPaymentSimulatorConfiguration({
   mongoUri: databaseConfig.mongoUri,
   authTestDatabase: process.env.AUTH_TEST_DATABASE?.trim(),
 });
-const clientOrigins = resolveClientOrigins(process.env.CLIENT_ORIGIN);
+const clientOrigins = resolveClientOrigins(process.env.CLIENT_ORIGIN, process.env);
 const clientOrigin = clientOrigins.primary;
 const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);
