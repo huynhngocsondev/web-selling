@@ -1,6 +1,15 @@
 
 # Trạng thái và việc tiếp theo
 
+## Đưa bản đã kiểm tra lên main — 16/12/2026
+
+- Chủ dự án chọn đưa toàn bộ mã nguồn lên nhánh chính. Git xác nhận 53da206 chứa cả 972efcf và lịch sử CI, không có khác biệt nội dung giữa hai bản. Giữ bản Word ngoài Git. Kiểm tra lần chạy trên main tại [GitHub Actions](https://github.com/huynhngocsondev/web-selling/actions?query=branch%3Amain) và đối chiếu danh mục qua liên kết trình diễn riêng sau khi đẩy.
+
+## CI lần 5 và báo cáo mục 10 — 16/12/2026
+
+- Đã đẩy riêng codex/ci-quality lên 53da206, giữ lịch sử 47b8c78 và 972efcf. So sánh Git xác nhận nội dung trùng 972efcf. GitHub main vẫn 9029497, không phát hành lại demo. [GitHub Actions #5](https://github.com/huynhngocsondev/web-selling/actions/runs/49762958969) thành công trong 1 phút 32 giây, Gitleaks 8 giây, ESLint 22 giây, Build and test 1 phút 27 giây.
+- Chrome phiên khách qua TinyURL hiển thị 33 sản phẩm sau chuyển hướng. Đã tạo bản Word mục 10 cho 972efcf với ảnh mới, phân biệt môi trường trình diễn với mã chạy CI. Chưa chạy toàn bộ integration ngoài phạm vi workflow. Kiểm tra lại liên kết trước buổi trình bày.
+
 ## Chốt mã nguồn trên main cục bộ — 16/12/2026
 
 - Chủ dự án chọn lưu toàn bộ thay đổi ở main trên máy. Không push, không thay đổi bản trình diễn, tạm dừng cập nhật Word mục 10. Kết quả Actions #4 bên dưới chỉ áp dụng cho nhánh riêng tại 47b8c78.
