@@ -4,7 +4,7 @@ import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryCostBalance from '../models/InventoryCostBalance.js';
 import Order from '../models/Order.js';
 import PaymentEvent from '../models/PaymentEvent.js';
-import { costStockTransitionStaged } from '../inventory/cost-stock-transition.js';
+import { costReadEnabled } from '../inventory/cost-runtime-gate.js';
 import { InventoryError, inventoryInvalid, inventoryUnavailable } from '../inventory/inventory-errors.js';
 import { foldVietnameseSearch } from '../search-query.js';
 import {
@@ -58,7 +58,7 @@ export function reportPeriodLabel(effectiveAt: Date, groupBy: ChartGroupBy): str
 }
 
 function parseQuery(query: Record<string, unknown>, missingCost = false) {
-  if (!costStockTransitionStaged()) throw inventoryUnavailable('Báo cáo giá vốn chưa được mở.');
+  if (!costReadEnabled()) throw inventoryUnavailable('Báo cáo giá vốn chưa được mở.');
   const allowedKeys = missingCost
     ? ['from', 'to', 'q', 'page', 'limit']
     : ['from', 'to', 'groupBy', 'chartGroupBy', 'categoryId', 'productId', 'skuId', 'q', 'page', 'limit'];

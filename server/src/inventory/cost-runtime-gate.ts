@@ -46,16 +46,35 @@ export function resolveCostRuntimeMode(input: CostRuntimeInput): CostRuntimeMode
   return 'DISABLED';
 }
 
-export function currentCostRuntimeMode(): CostRuntimeMode {
-  return resolveCostRuntimeMode({
+function currentCostInput() {
+  return {
     nodeEnv: process.env.NODE_ENV,
+    deployment: process.env.VERCEL_ENV,
     devFlag: process.env.FEATURE_012_COST_STOCK_DEV,
     testFlag: process.env.FEATURE_012_COST_STOCK_TEST,
     databaseName: mongoose.connection.name,
     host: mongoose.connection.host,
     port: mongoose.connection.port,
     authTestDatabase: process.env.AUTH_TEST_DATABASE,
-  });
+  };
+}
+
+export function currentCostRuntimeMode(): CostRuntimeMode {
+  return resolveCostRuntimeMode(currentCostInput());
+}
+
+/** Only for ADMIN balance, valuation history and business report reads. */
+export function costReadEnabled(
+  input: CostRuntimeInput & { deployment?: string } = currentCostInput(),
+): boolean {
+  if (input.deployment === 'preview') return false;
+  if (resolveCostRuntimeMode(input) !== 'DISABLED') return true;
+  return (
+    input.deployment === 'production' &&
+    input.nodeEnv === 'production' &&
+    input.databaseName === DEVELOPMENT_DATABASE &&
+    input.host?.toLowerCase().endsWith('.mongodb.net') === true
+  );
 }
 
 export function costRuntimeEnabled(): boolean {

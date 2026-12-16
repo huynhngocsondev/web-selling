@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertLegacyUnpricedReceiptSeedAllowed } from '../../src/cli/legacy-inventory-seed-guard.js';
-import { resolveCostRuntimeMode } from '../../src/inventory/cost-runtime-gate.js';
+import { costReadEnabled, resolveCostRuntimeMode } from '../../src/inventory/cost-runtime-gate.js';
 
 const testDatabase = 'webselling_auth_inventory_gate_unit_test';
 
@@ -56,6 +56,22 @@ test('production and unknown environments never open the cost runtime', () => {
     });
     assert.equal(result, 'DISABLED', `nodeEnv=${String(nodeEnv)}`);
   }
+});
+
+test('production Atlas permits report reads without enabling stock writes or preview access', () => {
+  const production = {
+    nodeEnv: 'production',
+    deployment: 'production',
+    databaseName: 'furniture_dev',
+    host: 'cluster.example.mongodb.net',
+  };
+  assert.equal(costReadEnabled(production), true);
+  assert.equal(resolveCostRuntimeMode(production), 'DISABLED');
+  assert.equal(costReadEnabled({ ...production, deployment: 'preview' }), false);
+  assert.equal(costReadEnabled({ ...production, deployment: undefined }), false);
+  assert.equal(costReadEnabled({ ...production, databaseName: 'other' }), false);
+  assert.equal(costReadEnabled({ ...production, host: '127.0.0.1' }), false);
+  assert.equal(costReadEnabled(baseInput()), true);
 });
 
 test('legacy unpriced purchase seeds fail closed on both open runtime modes', () => {

@@ -1,5 +1,7 @@
 # API contract đề xuất — 012; route staging trên guarded `_test`, phần COD rollout trên dev
 
+**R-12 — 16/12/2026:** Trên Vercel Production dùng Atlas `furniture_dev`, ADMIN có thể đọc `GET /api/admin/inventory/cost-balances`, `GET /api/admin/inventory/cost-valuations`, `GET /api/admin/reports/business` và `GET /api/admin/reports/business/missing-cost`. Điều kiện này không áp dụng cho Preview, khai báo giá vốn hay chuyển trạng thái kho.
+
 **R-12 chốt 11/12/2026:** `GET/POST /api/admin/reports/deduction-decisions` không còn route (ADMIN 404; guest/STAFF bị middleware ADMIN chặn 401/403). API tạo/duyệt/chuyển khoản “hoàn không nhận lại hàng” không có trong HEAD và không được nối mới. Các DTO/sự kiện cũ vẫn đọc theo báo cáo/chi tiết hoàn tiền hiện có, không xóa bản ghi. Mọi endpoint no-return mô tả bên dưới là lịch sử, không phải contract hiện hành.
 
 **Contract hiện hành 07/12/2026 — thay các đoạn scope bên dưới:** `GET /api/admin/reports/business` và `/business/missing-cost` giữ kỳ, nhóm, danh mục, SKU, q, chart, phân trang nhưng không nhận `scope` (gửi `scope` trả 400); DTO không trả `scope`, `unclassifiedOrderCount` hoặc `appliedFilters.scope`. Chỉ đọc BusinessEvent của order không `demoOnly`/`LOCAL_SIMULATOR` (ledger không gắn order vẫn dùng cho tổn thất độc lập), PaymentEvent của order hợp lệ và `demoOnly != true`; không tự hồi tố. `GET/POST /scope-classifications` không còn endpoint (404), bản ghi cũ giữ nguyên cho lịch sử. Mọi mô tả dưới đây về API phân loại/filter scope là **superseded**, không còn là contract để phát triển hay kiểm thử.

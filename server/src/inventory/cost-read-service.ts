@@ -3,12 +3,12 @@ import InventoryBalance from '../models/InventoryBalance.js';
 import InventoryCostBalance from '../models/InventoryCostBalance.js';
 import CostValuationDeclaration from '../models/CostValuationDeclaration.js';
 import Variant from '../models/Variant.js';
-import { costStockTransitionStaged } from './cost-stock-transition.js';
+import { costReadEnabled } from './cost-runtime-gate.js';
 import { inventoryInvalid, inventoryUnavailable } from './inventory-errors.js';
 import { clampPage, diacriticInsensitiveRegex } from '../search-query.js';
 
 function requireCostRead(): void {
-  if (!costStockTransitionStaged()) throw inventoryUnavailable('Giá vốn chưa được mở trên dữ liệu ứng dụng.');
+  if (!costReadEnabled()) throw inventoryUnavailable('Giá vốn chưa được mở trên dữ liệu ứng dụng.');
 }
 
 function paging(query: Record<string, unknown>) {
