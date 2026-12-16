@@ -4,6 +4,7 @@ import mongoose, { Types } from 'mongoose';
 import InventoryBalance from '../../src/models/InventoryBalance.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import Variant from '../../src/models/Variant.js';
+import { listInventoryBalances } from '../../src/inventory/inventory-service.js';
 import {
   initializeInventoryReadiness,
   initializeInventoryReadinessForDemoSeed,
@@ -33,6 +34,12 @@ test.after(async () => {
   await clearInventoryTestMongo();
 });
 
+test('first inventory reads wait for initialization on a cold instance', async () => {
+  const [first, concurrent] = await Promise.all([listInventoryBalances({}), listInventoryBalances({})]);
+  assert.equal(first.totalItems, 0);
+  assert.deepEqual(concurrent, first);
+});
+
 test('readiness backfills only pending balances and is idempotent on a live rs0 test database', async () => {
   const variantId = new Types.ObjectId();
   await Variant.create({
@@ -58,6 +65,8 @@ test('readiness backfills only pending balances and is idempotent on a live rs0 
   const secondReadiness = await initializeInventoryReadiness();
   assert.equal(secondReadiness.indexesReady, true);
   assert.equal(secondReadiness.transactionsSupported, true);
+  const unchanged = await InventoryBalance.findOne({ variantId }).orFail().exec();
+  assert.equal(unchanged.updatedAt.getTime(), pending.updatedAt.getTime());
   assert.equal(await InventoryBalance.countDocuments({ variantId }), 1);
   assert.equal(await InventoryMovement.countDocuments({ variantId }), 0);
 });

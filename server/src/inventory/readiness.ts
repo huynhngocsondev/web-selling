@@ -54,7 +54,10 @@ async function initialize(ensurePendingBalances: boolean): Promise<InventoryRead
 
     if (ensurePendingBalances) {
       const variants = await Variant.find().select('_id').lean<VariantIdRecord[]>().exec();
-      for (const variant of variants) await ensurePendingBalance(variant._id);
+      const existing = new Set((await InventoryBalance.distinct('variantId')).map(String));
+      for (const variant of variants) {
+        if (!existing.has(String(variant._id))) await ensurePendingBalance(variant._id);
+      }
     }
     state = { indexesReady: true, transactionsSupported: false };
   } catch {

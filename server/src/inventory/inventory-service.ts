@@ -25,7 +25,7 @@ import {
   assertOrdinaryMovementInitialized,
   parseInventoryQuantity,
 } from './inventory-validation.js';
-import { inventoryWriteUnavailable } from './readiness.js';
+import { initializeInventoryReadiness, inventoryWriteUnavailable } from './readiness.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 import { costStockTransitionStaged, recordCostForStockChange } from './cost-stock-transition.js';
 import {
@@ -61,8 +61,9 @@ interface MovementQuery {
   limit?: unknown;
 }
 
-function requireInventoryIndexes(): void {
-  if (inventoryWriteUnavailable(false))
+async function requireInventoryIndexes(): Promise<void> {
+  // A cold instance can receive the first read before background initialization completes.
+  if (inventoryWriteUnavailable(false) && !(await initializeInventoryReadiness()).indexesReady)
     throw inventoryUnavailable('Chỉ mục kho chưa sẵn sàng. Vui lòng thử lại sau.');
 }
 
@@ -141,7 +142,7 @@ function normalizeAttributes(value: Map<string, string> | Record<string, string>
 }
 
 export async function listInventoryBalances(query: BalanceQuery) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filters: Record<string, unknown>[] = [];
@@ -203,7 +204,7 @@ export async function listInventoryBalances(query: BalanceQuery) {
 }
 
 export async function listInventoryMovements(query: MovementQuery) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filters: Record<string, unknown>[] = [];
@@ -529,7 +530,7 @@ export async function approveReceiptPrice(voucherIdValue: string, value: unknown
 }
 
 export async function listReceipts(query: Record<string, unknown>, actor: InventoryActor) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   await assertActorRoleCurrent(actor);
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
@@ -582,7 +583,7 @@ export async function listReceipts(query: Record<string, unknown>, actor: Invent
 }
 
 export async function getReceipt(voucherIdValue: string, actor: InventoryActor) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   await assertActorRoleCurrent(actor);
   const voucherId = readObjectId(voucherIdValue, 'Phiếu nhập');
   const voucher = await InventoryReceipt.findOne({ _id: voucherId, kind: 'RECEIPT' }).exec();
@@ -879,7 +880,7 @@ function readIssueLines(value: unknown) {
 }
 
 export async function listIssues(query: Record<string, unknown>, actor: InventoryActor) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
@@ -921,7 +922,7 @@ export async function listIssues(query: Record<string, unknown>, actor: Inventor
 }
 
 export async function getIssue(issueIdValue: string, actor: InventoryActor) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const issueId = readObjectId(issueIdValue, 'Phiếu xuất');
   const issue = await InventoryIssue.findById(issueId).exec();
   if (!issue) throw inventoryNotFound('Không tìm thấy phiếu xuất.');
@@ -1371,7 +1372,7 @@ async function validateReversalDraft(
 }
 
 export async function listAdjustments(query: Record<string, unknown> = {}) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = {};
@@ -1403,7 +1404,7 @@ export async function listAdjustments(query: Record<string, unknown> = {}) {
 }
 
 export async function getAdjustment(adjustmentIdValue: string) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const adjustmentId = readObjectId(adjustmentIdValue, 'Phiếu điều chỉnh');
   const adjustment = await InventoryAdjustment.findById(adjustmentId).exec();
   if (!adjustment) throw inventoryNotFound('Không tìm thấy phiếu điều chỉnh.');
@@ -1673,7 +1674,7 @@ export async function postAdjustment(adjustmentIdValue: string, actor: Inventory
 }
 
 export async function listOpeningBalances(query: Record<string, unknown> = {}) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const requestedPage = readPage(query.page);
   const pageSize = readLimit(query.limit);
   const filter: Record<string, unknown> = { kind: 'OPENING_BALANCE' };
@@ -1697,7 +1698,7 @@ export async function listOpeningBalances(query: Record<string, unknown> = {}) {
 }
 
 export async function getOpeningBalance(voucherIdValue: string) {
-  requireInventoryIndexes();
+  await requireInventoryIndexes();
   const voucherId = readObjectId(voucherIdValue, 'Phiếu tồn đầu kỳ');
   const voucher = await InventoryReceipt.findOne({ _id: voucherId, kind: 'OPENING_BALANCE' }).exec();
   if (!voucher) throw inventoryNotFound('Không tìm thấy phiếu tồn đầu kỳ.');
