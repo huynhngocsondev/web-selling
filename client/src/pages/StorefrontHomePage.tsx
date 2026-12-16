@@ -112,7 +112,7 @@ export default function StorefrontHomePage() {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [t, reload]);
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 pb-12 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">

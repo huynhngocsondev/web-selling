@@ -49,23 +49,7 @@ const Variant = (await import('../../src/models/Variant.js')).default;
 const InventoryBalance = (await import('../../src/models/InventoryBalance.js')).default;
 const InventoryIssue = (await import('../../src/models/InventoryIssue.js')).default;
 const InventoryReservation = (await import('../../src/models/InventoryReservation.js')).default;
-const { connectCatalogChrome } = (await import('./catalog-browser-cdp.mjs')) as {
-  connectCatalogChrome(
-    applicationUrl: string,
-    exactTargetUrl: string,
-  ): Promise<{
-    command(method: string, params?: Record<string, unknown>): Promise<any>;
-    evaluate(expression: string): Promise<any>;
-    waitFor(expression: string, label: string): Promise<void>;
-    setField(label: string, value: string): Promise<void>;
-    clickText(selector: string, text: string): Promise<void>;
-    navigate(url: string): Promise<void>;
-    setViewport(width: number, height?: number): Promise<void>;
-    pressKey(key: string, code: string, windowsVirtualKeyCode: number): Promise<void>;
-    on(method: string, handler: (params: any) => void): void;
-    close(): void;
-  }>;
-};
+const { connectCatalogChrome } = await import('./catalog-browser-cdp.mjs');
 
 let apiStarted = false;
 let vite: ChildProcess | undefined;
@@ -147,29 +131,6 @@ async function chooseFilterOption(triggerId: string, optionText: string): Promis
     `${triggerId} option`,
   );
   await browser!.clickText('[role="option"]', optionText);
-}
-
-async function clickSearchSubmit(inputId: string): Promise<void> {
-  const point = JSON.parse(
-    await browser!.evaluate(
-      `JSON.stringify((() => { const button = document.getElementById(${JSON.stringify(inputId)})?.form?.querySelector('button[type=submit]'); if (!button) throw new Error('Search submit button is missing.'); const rect = button.getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; })())`,
-    ),
-  ) as { x: number; y: number };
-  await browser!.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
-  await browser!.command('Input.dispatchMouseEvent', {
-    type: 'mousePressed',
-    x: point.x,
-    y: point.y,
-    button: 'left',
-    clickCount: 1,
-  });
-  await browser!.command('Input.dispatchMouseEvent', {
-    type: 'mouseReleased',
-    x: point.x,
-    y: point.y,
-    button: 'left',
-    clickCount: 1,
-  });
 }
 
 async function startIsolatedClientAndBrowser(apiUrl: string): Promise<void> {
@@ -333,7 +294,7 @@ try {
     'document.body.innerText.includes("251.100.000 ₫") || document.body.innerText.includes("25.110.000 ₫")',
     'real quote total',
   );
-  const quoteBody = await browser!.evaluate('document.body.innerText');
+  const quoteBody = await browser!.evaluate<string>('document.body.innerText');
   assert.ok(quoteBody.includes('100.000 ₫'));
   assert.ok(quoteBody.includes('10.000 ₫'));
   assert.ok(quoteBody.includes('Thanh toán khi nhận hàng'));
@@ -359,7 +320,9 @@ try {
   const unavailableResponse = Buffer.from(
     JSON.stringify({ error: { code: 'TEMPORARY_FAILURE', message: 'Thử lại sau.' } }),
   ).toString('base64');
-  const pausedOrderListRequest = new Promise<any>((resolveRequest) => {
+  const pausedOrderListRequest = new Promise<
+    import('./catalog-browser-cdp.mjs').ChromeEvents['Fetch.requestPaused']
+  >((resolveRequest) => {
     browser!.on('Fetch.requestPaused', (params) => {
       const requestPath = new URL(params.request.url).pathname;
       if (params.request.method === 'GET' && requestPath === '/api/orders') {
@@ -672,7 +635,7 @@ try {
     'real Admin order list',
   );
   const adminOrderListRequests: string[] = [];
-  browser!.on('Network.requestWillBeSent', (params: any) => {
+  browser!.on('Network.requestWillBeSent', (params) => {
     if (params.request.method !== 'GET') return;
     const requestUrl = new URL(params.request.url);
     if (requestUrl.pathname === '/api/admin/orders') adminOrderListRequests.push(requestUrl.href);
@@ -825,7 +788,7 @@ try {
     'D-06 confirmation keeps keyboard focus inside the dialog.',
   );
   await browser!.evaluate('new Promise((resolve) => setTimeout(resolve, 100))');
-  const activeDialogAnimations = await browser!.evaluate(
+  const activeDialogAnimations = await browser!.evaluate<string>(
     'JSON.stringify(document.querySelector("[role=dialog]")?.getAnimations({ subtree: true }).map((animation) => ({ tag: animation.effect?.target?.tagName, className: animation.effect?.target?.className, duration: animation.effect?.getComputedTiming().duration, state: animation.playState })) ?? [])',
   );
   assert.equal(
@@ -941,7 +904,7 @@ try {
     );
     assert.equal(uncheckedAddressResponse.status, 200);
     assert.deepEqual(await uncheckedAddressResponse.json(), { address: null });
-    const uncheckedStoredAddress = await browser!.evaluate(
+    const uncheckedStoredAddress = await browser!.evaluate<string>(
       'JSON.stringify([localStorage, sessionStorage].map((storage) => Object.values(storage)))',
     );
     assert.equal(uncheckedStoredAddress.includes('TEST_ONLY unchecked street'), false);
@@ -1096,7 +1059,7 @@ try {
     assert.equal(updatedDefault?.defaultShippingAddress?.recipientName, 'TEST_ONLY edited recipient');
     assert.equal(updatedDefault?.defaultShippingAddress?.phone, '0912345678');
     assert.equal(updatedDefault?.defaultShippingAddress?.streetAddress, 'TEST_ONLY edited street');
-    const storedAddress = await browser!.evaluate(
+    const storedAddress = await browser!.evaluate<string>(
       'JSON.stringify([localStorage, sessionStorage].map((storage) => Object.values(storage)))',
     );
     assert.equal(storedAddress.includes('TEST_ONLY edited street'), false);
@@ -1113,6 +1076,10 @@ try {
   await stopOwnedChild(chrome);
   await stopOwnedChild(vite);
   if (apiStarted) await stopCheckoutApiTest();
+  await removeTestProfile();
+}
+
+async function removeTestProfile() {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       await rm(profileDirectory, { recursive: true, force: true });

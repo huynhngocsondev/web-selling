@@ -116,16 +116,24 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
       .limit(candidateLimit)
       .lean()
       .exec(),
-    RefundCase.find(caseFilter).sort({ createdAt: -1, _id: -1 }).limit(candidateLimit).lean().exec(),
+    RefundCase.find(caseFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(candidateLimit)
+      .setOptions({ useBigInt64: true })
+      .lean()
+      .exec(),
     ReturnRefundObligation.aggregate([
       ...orphanPipeline,
       { $sort: { createdAt: -1, _id: -1 } },
       { $limit: candidateLimit },
-    ]).exec(),
+    ])
+      .option({ useBigInt64: true })
+      .exec(),
   ]);
   const linkedObligations = await ReturnRefundObligation.find({
     requestId: { $in: requests.map((request) => request._id) },
   })
+    .setOptions({ useBigInt64: true })
     .lean()
     .exec();
   const obligationByRequest = new Map(
@@ -140,7 +148,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
       .select('_id orderCode status customerId demoOnly')
       .lean()
       .exec(),
-    Order.find({ _id: { $in: unlinkedObligations.map((item: any) => item.orderId) } })
+    Order.find({ _id: { $in: unlinkedObligations.map((item) => item.orderId) } })
       .select('_id orderCode status customerId demoOnly')
       .lean()
       .exec(),
@@ -155,7 +163,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
     .exec();
   const orderById = new Map(allOrders.map((order) => [String(order._id), order]));
   const customerById = new Map(customerUsers.map((user) => [String(user._id), user.displayName]));
-  const rows: any[] = [
+  const rows = [
     ...requests.map((request) => {
       const order = orderById.get(String(request.orderId));
       const obligation = obligationByRequest.get(String(request._id));
@@ -210,7 +218,7 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
             : null,
       };
     }),
-    ...unlinkedObligations.map((item: any) => {
+    ...unlinkedObligations.map((item) => {
       const order = orderById.get(String(item.orderId));
       return {
         kind: 'UNLINKED_RETURN_OBLIGATION',
@@ -246,7 +254,10 @@ export async function listAdminRefundWorkspace(query: Record<string, unknown> = 
 
 export async function getAdminUnlinkedRefundObligation(id: string) {
   if (!Types.ObjectId.isValid(id)) throw orderNotFound();
-  const obligation = await ReturnRefundObligation.findById(id).lean().exec();
+  const obligation = await ReturnRefundObligation.findById(id)
+    .setOptions({ useBigInt64: true })
+    .lean()
+    .exec();
   if (!obligation || (await CustomerReturnRequest.exists({ _id: obligation.requestId })))
     throw orderNotFound();
   const order = await Order.findById(obligation.orderId)

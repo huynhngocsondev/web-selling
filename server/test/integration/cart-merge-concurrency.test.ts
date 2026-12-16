@@ -13,12 +13,11 @@ import {
 
 const GUEST_COOKIE = 'cart.guest';
 let customerA: Awaited<ReturnType<typeof createCartUser>>;
-let customerB: Awaited<ReturnType<typeof createCartUser>>;
 let variantId = '';
 
 before(async () => {
   await startCartApiTest();
-  [customerA, customerB] = await Promise.all([createCartUser('CUSTOMER'), createCartUser('CUSTOMER')]);
+  [customerA] = await Promise.all([createCartUser('CUSTOMER'), createCartUser('CUSTOMER')]);
   variantId = (await createCartVariant()).variantId;
 });
 

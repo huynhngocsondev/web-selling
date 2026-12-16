@@ -8,8 +8,7 @@ import { connectCatalogChrome } from './catalog-browser-cdp.mjs';
 const applicationUrl = process.env.AUTH_APP_URL || 'http://localhost:5174';
 const adminEmail = process.env.AUTH_SMOKE_ADMIN_EMAIL;
 const adminPassword = process.env.AUTH_SMOKE_ADMIN_PASSWORD;
-const staffEmail = process.env.AUTH_SMOKE_STAFF_EMAIL || `inventory-browser-${Date.now()}@example.test`;
-const staffPassword = process.env.AUTH_SMOKE_STAFF_PASSWORD || `Inventory-Test-${Date.now()}!`;
+
 const scenario =
   process.env.INVENTORY_SCENARIO ||
   process.argv.find((arg) => arg.startsWith('--scenario='))?.split('=')[1] ||
@@ -87,7 +86,9 @@ async function waitFor(expression, label) {
       apiResponses: ${JSON.stringify(apiResponses.slice(-12))},
       networkFailures: ${JSON.stringify(networkFailures.slice(-8))}
     })`);
-    throw new Error(`${error instanceof Error ? error.message : String(error)}; state=${state}`);
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; state=${state}`, {
+      cause: error,
+    });
   }
 }
 
@@ -818,7 +819,7 @@ async function clickAdjustmentAction(reason, action) {
   assert.equal(clicked, true, `Could not find ${action} for adjustment reason ${reason}.`);
 }
 
-async function runAdjustmentBrowserScenario(staffEmail, staffPassword) {
+async function runAdjustmentBrowserScenario() {
   await browser.clickText('button', 'Đăng xuất');
   await waitFor('location.pathname === "/login"', 'STAFF logout before Admin adjustments');
   await browser.setField('Email', adminEmail);
@@ -1390,7 +1391,7 @@ try {
       await runReceiptBrowserScenario(staffEmail, staffPassword);
       await runIssueBrowserScenario(staffEmail, staffPassword);
     }
-    await runAdjustmentBrowserScenario(staffEmail, staffPassword);
+    await runAdjustmentBrowserScenario();
   }
 } finally {
   browser.close();

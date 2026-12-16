@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   AuthApiError,
   getCatalogProduct,
+  canAddCartQuantity,
   recordCustomerRecentlyViewed,
   type CatalogProductDetail,
   type ProductReviewSummary,
@@ -79,11 +80,11 @@ export default function ProductDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, reload]);
+  }, [slug]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reload]);
 
   useEffect(() => {
     if (!product || authStatus === 'loading' || authStatus === 'error') return;
@@ -132,6 +133,27 @@ export default function ProductDetailPage() {
     product?.isArchived !== true &&
     (authStatus === 'signed-out' || (authStatus === 'signed-in' && user?.role === 'CUSTOMER')),
   );
+  const selectedId = selectedVariant?.id;
+  const inCart = cart.cart?.items.find((item) => item.variantId === selectedId)?.quantity ?? '0';
+  const nextTotal = /^[1-9]\d{0,18}$/.test(quantity) ? BigInt(inCart) + BigInt(quantity) + 1n : 0n;
+  const checkKey =
+    canAddToCart && cart.cart && selectedId && nextTotal > 0n && nextTotal <= 9_223_372_036_854_775_807n
+      ? `${cart.cart.cartId}:${cart.cart.version}:${selectedId}:${nextTotal}`
+      : '';
+  const [allowedIncrement, setAllowedIncrement] = useState('');
+  useEffect(() => {
+    if (!checkKey || !selectedId) return;
+    const controller = new AbortController();
+    void canAddCartQuantity(selectedId, nextTotal, controller.signal)
+      .then((allowed) => {
+        if (!controller.signal.aborted) setAllowedIncrement(allowed ? checkKey : '');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAllowedIncrement('');
+      });
+    return () => controller.abort();
+  }, [checkKey, selectedId, nextTotal]);
+  const incrementDisabled = !checkKey || allowedIncrement !== checkKey;
   const canShowPurchase = Boolean(
     product?.businessStatus === 'ACTIVE' &&
     product?.isArchived !== true &&
@@ -177,6 +199,7 @@ export default function ProductDetailPage() {
   function handleVariantChange(key: string, value: string) {
     setSelection((current) => toggleVariantSelection(current, key, value));
     setSelectionHint('');
+    setQuantity('1');
     setQuantityError('');
   }
 
@@ -370,6 +393,7 @@ export default function ProductDetailPage() {
                       {t('detailParts.quantityLabel')}
                     </label>
                     <QuantityStepper
+                      incrementDisabled={incrementDisabled}
                       id="product-cart-quantity"
                       value={quantity}
                       disabled={!canAddToCart}
@@ -437,6 +461,7 @@ export default function ProductDetailPage() {
 
           {(isGuest || isCustomer) && (
             <MobilePurchaseBar
+              incrementDisabled={incrementDisabled}
               productName={product.name}
               priceLabel={priceLabel}
               availabilityLabel={

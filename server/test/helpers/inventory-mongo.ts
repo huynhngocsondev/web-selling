@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import mongoose, { type Connection } from 'mongoose';
 
 const inventoryTestDatabasePattern = /^webselling_auth_inventory_[a-z0-9_-]+_test$/;

@@ -45,22 +45,7 @@ const { seedTestOnlyShippingFixture } = await import('../helpers/checkout-fixtur
 const PaymentAttempt = (await import('../../src/models/PaymentAttempt.js')).default;
 const Payment = (await import('../../src/models/Payment.js')).default;
 const Order = (await import('../../src/models/Order.js')).default;
-const { connectCatalogChrome } = (await import('./catalog-browser-cdp.mjs')) as {
-  connectCatalogChrome(
-    applicationUrl: string,
-    exactTargetUrl: string,
-  ): Promise<{
-    command(method: string, params?: Record<string, unknown>): Promise<any>;
-    evaluate(expression: string): Promise<any>;
-    waitFor(expression: string, label: string): Promise<void>;
-    navigate(url: string): Promise<void>;
-    setField(label: string, value: string): Promise<void>;
-    clickText(selector: string, text: string): Promise<void>;
-    pressKey(key: string, code: string, windowsVirtualKeyCode: number): Promise<void>;
-    setViewport(width: number, height?: number): Promise<void>;
-    close(): void;
-  }>;
-};
+const { connectCatalogChrome } = await import('./catalog-browser-cdp.mjs');
 
 let apiStarted = false;
 let vite: ChildProcess | undefined;
@@ -225,7 +210,7 @@ try {
     'document.body.innerText.includes("Thanh toán mô phỏng — không dùng tiền thật")',
     'simulator order and demo marker',
   );
-  const pageText = await browser.evaluate('document.body.innerText');
+  const pageText = await browser.evaluate<string>('document.body.innerText');
   assert.ok(
     pageText.includes('Thanh toán mô phỏng — không dùng tiền thật'),
     `simulator route must render its explicit no-real-money label; got: ${pageText}`,
@@ -249,7 +234,7 @@ try {
   );
   await browser.clickText('button', 'Mô phỏng chưa rõ kết quả');
   await browser.waitFor('document.body.innerText.includes("Chưa rõ kết quả")', 'simulated unknown state');
-  let liveText = await browser.evaluate('document.body.innerText');
+  let liveText = await browser.evaluate<string>('document.body.innerText');
   assert.ok(liveText.includes('không tạo lần thu mới'));
   assert.equal(liveText.includes('Đã xác nhận thanh toán'), false);
 
@@ -263,7 +248,7 @@ try {
     'Array.from(document.querySelectorAll("button")).some((button) => button.innerText.trim() === "Kiểm tra lần thử hiện tại" && !button.disabled)',
     'same-attempt simulator query completion',
   );
-  assert.ok((await browser.evaluate('document.body.innerText')).includes('Chưa rõ kết quả'));
+  assert.ok((await browser.evaluate<string>('document.body.innerText')).includes('Chưa rõ kết quả'));
   assert.equal(await PaymentAttempt.countDocuments({ orderId }), attemptCountBeforeQuery);
 
   await browser.clickText('button', 'Mô phỏng tiền về muộn');
@@ -311,7 +296,7 @@ try {
     'document.body.innerText.includes("Đã xác nhận thanh toán")',
     'backend-confirmed simulated settlement',
   );
-  liveText = await browser.evaluate('document.body.innerText');
+  liveText = await browser.evaluate<string>('document.body.innerText');
   assert.ok(liveText.includes('Thanh toán mô phỏng — không dùng tiền thật'));
   assert.ok(liveText.includes('Sự kiện mô phỏng đã được xử lý'));
 

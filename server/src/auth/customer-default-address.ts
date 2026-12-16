@@ -1,3 +1,4 @@
+import { isContactPhone } from '../shipping/contact-phone.js';
 import { Types } from 'mongoose';
 import AdministrativeLocality from '../models/AdministrativeLocality.js';
 import LocalityCatalogVersion from '../models/LocalityCatalogVersion.js';
@@ -22,7 +23,7 @@ function readAddressText(value: unknown, field: string, maxLength: number): stri
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng kiểm tra lại địa chỉ giao hàng.');
   }
   const text = value.trim();
-  if (!text || text.length > maxLength || /[\u0000-\u001f\u007f]/.test(text)) {
+  if (!text || text.length > maxLength || /[^\u0020-\u007e\u0080-\uffff]/.test(text)) {
     throw new AuthError(400, 'INVALID_INPUT', `${field} phải có từ 1 đến ${maxLength} ký tự.`);
   }
   return text;
@@ -45,9 +46,12 @@ export function parseCustomerDefaultShippingAddress(value: unknown): CustomerDef
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng chọn tỉnh/thành và phường/xã hợp lệ.');
   }
 
+  const phone = readAddressText(input.phone, 'Số liên hệ', 40);
+  if (!isContactPhone(phone))
+    throw new AuthError(400, 'INVALID_INPUT', 'Số liên hệ cần có từ 9 đến 15 chữ số.');
   return {
     recipientName: readAddressText(input.recipientName, 'Tên người nhận', 100),
-    phone: readAddressText(input.phone, 'Số liên hệ', 40),
+    phone,
     streetAddress: readAddressText(input.streetAddress, 'Địa chỉ', 300),
     localityId: new Types.ObjectId(input.localityId).toHexString(),
     wardCode: input.wardCode,

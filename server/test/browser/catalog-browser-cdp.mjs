@@ -102,7 +102,7 @@ export async function connectCatalogChrome(applicationUrl, exactTargetUrl) {
       })()`);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`Could not click ${JSON.stringify(text)}: ${detail}`);
+      throw new Error(`Could not click ${JSON.stringify(text)}: ${detail}`, { cause: error });
     }
   }
 

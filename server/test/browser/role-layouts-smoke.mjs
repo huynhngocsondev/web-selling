@@ -86,7 +86,9 @@ async function waitForPage(expression, label) {
       exceptions: ${JSON.stringify(browserExceptions.slice(-5))},
       networkFailures: ${JSON.stringify(networkFailures.slice(-10))}
     })`);
-    throw new Error(`${error instanceof Error ? error.message : String(error)}; page state ${pageState}`);
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; page state ${pageState}`, {
+      cause: error,
+    });
   }
 }
 

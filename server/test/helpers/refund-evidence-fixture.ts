@@ -28,8 +28,8 @@ export async function createRefundEvidenceFixture(input: {
       targetId: target._id,
       uploadedBy: new mongoose.Types.ObjectId(input.adminId),
       storageKey: randomBytes(32).toString('hex'),
-      storageState: 'READY',
-      contentType: 'image/png',
+      storageState: 'READY' as const,
+      contentType: 'image/png' as const,
       sizeBytes: 128,
     })),
   );

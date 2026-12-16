@@ -556,6 +556,7 @@ async function readCredentials(
     if (manifest && Object.keys(manifest.entities.users).length > 0) {
       throw new Error(
         'Local credentials are missing for already seeded demo accounts; refusing to reset passwords.',
+        { cause: error },
       );
     }
     const created: DemoCredentials = {
@@ -708,6 +709,7 @@ async function createDemoSeedLock(): Promise<() => Promise<void>> {
       if (prior?.bundleKey !== demoBundleKey || !Number.isSafeInteger(prior.pid)) {
         throw new Error(
           'A demo seed lock exists but cannot be identified; inspect server/.demo-seed/seed.lock before resuming.',
+          { cause: error },
         );
       }
       let processStillRunning = true;
@@ -722,7 +724,9 @@ async function createDemoSeedLock(): Promise<() => Promise<void>> {
         );
       }
       if (processStillRunning)
-        throw new Error('Another demo seed process is still running; refusing parallel writes.');
+        throw new Error('Another demo seed process is still running; refusing parallel writes.', {
+          cause: error,
+        });
       await rm(lockPath);
       console.log(
         'Removed stale local demo-seed lock from a process that is no longer running; database records were not changed by this recovery step.',

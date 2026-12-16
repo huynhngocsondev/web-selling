@@ -180,11 +180,11 @@ export default function ReviewsSection({
     } finally {
       setLoading(false);
     }
-  }, [slug, filter, hasImagesOnly, sort, page, reloadKey, onSummaryChange]);
+  }, [slug, filter, hasImagesOnly, sort, page, onSummaryChange]);
 
   useEffect(() => {
     void loadReviews();
-  }, [loadReviews]);
+  }, [loadReviews, reloadKey]);
 
   const loadCustomerState = useCallback(async () => {
     if (!isCustomer) return;
@@ -209,11 +209,11 @@ export default function ReviewsSection({
     } finally {
       setCustomerLoading(false);
     }
-  }, [isCustomer, productId, customerReloadKey]);
+  }, [isCustomer, productId]);
 
   useEffect(() => {
     void loadCustomerState();
-  }, [loadCustomerState]);
+  }, [loadCustomerState, customerReloadKey]);
   useEffect(() => {
     setMyReviewsPage(1);
   }, [myReviews]);
@@ -696,11 +696,11 @@ export default function ReviewsSection({
                                     type="button"
                                     className="relative size-28 overflow-hidden rounded-md border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                     onClick={() =>
-                                       setLightbox({
-                                         images: review.images,
-                                         index: isLast ? 3 : index,
-                                         imageSource: review.imageSource,
-                                       })
+                                      setLightbox({
+                                        images: review.images,
+                                        index: isLast ? 3 : index,
+                                        imageSource: review.imageSource,
+                                      })
                                     }
                                     aria-label={`Xem ${review.imageSource === 'CATALOG' ? 'ảnh sản phẩm' : 'ảnh đánh giá'} ${index + 1} của ${review.images.length}`}
                                   >
@@ -1232,14 +1232,14 @@ export default function ReviewsSection({
         <div
           role="dialog"
           aria-modal="true"
-           aria-label={lightbox.imageSource === 'CATALOG' ? 'Xem ảnh sản phẩm' : 'Xem ảnh đánh giá'}
+          aria-label={lightbox.imageSource === 'CATALOG' ? 'Xem ảnh sản phẩm' : 'Xem ảnh đánh giá'}
           className="fixed inset-0 z-50 grid place-items-center bg-scrim/80 p-4"
           onClick={() => setLightbox(null)}
         >
           <div className="relative max-h-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
             <img
               src={catalogImageSrc(lightbox.images[lightbox.index] ?? '')}
-               alt={`${lightbox.imageSource === 'CATALOG' ? 'Ảnh sản phẩm' : 'Ảnh đánh giá'} ${lightbox.index + 1}`}
+              alt={`${lightbox.imageSource === 'CATALOG' ? 'Ảnh sản phẩm' : 'Ảnh đánh giá'} ${lightbox.index + 1}`}
               className="max-h-[80vh] max-w-full rounded-md object-contain"
             />
             <div className="mt-3 flex items-center justify-between gap-3">

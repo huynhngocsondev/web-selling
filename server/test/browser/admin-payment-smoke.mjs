@@ -333,7 +333,7 @@ try {
   );
   assert.ok(state.body.includes('Chờ xác minh'));
   const initialRequests = requestLog.length;
-  const initialUrl = await browser.evaluate('location.href');
+  await browser.evaluate('location.href');
 
   await browser.clickText('button', 'Trang sau');
   await browser.waitFor(

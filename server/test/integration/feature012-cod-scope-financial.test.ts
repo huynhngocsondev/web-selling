@@ -21,7 +21,6 @@ import {
   loginCheckoutUser,
   startCheckoutApiTest,
   stopCheckoutApiTest,
-  type CheckoutTestSession,
 } from '../helpers/checkout-api.js';
 import {
   seedTestOnlyShippingFixture,
@@ -31,15 +30,6 @@ import {
 const vietnamReportDay = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
 let sharedShipping: CheckoutTestShippingFixture | undefined;
-
-function assertInventoryConflict(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === 'INVENTORY_CONFLICT'
-  );
-}
 
 before(async () => {
   process.env.FEATURE_012_COST_STOCK_TEST = 'YES';
@@ -273,8 +263,8 @@ test('TC-07/29 COD: SALE/COGS commit once; replay leaves financial summary and r
   const customerUser = await createCheckoutUser('CUSTOMER');
   const admin = await loginCheckoutUser(adminUser.email);
   const customer = await loginCheckoutUser(customerUser.email);
+  assert.ok(sharedShipping, 'The guarded shipping fixture must be shared across tests in this file.');
   const shipping = sharedShipping;
-  assert.ok(shipping, 'The guarded shipping fixture must be shared across tests in this file.');
   assert.equal((await ShippingRate.findById(shipping.shippingRateId))?.demoOnly, false);
   assert.equal((await ShippingGroup.findById(shipping.shippingGroupId))?.demoOnly, false);
 

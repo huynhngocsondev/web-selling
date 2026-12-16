@@ -284,7 +284,7 @@ async function readCatalogVariant(variantId: string): Promise<
   return { variant, product, categoryVisible: visible };
 }
 
-async function assertCanIncreaseCartLine(
+export async function assertCanIncreaseCartLine(
   variantId: string,
   quantityInCart: bigint,
   targetQuantity: bigint,

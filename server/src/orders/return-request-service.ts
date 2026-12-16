@@ -593,7 +593,7 @@ export async function inspectDeliveredReturnRequest(
     const anyAccepted = request.lines.some((line) => line.acceptedQty > 0n);
     if (!anyAccepted && manualShippingVnd > 0n)
       throw orderInvalid('Chưa có sản phẩm được chấp nhận để điều chỉnh phí giao.');
-    let allocation: ReturnType<typeof calculateReturnRefundAllocation> | null = null;
+    let allocation: ReturnType<typeof calculateReturnRefundAllocation> | null;
     try {
       allocation = anyAccepted
         ? calculateReturnRefundAllocation({

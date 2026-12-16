@@ -11,7 +11,12 @@ import { getReturnEligibility } from './return-eligibility.js';
 import { orderInvalid, orderNotFound } from './order-errors.js';
 import { clampPage, diacriticInsensitiveRegex, parseDateRange } from '../search-query.js';
 
-async function dto(request: any, includeInventoryHandling = false) {
+async function dto(
+  request: import('mongoose').Require_id<
+    import('mongoose').InferSchemaType<typeof CustomerReturnRequest.schema>
+  >,
+  includeInventoryHandling = false,
+) {
   const [order, payment, obligation, stockReceipt, handling, customer] = await Promise.all([
     Order.findById(request.orderId).lean().exec(),
     Payment.findById(request.paymentId).lean().exec(),
@@ -63,7 +68,7 @@ async function dto(request: any, includeInventoryHandling = false) {
     reason: request.reason ?? null,
     createdAt: request.createdAt.toISOString(),
     workflowStages,
-    lines: request.lines.map((line: any) => ({
+    lines: request.lines.map((line) => ({
       orderItemId: String(line.orderItemId),
       sku: line.sku,
       orderedQty: String(line.orderedQty),
@@ -81,7 +86,7 @@ async function dto(request: any, includeInventoryHandling = false) {
       inspectionReason: line.inspectionReason,
       storeFault: line.storeFault,
     })),
-    history: request.history.map((entry: any) => ({
+    history: request.history.map((entry) => ({
       status: entry.status,
       at: entry.at.toISOString(),
       actorId: String(entry.actorId),
@@ -103,7 +108,7 @@ async function dto(request: any, includeInventoryHandling = false) {
           id: String(handling._id),
           handledAt: handling.handledAt.toISOString(),
           receiptId: handling.receiptId ? String(handling.receiptId) : null,
-          lines: handling.lines.map((line: any) => ({
+          lines: handling.lines.map((line) => ({
             orderItemId: String(line.orderItemId),
             receivedQty: String(line.receivedQty),
             sellableQty: String(line.sellableQty),
@@ -165,7 +170,7 @@ export async function listCustomerReturnRequests(customerId: string, orderId: st
   const accepted = new Map<string, bigint>();
   const active = new Map<string, bigint>();
   for (const request of prior)
-    for (const line of request.lines as any[]) {
+    for (const line of request.lines) {
       const key = String(line.orderItemId);
       if (request.status === 'COMPLETED')
         accepted.set(key, (accepted.get(key) ?? 0n) + BigInt(line.acceptedQty));
@@ -187,7 +192,7 @@ export async function listCustomerReturnRequests(customerId: string, orderId: st
         request.status as (typeof ACTIVE_RETURN_REQUEST_STATUSES)[number],
       ),
     ),
-    lines: order.items.map((item: any) => ({
+    lines: order.items.map((item) => ({
       orderItemId: String(item._id),
       deliveredQty: item.quantity,
       acceptedQty: accepted.get(String(item._id)) ?? 0n,

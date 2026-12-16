@@ -46,6 +46,7 @@ export default function RecentlyViewedPage() {
   const [mutating, setMutating] = useState(false);
   const [removePendingId, setRemovePendingId] = useState('');
 
+  const userId = user?.id;
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -53,7 +54,7 @@ export default function RecentlyViewedPage() {
       if (isCustomer) {
         const result = await getCustomerRecentlyViewed();
         setItems(result.items.map((item) => ({ ...item, id: item.productId })));
-        setLoadedOwnerId(user!.id);
+        setLoadedOwnerId(userId!);
       } else {
         const storage = getBrowserGuestHistoryStorage();
         if (!storage) throw new Error(i18n.t('catalog:recent.storageDisabled'));
@@ -102,7 +103,7 @@ export default function RecentlyViewedPage() {
     } finally {
       setLoading(false);
     }
-  }, [isCustomer]);
+  }, [isCustomer, userId]);
 
   useEffect(() => {
     void load();

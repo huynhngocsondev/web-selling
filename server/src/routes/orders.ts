@@ -325,7 +325,8 @@ customerOrdersRouter.post('/:orderId/return-requests', requireCsrf, async (reque
       !['RETURN_DELIVERED', 'CANCEL_PAID_BEFORE_SHIPPING'].includes(body.type)
     )
       throw orderInvalid('Loại yêu cầu không hợp lệ.');
-    const { type: _type, ...input } = body as Record<string, unknown>;
+    const { ...input } = body as Record<string, unknown>;
+    delete input.type;
     const result =
       body.type === 'RETURN_DELIVERED'
         ? await createDeliveredReturnRequest(String(request.authUser!._id), orderId, input)

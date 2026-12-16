@@ -9,6 +9,7 @@ export default function QuantityStepper({
   id,
   value,
   disabled = false,
+  incrementDisabled = false,
   invalid = false,
   describedBy,
   onChange,
@@ -19,6 +20,7 @@ export default function QuantityStepper({
   id: string;
   value: string;
   disabled?: boolean;
+  incrementDisabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
   onChange: (value: string) => void;
@@ -82,7 +84,7 @@ export default function QuantityStepper({
         variant="ghost"
         size="icon"
         className="rounded-l-none rounded-r-md border-0 bg-transparent px-0 hover:bg-surface-muted"
-        disabled={disabled || !canIncrement}
+        disabled={disabled || incrementDisabled || !canIncrement}
         aria-label={t('quantity.increase')}
         title={t('quantity.increase')}
         onClick={() => onStep(1)}

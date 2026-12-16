@@ -7,17 +7,12 @@ import InventoryReservation from '../../src/models/InventoryReservation.js';
 import Order from '../../src/models/Order.js';
 import {
   cancelCustomerOrder,
-  expireDueOrdersForOwner,
   expirePendingOrder,
   runOrderExpiryBatch,
 } from '../../src/orders/order-expiry-service.js';
 import { listCustomerOrders } from '../../src/orders/order-query-service.js';
 import { initializeOrderReadiness } from '../../src/orders/readiness.js';
-import {
-  isOrderExpiryWorkerRunning,
-  startOrderExpiryWorker,
-  stopOrderExpiryWorker,
-} from '../../src/orders/order-expiry-worker.js';
+import { isOrderExpiryWorkerRunning, startOrderExpiryWorker } from '../../src/orders/order-expiry-worker.js';
 import { dropCheckoutTestDatabase, withCheckoutTestMongo } from '../helpers/checkout-mongo.js';
 import { seedTestOnlyOrder, seedTestOnlyShippingFixture } from '../helpers/checkout-fixtures.js';
 

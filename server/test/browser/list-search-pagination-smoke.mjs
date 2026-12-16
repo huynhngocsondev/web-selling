@@ -5,7 +5,7 @@ import { connectCatalogChrome } from './catalog-browser-cdp.mjs';
 const applicationUrl = process.env.LIST_APP_URL || 'http://localhost:5174';
 const apiPort = Number(process.env.LIST_API_PORT || 3002);
 const apiUrl = process.env.LIST_API_URL || `http://localhost:${apiPort}`;
-const pageSize = 12;
+
 let writes = 0;
 let legacyProductPagination = false;
 const searchRequests = [];
@@ -415,7 +415,15 @@ const apiStub = createServer(async (request, response) => {
     );
     response.writeHead(200);
     response.end(
-      JSON.stringify({ ...page, items: page.items.map(({ description, variants, ...summary }) => summary) }),
+      JSON.stringify({
+        ...page,
+        items: page.items.map((item) => {
+          const summary = { ...item };
+          delete summary.description;
+          delete summary.variants;
+          return summary;
+        }),
+      }),
     );
     return;
   }

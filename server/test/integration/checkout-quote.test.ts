@@ -227,7 +227,12 @@ test('CUSTOMER quote uses current full cart, price, availability and D-05 fee br
   const body = (await response.json()) as {
     cartId: string;
     cartVersion: number;
-    lines: Array<Record<string, any>>;
+    lines: {
+      quantity: string;
+      unitPriceVnd: string;
+      availableQuantity: string;
+      shippingGroup: { surchargeTotalVnd: string };
+    }[];
     baseFeeVnd: string;
     groupSurchargeVnd: string;
     shippingFeeVnd: string;

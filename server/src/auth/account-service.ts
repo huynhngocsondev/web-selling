@@ -48,7 +48,11 @@ export function displayNameValue(value: unknown): string {
   }
 
   const displayName = value.trim();
-  if (displayName.length < 1 || displayName.length > 100 || /[\u0000-\u001F\u007F]/.test(displayName)) {
+  if (
+    displayName.length < 1 ||
+    displayName.length > 100 ||
+    /[^\u0020-\u007e\u0080-\uffff]/.test(displayName)
+  ) {
     throw new AuthError(400, 'INVALID_INPUT', 'Vui lòng nhập tên hiển thị hợp lệ.');
   }
   return displayName;

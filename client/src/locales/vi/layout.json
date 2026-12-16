@@ -1,4 +1,20 @@
 {
+  "titles": {
+    "brand": "Nội thất",
+    "home": "Trang chủ",
+    "products": "Sản phẩm",
+    "cart": "Giỏ hàng",
+    "account": "Tài khoản",
+    "checkout": "Đặt hàng",
+    "orders": "Đơn hàng",
+    "wishlist": "Yêu thích",
+    "recently-viewed": "Vừa xem",
+    "admin": "Quản trị",
+    "staff": "Kho",
+    "login": "Đăng nhập",
+    "register": "Đăng ký",
+    "payments": "Thanh toán"
+  },
   "storefront": {
     "skipToContent": "Bỏ qua đến nội dung",
     "homeAria": "Nội thất — trang chủ",
@@ -36,6 +52,7 @@
     }
   },
   "admin": {
+    "storefrontDenied": "Tài khoản quản trị không thể mở cửa hàng. Bạn đã được chuyển về trang quản trị.",
     "area": "KHU QUẢN TRỊ",
     "homeAria": "Nội thất — tổng quan quản trị",
     "navLabel": "Điều hướng quản trị",

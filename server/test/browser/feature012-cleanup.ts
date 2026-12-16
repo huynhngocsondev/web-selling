@@ -13,7 +13,7 @@ if (
 }
 const base = 'mongodb://127.0.0.1:27017/admin?replicaSet=rs0';
 await mongoose.connect(base, { autoIndex: false, autoCreate: false });
-let matches: string[] = [];
+const matches: string[] = [];
 try {
   const db = mongoose.connection.db;
   assert.ok(db);

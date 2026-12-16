@@ -8,12 +8,12 @@ import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReservation from '../../src/models/InventoryReservation.js';
 import LocalityCatalogVersion from '../../src/models/LocalityCatalogVersion.js';
 import Order from '../../src/models/Order.js';
-import Product from '../../src/models/Product.js';
+
 import ShippingConfigFence from '../../src/models/ShippingConfigFence.js';
 import ShippingGroup from '../../src/models/ShippingGroup.js';
 import ShippingRate from '../../src/models/ShippingRate.js';
 import Variant from '../../src/models/Variant.js';
-import { archiveCatalogRecord } from '../../src/catalog/catalog-lifecycle-service.js';
+
 import {
   getCustomerCart,
   getGuestCart,

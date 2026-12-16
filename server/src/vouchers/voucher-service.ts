@@ -90,7 +90,7 @@ export function calculateVoucherDiscount(
     throw checkoutInvalid('Đơn hàng chưa đạt giá trị tối thiểu để dùng mã giảm giá.');
   }
 
-  let discount = 0n;
+  let discount: bigint;
   const allocations = new Map<string, bigint>();
   if (voucher.discountType === 'PERCENTAGE') {
     const percent = toBigInt(voucher.discountValue);
@@ -329,7 +329,7 @@ export async function changeVoucherCode(
   newCode: string,
   session: mongoose.ClientSession,
   actorId?: string,
-  existingVoucher?: any,
+  existingVoucher?: InstanceType<typeof Voucher>,
 ): Promise<void> {
   const VoucherCodeRegistry = (await import('../models/VoucherCodeRegistry.js')).default;
   const voucher = existingVoucher ?? (await Voucher.findById(voucherId).session(session).exec());

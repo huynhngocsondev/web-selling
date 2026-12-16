@@ -7,7 +7,6 @@ import {
   dropCartTestDatabase,
   withCartTestMongo,
   type CartMongoConnection,
-  type CartMongoTarget,
 } from '../helpers/cart-mongo.js';
 
 const databaseName = 'webselling_auth_cart_unit_test';

@@ -29,7 +29,10 @@ export default function ProductDescriptionContent({ document }: { document: Desc
           );
         if (node.type === 'image')
           return (
-            <figure key={index} className="w-full max-w-xs overflow-hidden rounded-md border border-line bg-surface-muted">
+            <figure
+              key={index}
+              className="w-full max-w-xs overflow-hidden rounded-md border border-line bg-surface-muted"
+            >
               <img
                 src={catalogImageSrc(node.attrs.src)}
                 alt={node.attrs.alt}

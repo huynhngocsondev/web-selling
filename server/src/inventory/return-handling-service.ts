@@ -75,7 +75,12 @@ function parseLines(raw: unknown): HandlingLine[] {
   return lines;
 }
 
-function toDto(record: any, idempotent = false) {
+function toDto(
+  record: import('mongoose').Require_id<
+    import('mongoose').InferSchemaType<typeof ReturnInventoryHandling.schema>
+  >,
+  idempotent = false,
+) {
   return {
     id: String(record._id),
     requestId: String(record.requestId),
@@ -83,7 +88,7 @@ function toDto(record: any, idempotent = false) {
     receiptId: record.receiptId ? String(record.receiptId) : null,
     handledAt: record.handledAt.toISOString(),
     idempotent,
-    lines: record.lines.map((line: any) => ({
+    lines: record.lines.map((line) => ({
       orderItemId: String(line.orderItemId),
       sku: line.skuSnapshot,
       receivedQty: String(line.receivedQty),
@@ -110,12 +115,12 @@ export async function listReturnHandlingQueue() {
       Order.findById(request.orderId).select('orderCode items demoOnly').exec(),
     ]);
     if (handling || !order || order.demoOnly) continue;
-    const lines = request.lines.map((line: any) => {
-      const item = order.items.find((candidate: any) => String(candidate._id) === String(line.orderItemId));
+    const lines = request.lines.map((line) => {
+      const item = order.items.find((candidate) => String(candidate._id) === String(line.orderItemId));
       const legacyQty =
         legacyReceipt?.lines
-          .filter((receiptLine: any) => String(receiptLine.returnOrderItemId) === String(line.orderItemId))
-          .reduce((sum: bigint, receiptLine: any) => sum + BigInt(receiptLine.quantity), 0n) ?? 0n;
+          .filter((receiptLine) => String(receiptLine.returnOrderItemId) === String(line.orderItemId))
+          .reduce((sum: bigint, receiptLine) => sum + BigInt(receiptLine.quantity), 0n) ?? 0n;
       return {
         orderItemId: String(line.orderItemId),
         sku: line.sku,
@@ -405,5 +410,5 @@ export async function handleReturnedGoods(
     if (recovered) return recovered;
     throw error;
   }
-  return toDto(await ReturnInventoryHandling.findById(handlingId).lean().exec(), false);
+  return toDto((await ReturnInventoryHandling.findById(handlingId).lean().exec())!, false);
 }

@@ -159,7 +159,7 @@ class LocalApi {
   private readonly cookies = new Map<string, string>();
   private csrf = '';
 
-  async request(path: string, method = 'GET', body?: unknown): Promise<any> {
+  async request<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
     const response = await fetch(`http://localhost:3000${path}`, {
       method,
       headers: {
@@ -178,18 +178,22 @@ class LocalApi {
       const separator = pair?.indexOf('=') ?? -1;
       if (separator > 0) this.cookies.set(pair!.slice(0, separator), pair!.slice(separator + 1));
     }
-    const data = response.status === 204 ? {} : ((await response.json()) as any);
+    const data = response.status === 204 ? {} : ((await response.json()) as { error?: { code?: string } });
     if (!response.ok) {
       throw new Error(
         `Local API ${method} ${path}: HTTP ${response.status} ${String(data?.error?.code ?? 'UNKNOWN')}.`,
       );
     }
-    return data;
+    return data as T;
   }
 
   async login(email: string, password: string): Promise<void> {
-    this.csrf = (await this.request('/api/auth/csrf')).csrfToken;
-    const result = await this.request('/api/auth/login', 'POST', { email, password });
+    this.csrf = (await this.request<{ csrfToken: string }>('/api/auth/csrf')).csrfToken;
+    const result = await this.request<{ csrfToken: string; user?: { email: string; role: string } }>(
+      '/api/auth/login',
+      'POST',
+      { email, password },
+    );
     if (result.user?.email !== email || result.user?.role !== 'CUSTOMER')
       throw new Error('Wrong login identity or role.');
     this.csrf = result.csrfToken;
@@ -330,11 +334,13 @@ try {
       if (!pending.length) continue;
       try {
         await api.login(account.email, credentials.accounts[index]!.password);
-        const localities = await api.request('/api/checkout/localities');
+        const localities = await api.request<{
+          localities: { id: string; code: string; available: boolean }[];
+        }>('/api/checkout/localities');
         for (const context of pending) {
           const existing = await verifyCreated(context);
           if (existing) continue;
-          const cart = await api.request('/api/cart');
+          const cart = await api.request<SeedCart>('/api/cart');
           if (
             cart.owner !== 'CUSTOMER' ||
             cart.items.length > 1 ||
@@ -346,19 +352,21 @@ try {
           const filled =
             cart.items.length === 1
               ? cart
-              : await api.request(`/api/cart/items/${context.variantId}`, 'PUT', {
+              : await api.request<SeedCart>(`/api/cart/items/${context.variantId}`, 'PUT', {
                   expectedOwner: 'CUSTOMER',
                   expectedCartId: cart.cartId,
                   expectedVersion: cart.version,
                   quantity: '1',
                 });
           const locality = localities.localities?.find(
-            (row: any) =>
+            (row) =>
               row.code === context.entry.localityCode && row.id === context.localityId && row.available,
           );
           if (!locality) throw new Error('Locality became unavailable.');
-          const wards = await api.request(`/api/checkout/wards?provinceCode=${context.entry.localityCode}`);
-          if (!wards.wards?.some((ward: any) => ward.code === context.wardCode))
+          const wards = await api.request<{ wards: { code: string }[] }>(
+            `/api/checkout/wards?provinceCode=${context.entry.localityCode}`,
+          );
+          if (!wards.wards?.some((ward) => ward.code === context.wardCode))
             throw new Error('Ward became unavailable.');
           const quoteRequest = {
             expectedCartId: filled.cartId,
@@ -369,7 +377,12 @@ try {
             localityId: context.localityId,
             wardCode: context.wardCode,
           };
-          const quote = await api.request('/api/checkout/quote', 'POST', quoteRequest);
+          const quote = await api.request<{
+            cartId: string;
+            lines: SeedCart['items'];
+            locality?: { id: string; demoOnly: boolean };
+            quoteFingerprint: string;
+          }>('/api/checkout/quote', 'POST', quoteRequest);
           if (
             quote.cartId !== filled.cartId ||
             quote.lines?.length !== 1 ||
@@ -380,12 +393,16 @@ try {
           ) {
             throw new Error('Backend quote does not match planned SKU/locality.');
           }
-          const placement = await api.request('/api/orders', 'POST', {
-            ...quoteRequest,
-            quoteFingerprint: quote.quoteFingerprint,
-            method: 'COD',
-            idempotencyKey: keyFor(context.entry),
-          });
+          const placement = await api.request<{ order?: { status: string }; payment?: { status: string } }>(
+            '/api/orders',
+            'POST',
+            {
+              ...quoteRequest,
+              quoteFingerprint: quote.quoteFingerprint,
+              method: 'COD',
+              idempotencyKey: keyFor(context.entry),
+            },
+          );
           const saved = await verifyCreated(context);
           if (!saved || placement.order?.status !== 'CONFIRMED' || placement.payment?.status !== 'UNPAID') {
             throw new Error('Order or payment readback failed; inspect before retry.');
@@ -411,3 +428,10 @@ try {
 } finally {
   await mongoose.disconnect();
 }
+
+type SeedCart = {
+  owner: string;
+  cartId: string;
+  version: number;
+  items: { variantId: string; quantity: string }[];
+};

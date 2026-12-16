@@ -1,5 +1,7 @@
 # Bối cảnh dự án website bán nội thất
 
+**16/12/2026:** Bỏ cấu hình triển khai bản trình diễn cho giảng viên. Cách chạy hiện hành là local bằng npm hoặc Docker Compose; CI tiếp tục build và test. Các mốc Production trước đây chỉ mô tả lịch sử.
+
 **15/12/2026 — đối chiếu báo cáo local:** Chủ dự án cho phép bổ sung giá vốn ước tính cho đúng 600 dòng đã bán của 100 đơn COD local theo 70% giá bán trên đơn. Lưu đối chiếu riêng để đọc báo cáo; không tính lại giá xuất hoặc sửa ledger lịch sử.
 
 **15/12/2026:** Chủ dự án xác nhận 100 đơn COD local đã giao và thu đủ, yêu cầu ghi nhận qua nghiệp vụ hiện có. Chỉ dẫn này thay quyết định tự xử lý ngày 12/12 cho riêng lô 100 đơn. Kết quả và backup xem `docs/STATUS.md`.

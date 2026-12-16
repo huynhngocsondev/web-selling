@@ -24,7 +24,10 @@ type SourceItem = {
 };
 type Taxonomy = {
   categories: Array<{ name: string; children: string[] }>;
-  currentProductAssignment: Record<string, { child?: string; defaultChild?: string; overrides?: Record<string, string> }>;
+  currentProductAssignment: Record<
+    string,
+    { child?: string; defaultChild?: string; overrides?: Record<string, string> }
+  >;
 };
 const source = JSON.parse(
   await readFile(join(repo, 'docs', 'catalog-refresh-2026-11', 'products.json'), 'utf8'),
@@ -115,7 +118,8 @@ for (const item of source.items) {
     slugs.has(item.slug) ||
     codes.has(code) ||
     !taxonomy.categories.some((root) => root.children.includes(targetChild(item)))
-  ) throw new Error(`Invalid product identity/category: ${item.slug}.`);
+  )
+    throw new Error(`Invalid product identity/category: ${item.slug}.`);
   slugs.add(item.slug);
   codes.add(code);
   for (const url of item.images) {
@@ -125,11 +129,15 @@ for (const item of source.items) {
       parsed.hostname !== 'nhaxinh.com' ||
       !parsed.pathname.startsWith('/wp-content/uploads/') ||
       imageUrls.has(url)
-    ) throw new Error(`Invalid or duplicate source image: ${url}.`);
+    )
+      throw new Error(`Invalid or duplicate source image: ${url}.`);
     imageUrls.add(url);
   }
 }
-if (imageUrls.size !== 57 || taxonomy.categories.reduce((sum, root) => sum + root.children.length, 0) !== 56) {
+if (
+  imageUrls.size !== 57 ||
+  taxonomy.categories.reduce((sum, root) => sum + root.children.length, 0) !== 56
+) {
   throw new Error('Approved image or child-category count changed.');
 }
 
@@ -145,7 +153,8 @@ async function backupIsVerified(): Promise<void> {
     !canonical.toLowerCase().startsWith(`${root.toLowerCase()}${sep}`) ||
     !basename(canonical).endsWith('.archive.gz') ||
     (await stat(canonical)).size === 0
-  ) throw new Error('Backup must be a nonempty archive outside Git.');
+  )
+    throw new Error('Backup must be a nonempty archive outside Git.');
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(canonical)) hash.update(chunk);
   if (hash.digest('hex') !== expected) throw new Error('Backup hash mismatch.');
@@ -181,7 +190,10 @@ async function main(): Promise<void> {
   const counts = await Promise.all(
     collections.map(async ({ name }) => ({ name, count: await db.collection(name).countDocuments({}) })),
   );
-  const carts = await db.collection('carts').find({}, { projection: { items: 1 } }).toArray();
+  const carts = await db
+    .collection('carts')
+    .find({}, { projection: { items: 1 } })
+    .toArray();
   if (
     counts.find((row) => row.name === 'users')?.count !== 8 ||
     counts.some((row) => !['users', 'sessions', 'carts'].includes(row.name) && row.count) ||
@@ -189,8 +201,19 @@ async function main(): Promise<void> {
   ) {
     throw new Error(`Expected exactly 8 users and empty business collections: ${JSON.stringify(counts)}`);
   }
-  console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry-run', target: 'loopback furniture_dev', users: 8,
-    roots: 11, children: 56, products: 30, imageAssets: imageUrls.size, variants: 0, orders: 0 }));
+  console.log(
+    JSON.stringify({
+      mode: apply ? 'apply' : 'dry-run',
+      target: 'loopback furniture_dev',
+      users: 8,
+      roots: 11,
+      children: 56,
+      products: 30,
+      imageAssets: imageUrls.size,
+      variants: 0,
+      orders: 0,
+    }),
+  );
   if (!apply) return;
   await backupIsVerified();
 
@@ -205,16 +228,26 @@ async function main(): Promise<void> {
   await mongoose.connection.transaction(async (session) => {
     // Refuse a concurrent import rather than overwriting any current catalog.
     if (
-      await Category.exists({}).session(session) ||
-      await Product.exists({}).session(session) ||
-      await ProductImageAsset.exists({}).session(session)
-    ) throw new Error('Concurrent or partial catalog import; no data overwritten.');
+      (await Category.exists({}).session(session)) ||
+      (await Product.exists({}).session(session)) ||
+      (await ProductImageAsset.exists({}).session(session))
+    )
+      throw new Error('Concurrent or partial catalog import; no data overwritten.');
     const childIds = new Map<string, Types.ObjectId>();
     for (const root of taxonomy.categories) {
       const rootId = new Types.ObjectId();
-      await Category.create([{
-        _id: rootId, name: root.name, parentId: null, isActive: true, childCount: root.children.length,
-      }], { session });
+      await Category.create(
+        [
+          {
+            _id: rootId,
+            name: root.name,
+            parentId: null,
+            isActive: true,
+            childCount: root.children.length,
+          },
+        ],
+        { session },
+      );
       for (const child of root.children) {
         if (childIds.has(child)) throw new Error(`Ambiguous child category: ${child}`);
         const childId = new Types.ObjectId();
@@ -239,36 +272,60 @@ async function main(): Promise<void> {
       const firstImage = assetUrls.get(item.images[0]!);
       if (!categoryId || !firstImage) throw new Error(`Missing category or image: ${item.slug}`);
       const content = description(item, firstImage);
-      await Product.create([{
-        productCode: `NX-${item.sourceCode.replace(/\D/g, '')}`,
-        slug: item.slug,
-        categoryId,
-        name: item.name,
-        shortDescription: item.facts.join('; ').slice(0, 500),
-        description: descriptionPlainText(content),
-        descriptionContent: content,
-        images: item.images.map((url, index) => ({
-          url: assetUrls.get(url),
-          altText: `${item.name} — ảnh ${index + 1}, nguồn Nhà Xinh`,
-        })),
-        highlights: item.facts.slice(0, 6).filter((fact) => fact.length <= 160),
-        specifications: [],
-        businessStatus: 'ACTIVE',
-      }], { session });
+      await Product.create(
+        [
+          {
+            productCode: `NX-${item.sourceCode.replace(/\D/g, '')}`,
+            slug: item.slug,
+            categoryId,
+            name: item.name,
+            shortDescription: item.facts.join('; ').slice(0, 500),
+            description: descriptionPlainText(content),
+            descriptionContent: content,
+            images: item.images.map((url, index) => ({
+              url: assetUrls.get(url),
+              altText: `${item.name} — ảnh ${index + 1}, nguồn Nhà Xinh`,
+            })),
+            highlights: item.facts.slice(0, 6).filter((fact) => fact.length <= 160),
+            specifications: [],
+            businessStatus: 'ACTIVE',
+          },
+        ],
+        { session },
+      );
       await Category.updateOne({ _id: categoryId }, { $inc: { directProductCount: 1 } }, { session });
     }
   });
   const [categories, products, assets, variants] = await Promise.all([
-    Category.countDocuments(), Product.find().select('descriptionContent images').lean().exec(),
-    ProductImageAsset.countDocuments({ storageState: 'ATTACHED' }), db.collection('variants').countDocuments({}),
+    Category.countDocuments(),
+    Product.find().select('descriptionContent images').lean().exec(),
+    ProductImageAsset.countDocuments({ storageState: 'ATTACHED' }),
+    db.collection('variants').countDocuments({}),
   ]);
   if (
-    categories !== 67 || products.length !== 30 || assets !== 57 || variants !== 0 ||
+    categories !== 67 ||
+    products.length !== 30 ||
+    assets !== 57 ||
+    variants !== 0 ||
     products.some((product) => !product.images.length || !product.descriptionContent)
-  ) throw new Error('Import committed but readback failed; investigate before retry.');
-  console.log(JSON.stringify({ complete: true, categories, products: products.length, attachedImages: assets, variants }));
+  )
+    throw new Error('Import committed but readback failed; investigate before retry.');
+  console.log(
+    JSON.stringify({
+      complete: true,
+      categories,
+      products: products.length,
+      attachedImages: assets,
+      variants,
+    }),
+  );
 }
 
 main()
-  .catch((error: unknown) => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; })
-  .finally(async () => { await mongoose.disconnect(); });
+  .catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await mongoose.disconnect();
+  });

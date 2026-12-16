@@ -24,6 +24,7 @@ interface CartContextValue {
   status: CartStatus;
   cart: CartDto | null;
   error: string;
+  clearLineError: (variantId: string) => void;
   lineErrors: Readonly<Record<string, string>>;
   savingVariants: ReadonlySet<string>;
   drawerOpen: boolean;
@@ -417,12 +418,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     drawerTriggerRef.current?.focus();
   }, []);
 
+  const clearLineError = useCallback(
+    (variantId: string) => {
+      if (!lineErrors[variantId]) return;
+      const next = { ...lineErrors };
+      delete next[variantId];
+      setLineErrors(next);
+      if (Object.keys(next).length === 0) setError('');
+    },
+    [lineErrors],
+  );
+
   const value = useMemo(
     () => ({
       status: currentStatus,
       cart: currentCart,
       error,
       lineErrors,
+      clearLineError,
       savingVariants,
       drawerOpen,
       addFailure,
@@ -440,6 +453,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       currentCart,
       error,
       lineErrors,
+      clearLineError,
       savingVariants,
       drawerOpen,
       addFailure,

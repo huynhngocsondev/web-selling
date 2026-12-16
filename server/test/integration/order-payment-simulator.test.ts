@@ -599,7 +599,7 @@ test('simulated receipt at verificationEndsAt expires and releases once; replay 
     const admin = await checkoutApi.createCheckoutUser('ADMIN');
     const customer = await checkoutApi.createCheckoutUser('CUSTOMER');
     const adminSession = await checkoutApi.loginCheckoutUser(admin.email);
-    const customerSession = await checkoutApi.loginCheckoutUser(customer.email);
+    await checkoutApi.loginCheckoutUser(customer.email);
     const shipping = await seedTestOnlyShippingFixture({ actorId: String(admin._id) });
     const variant = await checkoutApi.createCheckoutVariant();
     const assignment = await checkoutApi.checkoutApiRequest(

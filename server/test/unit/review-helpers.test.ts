@@ -208,7 +208,6 @@ test('review list queries allow only supported page sizes and filters', () => {
 });
 
 test('product enrichment parser enforces limits and unique references', () => {
-  const id = productId.toHexString();
   const parsed = parseProductEnrichmentInput({
     shortDescription: '  Mô tả ngắn  ',
     highlights: ['Bền', 'Đẹp'],

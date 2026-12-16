@@ -16,7 +16,7 @@ export interface AppConfig {
   port: number;
   /** First configured origin; preserved for callers that expect one origin. */
   clientOrigin: string;
-  /** Every origin allowed to call the API (explicit CLIENT_ORIGIN entries plus Vercel deployment URLs). */
+  /** Every origin allowed to call the API (explicit CLIENT_ORIGIN entries). */
   clientOrigins: readonly string[];
   nodeEnv: string;
   mongoUri?: string;
@@ -102,56 +102,15 @@ export interface ClientOriginsConfiguration {
   cookieSecure: boolean;
 }
 
-function readVercelOrigins(env: NodeJS.ProcessEnv): string[] {
-  if (!env.VERCEL) return [];
-
-  const candidates = [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]
-    .map((value) => value?.trim())
-    .filter((value): value is string => Boolean(value))
-    .map((value) => (value.includes('://') ? value : `https://${value}`));
-
-  const origins: string[] = [];
-  for (const candidate of candidates) {
-    try {
-      const origin = readClientOrigin(candidate);
-      if (!origins.includes(origin)) origins.push(origin);
-    } catch {
-      // Vercel-provided URLs are optional; a malformed one never widens CORS.
-    }
-  }
-  return origins;
-}
-
-/**
- * CLIENT_ORIGIN may list several comma-separated origins so one backend serves a
- * production alias and preview deployments. Vercel's own deployment URLs are
- * added only when running on Vercel; unknown origins stay rejected by CORS/CSRF.
- */
-export function resolveClientOrigins(
-  rawClientOrigin: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-): ClientOriginsConfiguration {
+export function resolveClientOrigins(rawClientOrigin: string | undefined): ClientOriginsConfiguration {
   const configured = (rawClientOrigin ?? '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean)
-    .map((value) => readClientOrigin(value));
-
-  const allowed: string[] = [];
-  for (const origin of [...configured, ...readVercelOrigins(env)]) {
-    if (!allowed.includes(origin)) allowed.push(origin);
-  }
-
-  const configuredPrimary = configured[0];
-  return {
-    primary: allowed[0] ?? readClientOrigin(undefined),
-    allowed,
-    // Keep legacy local behaviour: the primary configured origin decides cookie
-    // security; with no explicit origin, a Vercel-provided HTTPS origin decides.
-    cookieSecure: configuredPrimary
-      ? new URL(configuredPrimary).protocol === 'https:'
-      : allowed.some((origin) => new URL(origin).protocol === 'https:'),
-  };
+    .map(readClientOrigin);
+  const allowed = [...new Set(configured)];
+  const primary = allowed[0] ?? readClientOrigin(undefined);
+  return { primary, allowed, cookieSecure: new URL(primary).protocol === 'https:' };
 }
 
 function readSessionSecret(rawSecret: string | undefined): string | undefined {
@@ -188,7 +147,7 @@ const localPaymentSimulator = resolveLocalPaymentSimulatorConfiguration({
   mongoUri: databaseConfig.mongoUri,
   authTestDatabase: process.env.AUTH_TEST_DATABASE?.trim(),
 });
-const clientOrigins = resolveClientOrigins(process.env.CLIENT_ORIGIN, process.env);
+const clientOrigins = resolveClientOrigins(process.env.CLIENT_ORIGIN);
 const clientOrigin = clientOrigins.primary;
 const sessionSecret = readSessionSecret(process.env.SESSION_SECRET);
 const sessionStoreEncryptionKey = readSessionSecret(process.env.SESSION_STORE_ENCRYPTION_KEY);

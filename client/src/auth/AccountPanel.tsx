@@ -78,7 +78,7 @@ export default function AccountPanel() {
     if (!passwordValues.next || new TextEncoder().encode(passwordValues.next).length > 1024) {
       fieldErrors.next = t('passwordDialog.newPasswordError');
     }
-    if (passwordValues.confirmation !== passwordValues.next) {
+    if (!passwordValues.confirmation || passwordValues.confirmation !== passwordValues.next) {
       fieldErrors.confirmation = t('passwordDialog.confirmPasswordError');
     }
     setPasswordErrors(fieldErrors);

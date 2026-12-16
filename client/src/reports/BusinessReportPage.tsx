@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ChartNoAxesCombined, FileDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -169,13 +169,16 @@ export default function BusinessReportPage() {
     setSearch(next, { replace: true });
   }, [rawChartGroupBy, chartGroupBy, search, setSearch]);
 
-  function reportParams(pageValue: string) {
-    const params = new URLSearchParams({ from, to, groupBy, chartGroupBy, page: pageValue });
-    for (const [key, value] of Object.entries({ categoryId, productId, skuId, q })) {
-      if (value) params.set(key, value);
-    }
-    return params;
-  }
+  const reportParams = useCallback(
+    (pageValue: string) => {
+      const params = new URLSearchParams({ from, to, groupBy, chartGroupBy, page: pageValue });
+      for (const [key, value] of Object.entries({ categoryId, productId, skuId, q })) {
+        if (value) params.set(key, value);
+      }
+      return params;
+    },
+    [from, to, groupBy, chartGroupBy, categoryId, productId, skuId, q],
+  );
 
   useEffect(() => {
     let current = true;
@@ -237,6 +240,7 @@ export default function BusinessReportPage() {
     q,
     page,
     missingPage,
+    reportParams,
     refresh,
     setSearch,
   ]);

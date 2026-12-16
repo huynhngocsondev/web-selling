@@ -49,14 +49,14 @@ export default function RegisterForm({ onRegister, onNavigateLogin }: RegisterFo
     if (
       !values.displayName.trim() ||
       values.displayName.trim().length > 100 ||
-      /[\u0000-\u001F\u007F]/.test(values.displayName)
+      /[^\u0020-\u007e\u0080-\uffff]/.test(values.displayName)
     ) {
       errors.displayName = t('register.nameInvalid');
     }
     if (!values.password || new TextEncoder().encode(values.password).length > 1024) {
       errors.password = t('register.passwordInvalid');
     }
-    if (values.confirmation !== values.password) {
+    if (!values.confirmation || values.confirmation !== values.password) {
       errors.confirmation = t('register.confirmationMismatch');
     }
     setFieldErrors(errors);

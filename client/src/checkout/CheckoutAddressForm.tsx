@@ -9,13 +9,10 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { normalizeCheckoutVoucherCode } from './voucher-code';
 
-export interface CheckoutAddressDraft {
-  recipientName: string;
-  phone: string;
-  streetAddress: string;
-  localityId: string;
-  wardCode: string;
-}
+import { useState } from 'react';
+import { validateAddress, type AddressDraft } from './address-validation';
+
+export type CheckoutAddressDraft = AddressDraft;
 
 export default function CheckoutAddressForm({
   address,
@@ -66,6 +63,10 @@ export default function CheckoutAddressForm({
 }) {
   const { t } = useTranslation('checkout');
   const availableLocalities = localities.filter((locality) => locality.available);
+
+  const { t: addressText } = useTranslation('account');
+  const [attempted, setAttempted] = useState(false);
+  const errors = attempted ? validateAddress(address, availableLocalities, wards, addressText) : {};
 
   return (
     <section
@@ -141,13 +142,21 @@ export default function CheckoutAddressForm({
         />
       )}
       <form
-        onSubmit={onSubmit}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setAttempted(true);
+          if (!Object.keys(validateAddress(address, availableLocalities, wards, addressText)).length)
+            onSubmit(event);
+        }}
         className="mt-5 grid gap-4 sm:grid-cols-2"
         aria-busy={quoteStatus === 'loading'}
       >
-        <FormField id="checkout-recipient-name" label={t('address.recipient')}>
+        <FormField error={errors.recipientName} id="checkout-recipient-name" label={t('address.recipient')}>
           <Input
             id="checkout-recipient-name"
+            aria-invalid={Boolean(errors.recipientName)}
+            aria-describedby={errors.recipientName ? 'checkout-recipient-name-error' : undefined}
             autoComplete="name"
             required
             maxLength={100}
@@ -155,9 +164,11 @@ export default function CheckoutAddressForm({
             onChange={(event) => onAddressChange('recipientName', event.target.value)}
           />
         </FormField>
-        <FormField id="checkout-phone" label={t('address.phone')}>
+        <FormField error={errors.phone} id="checkout-phone" label={t('address.phone')}>
           <Input
             id="checkout-phone"
+            aria-invalid={Boolean(errors.phone)}
+            aria-describedby={errors.phone ? 'checkout-phone-error' : undefined}
             type="tel"
             autoComplete="tel"
             required
@@ -166,9 +177,16 @@ export default function CheckoutAddressForm({
             onChange={(event) => onAddressChange('phone', event.target.value)}
           />
         </FormField>
-        <FormField id="checkout-street" label={t('address.street')} className="sm:col-span-2">
+        <FormField
+          error={errors.streetAddress}
+          id="checkout-street"
+          label={t('address.street')}
+          className="sm:col-span-2"
+        >
           <Input
             id="checkout-street"
+            aria-invalid={Boolean(errors.streetAddress)}
+            aria-describedby={errors.streetAddress ? 'checkout-street-error' : undefined}
             autoComplete="street-address"
             required
             maxLength={300}
@@ -176,7 +194,7 @@ export default function CheckoutAddressForm({
             onChange={(event) => onAddressChange('streetAddress', event.target.value)}
           />
         </FormField>
-        <FormField id="checkout-locality" label={t('address.locality')}>
+        <FormField error={errors.localityId} id="checkout-locality" label={t('address.locality')}>
           <Select
             value={address.localityId}
             onValueChange={(value) => onAddressChange('localityId', value)}
@@ -184,6 +202,8 @@ export default function CheckoutAddressForm({
           >
             <SelectTrigger
               id="checkout-locality"
+              aria-invalid={Boolean(errors.localityId)}
+              aria-describedby={errors.localityId ? 'checkout-locality-error' : undefined}
               className="w-full"
               aria-label={t('address.locality')}
               aria-required="true"
@@ -203,7 +223,7 @@ export default function CheckoutAddressForm({
             </SelectContent>
           </Select>
         </FormField>
-        <FormField id="checkout-ward" label={t('address.ward')}>
+        <FormField error={errors.wardCode} id="checkout-ward" label={t('address.ward')}>
           <Select
             value={address.wardCode}
             onValueChange={(value) => onAddressChange('wardCode', value)}
@@ -211,6 +231,8 @@ export default function CheckoutAddressForm({
           >
             <SelectTrigger
               id="checkout-ward"
+              aria-invalid={Boolean(errors.wardCode)}
+              aria-describedby={errors.wardCode ? 'checkout-ward-error' : undefined}
               className="w-full"
               aria-label={t('address.ward')}
               aria-required="true"
@@ -281,14 +303,7 @@ export default function CheckoutAddressForm({
         )}
         {localityState === 'ready' && availableLocalities.length > 0 && (
           <div className="sm:col-span-2">
-            <Button
-              type="submit"
-              disabled={
-                quoteStatus === 'loading' ||
-                !address.localityId ||
-                !wards.some((ward) => ward.code === address.wardCode)
-              }
-            >
+            <Button type="submit" disabled={quoteStatus === 'loading' || wardState === 'loading'}>
               {quoteStatus === 'loading' ? t('address.calculating') : t('address.viewShipping')}
             </Button>
           </div>

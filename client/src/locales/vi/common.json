@@ -121,7 +121,6 @@
     "invalidResponse": "Backend trả về phản hồi không hợp lệ.",
     "httpFailure": "Không thể hoàn tất yêu cầu (HTTP {{status}}).",
     "csrfUnavailable": "Backend chưa cấp được mã bảo vệ. Vui lòng thử lại.",
-    "vercelProtection": "Truy cập bị chặn bởi Vercel Authentication. Đăng nhập Vercel hoặc dùng https://web-selling.vercel.app/login.",
     "invalidJson": "Backend trả về dữ liệu không phải JSON hợp lệ.",
     "httpResponse": "Backend trả HTTP {{status}}.",
     "invalidContract": "Backend trả về dữ liệu không đúng định dạng theo API contract."

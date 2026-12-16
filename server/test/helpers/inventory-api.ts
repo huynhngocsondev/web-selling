@@ -11,7 +11,7 @@ import { initializeCatalogReadiness } from '../../src/catalog/readiness.js';
 import { createCategory, createProduct, createVariant } from '../../src/catalog/catalog-service.js';
 import { initializeInventoryReadiness } from '../../src/inventory/readiness.js';
 import InventoryAdjustment from '../../src/models/InventoryAdjustment.js';
-import InventoryBalance from '../../src/models/InventoryBalance.js';
+
 import InventoryIssue from '../../src/models/InventoryIssue.js';
 import InventoryMovement from '../../src/models/InventoryMovement.js';
 import InventoryReceipt from '../../src/models/InventoryReceipt.js';
@@ -197,10 +197,10 @@ function hasVariant(value: unknown, variantId: string): boolean {
 
 export function pauseNextInventoryMovement(variantId: string): CoordinatedRaceGate {
   const { pause, gate } = createRaceGate();
-  const model = InventoryMovement as unknown as { create: (...args: any[]) => any };
+  const model = InventoryMovement as unknown as { create: (...args: unknown[]) => Promise<unknown> };
   const original = model.create;
   let claimed = false;
-  model.create = async function (...args: any[]) {
+  model.create = async function (...args: unknown[]) {
     if (!claimed && hasVariant(args[0], variantId)) {
       claimed = true;
       await pause();
@@ -226,10 +226,11 @@ export function pauseNextVoucherCancellationSave(
       : modelName === 'issue'
         ? InventoryIssue
         : InventoryAdjustment;
-  const prototype = (model as unknown as { prototype: { save: (...args: any[]) => any } }).prototype;
+  const prototype = (model as unknown as { prototype: { save: (...args: unknown[]) => Promise<unknown> } })
+    .prototype;
   const original = prototype.save;
   let claimed = false;
-  prototype.save = async function (this: { _id?: unknown; status?: unknown }, ...args: any[]) {
+  prototype.save = async function (this: { _id?: unknown; status?: unknown }, ...args: unknown[]) {
     if (!claimed && String(this._id) === voucherId && this.status === 'CANCELLED') {
       claimed = true;
       await pause();

@@ -45,14 +45,20 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const knownProductIds = useRef(new Set<string>());
   const productReferenceCounts = useRef(new Map<string, number>());
-  const productIds =
-    authStatus === 'signed-in' && user?.role === 'CUSTOMER' && saved.ownerId === user.id
-      ? saved.productIds
-      : new Set<string>();
-  const checkedIds =
-    authStatus === 'signed-in' && user?.role === 'CUSTOMER' && checked.ownerId === user.id
-      ? checked.productIds
-      : new Set<string>();
+  const productIds = useMemo(
+    () =>
+      authStatus === 'signed-in' && user?.role === 'CUSTOMER' && saved.ownerId === user.id
+        ? saved.productIds
+        : new Set<string>(),
+    [authStatus, user?.id, user?.role, saved],
+  );
+  const checkedIds = useMemo(
+    () =>
+      authStatus === 'signed-in' && user?.role === 'CUSTOMER' && checked.ownerId === user.id
+        ? checked.productIds
+        : new Set<string>(),
+    [authStatus, user?.id, user?.role, checked],
+  );
   const checkedIdsRef = useRef(checkedIds);
   const queuedIdsRef = useRef(queuedIds);
   checkedIdsRef.current = checkedIds;
@@ -89,7 +95,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       setStatus('loading');
       setError('');
     },
-    [authStatus, user?.id, user?.role],
+    [authStatus, user?.role],
   );
 
   const releaseProduct = useCallback((productId: string) => {

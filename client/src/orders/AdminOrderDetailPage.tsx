@@ -319,10 +319,16 @@ export default function AdminOrderDetailPage() {
           />
           <div className="flex flex-wrap items-center gap-2">
             {order && (
-                <Button ref={previewTriggerRef} type="button" variant="outline" disabled={loading || preparingPreview} onClick={() => void previewSalesSlip()}>
-                  <FileDown aria-hidden="true" className="size-4" />
-                  {preparingPreview ? 'Đang chuẩn bị…' : 'Xuất phiếu bán hàng'}
-                </Button>
+              <Button
+                ref={previewTriggerRef}
+                type="button"
+                variant="outline"
+                disabled={loading || preparingPreview}
+                onClick={() => void previewSalesSlip()}
+              >
+                <FileDown aria-hidden="true" className="size-4" />
+                {preparingPreview ? 'Đang chuẩn bị…' : 'Xuất phiếu bán hàng'}
+              </Button>
             )}
             <Link
               to={`/admin/orders${location.search}`}
@@ -333,9 +339,19 @@ export default function AdminOrderDetailPage() {
             </Link>
           </div>
         </div>
-        {order && <p className="m-0 text-xs text-secondary-text">Phiếu bán hàng để lưu/in, không phải hóa đơn điện tử hoặc chứng từ thuế.</p>}
-        {preparingPreview && <p role="status" className="text-sm text-secondary-text">Đang chuẩn bị bản xem trước…</p>}
-        {exportError && <FormMessage title="Chưa dựng được phiếu bán hàng" message={exportError} variant="error" />}
+        {order && (
+          <p className="m-0 text-xs text-secondary-text">
+            Phiếu bán hàng để lưu/in, không phải hóa đơn điện tử hoặc chứng từ thuế.
+          </p>
+        )}
+        {preparingPreview && (
+          <p role="status" className="text-sm text-secondary-text">
+            Đang chuẩn bị bản xem trước…
+          </p>
+        )}
+        {exportError && (
+          <FormMessage title="Chưa dựng được phiếu bán hàng" message={exportError} variant="error" />
+        )}
         <DocumentPreviewDialog
           data={preview?.document ?? null}
           filenameBase={preview ? `phieu-ban-hang_${preview.orderCode.replace(/[^a-zA-Z0-9_-]/gu, '-')}` : ''}

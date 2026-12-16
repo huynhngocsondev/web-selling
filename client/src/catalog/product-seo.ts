@@ -41,7 +41,7 @@ export function sanitizeSeoText(value: unknown, maxLength: number): string {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(/<[^>]*>/g, ' ')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[^\u0020-\u007e\u0080-\uffff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > maxLength ? cleaned.slice(0, maxLength).trimEnd() : cleaned;

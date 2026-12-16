@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Tag, Search, Plus, Pencil, Power } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -66,30 +66,33 @@ export default function AdminVouchersPage() {
     setDraft((current) => ({ ...current, [field]: value }));
   }
 
-  async function reload(nextPage = page) {
-    setLoading(true);
-    setError('');
-    try {
-      const result = await getAdminVouchers({
-        q: appliedSearch || undefined,
-        status: appliedStatus,
-        type: appliedType,
-        page: nextPage,
-        limit: pageSize,
-      });
-      setVouchers(result.items);
-      setPage(result.page);
-      setTotalItems(result.totalItems);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : i18n.t('voucher:errors.loadFallback'));
-    } finally {
-      setLoading(false);
-    }
-  }
+  const reload = useCallback(
+    async (nextPage: number) => {
+      setLoading(true);
+      setError('');
+      try {
+        const result = await getAdminVouchers({
+          q: appliedSearch || undefined,
+          status: appliedStatus,
+          type: appliedType,
+          page: nextPage,
+          limit: pageSize,
+        });
+        setVouchers(result.items);
+        setPage(result.page);
+        setTotalItems(result.totalItems);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : i18n.t('voucher:errors.loadFallback'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [appliedSearch, appliedStatus, appliedType, pageSize],
+  );
 
   useEffect(() => {
     void reload(1);
-  }, [appliedSearch, appliedStatus, appliedType, pageSize]);
+  }, [reload]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

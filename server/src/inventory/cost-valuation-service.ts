@@ -218,10 +218,10 @@ export async function declareCurrentCost(
               costState: 'KNOWN',
               onHandCostVnd: input.totalCostVnd,
               costSource: input.costSource,
-               lastEventId: eventId,
-             },
-             $inc: { version: 1 },
-           },
+              lastEventId: eventId,
+            },
+            $inc: { version: 1 },
+          },
           // This first valuation supplies the source for a previously unvalued balance.
           { session, overwriteImmutable: true },
         ).exec();

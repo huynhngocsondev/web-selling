@@ -222,7 +222,11 @@ export default function VariantEditor({
         initialFormValuesRef.current ===
           JSON.stringify({
             sku,
-            attributes: attributes.map(({ hexDraft: _draft, ...row }) => row),
+            attributes: attributes.map((attribute) => {
+              const row = { ...attribute };
+              delete row.hexDraft;
+              return row;
+            }),
             price,
             isActive,
             shippingGroupId,

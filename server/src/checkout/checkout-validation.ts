@@ -1,3 +1,4 @@
+import { isContactPhone } from '../shipping/contact-phone.js';
 import { Types } from 'mongoose';
 import { checkoutInvalid } from './checkout-errors.js';
 
@@ -26,7 +27,7 @@ const allowedKeys = new Set([
 function readText(value: unknown, field: string, maxLength: number): string {
   if (typeof value !== 'string') throw checkoutInvalid(`${field} không hợp lệ.`);
   const text = value.trim();
-  if (text.length < 1 || text.length > maxLength || /[\u0000-\u001f\u007f]/.test(text)) {
+  if (text.length < 1 || text.length > maxLength || /[^\u0020-\u007e\u0080-\uffff]/.test(text)) {
     throw checkoutInvalid(`${field} phải có từ 1 đến ${maxLength} ký tự.`);
   }
   return text;
@@ -68,11 +69,13 @@ export function parseCheckoutQuoteRequest(value: unknown): CheckoutQuoteRequest 
     }
     voucherCode = trimmed || undefined;
   }
+  const phone = readText(input.phone, 'Số liên hệ', 40);
+  if (!isContactPhone(phone)) throw checkoutInvalid('Số liên hệ cần có từ 9 đến 15 chữ số.');
   return {
     expectedCartId: new Types.ObjectId(input.expectedCartId).toHexString(),
     expectedCartVersion: input.expectedCartVersion,
     recipientName: readText(input.recipientName, 'Tên người nhận', 100),
-    phone: readText(input.phone, 'Số liên hệ', 40),
+    phone,
     streetAddress: readText(input.streetAddress, 'Địa chỉ', 300),
     localityId: new Types.ObjectId(input.localityId).toHexString(),
     wardCode: input.wardCode,

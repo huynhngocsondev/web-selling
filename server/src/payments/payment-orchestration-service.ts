@@ -62,7 +62,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       Order.findById(attempt.orderId).lean().exec(),
     ]);
     if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
-    return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
+    return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt);
   }
 
   async claimForSubmission(
@@ -91,12 +91,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       ) {
         return {
           status: 'UNAVAILABLE',
-          attempt: snapshot(
-            attempt,
-            payment?.amountDueVnd ?? 0n,
-            payment?.paymentDueAt ?? attempt.expiresAt,
-            order?.status ?? 'CANCELLED',
-          ),
+          attempt: snapshot(attempt, payment?.amountDueVnd ?? 0n, payment?.paymentDueAt ?? attempt.expiresAt),
         };
       }
       // Serialize charge initiation against customer cancellation using the shared Order CAS.
@@ -112,7 +107,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       if (orderClaim.modifiedCount !== 1) {
         return {
           status: 'UNAVAILABLE',
-          attempt: snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt, order.status),
+          attempt: snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt),
         };
       }
       const claimed = await PaymentAttempt.findOneAndUpdate(
@@ -144,7 +139,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         throw orderConflict('PAYMENT_STATE_CHANGED', 'Payment thay đổi trong lúc bắt đầu handoff.');
       return {
         status: 'CLAIMED',
-        attempt: snapshot(claimed, payment.amountDueVnd, payment.paymentDueAt, order.status),
+        attempt: snapshot(claimed, payment.amountDueVnd, payment.paymentDueAt),
       };
     });
   }
@@ -278,7 +273,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
         if (paymentUpdate.modifiedCount !== 1)
           throw orderConflict('PAYMENT_STATE_CHANGED', 'Không lưu được kết quả handoff payment một lần.');
       }
-      return snapshot(savedAttempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
+      return snapshot(savedAttempt, payment.amountDueVnd, payment.paymentDueAt);
     });
   }
 
@@ -293,7 +288,7 @@ export class MongoPaymentAttemptStore implements PaymentAttemptStore {
       Order.findById(attempt.orderId).session(session).exec(),
     ]);
     if (!payment || !order || payment.method === 'COD' || !payment.paymentDueAt) return null;
-    return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt, order.status);
+    return snapshot(attempt, payment.amountDueVnd, payment.paymentDueAt);
   }
 }
 
@@ -525,7 +520,6 @@ function snapshot(
   },
   amountVnd: unknown,
   paymentDueAt: Date,
-  _orderStatus: string,
 ): PaymentAttemptSnapshot {
   return {
     attemptId: attempt.attemptId,

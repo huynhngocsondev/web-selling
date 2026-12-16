@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { AuthApiError } from '../../api';
 import FormMessage from '../../components/FormMessage';
 import { Button } from '../../components/ui/button';
@@ -38,7 +38,7 @@ export default function CatalogLifecycleDialog({
   const wasOpenRef = useRef(false);
   if (open && focusReturnLabel) focusReturnLabelRef.current = focusReturnLabel;
 
-  function restoreFocus() {
+  const restoreFocus = useCallback(() => {
     const namedTrigger = focusReturnLabelRef.current
       ? Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
           (button) =>
@@ -57,12 +57,12 @@ export default function CatalogLifecycleDialog({
       if (document.activeElement === target) return;
     }
     fallbackFocusRef.current?.focus();
-  }
+  }, [triggerRef, fallbackFocusRef]);
 
   useEffect(() => {
     if (wasOpenRef.current && !open) window.setTimeout(restoreFocus, 0);
     wasOpenRef.current = open;
-  }, [open]);
+  }, [open, restoreFocus]);
 
   const close = () => {
     if (pending) return;

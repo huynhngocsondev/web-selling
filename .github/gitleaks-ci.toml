@@ -1,0 +1,48 @@
+[extend]
+useDefault = true
+
+# Exact non-secret test identifiers only. Keep the default rules for all other values.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/cost-inventory-writers\.test\.ts$']
+regexes = ['^(TEST_TC27_VALUATION)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/cost-ledger-persistence\.test\.ts$']
+regexes = ['^(cost-valuation-test-0001|cost-valuation-test-0002|cost-valuation-race-001|cost-valuation-race-002)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/order-cod-placement\.test\.ts$']
+regexes = ['^(TEST-COD-INTERNAL-001)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/order-cost-shipping\.test\.ts$']
+regexes = ['^(TEST_COST_012_MIXED_RETURN|TEST_COST_012_LOSS_FAILURE|TEST_COST_012_LOSS_REMAINING|TEST_COST_012_LOSS_FOUND|TEST_COST_012_VNPAY_FOUND_ORDER|TEST_COST_012_VNPAY_LOSS|TEST_COST_012_VNPAY_FOUND|TEST_COST_012_VNPAY_FOUND_AGAIN|TEST_COST_012_VNPAY_LOSS_SECOND|TEST_COST_012_VNPAY_FOUND_DAMAGED|TEST_COST_012_VNPAY_FOUND_RACE)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/order-inventory-return\.test\.ts$']
+regexes = ['^(TEST-T010-LEGACY-RETURN)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/integration/order-return-cancellation\.test\.ts$']
+regexes = ['^(TEST-CANCEL-APPROVE-01|TEST-VNPAY-RETURN-01)$']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['(^|/)server/test/unit/cost-source-validation\.test\.ts$']
+regexes = ['^(legacy-grounded-001|legacy-estimated-001|legacy-estimated-002|legacy-estimated-003)$']
+
+# Retired idempotency fixtures, only in the two commits that used them.
+[[rules.allowlists]]
+condition = "AND"
+commits = ['3a7ddab551f9d13c96743ab8fc4e377b69eed394', '8457d9af375f2652141e914e38e8b55d770661be']
+paths = ['^server/test/integration/order-cost-shipping\.test\.ts$']
+regexes = ['^TEST_COST_012_(DECISION_ORDER|DECISION_RETURN|STALE_DECISION|DECISION_REVOKE|MOMO_FOUND|MOMO_FOUND_AGAIN|MOMO_FOUND_DAMAGED|MOMO_FOUND_RACE|MOMO_FOUND_ORDER)$']

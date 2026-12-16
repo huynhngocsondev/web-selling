@@ -56,7 +56,7 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
   assert.equal((await account.login(customerA.email)).response.status, 200);
   let customerCartResponse = await account.getCart();
   assert.equal(customerCartResponse.status, 200);
-  let customerCart = (await customerCartResponse.json()) as { cartId: string; version: number };
+  const customerCart = (await customerCartResponse.json()) as { cartId: string; version: number };
   const customerLine = await addItem(account, customerCart, duplicateVariant, '3');
   assert.equal(customerLine.status, 200);
   const customerAfterAdd = (await customerLine.json()) as { cartId: string; version: number };
@@ -89,7 +89,11 @@ test('guest login merges duplicate/distinct rows once and preserves a newly unav
     owner: string;
     cartId: string;
     version: number;
-    items: Array<{ variantId: string; quantity: string; availability: { state: string } }>;
+    items: Array<{
+      variantId: string;
+      quantity: string;
+      availability: { state: string; availableQuantity?: string };
+    }>;
   };
   assert.equal(merged.owner, 'CUSTOMER');
   assert.equal(merged.cartId, customerAfterAdd.cartId);

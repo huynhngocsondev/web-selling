@@ -3,7 +3,6 @@ import {
   isApiHealthResponse,
   isDatabaseReadinessResponse,
   isDemoResponse,
-  isVercelProtectedResponse,
   type ApiResponseValidator,
   type ApiHealthResponse,
   type ApiResult,
@@ -693,14 +692,10 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new AuthApiError(i18n.t('common:api.network'), 0, 'NETWORK_ERROR');
   }
 
-  const protectionCheck = isVercelProtectedResponse(response);
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    if (await protectionCheck) {
-      throw new AuthApiError(i18n.t('common:api.vercelProtection'), response.status, 'VERCEL_PROTECTION');
-    }
     if (response.status === 204) return undefined as T;
     throw new AuthApiError(i18n.t('common:api.invalidResponse'), response.status, 'INVALID_RESPONSE');
   }
@@ -767,6 +762,14 @@ async function cartResponse(path: string, init: RequestInit = {}): Promise<CartD
     throw new AuthApiError('Backend trả về thông tin giỏ hàng không hợp lệ.', 0, 'INVALID_RESPONSE');
   }
   return body;
+}
+
+export async function canAddCartQuantity(variantId: string, quantity: bigint, signal: AbortSignal) {
+  const result = await authRequest<{ allowed: boolean }>(
+    `/api/cart/items/${encodeURIComponent(variantId)}/can-add?quantity=${quantity}`,
+    { signal },
+  );
+  return result.allowed === true;
 }
 
 export function getCart(): Promise<CartDto> {
@@ -3756,7 +3759,10 @@ export async function getAdminDashboard(
   return body as unknown as AdminDashboardData;
 }
 
-export async function getAdminOrder(orderId: string, signal?: AbortSignal): Promise<AdminOrderDetailSnapshot> {
+export async function getAdminOrder(
+  orderId: string,
+  signal?: AbortSignal,
+): Promise<AdminOrderDetailSnapshot> {
   const body = await authRequest<unknown>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { signal });
   if (!isRecord(body) || !isAdminOrderDetailSnapshot(body.order))
     throw new AuthApiError('Chi tiết đơn hàng quản trị trả về không hợp lệ.', 0, 'INVALID_RESPONSE');

@@ -7,7 +7,6 @@ import {
   isApiHealthResponse,
   isDatabaseReadinessResponse,
   isDemoResponse,
-  VERCEL_PROTECTION_MESSAGE,
 } from '../src/api-response.ts';
 import { isWishlistPageDto, isWishlistStatusResponseDto } from '../src/customer-products/dto.ts';
 
@@ -402,21 +401,6 @@ test('a demo-only full-refund fixture may omit actual-transfer confirmation whil
     }),
     false,
   );
-});
-
-test('recognizes a Vercel Authentication page returned instead of API JSON', async () => {
-  const response = new Response('<!doctype html><title>Login – Vercel</title><p>Vercel Authentication</p>', {
-    status: 200,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
-  });
-
-  const result = await decodeApiResponse(response, isDemoResponse);
-
-  assert.equal(result.ok, false);
-  if (!result.ok) {
-    assert.equal(result.statusCode, 200);
-    assert.equal(result.message, VERCEL_PROTECTION_MESSAGE);
-  }
 });
 
 test('keeps the generic invalid-JSON message for unrelated HTML responses', async () => {

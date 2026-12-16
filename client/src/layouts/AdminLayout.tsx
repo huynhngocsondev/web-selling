@@ -409,6 +409,13 @@ export default function AdminLayout() {
         </header>
 
         <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-8 lg:py-9">
+          {location.state?.storefrontDenied === true && (
+            <FormMessage
+              title={t('admin.adminAreaFallback')}
+              message={t('admin.storefrontDenied')}
+              className="mb-4"
+            />
+          )}
           <div className="mx-auto w-full max-w-screen-2xl">
             <Outlet />
           </div>

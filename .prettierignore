@@ -7,7 +7,6 @@
 **/backup/
 **/backups/
 **/.env*
-**/.vercel/
 **/.headless-profile/
 **/.demo-seed/
 **/*.min.*

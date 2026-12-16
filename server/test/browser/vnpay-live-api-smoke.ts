@@ -42,7 +42,7 @@ const { signVnpayParams } = await import('../../src/payments/providers/vnpay-cod
 const { connectCatalogChrome } = await import('./catalog-browser-cdp.mjs');
 let vite: ChildProcess | undefined;
 let chrome: ChildProcess | undefined;
-let browser: any;
+let browser: import('./catalog-browser-cdp.mjs').CatalogBrowser | undefined;
 let stopApi: (() => void) | undefined;
 async function wait(check: () => Promise<boolean>, label: string) {
   for (let i = 0; i < 100; i++) {
@@ -97,7 +97,7 @@ try {
     ).status,
     200,
   );
-  const cart = await helpers.addCheckoutCartLine(String(buyer._id), variant.variantId);
+  await helpers.addCheckoutCartLine(String(buyer._id), variant.variantId);
   const root = resolve(process.cwd(), '..');
   vite = spawn(
     process.execPath,
@@ -146,8 +146,8 @@ try {
   await browser.command('Network.enable');
   const axeSource = await readFile(resolve(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
   async function assertAccessible(label: string) {
-    await browser.evaluate(axeSource);
-    const violations = await browser.evaluate(
+    await browser!.evaluate(axeSource);
+    const violations = await browser!.evaluate(
       `axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }).then(r => r.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))`,
     );
     assert.deepEqual(violations, [], `${label} axe violations: ${JSON.stringify(violations)}`);
@@ -204,7 +204,7 @@ try {
     patterns: [{ urlPattern: `${payUrl}*`, resourceType: 'Document' }],
   });
   browser.on('Fetch.requestPaused', ({ requestId }: { requestId: string }) =>
-    browser.command('Fetch.fulfillRequest', {
+    browser!.command('Fetch.fulfillRequest', {
       requestId,
       responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
@@ -284,6 +284,10 @@ try {
   stop(chrome);
   stop(vite);
   if (stopApi) await stopApi();
+  await removeTestProfile();
+}
+
+async function removeTestProfile() {
   try {
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   } catch (error) {

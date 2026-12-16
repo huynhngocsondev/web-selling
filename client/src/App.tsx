@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AuthProvider } from './auth/AuthProvider';
@@ -87,10 +88,24 @@ function NotFoundPage() {
   );
 }
 
+function PageTitle() {
+  const { pathname } = useLocation();
+  const { t } = useTranslation('layout');
+  useEffect(() => {
+    const [, section, detail] = pathname.split('/');
+    if (section === 'products' && detail) return;
+    const titles = t('titles', { returnObjects: true }) as Record<string, string>;
+    const key = section || 'home';
+    document.title = Object.hasOwn(titles, key) ? titles[key] + ' | ' + titles.brand : titles.brand;
+  }, [pathname, t]);
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
+        <PageTitle />
         <Routes>
           <Route element={<RequireStorefront />}>
             <Route element={<StorefrontLayout />}>

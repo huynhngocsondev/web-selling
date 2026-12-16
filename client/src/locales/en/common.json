@@ -121,7 +121,6 @@
     "invalidResponse": "The server returned an invalid response.",
     "httpFailure": "Could not complete the request (HTTP {{status}}).",
     "csrfUnavailable": "The server could not issue a security token. Try again.",
-    "vercelProtection": "Access was blocked by Vercel Authentication. Sign in to Vercel or use https://web-selling.vercel.app/login.",
     "invalidJson": "The server did not return valid JSON.",
     "httpResponse": "The server returned HTTP {{status}}.",
     "invalidContract": "The server response does not match the expected API format."
